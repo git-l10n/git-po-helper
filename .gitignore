@@ -7,3 +7,4 @@ VERSION-FILE
 # Node.js dependencies (for husky)
 node_modules/
 package-lock.json
+.ipynb_checkpoints/
