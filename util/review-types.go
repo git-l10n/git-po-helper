@@ -69,6 +69,12 @@ const (
 	ReviewIssuePointsPerEntry = ReviewIssueScoreMax
 )
 
+// ReviewIssueSeverityLabel returns the display label for an issue score
+// (P0/P1/P2/P3). Used only in review report output; JSON still uses numeric score.
+func ReviewIssueSeverityLabel(score int) string {
+	return fmt.Sprintf("P%d", score)
+}
+
 // ReviewIssue represents a single issue in a review JSON result.
 // MsgStr and SuggestMsgstr are always JSON arrays: one element for singular,
 // multiple for plural forms (same shape as GettextEntry.MsgStr).

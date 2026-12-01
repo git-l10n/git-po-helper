@@ -341,7 +341,7 @@ git-po-helper agent-run report po/review-result.json
 - Total entries
 - Issues found (count)
 - Review score (0-100)
-- Critical (score 0), Major (score 2), Minor (score 1), Perfect (no issue) counts
+- Critical (P0), Major (P1), Minor (P2), Perfect (no issue) counts
 
 ### agent-run parse-log
 

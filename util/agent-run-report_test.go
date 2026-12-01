@@ -317,14 +317,14 @@ func TestPrintReviewReportResult_IncludesIssueDetails(t *testing.T) {
 	if !strings.Contains(output, "  - Review score:") || !strings.Contains(output, "  - Total entries:") {
 		t.Fatalf("expected indented markdown list bullets, got: %s", output)
 	}
-	if !strings.Contains(output, "Issues (score < 3)") || strings.Contains(output, "### ") {
+	if !strings.Contains(output, "Issues (P0/P1/P2)") || strings.Contains(output, "### ") {
 		t.Fatalf("expected plain issues section title without '#', got: %s", output)
 	}
 	if !strings.Contains(output, `  1. "bad 0"`) || !strings.Contains(output, `  2. "bad 1"`) {
 		t.Fatalf("expected indented ordered list titles as quoted msgid, got: %s", output)
 	}
-	if !strings.Contains(output, "- score: 0") || !strings.Contains(output, "- score: 2") {
-		t.Fatalf("expected score as first sub-item, got: %s", output)
+	if !strings.Contains(output, "- Severity: P0") || !strings.Contains(output, "- Severity: P2") {
+		t.Fatalf("expected Severity as first sub-item, got: %s", output)
 	}
 	if !strings.Contains(output, "description: desc0") ||
 		!strings.Contains(output, `suggest-msgstr: "fix0"`) {

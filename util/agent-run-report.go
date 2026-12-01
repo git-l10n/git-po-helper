@@ -420,9 +420,9 @@ func PrintReviewReportResult(r *ReviewResult) {
 	critical, _ := r.GetCriticalCount()
 	major, _ := r.GetMajorCount()
 	minor, _ := r.GetMinorCount()
-	printMarkdownReviewBullet(fmt.Sprintf("Critical (score %d)", ReviewIssueScoreCritical), fmt.Sprintf("%d", critical))
-	printMarkdownReviewBullet(fmt.Sprintf("Major (score %d)", ReviewIssueScoreMajor), fmt.Sprintf("%d", major))
-	printMarkdownReviewBullet(fmt.Sprintf("Minor (score %d)", ReviewIssueScoreMinor), fmt.Sprintf("%d", minor))
+	printMarkdownReviewBullet(fmt.Sprintf("Critical (%s)", ReviewIssueSeverityLabel(ReviewIssueScoreCritical)), fmt.Sprintf("%d", critical))
+	printMarkdownReviewBullet(fmt.Sprintf("Major (%s)", ReviewIssueSeverityLabel(ReviewIssueScoreMajor)), fmt.Sprintf("%d", major))
+	printMarkdownReviewBullet(fmt.Sprintf("Minor (%s)", ReviewIssueSeverityLabel(ReviewIssueScoreMinor)), fmt.Sprintf("%d", minor))
 	fmt.Println()
 	appliedFile, _ := r.GetAppliedFile()
 	if appliedFile != "" {
@@ -463,7 +463,10 @@ func printReviewIssueDetails(r *ReviewResult) {
 	})
 
 	fmt.Println()
-	fmt.Printf("⚠️ Issues (score < %d)\n", ReviewIssueScorePerfect)
+	fmt.Printf("⚠️ Issues (%s/%s/%s)\n",
+		ReviewIssueSeverityLabel(ReviewIssueScoreCritical),
+		ReviewIssueSeverityLabel(ReviewIssueScoreMajor),
+		ReviewIssueSeverityLabel(ReviewIssueScoreMinor))
 	fmt.Println()
 	for i, issue := range issues {
 		marker := fmt.Sprintf("%s%d. ", reviewReportListIndent, i+1)
@@ -473,7 +476,7 @@ func printReviewIssueDetails(r *ReviewResult) {
 		for _, ln := range wrapPrefixValue(marker, cont, title, reviewReportWrapWidth) {
 			fmt.Println(ln)
 		}
-		for _, ln := range wrapPrefixValue(subIndent+"- score: ", cont, strconv.Itoa(issue.Score), reviewReportWrapWidth) {
+		for _, ln := range wrapPrefixValue(subIndent+"- Severity: ", cont, ReviewIssueSeverityLabel(issue.Score), reviewReportWrapWidth) {
 			fmt.Println(ln)
 		}
 		for _, ln := range wrapPrefixValue(subIndent+"- description: ", cont, issue.Description, reviewReportWrapWidth) {
