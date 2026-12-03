@@ -165,21 +165,29 @@ func (context *ReviewContext) ValidateInput(path string) error {
 	if name := filepath.Base(path); name != context.InputFile {
 		return fmt.Errorf("selected review input %q does not match bound input %q", name, context.InputFile)
 	}
-	info, err := os.Stat(path)
+	data, err := readReviewInput(path)
 	if err != nil {
-		return fmt.Errorf("access review input %q: %w", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("review input %q is not a regular file", path)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("read review input %q: %w", path, err)
+		return err
 	}
 	if reviewDigest(data) != context.InputDigest {
 		return fmt.Errorf("review input digest does not match %q", path)
 	}
 	return nil
+}
+
+func readReviewInput(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("access review input %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("review input %q is not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read review input %q: %w", path, err)
+	}
+	return data, nil
 }
 
 // LoadReviewContext reads and validates a sidecar. A missing sidecar is
