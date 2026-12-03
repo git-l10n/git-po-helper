@@ -25,7 +25,8 @@ type AgentRunContext struct {
 	PostCheckResult *PostCheckResult
 
 	// Set by workflows during execution
-	potFile string // update-pot
+	potFile        string             // update-pot
+	reviewSnapshot *reviewRunSnapshot // agent-test review
 }
 
 // PreValidationError returns the pre-check error from ctx; nil when ctx or PreCheckResult is nil.

@@ -43,18 +43,23 @@ func CmdAgentTestReview(agentName string, target *CompareTarget, runs int, skipC
 }
 
 // cleanReviewOutputFilesForTest removes all review output files before each test run
-// for a fresh start, including InputPO. Backs up core files (ResultJSON, OutputPO, InputPO) first.
+// for a fresh start. Backs up the core files first.
 func cleanReviewOutputFilesForTest(ps ReviewPathSet) {
-	backupFileIfExists(ps.ResultJSON, ps.OutputPO, ps.InputPO)
-	for _, p := range []string{
-		ps.InputPO,
-		ps.PendingPO,
-		ps.OutputPO,
+	corePaths := []string{
+		filepath.Join(ps.BaseDir, ps.BaseName+"-input.po"),
+		filepath.Join(ps.BaseDir, ps.BaseName+"-input.json"),
+		filepath.Join(ps.BaseDir, ps.BaseName+"-output.po"),
+		filepath.Join(ps.BaseDir, ps.BaseName+"-output.json"),
 		ps.ResultJSON,
+		ps.ContextJSON,
+	}
+	backupFileIfExists(corePaths...)
+	for _, p := range append(corePaths,
+		ps.PendingPO,
 		ps.ReviewBatchTxtPath(),
 		ps.ReviewTodoJSONPath(),
 		ps.ReviewDoneJSONPath(),
-	} {
+	) {
 		_ = os.Remove(p)
 	}
 	globPattern := filepath.Join(filepath.Dir(ps.InputPO), "review-result-*.json")

@@ -19,6 +19,26 @@ type ReviewPostResult struct {
 // workflowReview PostCheck performs pending/input validation.
 type agentTestHooksReview struct{}
 
+type reviewRunSnapshot struct {
+	input   []byte
+	context *ReviewContext
+	err     error
+}
+
+func captureReviewRun(ps ReviewPathSet, result *ReviewResult) *reviewRunSnapshot {
+	snapshot := &reviewRunSnapshot{}
+	// Resolve lazy statistics while the run's files are still available.
+	if _, err := result.GetTotalEntries(); err != nil {
+		snapshot.err = err
+		return snapshot
+	}
+	snapshot.context, snapshot.err = LoadReviewContext(ps.ContextJSON)
+	if snapshot.err == nil {
+		snapshot.input, snapshot.err = snapshot.context.readBoundInput(ps.InputPO)
+	}
+	return snapshot
+}
+
 func (agentTestHooksReview) CleanupBeforeLoop(ctx *AgentRunContext, runNum, totalRuns int) error {
 	poFile := ""
 	if ctx != nil && ctx.Target != nil {
@@ -33,6 +53,14 @@ func (agentTestHooksReview) ValidateAfterPreCheck(ctx *AgentRunContext, cfg *con
 }
 
 func (agentTestHooksReview) ValidateAfterPostCheck(ctx *AgentRunContext, cfg *config.AgentConfig) error {
+	if !ctx.Success() || ctx.Result == nil || ctx.Result.ReviewResult == nil {
+		return nil
+	}
+	poFile := ""
+	if ctx.Target != nil {
+		poFile = ctx.Target.NewFile
+	}
+	ctx.reviewSnapshot = captureReviewRun(GetReviewPathSet(poFile), ctx.Result.ReviewResult)
 	return nil
 }
 

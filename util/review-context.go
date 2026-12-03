@@ -156,23 +156,28 @@ func (context *ReviewContext) validateSources() error {
 
 // ValidateInput checks that the selected input matches a bound context.
 func (context *ReviewContext) ValidateInput(path string) error {
+	_, err := context.readBoundInput(path)
+	return err
+}
+
+func (context *ReviewContext) readBoundInput(path string) ([]byte, error) {
 	if err := context.validate(); err != nil {
-		return err
+		return nil, err
 	}
 	if context.State != ReviewContextBound {
-		return fmt.Errorf("review context state %q has no input binding", context.State)
+		return nil, fmt.Errorf("review context state %q has no input binding", context.State)
 	}
 	if name := filepath.Base(path); name != context.InputFile {
-		return fmt.Errorf("selected review input %q does not match bound input %q", name, context.InputFile)
+		return nil, fmt.Errorf("selected review input %q does not match bound input %q", name, context.InputFile)
 	}
 	data, err := readReviewInput(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if reviewDigest(data) != context.InputDigest {
-		return fmt.Errorf("review input digest does not match %q", path)
+		return nil, fmt.Errorf("review input digest does not match %q", path)
 	}
-	return nil
+	return data, nil
 }
 
 func readReviewInput(path string) ([]byte, error) {
