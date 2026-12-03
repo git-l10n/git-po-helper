@@ -37,4 +37,33 @@ test_expect_success "compare refuses to adopt an input without matching context"
 	grep -F "without a review context" err
 '
 
+report_custom_input () {
+	dir=$1 &&
+	input=$2 &&
+	shift 2 &&
+	context="$dir/review-result-context.json" &&
+	mkdir "$dir" &&
+	git $HELPER compare "$@" --commit HEAD po/de.po \
+		--review-context="$context" -o "$dir/$input" &&
+	sed '2i\
+  "total_entries": 99,
+' "$context" >metadata &&
+	mv metadata "$context" &&
+	cp po/review-result-1.json "$dir/review-result-1.json" &&
+	git $HELPER agent-run review --report "$dir" --review-context="$PWD/$context" >report &&
+	grep -F "Review range: HEAD^..HEAD" report &&
+	grep -F "Total entries: 1" report &&
+	grep -E '"total_entries": *1[,}]' "$dir/review-result.json"
+}
+
+test_expect_success "report uses the recorded name and format of a custom input" '
+	report_custom_input custom changes --json &&
+	grep -F "Dokument" custom/review-output.json
+'
+
+test_expect_success "batch aggregation excludes custom input and context files" '
+	report_custom_input batch-names review-result-input.json &&
+	grep -F "Dokument" batch-names/review-output.po
+'
+
 test_done

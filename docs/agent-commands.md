@@ -297,7 +297,7 @@ and SHA-256 digest match the saved binding. To read the same report after
 switching branches or outside Git, copy the entire artifact set, including
 `review-context.json`, the original input with its filename and bytes
 intact, and the result files. For example, run
-`git-po-helper agent-run review --report /path/to/copied-artifacts`.
+`git-po-helper agent-run review --report artifacts --review-context=artifacts/review-context.json`.
 Historical reports without a context file show `Review context: unavailable`.
 An invalid context, an unfinished binding, or a missing or mismatched input
 also produces a warning. Readable scores and issue statistics remain available.
@@ -311,6 +311,10 @@ git-po-helper compare --json --commit <commit> po/XX.po \
     --review-context=po/review-context.json -o po/review-input.json
 git-po-helper agent-run review --report po
 ```
+
+`review --report` reads `po/review-context.json` by default. Use
+`--review-context=<file>` to read another context file. The report looks
+for the recorded input filename in the directory specified by `--report`.
 
 **Resume or start a new review**
 

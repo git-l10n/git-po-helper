@@ -240,18 +240,29 @@ func loadReviewJSONFromFile(jsonFile string) (*ReviewResult, error) {
 // or (nil, nil) when no aggregation needed (no batch files or result JSON is newer).
 func AggregateReviewBatches(ps ReviewPathSet) error {
 	resultJSONFile := ps.ResultJSON
-	dir := filepath.Dir(resultJSONFile)
+	resultPath, err := filepath.Abs(resultJSONFile)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(resultPath)
 	base := strings.TrimSuffix(filepath.Base(resultJSONFile), ".json")
 	pattern := filepath.Join(dir, base+"-*.json")
 	matches, err := filepath.Glob(pattern)
 	if err != nil {
 		return fmt.Errorf("glob %s: %w", pattern, err)
 	}
-	// Filter to only *-result-<N>.json (exclude review-result.json itself)
+	// Explicit input and context filenames can match the batch glob.
+	inputPath, err := filepath.Abs(ps.InputPO)
+	if err != nil {
+		return err
+	}
+	contextPath, err := filepath.Abs(ps.ContextJSON)
+	if err != nil {
+		return err
+	}
 	var batchMatches []string
 	for _, m := range matches {
-		name := filepath.Base(m)
-		if name != filepath.Base(resultJSONFile) && strings.HasPrefix(name, base+"-") {
+		if m != inputPath && m != contextPath {
 			batchMatches = append(batchMatches, m)
 		}
 	}
@@ -349,8 +360,39 @@ func ApplyReviewFromResultJSON(ps ReviewPathSet) (bool, error) {
 // Input/output may be gettext JSON or PO (.json preferred when both exist).
 // Returns *ReviewResult with Score, CriticalCount, MajorCount, MinorCount, ReportFile, AppliedFile set.
 func GetReviewReport(pathName string) (*ReviewResult, error) {
-	ps := GetReviewPathSet(pathName)
+	return getReviewReport(GetReviewPathSet(pathName), false)
+}
 
+// GetReviewReportWithContext reads the context from an explicit path.
+func GetReviewReportWithContext(pathName, contextPath string) (*ReviewResult, error) {
+	ps := GetReviewPathSet(pathName)
+	ps.ContextJSON = contextPath
+	return getReviewReport(ps, true)
+}
+
+func getReviewReport(ps ReviewPathSet, useBoundInput bool) (*ReviewResult, error) {
+	context, contextErr := LoadReviewContext(ps.ContextJSON)
+	if contextErr == nil {
+		input := ps.InputPO
+		if useBoundInput && context.State == ReviewContextBound {
+			input = filepath.Join(ps.BaseDir, context.InputFile)
+		}
+		contextErr = context.ValidateInput(input)
+		if contextErr == nil {
+			ps.InputPO = input
+			ps.OutputPO = resolveReviewL10nFile(ps.BaseDir, ps.BaseName+"-output", "."+context.InputFormat)
+		}
+	}
+
+	for _, source := range []string{ps.InputPO, ps.ContextJSON} {
+		if info, err := os.Stat(source); err == nil {
+			for _, dest := range []string{ps.ResultJSON, ps.OutputPO} {
+				if destInfo, err := os.Stat(dest); err == nil && os.SameFile(info, destInfo) {
+					return nil, fmt.Errorf("review report output %q conflicts with %q", dest, source)
+				}
+			}
+		}
+	}
 	if err := AggregateReviewBatches(ps); err != nil {
 		return nil, err
 	}
@@ -384,17 +426,10 @@ func GetReviewReport(pathName string) (*ReviewResult, error) {
 		appliedFile = ps.OutputPO
 	}
 	review.SetReviewPaths(jsonFile, appliedFile)
-	context, err := LoadReviewContext(ps.ContextJSON)
-	if err == nil {
-		err = context.ValidateInput(ps.InputPO)
-		if err == nil {
-			review.Context = context
-		}
-	} else if errors.Is(err, os.ErrNotExist) {
-		return review, nil
-	}
-	if err != nil {
-		log.Warnf("Review context unavailable (%s): %v", ps.ContextJSON, err)
+	if contextErr == nil {
+		review.Context = context
+	} else if context != nil || !errors.Is(contextErr, os.ErrNotExist) {
+		log.Warnf("Review context unavailable (%s): %v", ps.ContextJSON, contextErr)
 	}
 	return review, nil
 }

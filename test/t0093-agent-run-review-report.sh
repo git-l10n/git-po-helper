@@ -86,7 +86,7 @@ test_expect_success "both report commands use copied artifacts outside Git" '
 		export GIT_CEILING_DIRECTORIES &&
 		cd offline &&
 		test_must_fail git rev-parse --git-dir &&
-		git $HELPER agent-run review --report artifacts >../offline-current &&
+		git $HELPER agent-run review --report artifacts --review-context=artifacts/review-context.json >../offline-current &&
 		git $HELPER agent-run report artifacts >../offline-legacy
 	) &&
 	assert_saved_context offline-current &&
@@ -104,7 +104,7 @@ test_expect_success "digest mismatch hides provenance and preserves review effec
 		GIT_CEILING_DIRECTORIES="$PWD" &&
 		export GIT_CEILING_DIRECTORIES &&
 		cd offline &&
-		git $HELPER agent-run review --report artifacts >../mismatch 2>../warning
+		git $HELPER agent-run review --report artifacts --review-context=artifacts/review-context.json >../mismatch 2>../warning
 	) &&
 	grep -F "Review context: unavailable" mismatch &&
 	! grep -E "Review (file|range):|Base commit:|Head commit:" mismatch &&
