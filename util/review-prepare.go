@@ -12,120 +12,13 @@ import (
 )
 
 func PrepareReviewData(oldCommit, oldFile, newCommit, newFile, outputFile string, noHeader, useJSON, msgidOnly bool) error {
-	var (
-		err                    error
-		relOldFile, relNewFile string
-	)
-	if oldCommit != "" || newCommit != "" {
-		repository.AssertRepositoryNotNil() // assert repo when using revisions
-	}
-
-	var oldTmpName, newTmpName string
-	if oldCommit != "" {
-		oldTmpFile, err := os.CreateTemp("", "review-old-*.po")
-		if err != nil {
-			return fmt.Errorf("failed to create temp old file: %w", err)
-		}
-		oldTmpName = oldTmpFile.Name()
-		oldTmpFile.Close()
-		defer func() { _ = os.Remove(oldTmpName) }()
-	}
-	if newCommit != "" {
-		newTmpFile, err := os.CreateTemp("", "review-new-*.po")
-		if err != nil {
-			return fmt.Errorf("failed to create temp new file: %w", err)
-		}
-		newTmpName = newTmpFile.Name()
-		newTmpFile.Close()
-		defer func() { _ = os.Remove(newTmpName) }()
-	}
-
-	log.Debugf("preparing review data: orig=%s, new=%s, review-input=%s",
-		oldTmpName, newTmpName, outputFile)
-
-	// Get original file (from git when revision set, else from worktree)
-	if oldCommit != "" {
-		log.Infof("getting old file from commit: %s", oldCommit)
-		workDir := repository.WorkDir()
-		if filepath.IsAbs(oldFile) {
-			relOldFile, err = filepath.Rel(workDir, oldFile)
-			if err != nil {
-				return fmt.Errorf("failed to convert PO file path to relative: %w", err)
-			}
-		} else {
-			relOldFile = oldFile
-		}
-	} else {
-		relOldFile = oldFile
-	}
-	relOldFile = filepath.ToSlash(relOldFile)
-	oldFileRevision := FileRevision{
-		Revision: oldCommit,
-		File:     relOldFile,
-		tmpfile:  oldTmpName,
-	}
-	oldPath, err := oldFileRevision.GetFile()
+	oldJ, err := loadReviewCatalog(oldCommit, oldFile)
 	if err != nil {
-		if errors.Is(err, ErrFileNotInRevision) {
-			log.Infof("file %s not found in commit %s, using empty file as original", relOldFile, oldCommit)
-			if err := os.WriteFile(oldFileRevision.tmpfile, []byte{}, 0644); err != nil {
-				return fmt.Errorf("failed to create empty orig file: %w", err)
-			}
-			oldPath = oldFileRevision.tmpfile
-		} else {
-			return fmt.Errorf("failed to get original file from commit %s: %w", oldCommit, err)
-		}
+		return fmt.Errorf("load original review catalog: %w", err)
 	}
-
-	if newCommit != "" {
-		log.Infof("getting new file from commit: %s", newCommit)
-		workDir := repository.WorkDir()
-		if filepath.IsAbs(newFile) {
-			relNewFile, err = filepath.Rel(workDir, newFile)
-			if err != nil {
-				return fmt.Errorf("failed to convert PO file path to relative: %w", err)
-			}
-		} else {
-			relNewFile = newFile
-		}
-	} else {
-		relNewFile = newFile
-	}
-	relNewFile = filepath.ToSlash(relNewFile)
-	newFileRevision := FileRevision{
-		Revision: newCommit,
-		File:     relNewFile,
-		tmpfile:  newTmpName,
-	}
-	newPath, err := newFileRevision.GetFile()
+	newJ, err := loadReviewCatalog(newCommit, newFile)
 	if err != nil {
-		if errors.Is(err, ErrFileNotInRevision) {
-			log.Infof("file %s not found in commit %s, using empty file as original", relNewFile, newCommit)
-			if err := os.WriteFile(newFileRevision.tmpfile, []byte{}, 0644); err != nil {
-				return fmt.Errorf("failed to create empty new file: %w", err)
-			}
-			newPath = newFileRevision.tmpfile
-		} else {
-			return fmt.Errorf("failed to get new file from commit %s: %w", newCommit, err)
-		}
-	}
-
-	origData, err := os.ReadFile(oldPath)
-	if err != nil {
-		return fmt.Errorf("failed to read orig file: %w", err)
-	}
-	newData, err := os.ReadFile(newPath)
-	if err != nil {
-		return fmt.Errorf("failed to read new file: %w", err)
-	}
-
-	oldJ, err := LoadFileToGettextJSON(origData, relOldFile)
-	if err != nil {
-		return err
-	}
-	newJ, err := LoadFileToGettextJSON(newData, relNewFile)
-	if err != nil {
-		return err
+		return fmt.Errorf("load new review catalog: %w", err)
 	}
 
 	log.Debugf("extracting differences to review-pending")
@@ -155,6 +48,35 @@ func PrepareReviewData(oldCommit, oldFile, newCommit, newFile, outputFile string
 	}
 	log.Infof("review data prepared: review-input=%s", outputFile)
 	return WriteFile(outputFile, poData)
+}
+
+func loadReviewCatalog(commit, file string) (*GettextJSON, error) {
+	if commit != "" {
+		repository.AssertRepositoryNotNil()
+		if filepath.IsAbs(file) {
+			relative, err := filepath.Rel(repository.WorkDir(), file)
+			if err != nil {
+				return nil, fmt.Errorf("convert review catalog path to relative: %w", err)
+			}
+			file = relative
+		}
+	}
+	file = filepath.ToSlash(file)
+	source := FileRevision{Revision: commit, File: file}
+	defer source.Cleanup()
+	path, err := source.GetFile()
+	if errors.Is(err, ErrFileNotInRevision) {
+		log.Infof("file %s not found in commit %s, using empty catalog", file, commit)
+		return &GettextJSON{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return LoadFileToGettextJSON(data, file)
 }
 
 func writeGettextJSONToPath(outputFile string, j *GettextJSON) error {

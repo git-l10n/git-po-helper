@@ -846,13 +846,14 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 	for lineNo, line := range lines {
 		line1Based := lineNo + 1
 		trimmed := strings.TrimSpace(line)
+		obsolete := strings.HasPrefix(trimmed, "#~ ")
 		st.obsoleteCommentStripPrefix = false
 		if strict && !declarations.consume(trimmed) {
 			return nil, fmt.Errorf("invalid PO declaration at line %d", line1Based)
 		}
 
 		// Obsolete entry format: #~ msgid, #~ msgstr, #~| msgid (check first, before header/comment)
-		if strings.HasPrefix(trimmed, "#~ ") {
+		if obsolete {
 			rest := trimmed[3:]
 			restTrimmed := strings.TrimSpace(rest)
 			// Set inObsolete only for continuation or msgstr (current entry content), not for msgid/msgctxt which start a new entry.
@@ -905,16 +906,12 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 			continue
 		}
 
-		// Header: first msgid "" starts the header block
-		if (!strict || st.inHeader) && !st.hasSeenHeaderBlock && strings.HasPrefix(trimmed, "msgid ") {
-			value := strings.TrimPrefix(trimmed, "msgid ")
-			value = strings.TrimSpace(value)
-			value = strDeQuote(value)
-			if value == "" {
-				st.hasSeenHeaderBlock = true
-				st.headerLines = append(st.headerLines, line)
-				continue
-			}
+		// An obsolete or folded content entry cannot start the header.
+		if st.inHeader && !st.hasSeenHeaderBlock && !obsolete &&
+			strings.HasPrefix(trimmed, "msgid ") && startsWithPoHeader(lines[lineNo:]) {
+			st.hasSeenHeaderBlock = true
+			st.headerLines = append(st.headerLines, line)
+			continue
 		}
 
 		// Collect header lines until we leave the header
@@ -946,7 +943,8 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 				st.msgstrValue.Reset()
 				continue
 			}
-			if strings.HasPrefix(trimmed, "msgid ") || (strict && st.hasSeenHeaderBlock) {
+			if strings.HasPrefix(trimmed, "msgid ") ||
+				(obsolete && strings.HasPrefix(trimmed, "msgctxt ")) || (strict && st.hasSeenHeaderBlock) {
 				st.inHeader = false
 				st.msgidValue.Reset()
 				st.msgstrValue.Reset()
