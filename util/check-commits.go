@@ -73,6 +73,19 @@ func getCommitChanges(commit string) ([]string, bool) {
 		log.Errorf("commit %s: fail to run git-diff-tree: %s", AbbrevCommit(commit), err)
 		return nil, false
 	}
+	if len(buffer) == 0 {
+		// The default diff omits merge and root commits. Check TEAMS in
+		// those commits without changing how other files are selected.
+		out, err := exec.Command("git", "diff-tree", "--root", "-m", "--first-parent", "-r",
+			"--no-commit-id", "--name-only", "--diff-filter=AMT", commit, "--", "po/TEAMS").Output()
+		if err != nil {
+			log.Errorf("commit %s: fail to check changes to po/TEAMS: %s", AbbrevCommit(commit), err)
+			return nil, false
+		}
+		if len(out) > 0 {
+			changes = append(changes, "po/TEAMS")
+		}
+	}
 	return changes, true
 }
 
@@ -134,12 +147,15 @@ func checkCommitL10nFile(commit, fileName string, isTipCommit bool) (ok bool, er
 	}
 
 	if fileName == "po/TEAMS" {
-		if _, errors := ParseTeams(filePath); len(errors) > 0 {
-			for _, e := range errors {
-				errs = append(errs,
-					fmt.Sprintf("commit %s: %s",
-						AbbrevCommit(commit), e))
-			}
+		teams, teamErrors := parseTeams(filePath, true)
+		existingLanguages, err := previousTeamLanguages(commit, fileName)
+		if err != nil {
+			teamErrors = append(teamErrors, fmt.Errorf("fail to read %s from first parent: %w", fileName, err))
+		} else {
+			teamErrors = append(teamErrors, checkNewTeams(teams, existingLanguages)...)
+		}
+		for _, err := range teamErrors {
+			errs = append(errs, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
 		}
 		return ok, errs
 	}
@@ -395,6 +411,7 @@ func checkCommits(commits ...string) bool {
 		// Get file changes of the commit
 		changes, ok = getCommitChanges(commit)
 		if !ok {
+			fail++
 			break
 		}
 		for _, change := range changes {

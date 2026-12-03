@@ -872,4 +872,76 @@ test_expect_success "bad commit range" '
 	test_cmp expect out
 '
 
+test_expect_success "first TEAMS file requires a valid Leader for every team" '
+	git init team-workdir &&
+	(
+		cd team-workdir &&
+		git commit --allow-empty -s -m "l10n: initial commit" &&
+		mkdir po &&
+		printf "Language:\tzz (New)\nMembers:\tCreator <creator@example.com>\n" >po/TEAMS &&
+		printf "\nLanguage:\tyy (Invalid)\nLeader:\t\tInvalid\n" >>po/TEAMS &&
+		git add po/TEAMS &&
+		git commit -s -m "l10n: add teams"
+	) &&
+	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_grep "po/TEAMS: new team \"zz (New)\" needs a valid Leader" out &&
+	test_grep "po/TEAMS: new team \"yy (Invalid)\" needs a valid Leader" out &&
+	test_grep "inactive and will not receive notification emails" out
+'
+
+test_expect_success "new team cannot repeat its Leader email in Members" '
+	(
+		cd team-workdir &&
+		git tag initial-teams &&
+		printf "Language:\tzz (Renamed)\nMembers:\tCreator <creator@example.com>\n" >po/TEAMS &&
+		printf "\nLanguage:\txx (Duplicate)\nLeader:\t\tLeader <owner@example.com>\n" >>po/TEAMS &&
+		printf "Members:\tTranslator <other@example.com>\n\t\tAlias <OWNER AT EXAMPLE.COM>\n" >>po/TEAMS &&
+		git commit -as -m "l10n: add another team"
+	) &&
+	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_grep "po/TEAMS: new team \"xx (Duplicate)\" lists the Leader email" out &&
+	test_grep ! "zz (Renamed)" out
+'
+
+test_expect_success "existing inactive team and new team with distinct members pass" '
+	(
+		cd team-workdir &&
+		git reset --hard initial-teams &&
+		printf "Language:\tzz (Renamed)\nMembers:\tCreator <creator@example.com>\n" >po/TEAMS &&
+		printf "\nLanguage:\txx (Active)\nLeader:\t\tLeader <owner@example.com>\n" >>po/TEAMS &&
+		printf "Members:\tTranslator <other@example.com>\n" >>po/TEAMS &&
+		git commit -as -m "l10n: add an active team" &&
+		printf "\t\tLeader <owner@example.com>\n" >>po/TEAMS &&
+		git commit -as -m "l10n: add a team member"
+	) &&
+	git -C team-workdir $HELPER check-commits $POT_NO initial-teams..HEAD
+'
+
+test_expect_success "root commit with TEAMS requires a Leader" '
+	git init root-team-workdir &&
+	(
+		cd root-team-workdir &&
+		mkdir po &&
+		printf "Language:\tzz (Root Team)\n" >po/TEAMS &&
+		git add po/TEAMS &&
+		git commit -s -m "l10n: add teams in root commit"
+	) &&
+	test_must_fail git -C root-team-workdir $HELPER check-commits $POT_NO HEAD >out 2>&1 &&
+	test_grep "po/TEAMS: new team \"zz (Root Team)\" needs a valid Leader" out
+'
+
+test_expect_success "merge checks new teams against its first parent" '
+	(
+		cd team-workdir &&
+		git switch -c incoming-team initial-teams &&
+		printf "Language:\tzz (Existing)\n\nLanguage:\tww (Merged Team)\n" >po/TEAMS &&
+		git commit -as -m "l10n: add incoming team" &&
+		git switch -c team-merge-base initial-teams &&
+		git merge --no-ff --signoff -m "l10n: merge incoming team" incoming-team
+	) &&
+	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD ^HEAD^1 ^HEAD^2 >out 2>&1 &&
+	test_grep "po/TEAMS: new team \"ww (Merged Team)\" needs a valid Leader" out &&
+	test_grep ! "zz (Existing)" out
+'
+
 test_done

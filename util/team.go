@@ -2,8 +2,10 @@ package util
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -46,6 +48,10 @@ func parseUser(line string) (User, error) {
 
 // ParseTeams implements parse of "po/TEAMS" file.
 func ParseTeams(fileName string) ([]Team, []error) {
+	return parseTeams(fileName, false)
+}
+
+func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error) {
 	var (
 		teams  []Team
 		team   Team
@@ -60,6 +66,7 @@ func ParseTeams(fileName string) ([]Team, []error) {
 	if err != nil {
 		log.Fatalf("fail to open %s: %s", fileName, err)
 	}
+	defer f.Close()
 	reader := bufio.NewReader(f)
 	isHead := true
 	for {
@@ -119,7 +126,7 @@ func ParseTeams(fileName string) ([]Team, []error) {
 		switch kv[0] {
 		case "Language":
 			// append new team, then reset
-			if team.Language != "" && team.Language != l10nTestLanguage {
+			if team.Language != "" && (includeTestTeam || team.Language != l10nTestLanguage) {
 				teams = append(teams, team)
 				team = Team{}
 			}
@@ -181,6 +188,79 @@ func ParseTeams(fileName string) ([]Team, []error) {
 		teams = append(teams, team)
 	}
 	return teams, errors
+}
+
+// teamLanguageCode returns the first field of a Language value.
+func teamLanguageCode(language string) string {
+	fields := strings.Fields(language)
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
+}
+
+func previousTeamLanguages(commit, path string) (map[string]bool, error) {
+	languages := make(map[string]bool)
+	// Read the actual parent even when shallow history hides it from rev-list.
+	rawCommit, err := exec.Command("git", "cat-file", "commit", commit).Output()
+	if err != nil {
+		return nil, err
+	}
+	headers := strings.SplitN(string(rawCommit), "\n", 3)
+	if len(headers) < 2 || !strings.HasPrefix(headers[1], "parent ") {
+		return languages, nil
+	}
+	parent := &FileRevision{Revision: strings.TrimPrefix(headers[1], "parent "), File: path}
+	defer parent.Cleanup()
+	fileName, err := parent.GetFile()
+	if errors.Is(err, ErrFileNotInRevision) {
+		// The blob lookup can also fail when a tracked blob is unavailable.
+		// Check the tree before treating this as the first version of TEAMS.
+		out, treeErr := exec.Command("git", "ls-tree", parent.Revision, "--", parent.File).Output()
+		if treeErr != nil {
+			return nil, treeErr
+		}
+		if len(out) == 0 {
+			return languages, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	content, err := os.ReadFile(fileName)
+	if err != nil {
+		return nil, err
+	}
+	// Only read Language declarations so malformed historical fields do not
+	// prevent a contribution from repairing the file.
+	for _, line := range strings.Split(string(content), "\n") {
+		fields := strings.SplitN(line, ":", 2)
+		if len(fields) == 2 && fields[0] == "Language" {
+			languages[teamLanguageCode(fields[1])] = true
+		}
+	}
+	return languages, nil
+}
+
+func checkNewTeams(teams []Team, existingLanguages map[string]bool) []error {
+	var errs []error
+	for _, team := range teams {
+		code := teamLanguageCode(team.Language)
+		if code == "" || existingLanguages[code] {
+			continue
+		}
+		if strings.TrimSpace(team.Leader.Name) == "" || team.Leader.Email == "" {
+			errs = append(errs, fmt.Errorf("po/TEAMS: new team %q needs a valid Leader. Put the team creator in Leader. A team without a Leader is inactive and will not receive notification emails", team.Language))
+			continue
+		}
+		for _, member := range team.Members {
+			if strings.EqualFold(team.Leader.Email, member.Email) {
+				errs = append(errs, fmt.Errorf("po/TEAMS: new team %q lists the Leader email %q in Members. Remove it from Members", team.Language, team.Leader.Email))
+				break
+			}
+		}
+	}
+	return errs
 }
 
 // ShowTeams will show leader/members of a team.

@@ -101,6 +101,9 @@ test_expect_success "check core update of zh_CN.po" '
 '
 
 cat >expect <<-\EOF
+❌ Changes outside po/
+ ERROR commit <OID>: bad syntax at po/TEAMS:79 (unknown key "Respository"): Respository:    https://github.com/l10n-tw/git-po
+ ERROR commit <OID>: bad syntax at po/TEAMS:80 (need two tabs between k/v): Leader:     Yi-Jyun Pan <pan93412 AT gmail.com>
 ⚠️ Author and committer
  WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 ❌ Commit subject
