@@ -132,6 +132,9 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 		return result, err
 	}
 	result.reviewPrepared, result.reviewChecks = true, prep.checks()
+	if prep.context.checksOnly() {
+		return result, nil
+	}
 
 	poFileRel := target.NewFile
 	if rel, err := filepath.Rel(workDir, poFile); err == nil && rel != "" && rel != "." {

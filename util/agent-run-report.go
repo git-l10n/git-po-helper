@@ -378,6 +378,12 @@ func getReviewReport(ps ReviewPathSet, useBoundInput bool) (*ReviewResult, error
 			input = filepath.Join(ps.BaseDir, context.InputFile)
 		}
 		contextErr = context.ValidateInput(input)
+		if context.checksOnly() {
+			if contextErr != nil {
+				return nil, reviewArtifactError(ps, contextErr)
+			}
+			return &ReviewResult{Context: context}, nil
+		}
 		if contextErr == nil {
 			ps.InputPO = input
 			ps.OutputPO = resolveReviewL10nFile(ps.BaseDir, ps.BaseName+"-output", "."+context.InputFormat)
@@ -441,6 +447,13 @@ func PrintReviewReportResult(r *ReviewResult) {
 		return
 	}
 	defer printSavedReviewChecks(r.Context)
+	if r.Context.checksOnly() {
+		fmt.Println("🔍 Review Report")
+		fmt.Println()
+		printReviewContext(r.Context)
+		printMarkdownReviewBullet("Total entries", "0")
+		return
+	}
 	score, errScore := r.GetScore()
 	totalEntries, errTotal := r.GetTotalEntries()
 	if errScore != nil || errTotal != nil {

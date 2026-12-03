@@ -83,7 +83,7 @@ func prepareReviewInput(target *CompareTarget, paths ReviewPathSet, input, forma
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, reviewArtifactError(paths, err)
 	}
-	if !hasInput && hasOther {
+	if !hasInput && (hasOther || saved.checksOnly()) {
 		return nil, reviewArtifactError(paths, fmt.Errorf("existing review artifacts have no input"))
 	}
 	prep := &reviewPreparation{target: target, paths: paths, input: input, format: format}
@@ -130,6 +130,17 @@ func (prep *reviewPreparation) prepareContext(saved *ReviewContext, hasInput boo
 		}
 	}
 	if hasInput {
+		return prep.bindInput()
+	}
+	if prep.expected != nil && len(prep.expected) == 0 && prep.context.hasObsoleteRisk() {
+		path := prep.selectedInput()
+		input, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		if err != nil {
+			return err
+		}
+		if err := input.Close(); err != nil {
+			return err
+		}
 		return prep.bindInput()
 	}
 	return prep.checkSources()

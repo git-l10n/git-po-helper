@@ -8,6 +8,24 @@ import (
 	"testing"
 )
 
+func TestCheckReviewEntriesHeaderlessContext(t *testing.T) {
+	target := writeReviewCheckCatalogs(t, "", `msgctxt "menu"
+msgid "File"
+msgstr "Datei"
+`)
+	pot := filepath.Join(t.TempDir(), "git.pot")
+	writeReviewCheckFile(t, pot, "msgid \"File\"\nmsgstr \"\"\n")
+	checks, err := CheckReviewEntries(target, pot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := "menu"
+	want := []ReviewRisk{{Reason: ReviewRiskNonAuthoritative, MsgID: "File", MsgCtxt: &context, MsgStr: []string{"Datei"}}}
+	if !reflect.DeepEqual(checks.Risks, want) {
+		t.Fatalf("risks = %+v, want %+v", checks.Risks, want)
+	}
+}
+
 func TestCheckReviewEntries(t *testing.T) {
 	target := writeReviewCheckCatalogs(t, `msgid "changed"
 msgstr "before"

@@ -944,7 +944,7 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 				continue
 			}
 			if strings.HasPrefix(trimmed, "msgid ") ||
-				(obsolete && strings.HasPrefix(trimmed, "msgctxt ")) || (strict && st.hasSeenHeaderBlock) {
+				strings.HasPrefix(trimmed, "msgctxt ") || (strict && st.hasSeenHeaderBlock) {
 				st.inHeader = false
 				st.msgidValue.Reset()
 				st.msgstrValue.Reset()

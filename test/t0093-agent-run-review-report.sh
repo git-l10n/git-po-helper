@@ -114,4 +114,111 @@ test_expect_success "digest mismatch hides provenance and preserves review effec
 	grep -F "msgstr \"Dokument\"" offline/artifacts/review-output.po
 '
 
+test_expect_success "historical review uses the working tree POT and saves its risks" '
+	grep -F "authoritative list" immediate &&
+	cat >review-repo/po/git.pot <<-EOF &&
+	msgid "Something else"
+	msgstr ""
+	EOF
+	rm review-repo/po/review-context.json &&
+	rm review-repo/po/review-input.po review-repo/po/review-result.json review-repo/po/review-output.po &&
+	git -C review-repo $HELPER agent-run review --agent mock \
+		--range original-base..reviewed-head po/de.po >with-pot &&
+	grep -F "P0: entry absent from authoritative po/git.pot" with-pot &&
+	grep -F "msgstr: \"Datei\"" with-pot &&
+	rm review-repo/po/git.pot &&
+	git -C review-repo $HELPER agent-run review --report po >saved-pot &&
+	grep -F "P0: entry absent from authoritative po/git.pot" saved-pot
+'
+
+test_expect_success "legacy review artifacts are reopened without backfilling checks" '
+	cp -R review-repo legacy-repo &&
+	(
+		cd legacy-repo &&
+		rm po/review-context.json &&
+		git $HELPER agent-run review --report po >current &&
+		git $HELPER agent-run report po >legacy &&
+		test_cmp current legacy &&
+		grep -F "no saved check results" current &&
+		grep -F "Review score: 33/100" current &&
+		grep -F "msgstr \"Dokument\"" po/review-output.po &&
+		test_path_is_missing po/review-context.json
+	)
+'
+
+test_expect_success "local orchestration reports checks alongside the agent score" '
+	cp -R review-repo local-repo &&
+	(
+		cd local-repo &&
+		rm po/review-context.json po/review-input.po po/review-result.json po/review-output.po &&
+		cat >mock-local <<-EOF &&
+		#!/bin/sh
+		touch local-agent-called
+		echo "{\"issues\":[]}" >"\$1"
+		EOF
+		chmod +x mock-local &&
+		cat >>.git-po-helper.yaml <<-EOF &&
+		  local:
+		    cmd: ["./mock-local", "{{.dest}}"]
+		    kind: echo
+		EOF
+		git $HELPER agent-run review --agent local --use-local-orchestration \
+			--range original-base..reviewed-head po/de.po >live &&
+		test_path_is_file local-agent-called &&
+		grep -F "Review score: 100/100" live &&
+		grep -F "authoritative list" live
+	)
+'
+
+test_expect_success "reviewing only obsolete additions saves a report without running an agent" '
+	cp -R review-repo obsolete-prompt &&
+	cp -R review-repo obsolete-local &&
+	for mode in prompt local
+	do
+		(
+			cd "obsolete-$mode" &&
+			rm po/review-context.json po/review-input.po po/review-result.json po/review-output.po &&
+			cat >>po/de.po <<-EOF &&
+
+			#~ msgid "Obsolete source"
+			#~ msgstr "Obsolete translation"
+			EOF
+			cat >mock-review <<-EOF &&
+			#!/bin/sh
+			touch agent-called
+			exit 1
+			EOF
+			case "$mode" in
+			local) local_review=true ;;
+			*) local_review=false ;;
+			esac &&
+			test_must_fail git $HELPER agent-run review --agent mock \
+				--use-local-orchestration="$local_review" po/de.po >live 2>live-errors &&
+			grep -F "no entries reviewed" live &&
+			grep -F "P0: new obsolete entry" live &&
+			test_must_be_empty po/review-input.po &&
+			test_path_is_missing agent-called &&
+			test_path_is_missing po/review-result.json &&
+			test_path_is_missing po/review-output.po &&
+			git $HELPER agent-run review --report po >current &&
+			git $HELPER agent-run report po >legacy &&
+			test_cmp current legacy &&
+			grep -F "msgid: \"Obsolete source\"" current &&
+			grep -F "msgstr: \"Obsolete translation\"" current &&
+			! grep -F "Review score" current &&
+			echo tampered >po/review-input.po &&
+			test_must_fail git $HELPER agent-run review --report po >bad 2>bad-errors &&
+			grep -F "review input digest does not match" bad-errors &&
+			test_must_be_empty bad &&
+			test_must_fail git $HELPER agent-run report po >bad-legacy 2>bad-legacy-errors &&
+			grep -F "review input digest does not match" bad-legacy-errors &&
+			test_must_be_empty bad-legacy &&
+			test_must_fail git $HELPER agent-run review --agent mock po/de.po >bad-resume 2>bad-resume-errors &&
+			grep -F "review input digest does not match" bad-resume-errors &&
+			test_path_is_missing po/review-output.po &&
+			test_path_is_missing agent-called
+		) || return 1
+	done
+'
+
 test_done
