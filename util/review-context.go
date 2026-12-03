@@ -1,0 +1,155 @@
+package util
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+)
+
+const (
+	ReviewContextPreparing = "preparing"
+	ReviewContextBound     = "bound"
+
+	// ReviewSourceMissing distinguishes an absent file from an empty file.
+	ReviewSourceMissing = "missing"
+)
+
+var (
+	reviewCommitPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+	reviewDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+)
+
+// ReviewCommit records a file-related commit at the time of review.
+type ReviewCommit struct {
+	Hash    string `json:"hash"`
+	Subject string `json:"subject"`
+}
+
+// ReviewContext records the original sources and, when bound, the actual
+// input used by a review. It is stored separately from Agent results.
+type ReviewContext struct {
+	State              string         `json:"state"`
+	OldFile            string         `json:"old_file"`
+	NewFile            string         `json:"new_file"`
+	OldRevision        string         `json:"old_revision,omitempty"`
+	NewRevision        string         `json:"new_revision"`
+	BaseCommit         string         `json:"base_commit,omitempty"`
+	HeadCommit         string         `json:"head_commit,omitempty"`
+	UncommittedChanges *bool          `json:"uncommitted_changes,omitempty"`
+	Commits            []ReviewCommit `json:"commits"`
+	OldSourceDigest    string         `json:"old_source_digest,omitempty"`
+	NewSourceDigest    string         `json:"new_source_digest,omitempty"`
+	InputFile          string         `json:"input_file,omitempty"`
+	InputFormat        string         `json:"input_format,omitempty"`
+	InputDigest        string         `json:"input_digest,omitempty"`
+}
+
+func validReviewSourceDigest(digest string) bool {
+	return digest == ReviewSourceMissing || reviewDigestPattern.MatchString(digest)
+}
+
+func (context *ReviewContext) validate() error {
+	if context == nil || context.OldFile == "" || context.NewFile == "" {
+		return fmt.Errorf("review context requires old_file and new_file")
+	}
+	if err := context.validateSources(); err != nil {
+		return err
+	}
+	switch context.State {
+	case ReviewContextPreparing:
+		if context.InputFile != "" || context.InputFormat != "" || context.InputDigest != "" {
+			return fmt.Errorf("preparing review context includes an input binding")
+		}
+	case ReviewContextBound:
+		if context.InputFormat != "po" && context.InputFormat != "json" {
+			return fmt.Errorf("invalid review input_format %q", context.InputFormat)
+		}
+		if context.InputFile != ReviewDefaultBase+"-input."+context.InputFormat {
+			return fmt.Errorf("invalid review input_file %q for format %q", context.InputFile, context.InputFormat)
+		}
+		if !reviewDigestPattern.MatchString(context.InputDigest) {
+			return fmt.Errorf("invalid review input_digest")
+		}
+	default:
+		return fmt.Errorf("invalid review context state %q", context.State)
+	}
+	return nil
+}
+
+func (context *ReviewContext) validateSources() error {
+	if context.BaseCommit == "" && context.HeadCommit == "" {
+		if context.OldRevision != "" || context.NewRevision != "" || len(context.Commits) != 0 || context.UncommittedChanges != nil {
+			return fmt.Errorf("two-file review context includes Git metadata")
+		}
+		if !validReviewSourceDigest(context.OldSourceDigest) || !validReviewSourceDigest(context.NewSourceDigest) {
+			return fmt.Errorf("two-file review context requires valid old and new source digests")
+		}
+		return nil
+	}
+
+	if !reviewCommitPattern.MatchString(context.BaseCommit) || !reviewCommitPattern.MatchString(context.HeadCommit) || context.OldRevision == "" {
+		return fmt.Errorf("review context requires full base and head commit IDs and an old revision")
+	}
+	for _, commit := range context.Commits {
+		if !reviewCommitPattern.MatchString(commit.Hash) {
+			return fmt.Errorf("invalid review commit hash %q", commit.Hash)
+		}
+	}
+	if context.NewRevision == "" {
+		if context.UncommittedChanges == nil || context.OldSourceDigest != "" || !validReviewSourceDigest(context.NewSourceDigest) {
+			return fmt.Errorf("worktree review context requires its change status and new source digest")
+		}
+	} else if context.UncommittedChanges != nil || context.OldSourceDigest != "" || context.NewSourceDigest != "" {
+		return fmt.Errorf("commit-range review context includes working file metadata")
+	}
+	return nil
+}
+
+// LoadReviewContext reads and validates a sidecar. A missing sidecar is
+// reported through an error matching os.ErrNotExist.
+func LoadReviewContext(path string) (*ReviewContext, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
+				return nil, fmt.Errorf("read review context: %v", err)
+			}
+		}
+		return nil, err
+	}
+	var context ReviewContext
+	if err := json.Unmarshal(data, &context); err != nil {
+		return nil, fmt.Errorf("decode review context %s: %w", path, err)
+	}
+	if err := context.validate(); err != nil {
+		return nil, fmt.Errorf("validate review context %s: %w", path, err)
+	}
+	return &context, nil
+}
+
+// SaveReviewContext validates a sidecar and atomically replaces its contents.
+func SaveReviewContext(path string, context *ReviewContext) error {
+	if err := context.validate(); err != nil {
+		return fmt.Errorf("validate review context %s: %w", path, err)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+
+	encoder := json.NewEncoder(tmp)
+	encoder.SetIndent("", "  ")
+	writeErr := encoder.Encode(context)
+	closeErr := tmp.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), path)
+}

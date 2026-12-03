@@ -135,8 +135,9 @@ func unmarshalStringOrStringSlice(raw json.RawMessage, field string) ([]string, 
 // TotalEntries/Score/CriticalCount/MajorCount/MinorCount are initialized on first Get* call via GetPoStats and CalculateReviewScore/CountReviewIssueScores.
 // SetReviewSource sets the PO file used for TotalEntries (default ps.InputPO); SetReviewPaths sets ReportFile/AppliedFile.
 type ReviewResult struct {
-	TotalEntries int           `json:"total_entries"` // set from JSON; overwritten by init from GetPoStats(sourceFile)
-	Issues       []ReviewIssue `json:"issues"`
+	TotalEntries int            `json:"total_entries"` // set from JSON; overwritten by init from GetPoStats(sourceFile)
+	Issues       []ReviewIssue  `json:"issues"`
+	Context      *ReviewContext `json:"-"`
 
 	score         int
 	criticalCount int
@@ -319,14 +320,15 @@ var (
 // ReviewPathSet holds paths for Task 4 review workflow (AGENTS.md).
 // Naming: review-input(.json|.po), review-pending.po, review-result.json,
 // review-output(.json|.po), review-todo.json, review-done.json, review-batch.txt,
-// review-result-<N>.json. For input/output, .json is preferred when both exist.
+// review-result-<N>.json, review-context.json. For input/output, .json is preferred when both exist.
 type ReviewPathSet struct {
-	BaseDir    string // directory containing all review files (e.g. "po")
-	BaseName   string // base name prefix (e.g. "review")
-	InputPO    string // po/review-input.json or .po (extracted entries, immutable)
-	PendingPO  string // po/review-pending.po (remaining entries to review)
-	ResultJSON string // po/review-result.json
-	OutputPO   string // po/review-output.json or .po
+	BaseDir     string // directory containing all review files (e.g. "po")
+	BaseName    string // base name prefix (e.g. "review")
+	InputPO     string // po/review-input.json or .po (extracted entries, immutable)
+	PendingPO   string // po/review-pending.po (remaining entries to review)
+	ResultJSON  string // po/review-result.json
+	ContextJSON string // po/review-context.json
+	OutputPO    string // po/review-output.json or .po
 }
 
 // resolveReviewL10nFile picks stem.json if present, else stem.po if present,
@@ -382,12 +384,13 @@ func GetReviewPathSet(pathName string) ReviewPathSet {
 		outputDefaultExt = ".json"
 	}
 	return ReviewPathSet{
-		BaseDir:    baseDir,
-		BaseName:   baseName,
-		InputPO:    inputPath,
-		PendingPO:  filepath.Join(baseDir, baseName+"-pending.po"),
-		ResultJSON: filepath.Join(baseDir, baseName+"-result.json"),
-		OutputPO:   resolveReviewL10nFile(baseDir, baseName+"-output", outputDefaultExt),
+		BaseDir:     baseDir,
+		BaseName:    baseName,
+		InputPO:     inputPath,
+		PendingPO:   filepath.Join(baseDir, baseName+"-pending.po"),
+		ResultJSON:  filepath.Join(baseDir, baseName+"-result.json"),
+		ContextJSON: filepath.Join(baseDir, baseName+"-context.json"),
+		OutputPO:    resolveReviewL10nFile(baseDir, baseName+"-output", outputDefaultExt),
 	}
 }
 
