@@ -377,6 +377,10 @@ func GetReviewPathSet(pathName string) ReviewPathSet {
 			baseDir = "."
 		}
 	}
+	return getReviewPathSetInDir(baseDir)
+}
+
+func getReviewPathSetInDir(baseDir string) ReviewPathSet {
 	baseName := ReviewDefaultBase
 	inputPath := resolveReviewL10nFile(baseDir, baseName+"-input", ".po")
 	outputDefaultExt := ".po"

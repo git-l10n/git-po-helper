@@ -2,6 +2,8 @@ package util
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/git-l10n/git-po-helper/config"
@@ -20,13 +22,14 @@ type ReviewPostResult struct {
 type agentTestHooksReview struct{}
 
 type reviewRunSnapshot struct {
+	baseDir string
 	input   []byte
 	context *ReviewContext
 	err     error
 }
 
 func captureReviewRun(ps ReviewPathSet, result *ReviewResult) *reviewRunSnapshot {
-	snapshot := &reviewRunSnapshot{}
+	snapshot := &reviewRunSnapshot{baseDir: ps.BaseDir}
 	// Resolve lazy statistics while the run's files are still available.
 	if _, err := result.GetTotalEntries(); err != nil {
 		snapshot.err = err
@@ -67,14 +70,7 @@ func (agentTestHooksReview) ValidateAfterPostCheck(ctx *AgentRunContext, cfg *co
 // PostProcess aggregates review JSONs from all runs (same msgid takes lowest score),
 // saves the merged JSON, applies it to the output PO, and returns the aggregated score and result.
 func (agentTestHooksReview) PostProcess(results []TestRunResult, cfg *config.AgentConfig) (interface{}, error) {
-	poFile := ""
-	for i := range results {
-		if results[i].Ctx != nil && results[i].Ctx.Target != nil && results[i].Ctx.Target.NewFile != "" {
-			poFile = results[i].Ctx.Target.NewFile
-			break
-		}
-	}
-	ps := GetReviewPathSet(poFile)
+	var first *reviewRunSnapshot
 	var reviewJSONs []*ReviewResult
 
 	for i := range results {
@@ -83,47 +79,81 @@ func (agentTestHooksReview) PostProcess(results []TestRunResult, cfg *config.Age
 			log.Errorf("loop %d: agent-run returned error: %v", result.RunNumber, result.Error)
 			continue
 		}
-		if result.Ctx != nil && result.Ctx.PostValidationError() != nil {
+		if !result.Success() {
 			continue
 		}
-		if result.ReviewResult != nil {
-			reviewJSONs = append(reviewJSONs, result.ReviewResult)
-			score, _ := result.Score()
-			totalEntries, _ := result.ReviewResult.GetTotalEntries()
-			log.Infof("loop %d: review score: %d (total_entries=%d, issues=%d)",
-				result.RunNumber,
-				score,
-				totalEntries,
-				len(result.ReviewResult.Issues))
-		} else {
-			log.Warnf("loop %d: no report returned", result.RunNumber)
+		if result.ReviewResult == nil {
+			return nil, fmt.Errorf("loop %d: missing successful review report", result.RunNumber)
 		}
+		if result.Ctx == nil || result.Ctx.reviewSnapshot == nil {
+			return nil, fmt.Errorf("loop %d: missing successful review snapshot", result.RunNumber)
+		}
+		snapshot := result.Ctx.reviewSnapshot
+		if snapshot.err != nil {
+			return nil, fmt.Errorf("loop %d: invalid successful review snapshot: %w", result.RunNumber, snapshot.err)
+		}
+		if first == nil {
+			first = snapshot
+		} else if !first.context.sameSources(snapshot.context) || first.context.InputDigest != snapshot.context.InputDigest {
+			return nil, fmt.Errorf("loop %d: review sources or input differ across successful runs", result.RunNumber)
+		}
+		reviewJSONs = append(reviewJSONs, result.ReviewResult)
+		score, _ := result.Score()
+		totalEntries, _ := result.ReviewResult.GetTotalEntries()
+		log.Infof("loop %d: review score: %d (total_entries=%d, issues=%d)",
+			result.RunNumber,
+			score,
+			totalEntries,
+			len(result.ReviewResult.Issues))
 	}
 
-	aggregatedScore := 0
 	aggregated := aggregateReviewJSONResult(reviewJSONs, false)
-	if aggregated != nil {
-		if Exist(ps.InputPO) {
-			aggregated.SetReviewSource(ps.InputPO)
-		}
-		aggregated.SetReviewPaths(ps.ResultJSON, ps.OutputPO)
-		var scoreErr error
-		aggregatedScore, scoreErr = aggregated.GetScore()
-		if scoreErr != nil {
-			log.Warnf("failed to calculate aggregated review score: %v", scoreErr)
-		} else {
-			log.Infof("aggregated review: score=%d/100 (from %d runs, %d unique issues)",
-				aggregatedScore, len(reviewJSONs), len(aggregated.Issues))
-			if err := saveReviewJSON(aggregated, ps.ResultJSON); err != nil {
-				log.Warnf("failed to save aggregated review JSON: %v", err)
-			}
-		}
-		if Exist(ps.InputPO) {
-			if _, err := ApplyReviewFromResultJSON(ps); err != nil {
-				log.Warnf("failed to apply aggregated review to %s: %v", ps.OutputPO, err)
-			}
-		}
+	if aggregated == nil {
+		return &ReviewPostResult{}, nil
 	}
+	baseDir := first.baseDir
+	info, err := os.Stat(baseDir)
+	if err != nil {
+		return nil, fmt.Errorf("open successful review directory: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("successful review path %q is not a directory", baseDir)
+	}
+	ps := getReviewPathSetInDir(baseDir)
+	if err := archiveReviewTestArtifacts(ps); err != nil {
+		return nil, fmt.Errorf("archive current review artifacts: %w", err)
+	}
+	inputPath := filepath.Join(baseDir, first.context.InputFile)
+	if err := os.WriteFile(inputPath, first.input, 0644); err != nil {
+		return nil, fmt.Errorf("restore successful review input: %w", err)
+	}
+	ps = getReviewPathSetInDir(baseDir)
+	if err := first.context.ValidateInput(ps.InputPO); err != nil {
+		return nil, fmt.Errorf("validate restored review input: %w", err)
+	}
+	if err := SaveReviewContext(ps.ContextJSON, first.context); err != nil {
+		return nil, fmt.Errorf("restore successful review context: %w", err)
+	}
+	aggregated.Context = first.context
+	aggregated.SetReviewSource(ps.InputPO)
+	aggregatedScore, err := aggregated.GetScore()
+	if err != nil {
+		return nil, fmt.Errorf("calculate aggregated review score: %w", err)
+	}
+	applied, err := applyReviewJSON(aggregated, ps.InputPO, ps.OutputPO)
+	if err != nil {
+		return nil, fmt.Errorf("apply aggregated review to %s: %w", ps.OutputPO, err)
+	}
+	appliedPath := ""
+	if applied {
+		appliedPath = ps.OutputPO
+	}
+	aggregated.SetReviewPaths(ps.ResultJSON, appliedPath)
+	if err := saveReviewJSON(aggregated, ps.ResultJSON); err != nil {
+		return nil, fmt.Errorf("save aggregated review JSON: %w", err)
+	}
+	log.Infof("aggregated review: score=%d/100 (from %d runs, %d unique issues)",
+		aggregatedScore, len(reviewJSONs), len(aggregated.Issues))
 
 	return &ReviewPostResult{Score: aggregatedScore, Aggregated: aggregated}, nil
 }
