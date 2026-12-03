@@ -84,6 +84,12 @@ func ReportTypos() int {
 	}
 }
 
+// CheckInitialLetterCase returns true when initial letter case checking is enabled.
+func CheckInitialLetterCase() bool {
+	return viper.GetBool("check-po--check-initial-letter-case") ||
+		viper.GetBool("check-commits--check-initial-letter-case")
+}
+
 // AllowObsoleteEntries returns true when obsolete entries should be allowed
 // (e.g. after msgmerge in update flow, which creates obsolete entries by design).
 func AllowObsoleteEntries() bool {

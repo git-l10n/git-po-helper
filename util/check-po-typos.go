@@ -194,7 +194,7 @@ func checkTyposInPoEntry(locale, msgID, msgStr string) ([]string, bool) {
 		return nil, true
 	}
 
-	if initialLetterCaseMismatch(msgID[0], msgStr[0]) {
+	if flag.CheckInitialLetterCase() && initialLetterCaseMismatch(msgID[0], msgStr[0]) {
 		msgs = append(msgs, "initial letter case mismatch")
 	}
 

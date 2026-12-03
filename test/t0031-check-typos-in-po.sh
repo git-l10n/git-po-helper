@@ -329,7 +329,11 @@ test_expect_success "report initial letter case mismatches by severity" '
 	msgstr "Kunde inte lägga till ytterligare attribut"
 	EOF
 
-	git -C workdir $HELPER check-po $POT_NO --report-typos=none po/sv.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_NO --report-typos=error po/sv.po >out 2>&1 &&
+	! grep "initial letter case mismatch" out &&
+	git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case=false --report-typos=error po/sv.po >out 2>&1 &&
+	! grep "initial letter case mismatch" out &&
+	git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case --report-typos=none po/sv.po >out 2>&1 &&
 	! grep "msgid/msgstr pattern check" out &&
 
 	cat >expect <<-\EOF &&
@@ -338,16 +342,26 @@ test_expect_success "report initial letter case mismatches by severity" '
 	 WARNING [sv.po] >> msgstr: Kunde inte lägga till ytterligare attribut
 	 WARNING [sv.po]
 	EOF
-	git -C workdir $HELPER check-po $POT_NO --report-typos=warn po/sv.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case --report-typos=warn po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	grep "^ WARNING " actual >diagnostics &&
 	test_cmp expect diagnostics &&
 
-	test_must_fail git -C workdir $HELPER check-po $POT_NO --report-typos=error po/sv.po >out 2>&1 &&
+	test_must_fail git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case --report-typos=error po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	grep "^ ERROR " actual >diagnostics &&
 	sed "s/^ WARNING / ERROR /" expect >expect-error &&
 	test_cmp expect-error diagnostics
+'
+
+test_expect_success "check-commits also checks initial letter case only on request" '
+	git -C workdir add po/sv.po &&
+	test_tick &&
+	git -C workdir commit -s -m "l10n: update Swedish translation" &&
+	git -C workdir $HELPER check-commits $POT_NO --no-check-filter --report-typos=error HEAD^..HEAD >out 2>&1 &&
+	! grep "initial letter case mismatch" out &&
+	test_must_fail git -C workdir $HELPER check-commits $POT_NO --no-check-filter --check-initial-letter-case --report-typos=error HEAD^..HEAD >out 2>&1 &&
+	test_grep "ERROR.*initial letter case mismatch" out
 '
 
 test_done

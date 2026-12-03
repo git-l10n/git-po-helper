@@ -4,9 +4,30 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/spf13/viper"
 )
 
+func enableInitialLetterCase(t *testing.T) {
+	t.Helper()
+	viper.Set("check-po--check-initial-letter-case", true)
+	t.Cleanup(func() { viper.Set("check-po--check-initial-letter-case", false) })
+}
+
+func TestCheckTyposInPoEntry_InitialLetterCaseDisabled(t *testing.T) {
+	msgs, ok := checkTyposInPoEntry("sv", "unable to open", "Kunde inte öppna")
+	if len(msgs) != 0 || !ok {
+		t.Errorf("unexpected diagnostics with case checking disabled: %q, %t", msgs, ok)
+	}
+	msgs, _ = checkTyposInPoEntry("sv", "use --force", "Använd --forced")
+	want := []string{"mismatched patterns: --force, --forced", ">> msgid: use --force", ">> msgstr: Använd --forced", ""}
+	if !reflect.DeepEqual(msgs, want) {
+		t.Errorf("got %q, want %q", msgs, want)
+	}
+}
+
 func TestCheckTyposInPoEntry_InitialLetterCase(t *testing.T) {
+	enableInitialLetterCase(t)
 	setTestEnv(t, "GITHUB_ACTIONS", "")
 	setTestEnv(t, "GITHUB_EVENT_NAME", "")
 	for _, test := range []struct {
@@ -42,6 +63,7 @@ func TestCheckTyposInPoEntry_InitialLetterCase(t *testing.T) {
 }
 
 func TestCheckTyposInPoEntry_CombinedDiagnostics(t *testing.T) {
+	enableInitialLetterCase(t)
 	msgs, _ := checkTyposInPoEntry("sv", "use --force", "Använd --forced")
 	want := []string{
 		"initial letter case mismatch",
@@ -56,6 +78,7 @@ func TestCheckTyposInPoEntry_CombinedDiagnostics(t *testing.T) {
 }
 
 func TestCheckTyposInPo_PluralInitialLetterCase(t *testing.T) {
+	enableInitialLetterCase(t)
 	po := &GettextPO{Entries: []GettextEntry{{
 		MsgID:       "One file",
 		MsgIDPlural: "several files",
