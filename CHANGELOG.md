@@ -2,6 +2,31 @@
 
 Changes of git-po-helper.
 
+## 0.9.3 (2026-12-03)
+
+### Translation review
+
+* Save review provenance for automated and manual reviews, including the
+  comparison endpoints and input digests. Verify the saved context when
+  reopening a report or resuming an interrupted review.
+* Keep snapshots of successful `agent-test` review runs and aggregate runs
+  with matching review inputs.
+* Check translation entries against the POT, persist the check results,
+  and support reopening reports that contain only obsolete entries.
+* Display review issue severity as P0, P1, or P2.
+
+### PO validation
+
+* Add `--check-initial-letter-case` to `check-po` and `check-commits` to
+  opt in to checking the initial ASCII letter case of translations.
+* Have `update` validate the resulting PO file with `msgfmt`.
+
+### Project maintenance
+
+* Add a security policy and vulnerability reporting instructions
+  (by @B2-muhammed).
+* Harden GitHub Actions workflows and document their maintenance.
+
 ## 0.9.2 (2026-09-28)
 
 ### check-po
