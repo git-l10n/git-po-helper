@@ -113,8 +113,8 @@ func (context *ReviewContext) validate() error {
 		if context.InputFormat != "po" && context.InputFormat != "json" {
 			return fmt.Errorf("invalid review input_format %q", context.InputFormat)
 		}
-		if context.InputFile != ReviewDefaultBase+"-input."+context.InputFormat {
-			return fmt.Errorf("invalid review input_file %q for format %q", context.InputFile, context.InputFormat)
+		if name := context.InputFile; name == "" || name == "." || name == ".." || name != filepath.Base(name) || filepath.IsAbs(name) {
+			return fmt.Errorf("invalid review input_file %q", name)
 		}
 		if !reviewDigestPattern.MatchString(context.InputDigest) {
 			return fmt.Errorf("invalid review input_digest")

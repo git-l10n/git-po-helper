@@ -57,7 +57,7 @@ func TestReviewContextValidateInput(t *testing.T) {
 	context.InputFile, context.InputFormat = filepath.Base(jsonPath), "json"
 	check(context, GetReviewPathSet(dir).InputPO, "")
 	context.InputFormat = "po"
-	check(context, jsonPath, "invalid review input_file")
+	check(context, jsonPath, "")
 	context.InputFormat, context.InputDigest = "json", "sha256:INVALID"
 	check(context, jsonPath, "invalid review input_digest")
 	context.State = ReviewContextPreparing
@@ -122,7 +122,6 @@ func TestReviewContextValidation(t *testing.T) {
 		{"invalid input digest", func(c *ReviewContext) { c.InputDigest = strings.ToUpper(digest) }},
 		{"invalid source digest", func(c *ReviewContext) { c.NewSourceDigest = "sha256:0" }},
 		{"missing source digest", func(c *ReviewContext) { c.NewSourceDigest = "" }},
-		{"mismatched format", func(c *ReviewContext) { c.InputFormat = "po" }},
 		{"unsafe input file", func(c *ReviewContext) { c.InputFile = "../review-input.json" }},
 		{"unsupported input format", func(c *ReviewContext) { c.InputFormat = "xml" }},
 		{"incomplete Git endpoints", func(c *ReviewContext) { c.BaseCommit = strings.Repeat("c", 40) }},

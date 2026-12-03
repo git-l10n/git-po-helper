@@ -36,10 +36,10 @@ func prepareExpectedReviewInput(target *CompareTarget) (reviewInputEntries, erro
 	if err != nil {
 		return nil, fmt.Errorf("read expected review input: %w", err)
 	}
-	return parseReviewInputEntries(data, path)
+	return parseReviewInputEntries(data, path, true)
 }
 
-func parseReviewInputEntries(data []byte, path string) (reviewInputEntries, error) {
+func parseReviewInputEntries(data []byte, path string, useJSON bool) (reviewInputEntries, error) {
 	entries := make(reviewInputEntries)
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
@@ -47,7 +47,7 @@ func parseReviewInputEntries(data []byte, path string) (reviewInputEntries, erro
 	}
 
 	var parsed *GettextJSON
-	if IsReviewJSONPath(path) {
+	if useJSON {
 		// Use the gettext JSON model and its string normalization without
 		// the repair fallback, which can silently discard malformed entries.
 		if err := json.Unmarshal(data, &parsed); err != nil {
@@ -84,8 +84,8 @@ func parseReviewInputEntries(data []byte, path string) (reviewInputEntries, erro
 	return entries, nil
 }
 
-func (expected reviewInputEntries) validate(data []byte, path string) error {
-	actual, err := parseReviewInputEntries(data, path)
+func (expected reviewInputEntries) validate(data []byte, path string, useJSON bool) error {
+	actual, err := parseReviewInputEntries(data, path, useJSON)
 	if err != nil {
 		return err
 	}

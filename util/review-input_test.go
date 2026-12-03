@@ -10,7 +10,7 @@ import (
 func TestReviewInputSemantics(t *testing.T) {
 	const first = "msgctxt \"menu\"\nmsgid \"File\"\nmsgstr \"Datei\"\n"
 	const second = "#, fuzzy\nmsgid \"item\"\nmsgid_plural \"items\"\nmsgstr[0] \"Eintrag\"\nmsgstr[1] \"Einträge\"\n"
-	expected, err := parseReviewInputEntries([]byte(first+"\n"+second), "expected.po")
+	expected, err := parseReviewInputEntries([]byte(first+"\n"+second), "expected.po", false)
 	if err != nil || len(expected) != 2 {
 		t.Fatalf("parse expected entries: %v, %v", expected, err)
 	}
@@ -40,7 +40,7 @@ func TestReviewInputSemantics(t *testing.T) {
 		{"broken JSON", "input.json", strings.TrimSuffix(jsonInput, "}"), false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := expected.validate([]byte(tt.data), tt.path); (err == nil) != tt.valid {
+			if err := expected.validate([]byte(tt.data), tt.path, IsReviewJSONPath(tt.path)); (err == nil) != tt.valid {
 				t.Fatalf("validate() = %v, want success %t", err, tt.valid)
 			}
 		})
@@ -50,15 +50,15 @@ func TestReviewInputSemantics(t *testing.T) {
 func TestReviewInputAdjacentContexts(t *testing.T) {
 	const first = "msgctxt \"menu\"\nmsgid \"File\"\nmsgstr \"\"\n"
 	const second = "msgctxt \"action\"\nmsgid \"File\"\nmsgstr \"Ablegen\"\n"
-	expected, err := parseReviewInputEntries([]byte(first+"\n"+second), "expected.po")
+	expected, err := parseReviewInputEntries([]byte(first+"\n"+second), "expected.po", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := expected.validate([]byte(first+second), "input.po"); err != nil {
+	if err := expected.validate([]byte(first+second), "input.po", false); err != nil {
 		t.Fatalf("valid adjacent entries: %v", err)
 	}
 	missingTranslation := strings.TrimSuffix(first, "msgstr \"\"\n") + second
-	if err := expected.validate([]byte(missingTranslation), "input.po"); err == nil {
+	if err := expected.validate([]byte(missingTranslation), "input.po", false); err == nil {
 		t.Fatal("missing translation matched a declared empty translation")
 	}
 }
@@ -78,10 +78,10 @@ func TestPrepareExpectedReviewInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := expected.validate([]byte(newPO), "review-input.po"); err != nil {
+	if err := expected.validate([]byte(newPO), "review-input.po", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := expected.validate(nil, "review-input.po"); err == nil {
+	if err := expected.validate(nil, "review-input.po", false); err == nil {
 		t.Fatal("empty input matched a changed translation")
 	}
 	expected, err = prepareExpectedReviewInput(&CompareTarget{OldFile: oldPath, NewFile: oldPath})
@@ -93,11 +93,11 @@ func TestPrepareExpectedReviewInput(t *testing.T) {
 		"empty.json": `{"entries":[]}`,
 		"header.po":  "msgid \"\"\nmsgstr \"Language: de\\n\"\n",
 	} {
-		if err := expected.validate([]byte(data), path); err != nil {
+		if err := expected.validate([]byte(data), path, IsReviewJSONPath(path)); err != nil {
 			t.Errorf("empty %s: %v", path, err)
 		}
 	}
-	if err := expected.validate([]byte("malformed"), "review-input.po"); err == nil {
+	if err := expected.validate([]byte("malformed"), "review-input.po", false); err == nil {
 		t.Fatal("malformed PO matched the empty extraction")
 	}
 }

@@ -302,6 +302,16 @@ Historical reports without a context file show `Review context: unavailable`.
 An invalid context, an unfinished binding, or a missing or mismatched input
 also produces a warning. Readable scores and issue statistics remain available.
 
+For the manual review workflow in `po/AGENTS.md`, save the comparison
+context when extracting the input. Once the result files are ready, run
+the report against their directory.
+
+```shell
+git-po-helper compare --json --commit <commit> po/XX.po \
+    --review-context=po/review-context.json -o po/review-input.json
+git-po-helper agent-run review --report po
+```
+
 **Resume or start a new review**
 
 The tool writes a `preparing` context before generating the input and
