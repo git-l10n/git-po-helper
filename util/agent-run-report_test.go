@@ -172,7 +172,7 @@ func TestReviewReportChecks(t *testing.T) {
 			output := captureReviewContextReport(t, report)
 			want := []string{"Review score: 33/100", "Total entries: 1"}
 			if name == "saved" {
-				want = append(want, "missing po/git.pot", "P0: new obsolete entry",
+				want = append(want, "missing po/git.pot", "Issues (Obsolete entries)",
 					`msgctxt: "menu\"path"`, `msgid: "line 1\nline 2"`,
 					`msgid_plural: "lines\n"`, `msgstr[0]: ""`,
 					`msgstr[1]: "translated\t\"lines\""`)
@@ -472,7 +472,7 @@ func TestPrintReviewReportResult_IncludesIssueDetails(t *testing.T) {
 	if err := os.WriteFile(ps.InputPO, []byte(minimalPoWithEntries(2)), 0644); err != nil {
 		t.Fatalf("write po failed: %v", err)
 	}
-	reviewJSON := `{"total_entries":2,"issues":[{"msgid":"bad 1","score":2,"description":"desc2","suggest_msgstr":["fix2"]},{"msgid":"bad 0","score":0,"description":"desc0","suggest_msgstr":["fix0"]},{"msgid":"ok","score":3,"description":"desc3","suggest_msgstr":["fix3"]}]}`
+	reviewJSON := `{"total_entries":2,"issues":[{"msgid":"bad 1","score":2,"description":"desc2","suggest_msgstr":["fix2"]},{"msgid":"bad 0","msgstr":"original","score":0,"description":"desc0","suggest_msgstr":["fix0"]},{"msgid":"ok","score":3,"description":"desc3","suggest_msgstr":["fix3"]}]}`
 	if err := os.WriteFile(ps.ResultJSON, []byte(reviewJSON), 0644); err != nil {
 		t.Fatalf("write review-result.json: %v", err)
 	}
@@ -504,17 +504,16 @@ func TestPrintReviewReportResult_IncludesIssueDetails(t *testing.T) {
 	if !strings.Contains(output, "Issues (P0/P1/P2)") || strings.Contains(output, "### ") {
 		t.Fatalf("expected plain issues section title without '#', got: %s", output)
 	}
-	if !strings.Contains(output, `  1. "bad 0"`) || !strings.Contains(output, `  2. "bad 1"`) {
-		t.Fatalf("expected indented ordered list titles as quoted msgid, got: %s", output)
+	if !strings.Contains(output, "  1. desc0\n") || !strings.Contains(output, "  2. desc2\n") {
+		t.Fatalf("expected numbered descriptions, got: %s", output)
 	}
-	if !strings.Contains(output, "- Severity: P0") || !strings.Contains(output, "- Severity: P2") {
-		t.Fatalf("expected Severity as first sub-item, got: %s", output)
+	if !strings.Contains(output, "     - `severity: P0`") || !strings.Contains(output, "     - `severity: P2`") {
+		t.Fatalf("expected severity as a sub-item, got: %s", output)
 	}
-	if !strings.Contains(output, "description: desc0") ||
-		!strings.Contains(output, `suggest-msgstr: "fix0"`) {
+	if !strings.Contains(output, "     - `msgid: \"bad 0\"`\n     - `msgstr: \"original\"`\n     - `suggest_msgstr: \"fix0\"`") {
 		t.Fatalf("expected score<3 issue details in output, got: %s", output)
 	}
-	if strings.Contains(output, `  1. "ok"`) || strings.Contains(output, `suggest-msgstr: "fix3"`) {
+	if strings.Contains(output, "desc3") || strings.Contains(output, `suggest_msgstr: "fix3"`) {
 		t.Fatalf("did not expect score=3 issue in details, got: %s", output)
 	}
 }

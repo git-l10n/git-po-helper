@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/tidwall/gjson"
@@ -446,12 +445,40 @@ func PrintReviewReportResult(r *ReviewResult) {
 	if r == nil {
 		return
 	}
-	defer printSavedReviewChecks(r.Context)
+	var checks *ReviewChecks
+	if r.Context != nil {
+		checks = r.Context.Checks
+	}
+	var nonAuthoritative, obsolete []ReviewRisk
+	if checks != nil {
+		for _, risk := range checks.Risks {
+			if risk.Reason == ReviewRiskObsolete {
+				obsolete = append(obsolete, risk)
+			} else {
+				nonAuthoritative = append(nonAuthoritative, risk)
+			}
+		}
+	}
+	defer func() {
+		printReviewCheckStatus(checks)
+		printReviewRiskSection("Non-authoritative entries", "Missing from `po/git.pot`. May be unrelated.", nonAuthoritative)
+		printReviewRiskSection("Obsolete entries", "New obsolete entry. May be unrelated.", obsolete)
+	}()
+	printRiskCounts := func() {
+		if len(nonAuthoritative) > 0 {
+			printMarkdownReviewBullet("Critical (non-authoritative entries)", fmt.Sprint(len(nonAuthoritative)))
+		}
+		if len(obsolete) > 0 {
+			printMarkdownReviewBullet("Critical (obsolete entries)", fmt.Sprint(len(obsolete)))
+		}
+	}
 	if r.Context.checksOnly() {
 		fmt.Println("🔍 Review Report")
 		fmt.Println()
 		printReviewContext(r.Context)
 		printMarkdownReviewBullet("Total entries", "0")
+		fmt.Println()
+		printRiskCounts()
 		return
 	}
 	score, errScore := r.GetScore()
@@ -484,6 +511,7 @@ func PrintReviewReportResult(r *ReviewResult) {
 	critical, _ := r.GetCriticalCount()
 	major, _ := r.GetMajorCount()
 	minor, _ := r.GetMinorCount()
+	printRiskCounts()
 	printMarkdownReviewBullet(fmt.Sprintf("Critical (%s)", ReviewIssueSeverityLabel(ReviewIssueScoreCritical)), fmt.Sprintf("%d", critical))
 	printMarkdownReviewBullet(fmt.Sprintf("Major (%s)", ReviewIssueSeverityLabel(ReviewIssueScoreMajor)), fmt.Sprintf("%d", major))
 	printMarkdownReviewBullet(fmt.Sprintf("Minor (%s)", ReviewIssueSeverityLabel(ReviewIssueScoreMinor)), fmt.Sprintf("%d", minor))
@@ -495,33 +523,77 @@ func PrintReviewReportResult(r *ReviewResult) {
 	reportFile, _ := r.GetReportFile()
 	if reportFile != "" {
 		printMarkdownReviewBullet("Report JSON", reportFile)
-		printReviewIssueDetails(r)
-		fmt.Println()
-		for _, ln := range wrapPlainParagraph("For full review details, see the report JSON file", reviewReportWrapWidth) {
-			fmt.Println(ln)
+	}
+	printReviewIssueDetails(r)
+	fmt.Println()
+}
+
+func printReviewRiskSection(title, description string, risks []ReviewRisk) {
+	if len(risks) == 0 {
+		return
+	}
+	fmt.Printf("\n⚠️ Issues (%s)\n\n", title)
+	for index, risk := range risks {
+		marker := fmt.Sprintf("%s%d. ", reviewReportListIndent, index+1)
+		fmt.Println(marker + description)
+		fields := append([]string{formatReviewRiskField("msgid", risk.MsgID)}, reviewRiskFields(risk)...)
+		for _, field := range fields {
+			fmt.Printf("%s- %s\n", strings.Repeat(" ", len(marker)), field)
 		}
 		fmt.Println()
 	}
 }
 
-func printSavedReviewChecks(context *ReviewContext) {
-	if context == nil {
-		printReviewChecks(nil)
-		return
+func formatReviewRiskField(label, value string) string {
+	return formatReviewField(label, strconv.Quote(poUnescape(value)))
+}
+
+func formatReviewField(label, value string) string {
+	field := label + ": " + value
+	if !strings.Contains(field, "`") {
+		return "`" + field + "`"
 	}
-	printReviewChecks(context.Checks)
+	fence := "``"
+	for strings.Contains(field, fence) {
+		fence += "`"
+	}
+	return fence + " " + field + " " + fence
+}
+
+func reviewRiskFields(risk ReviewRisk) []string {
+	var fields []string
+	if risk.MsgCtxt != nil {
+		fields = append(fields, formatReviewRiskField("msgctxt", *risk.MsgCtxt))
+	}
+	if risk.MsgIDPlural != "" {
+		fields = append(fields, formatReviewRiskField("msgid_plural", risk.MsgIDPlural))
+	}
+	for index, form := range risk.MsgStr {
+		label := "msgstr"
+		if risk.MsgIDPlural != "" {
+			label = fmt.Sprintf("msgstr[%d]", index)
+		}
+		fields = append(fields, formatReviewRiskField(label, form))
+	}
+	return fields
 }
 
 func printReviewChecks(checks *ReviewChecks) {
+	printReviewCheckStatus(checks)
+	if checks != nil {
+		for _, risk := range checks.Risks {
+			printReviewRisk(risk)
+		}
+	}
+}
+
+func printReviewCheckStatus(checks *ReviewChecks) {
 	if checks == nil {
 		printMarkdownReviewBullet("Translation checks", "no saved check results")
 		return
 	}
 	if checks.Warning != "" {
 		printMarkdownReviewBullet("Warning", checks.Warning)
-	}
-	for _, risk := range checks.Risks {
-		printReviewRisk(risk)
 	}
 }
 
@@ -625,26 +697,21 @@ func printReviewIssueDetails(r *ReviewResult) {
 	fmt.Println()
 	for i, issue := range issues {
 		marker := fmt.Sprintf("%s%d. ", reviewReportListIndent, i+1)
-		subIndent := strings.Repeat(" ", utf8.RuneCountInString(marker))
-		cont := subIndent + "  "
-		title := strconv.Quote(issue.MsgID)
-		for _, ln := range wrapPrefixValue(marker, cont, title, reviewReportWrapWidth) {
+		subIndent := strings.Repeat(" ", len(marker))
+		description := issue.Description
+		if strings.TrimSpace(description) == "" {
+			description = "Translation issue."
+		}
+		for _, ln := range wrapPrefixValue(marker, subIndent, description, reviewReportWrapWidth) {
 			fmt.Println(ln)
 		}
-		for _, ln := range wrapPrefixValue(subIndent+"- Severity: ", cont, ReviewIssueSeverityLabel(issue.Score), reviewReportWrapWidth) {
-			fmt.Println(ln)
-		}
-		for _, ln := range wrapPrefixValue(subIndent+"- description: ", cont, issue.Description, reviewReportWrapWidth) {
-			fmt.Println(ln)
-		}
+		fmt.Println(subIndent + "- " + formatReviewField("severity", ReviewIssueSeverityLabel(issue.Score)))
+		fmt.Println(subIndent + "- " + formatReviewField("msgid", strconv.Quote(issue.MsgID)))
 		if issue.MsgIDPlural != "" {
-			for _, ln := range wrapPrefixValue(subIndent+"- msgid-plural: ", cont, strconv.Quote(issue.MsgIDPlural), reviewReportWrapWidth) {
-				fmt.Println(ln)
-			}
+			fmt.Println(subIndent + "- " + formatReviewField("msgid_plural", strconv.Quote(issue.MsgIDPlural)))
 		}
-		for _, ln := range wrapPrefixValue(subIndent+"- suggest-msgstr: ", cont, formatMsgstrForDisplay(issue.SuggestMsgstr), reviewReportWrapWidth) {
-			fmt.Println(ln)
-		}
+		fmt.Println(subIndent + "- " + formatReviewField("msgstr", formatMsgstrForDisplay(issue.MsgStr)))
+		fmt.Println(subIndent + "- " + formatReviewField("suggest_msgstr", formatMsgstrForDisplay(issue.SuggestMsgstr)))
 		if i < len(issues)-1 {
 			fmt.Println()
 		}
@@ -652,15 +719,12 @@ func printReviewIssueDetails(r *ReviewResult) {
 }
 
 func formatMsgstrForDisplay(msgstr []string) string {
-	if len(msgstr) == 0 {
-		return "(empty)"
-	}
 	if len(msgstr) == 1 {
-		return fmt.Sprintf("%q", msgstr[0])
+		return strconv.Quote(msgstr[0])
 	}
 	parts := make([]string, 0, len(msgstr))
-	for i, s := range msgstr {
-		parts = append(parts, fmt.Sprintf("[%d]=%q", i, s))
+	for _, s := range msgstr {
+		parts = append(parts, strconv.Quote(s))
 	}
-	return strings.Join(parts, ", ")
+	return "[" + strings.Join(parts, ", ") + "]"
 }

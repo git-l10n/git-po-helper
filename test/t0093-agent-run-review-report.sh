@@ -124,11 +124,25 @@ test_expect_success "historical review uses the working tree POT and saves its r
 	rm review-repo/po/review-input.po review-repo/po/review-result.json review-repo/po/review-output.po &&
 	git -C review-repo $HELPER agent-run review --agent mock \
 		--range original-base..reviewed-head po/de.po >with-pot &&
-	grep -F "P0: entry absent from authoritative po/git.pot" with-pot &&
+	grep -F "Issues (Non-authoritative entries)" with-pot &&
 	grep -F "msgstr: \"Datei\"" with-pot &&
 	rm review-repo/po/git.pot &&
 	git -C review-repo $HELPER agent-run review --report po >saved-pot &&
-	grep -F "P0: entry absent from authoritative po/git.pot" saved-pot
+	grep -Fx "  - Critical (non-authoritative entries): 1" saved-pot &&
+	! grep -F "Critical (obsolete entries):" saved-pot &&
+	grep -Fx "  - Critical (P0): 0" saved-pot &&
+	grep -Fx "  - Major (P1): 1" saved-pot &&
+	sed -n "/^⚠️ /p" saved-pot >actual-sections &&
+	cat >expected-sections <<-EOF &&
+	⚠️ Issues (P0/P1/P2)
+	⚠️ Issues (Non-authoritative entries)
+	EOF
+	test_cmp expected-sections actual-sections &&
+	! grep -F "For full review details" saved-pot &&
+	! grep -F "P0: entry absent from authoritative po/git.pot" saved-pot &&
+	grep -Fx "  1. Missing from \`po/git.pot\`. May be unrelated." saved-pot &&
+	grep -Fx "     - \`msgid: \"File\"\`" saved-pot &&
+	grep -Fx "     - \`msgstr: \"Datei\"\`" saved-pot
 '
 
 test_expect_success "legacy review artifacts are reopened without backfilling checks" '
@@ -203,8 +217,13 @@ test_expect_success "reviewing only obsolete additions saves a report without ru
 			git $HELPER agent-run review --report po >current &&
 			git $HELPER agent-run report po >legacy &&
 			test_cmp current legacy &&
-			grep -F "msgid: \"Obsolete source\"" current &&
-			grep -F "msgstr: \"Obsolete translation\"" current &&
+			! grep -F "Critical (non-authoritative entries):" current &&
+			grep -Fx "  - Critical (obsolete entries): 1" current &&
+			grep -Fx "⚠️ Issues (Obsolete entries)" current &&
+			! grep -F "P0: new obsolete entry" current &&
+			grep -Fx "  1. New obsolete entry. May be unrelated." current &&
+			grep -Fx "     - \`msgid: \"Obsolete source\"\`" current &&
+			grep -Fx "     - \`msgstr: \"Obsolete translation\"\`" current &&
 			! grep -F "Review score" current &&
 			echo tampered >po/review-input.po &&
 			test_must_fail git $HELPER agent-run review --report po >bad 2>bad-errors &&
