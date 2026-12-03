@@ -193,14 +193,21 @@ func readReviewInput(path string) ([]byte, error) {
 // LoadReviewContext reads and validates a sidecar. A missing sidecar is
 // reported through an error matching os.ErrNotExist.
 func LoadReviewContext(path string) (*ReviewContext, error) {
-	data, err := os.ReadFile(path)
+	info, err := os.Stat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
-				return nil, fmt.Errorf("read review context: %v", err)
+				return nil, fmt.Errorf("access review context: %v", err)
 			}
 		}
 		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("review context %q is not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read review context: %v", err)
 	}
 	var context ReviewContext
 	if err := json.Unmarshal(data, &context); err != nil {

@@ -3,6 +3,7 @@ package util
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -383,6 +384,18 @@ func GetReviewReport(pathName string) (*ReviewResult, error) {
 		appliedFile = ps.OutputPO
 	}
 	review.SetReviewPaths(jsonFile, appliedFile)
+	context, err := LoadReviewContext(ps.ContextJSON)
+	if err == nil {
+		err = context.ValidateInput(ps.InputPO)
+		if err == nil {
+			review.Context = context
+		}
+	} else if errors.Is(err, os.ErrNotExist) {
+		return review, nil
+	}
+	if err != nil {
+		log.Warnf("Review context unavailable (%s): %v", ps.ContextJSON, err)
+	}
 	return review, nil
 }
 
@@ -412,6 +425,8 @@ func PrintReviewReportResult(r *ReviewResult) {
 
 	fmt.Println("🔍 Review Report")
 	fmt.Println()
+	printReviewContext(r.Context)
+	fmt.Println()
 	printMarkdownReviewBullet("Review score", fmt.Sprintf("%d/100", score))
 	printMarkdownReviewBullet("Total entries", fmt.Sprintf("%d", totalEntries))
 	printMarkdownReviewBullet("Perfect (no issue)", fmt.Sprintf("%d", r.PerfectCount()))
@@ -438,6 +453,53 @@ func PrintReviewReportResult(r *ReviewResult) {
 		}
 		fmt.Println()
 	}
+}
+
+func printReviewContext(context *ReviewContext) {
+	if context == nil {
+		printMarkdownReviewBullet("Review context", "unavailable")
+		return
+	}
+	if context.BaseCommit == "" || context.OldFile != context.NewFile {
+		printMarkdownReviewBullet("Old file", context.OldFile)
+		printMarkdownReviewBullet("New file", context.NewFile)
+	} else {
+		printMarkdownReviewBullet("Review file", context.NewFile)
+	}
+	if context.BaseCommit != "" {
+		headRevision := context.NewRevision
+		if headRevision == "" {
+			headRevision = "WORKTREE"
+		}
+		printMarkdownReviewBullet("Review range", context.OldRevision+".."+headRevision)
+		printMarkdownReviewBullet("Base commit", formatReviewCommit(context.BaseCommit, context.OldRevision))
+		printMarkdownReviewBullet("Head commit", formatReviewCommit(context.HeadCommit, context.NewRevision))
+	}
+	printMarkdownReviewBullet("Commits", fmt.Sprint(len(context.Commits)))
+	for _, commit := range context.Commits {
+		prefix := reviewReportListIndent + "  - "
+		for _, line := range wrapPrefixValue(prefix, reviewReportListIndent+"    ", formatReviewCommit(commit.Hash, "")+" "+commit.Subject, reviewReportWrapWidth) {
+			fmt.Println(line)
+		}
+	}
+	if context.UncommittedChanges != nil {
+		status := "no"
+		if *context.UncommittedChanges {
+			status = "yes"
+		}
+		printMarkdownReviewBullet("Uncommitted changes", status)
+	}
+}
+
+func formatReviewCommit(hash, revision string) string {
+	short := hash
+	if len(short) > 12 {
+		short = short[:12]
+	}
+	if revision != "" && revision != hash {
+		return short + " (" + revision + ")"
+	}
+	return short
 }
 
 func printReviewIssueDetails(r *ReviewResult) {

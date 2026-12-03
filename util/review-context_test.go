@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -177,6 +178,20 @@ func TestReviewContextIOErrors(t *testing.T) {
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 2 {
 		t.Fatalf("write failure left a temporary file: %v, %v", files, err)
+	}
+}
+
+func TestReviewContextRejectsNamedPipe(t *testing.T) {
+	mkfifo, err := exec.LookPath("mkfifo")
+	if err != nil {
+		t.Skip("mkfifo unavailable")
+	}
+	path := filepath.Join(t.TempDir(), "review-context.json")
+	if out, err := exec.Command(mkfifo, path).CombinedOutput(); err != nil {
+		t.Fatalf("create named pipe: %v: %s", err, out)
+	}
+	if _, err := LoadReviewContext(path); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("named pipe context error = %v", err)
 	}
 }
 

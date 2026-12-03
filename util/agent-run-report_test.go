@@ -4,10 +4,137 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 )
+
+func TestGetReviewReportContext(t *testing.T) {
+	for _, name := range []string{"bound", "two-file", "missing", "corrupt", "unreadable", "preparing", "digest mismatch", "only output", "prefer json"} {
+		t.Run(name, func(t *testing.T) {
+			ps := GetReviewPathSet(t.TempDir())
+			input := []byte(minimalPoWithEntries(2))
+			write := func(path string, data []byte) {
+				t.Helper()
+				if err := os.WriteFile(path, data, 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(ps.InputPO, input)
+			write(ps.ResultJSON, []byte(`{"total_entries":2,"issues":[]}`))
+			base, head := strings.Repeat("a", 40), strings.Repeat("b", 40)
+			changed := true
+			context := &ReviewContext{
+				OldFile: "po/zh_CN.po", NewFile: "po/zh_CN.po", OldRevision: "v2.52.0",
+				BaseCommit: base, HeadCommit: head, UncommittedChanges: &changed,
+				NewSourceDigest: reviewDigest([]byte("working source")),
+				Commits:         []ReviewCommit{{Hash: head, Subject: strings.Repeat("long subject ", 10) + "end"}},
+				State:           ReviewContextBound, InputFile: filepath.Base(ps.InputPO),
+				InputFormat: "po", InputDigest: reviewDigest(input),
+			}
+			switch name {
+			case "two-file":
+				context.OldFile, context.NewFile = "old.po", "new.po"
+				context.OldRevision, context.BaseCommit, context.HeadCommit = "", "", ""
+				context.UncommittedChanges, context.Commits = nil, nil
+				context.OldSourceDigest = ReviewSourceMissing
+			case "preparing":
+				context.State = ReviewContextPreparing
+				context.InputFile, context.InputFormat, context.InputDigest = "", "", ""
+			case "digest mismatch":
+				write(ps.InputPO, append([]byte("# additional comment\n"), input...))
+			case "only output":
+				if err := os.Rename(ps.InputPO, ps.OutputPO); err != nil {
+					t.Fatal(err)
+				}
+			case "prefer json":
+				write(filepath.Join(ps.BaseDir, "review-input.json"), []byte(minimalGettextJSONWithEntries(2)))
+			}
+			switch name {
+			case "missing":
+			case "corrupt":
+				write(ps.ContextJSON, []byte("{"))
+			case "unreadable":
+				if err := os.Mkdir(ps.ContextJSON, 0755); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := SaveReviewContext(ps.ContextJSON, context); err != nil {
+					t.Fatal(err)
+				}
+			}
+			logger := log.StandardLogger()
+			hooks := logger.ReplaceHooks(make(log.LevelHooks))
+			t.Cleanup(func() { logger.ReplaceHooks(hooks) })
+			hook := logtest.NewLocal(logger)
+			result, err := GetReviewReport(ps.BaseDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			warned := false
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == log.WarnLevel && strings.Contains(entry.Message, ps.ContextJSON) {
+					warned = true
+				}
+			}
+			valid := name == "bound" || name == "two-file"
+			if (result.Context != nil) != valid || warned != (!valid && name != "missing") {
+				t.Fatalf("unexpected context or warning: context = %+v, warned = %t", result.Context, warned)
+			}
+
+			output := captureReviewContextReport(t, result)
+			fields := []string{"Review context: unavailable"}
+			switch name {
+			case "bound":
+				fields = []string{"Review file: po/zh_CN.po", "Review range: v2.52.0..WORKTREE",
+					"Base commit: aaaaaaaaaaaa (v2.52.0)", "Head commit: bbbbbbbbbbbb",
+					"Commits: 1", "    - bbbbbbbbbbbb long subject", "\n      end", "Uncommitted changes: yes"}
+			case "two-file":
+				fields = []string{"Old file: old.po", "New file: new.po", "Commits: 0"}
+				for _, label := range []string{"Review range:", "Base commit:", "Head commit:", "Uncommitted changes:"} {
+					if strings.Contains(output, label) {
+						t.Errorf("unexpected Git field %q in two-file report", label)
+					}
+				}
+			}
+			scoreAt := strings.Index(output, "Review score: 100/100")
+			if scoreAt == -1 || !strings.Contains(output, "Total entries: 2") {
+				t.Fatalf("report stats are missing: %s", output)
+			}
+			for _, field := range fields {
+				at := strings.Index(output, field)
+				if at < len("🔍 Review Report") || at >= scoreAt {
+					t.Errorf("%q missing before score: %s", field, output)
+				}
+			}
+		})
+	}
+}
+
+func captureReviewContextReport(t *testing.T, result *ReviewResult) string {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	stdout := os.Stdout
+	defer func() { os.Stdout = stdout }()
+	os.Stdout = writer
+	PrintReviewReportResult(result)
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if _, err := output.ReadFrom(reader); err != nil {
+		t.Fatal(err)
+	}
+	return output.String()
+}
 
 func TestCountReviewIssueScores(t *testing.T) {
 	review := &ReviewResult{
