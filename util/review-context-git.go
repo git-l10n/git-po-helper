@@ -76,7 +76,7 @@ func reviewRevisionSourceDigest(revision, file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return reviewSourceDigest([]byte(data)), nil
+	return reviewDigest([]byte(data)), nil
 }
 
 func reviewGit(args ...string) (string, error) {

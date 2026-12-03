@@ -10,7 +10,7 @@ import (
 	"regexp"
 )
 
-func reviewSourceDigest(data []byte) string {
+func reviewDigest(data []byte) string {
 	return fmt.Sprintf("sha256:%x", sha256.Sum256(data))
 }
 
@@ -31,7 +31,7 @@ func readReviewSourceDigest(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read review source %q: %w", path, err)
 	}
-	return reviewSourceDigest(data), nil
+	return reviewDigest(data), nil
 }
 
 // prepareReviewSourceContext freezes a review target and captures its source
@@ -150,6 +150,34 @@ func (context *ReviewContext) validateSources() error {
 		}
 	} else if context.UncommittedChanges != nil || context.OldSourceDigest != "" || context.NewSourceDigest != "" {
 		return fmt.Errorf("commit-range review context includes working file metadata")
+	}
+	return nil
+}
+
+// ValidateInput checks that the selected input matches a bound context.
+func (context *ReviewContext) ValidateInput(path string) error {
+	if err := context.validate(); err != nil {
+		return err
+	}
+	if context.State != ReviewContextBound {
+		return fmt.Errorf("review context state %q has no input binding", context.State)
+	}
+	if name := filepath.Base(path); name != context.InputFile {
+		return fmt.Errorf("selected review input %q does not match bound input %q", name, context.InputFile)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("access review input %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("review input %q is not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read review input %q: %w", path, err)
+	}
+	if reviewDigest(data) != context.InputDigest {
+		return fmt.Errorf("review input digest does not match %q", path)
 	}
 	return nil
 }

@@ -10,6 +10,60 @@ import (
 	"testing"
 )
 
+func TestReviewContextValidateInput(t *testing.T) {
+	const digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+	dir := t.TempDir()
+	po := filepath.Join(dir, "review-input.po")
+	jsonPath := filepath.Join(dir, "review-input.json")
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	context := ReviewContext{
+		State: ReviewContextBound, OldFile: "old.po", NewFile: "new.po",
+		OldSourceDigest: ReviewSourceMissing, NewSourceDigest: reviewDigest([]byte("source")),
+		InputFile: filepath.Base(po), InputFormat: "po", InputDigest: digest,
+	}
+	check := func(context ReviewContext, path, want string) {
+		t.Helper()
+		err := context.ValidateInput(path)
+		if want == "" {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("ValidateInput(%q) = %v, want %q", path, err, want)
+		}
+	}
+
+	check(context, po, "access review input")
+	if err := os.Mkdir(po, 0700); err != nil {
+		t.Fatal(err)
+	}
+	check(context, po, "not a regular file")
+	if err := os.Remove(po); err != nil {
+		t.Fatal(err)
+	}
+	write(po, "abc")
+	check(context, GetReviewPathSet(dir).InputPO, "")
+	write(po, "abc\n")
+	check(context, po, "digest does not match")
+
+	write(jsonPath, "abc")
+	check(context, GetReviewPathSet(dir).InputPO, "does not match bound input")
+	context.InputFile, context.InputFormat = filepath.Base(jsonPath), "json"
+	check(context, GetReviewPathSet(dir).InputPO, "")
+	context.InputFormat = "po"
+	check(context, jsonPath, "invalid review input_file")
+	context.InputFormat, context.InputDigest = "json", "sha256:INVALID"
+	check(context, jsonPath, "invalid review input_digest")
+	context.State = ReviewContextPreparing
+	context.InputFile, context.InputFormat, context.InputDigest = "", "", ""
+	check(context, jsonPath, "has no input binding")
+}
+
 func TestReviewContextRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	paths := GetReviewPathSet(filepath.Join(dir, "zh_CN.po"))

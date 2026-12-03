@@ -91,7 +91,7 @@ func TestGitReviewContext(t *testing.T) {
 			if tc.newRevision == "" {
 				changed := false
 				want.UncommittedChanges = &changed
-				want.NewSourceDigest = reviewSourceDigest([]byte("three"))
+				want.NewSourceDigest = reviewDigest([]byte("three"))
 			}
 			if !reflect.DeepEqual(context, want) {
 				t.Fatalf("got %+v, want %+v", context, want)
@@ -161,13 +161,13 @@ func TestGitReviewContext(t *testing.T) {
 		}
 	}
 	write(other, "only another file changed")
-	assertWorktree(file, reviewSourceDigest([]byte("three")), false)
+	assertWorktree(file, reviewDigest([]byte("three")), false)
 	write(file, "unstaged")
-	assertWorktree(file, reviewSourceDigest([]byte("unstaged")), true)
+	assertWorktree(file, reviewDigest([]byte("unstaged")), true)
 	git("add", file)
-	assertWorktree(file, reviewSourceDigest([]byte("unstaged")), true)
+	assertWorktree(file, reviewDigest([]byte("unstaged")), true)
 	write(file, "three")
-	assertWorktree(file, reviewSourceDigest([]byte("three")), false)
+	assertWorktree(file, reviewDigest([]byte("three")), false)
 	untracked := filepath.Join(dir, "untracked.po")
 	assertWorktree(untracked, ReviewSourceMissing, false)
 	write(untracked, "")
@@ -203,7 +203,7 @@ func TestTwoFileReviewSourceContext(t *testing.T) {
 	if fixed == target || *fixed != *target ||
 		context.OldFile != oldFile || context.NewFile != newFile ||
 		context.UncommittedChanges != nil || context.BaseCommit != "" || context.HeadCommit != "" ||
-		context.OldSourceDigest != reviewSourceDigest([]byte("old")) || context.NewSourceDigest != ReviewSourceMissing {
+		context.OldSourceDigest != reviewDigest([]byte("old")) || context.NewSourceDigest != ReviewSourceMissing {
 		t.Fatalf("unexpected two-file context: %+v", context)
 	}
 	if err := os.Symlink(filepath.Join(dir, "missing"), newFile); err != nil {
