@@ -148,14 +148,13 @@ func (f *FileRevision) Cleanup() {
 // non-absolute file is returned normalized with slash separators (the path is used as-is
 // for object/commit operations such as git check-attr --source).
 func GetRepoRelPath(file string) (string, error) {
-	file = strings.TrimSpace(file)
-	if file == "" {
+	if strings.TrimSpace(file) == "" {
 		return "", fmt.Errorf("file path is empty")
 	}
 	if err := repository.RequireOpened(); err != nil {
 		return "", err
 	}
-	workDir := strings.TrimSpace(repository.WorkDir())
+	workDir := repository.WorkDir()
 	if workDir == "" {
 		if filepath.IsAbs(file) {
 			return "", fmt.Errorf("bare repository has no work tree: cannot use absolute path %q as a repository-relative path", file)
@@ -185,7 +184,7 @@ func GetRepoRelPath(file string) (string, error) {
 	}
 
 	rel, err := filepath.Rel(absWork, absJoined)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("%w: %s", ErrOutsideWorktree, file)
 	}
 	return filepath.ToSlash(rel), nil

@@ -3,6 +3,7 @@ package util
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -239,18 +240,29 @@ func loadReviewJSONFromFile(jsonFile string) (*ReviewResult, error) {
 // or (nil, nil) when no aggregation needed (no batch files or result JSON is newer).
 func AggregateReviewBatches(ps ReviewPathSet) error {
 	resultJSONFile := ps.ResultJSON
-	dir := filepath.Dir(resultJSONFile)
+	resultPath, err := filepath.Abs(resultJSONFile)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(resultPath)
 	base := strings.TrimSuffix(filepath.Base(resultJSONFile), ".json")
 	pattern := filepath.Join(dir, base+"-*.json")
 	matches, err := filepath.Glob(pattern)
 	if err != nil {
 		return fmt.Errorf("glob %s: %w", pattern, err)
 	}
-	// Filter to only *-result-<N>.json (exclude review-result.json itself)
+	// Explicit input and context filenames can match the batch glob.
+	inputPath, err := filepath.Abs(ps.InputPO)
+	if err != nil {
+		return err
+	}
+	contextPath, err := filepath.Abs(ps.ContextJSON)
+	if err != nil {
+		return err
+	}
 	var batchMatches []string
 	for _, m := range matches {
-		name := filepath.Base(m)
-		if name != filepath.Base(resultJSONFile) && strings.HasPrefix(name, base+"-") {
+		if m != inputPath && m != contextPath {
 			batchMatches = append(batchMatches, m)
 		}
 	}
@@ -348,8 +360,39 @@ func ApplyReviewFromResultJSON(ps ReviewPathSet) (bool, error) {
 // Input/output may be gettext JSON or PO (.json preferred when both exist).
 // Returns *ReviewResult with Score, CriticalCount, MajorCount, MinorCount, ReportFile, AppliedFile set.
 func GetReviewReport(pathName string) (*ReviewResult, error) {
-	ps := GetReviewPathSet(pathName)
+	return getReviewReport(GetReviewPathSet(pathName), false)
+}
 
+// GetReviewReportWithContext reads the context from an explicit path.
+func GetReviewReportWithContext(pathName, contextPath string) (*ReviewResult, error) {
+	ps := GetReviewPathSet(pathName)
+	ps.ContextJSON = contextPath
+	return getReviewReport(ps, true)
+}
+
+func getReviewReport(ps ReviewPathSet, useBoundInput bool) (*ReviewResult, error) {
+	context, contextErr := LoadReviewContext(ps.ContextJSON)
+	if contextErr == nil {
+		input := ps.InputPO
+		if useBoundInput && context.State == ReviewContextBound {
+			input = filepath.Join(ps.BaseDir, context.InputFile)
+		}
+		contextErr = context.ValidateInput(input)
+		if contextErr == nil {
+			ps.InputPO = input
+			ps.OutputPO = resolveReviewL10nFile(ps.BaseDir, ps.BaseName+"-output", "."+context.InputFormat)
+		}
+	}
+
+	for _, source := range []string{ps.InputPO, ps.ContextJSON} {
+		if info, err := os.Stat(source); err == nil {
+			for _, dest := range []string{ps.ResultJSON, ps.OutputPO} {
+				if destInfo, err := os.Stat(dest); err == nil && os.SameFile(info, destInfo) {
+					return nil, fmt.Errorf("review report output %q conflicts with %q", dest, source)
+				}
+			}
+		}
+	}
 	if err := AggregateReviewBatches(ps); err != nil {
 		return nil, err
 	}
@@ -383,6 +426,11 @@ func GetReviewReport(pathName string) (*ReviewResult, error) {
 		appliedFile = ps.OutputPO
 	}
 	review.SetReviewPaths(jsonFile, appliedFile)
+	if contextErr == nil {
+		review.Context = context
+	} else if context != nil || !errors.Is(contextErr, os.ErrNotExist) {
+		log.Warnf("Review context unavailable (%s): %v", ps.ContextJSON, contextErr)
+	}
 	return review, nil
 }
 
@@ -412,6 +460,8 @@ func PrintReviewReportResult(r *ReviewResult) {
 
 	fmt.Println("🔍 Review Report")
 	fmt.Println()
+	printReviewContext(r.Context)
+	fmt.Println()
 	printMarkdownReviewBullet("Review score", fmt.Sprintf("%d/100", score))
 	printMarkdownReviewBullet("Total entries", fmt.Sprintf("%d", totalEntries))
 	printMarkdownReviewBullet("Perfect (no issue)", fmt.Sprintf("%d", r.PerfectCount()))
@@ -438,6 +488,53 @@ func PrintReviewReportResult(r *ReviewResult) {
 		}
 		fmt.Println()
 	}
+}
+
+func printReviewContext(context *ReviewContext) {
+	if context == nil {
+		printMarkdownReviewBullet("Review context", "unavailable")
+		return
+	}
+	if context.BaseCommit == "" || context.OldFile != context.NewFile {
+		printMarkdownReviewBullet("Old file", context.OldFile)
+		printMarkdownReviewBullet("New file", context.NewFile)
+	} else {
+		printMarkdownReviewBullet("Review file", context.NewFile)
+	}
+	if context.BaseCommit != "" {
+		headRevision := context.NewRevision
+		if headRevision == "" {
+			headRevision = "WORKTREE"
+		}
+		printMarkdownReviewBullet("Review range", context.OldRevision+".."+headRevision)
+		printMarkdownReviewBullet("Base commit", formatReviewCommit(context.BaseCommit, context.OldRevision))
+		printMarkdownReviewBullet("Head commit", formatReviewCommit(context.HeadCommit, context.NewRevision))
+	}
+	printMarkdownReviewBullet("Commits", fmt.Sprint(len(context.Commits)))
+	for _, commit := range context.Commits {
+		prefix := reviewReportListIndent + "  - "
+		for _, line := range wrapPrefixValue(prefix, reviewReportListIndent+"    ", formatReviewCommit(commit.Hash, "")+" "+commit.Subject, reviewReportWrapWidth) {
+			fmt.Println(line)
+		}
+	}
+	if context.UncommittedChanges != nil {
+		status := "no"
+		if *context.UncommittedChanges {
+			status = "yes"
+		}
+		printMarkdownReviewBullet("Uncommitted changes", status)
+	}
+}
+
+func formatReviewCommit(hash, revision string) string {
+	short := hash
+	if len(short) > 12 {
+		short = short[:12]
+	}
+	if revision != "" && revision != hash {
+		return short + " (" + revision + ")"
+	}
+	return short
 }
 
 func printReviewIssueDetails(r *ReviewResult) {

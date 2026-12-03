@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/git-l10n/git-po-helper/config"
 	log "github.com/sirupsen/logrus"
@@ -43,26 +44,72 @@ func CmdAgentTestReview(agentName string, target *CompareTarget, runs int, skipC
 }
 
 // cleanReviewOutputFilesForTest removes all review output files before each test run
-// for a fresh start, including InputPO. Backs up core files (ResultJSON, OutputPO, InputPO) first.
+// for a fresh start. Backs up the core files first.
 func cleanReviewOutputFilesForTest(ps ReviewPathSet) {
-	backupFileIfExists(ps.ResultJSON, ps.OutputPO, ps.InputPO)
-	for _, p := range []string{
-		ps.InputPO,
-		ps.PendingPO,
-		ps.OutputPO,
+	corePaths := reviewTestCorePaths(ps)
+	backupFileIfExists(corePaths...)
+	for _, p := range append(corePaths, reviewTestIntermediatePaths(ps)...) {
+		_ = os.Remove(p)
+	}
+	if batches, err := reviewTestBatchPaths(ps); err == nil {
+		for _, p := range batches {
+			_ = os.Remove(p)
+		}
+	}
+}
+
+func reviewTestCorePaths(ps ReviewPathSet) []string {
+	return []string{
+		filepath.Join(ps.BaseDir, ps.BaseName+"-input.po"),
+		filepath.Join(ps.BaseDir, ps.BaseName+"-input.json"),
+		filepath.Join(ps.BaseDir, ps.BaseName+"-output.po"),
+		filepath.Join(ps.BaseDir, ps.BaseName+"-output.json"),
 		ps.ResultJSON,
+		ps.ContextJSON,
+	}
+}
+
+func reviewTestIntermediatePaths(ps ReviewPathSet) []string {
+	return []string{
+		ps.PendingPO,
 		ps.ReviewBatchTxtPath(),
 		ps.ReviewTodoJSONPath(),
 		ps.ReviewDoneJSONPath(),
-	} {
-		_ = os.Remove(p)
 	}
-	globPattern := filepath.Join(filepath.Dir(ps.InputPO), "review-result-*.json")
-	if matches, _ := filepath.Glob(globPattern); matches != nil {
-		for _, m := range matches {
-			_ = os.Remove(m)
+}
+
+func reviewTestBatchPaths(ps ReviewPathSet) ([]string, error) {
+	entries, err := os.ReadDir(ps.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ps.BaseName+"-result-") && strings.HasSuffix(name, ".json") {
+			paths = append(paths, filepath.Join(ps.BaseDir, name))
 		}
 	}
+	return paths, nil
+}
+
+// archiveReviewTestArtifacts moves active files out of the report's search paths.
+func archiveReviewTestArtifacts(ps ReviewPathSet) error {
+	batches, err := reviewTestBatchPaths(ps)
+	if err != nil {
+		return err
+	}
+	archive, err := os.MkdirTemp(ps.BaseDir, ps.BaseName+"-archive-")
+	if err != nil {
+		return err
+	}
+	paths := append(reviewTestCorePaths(ps), reviewTestIntermediatePaths(ps)...)
+	for _, path := range append(paths, batches...) {
+		if err := os.Rename(path, filepath.Join(archive, filepath.Base(path))); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("move %q into %q: %w", path, archive, err)
+		}
+	}
+	return nil
 }
 
 // RunAgentTestReview runs the agent-test review operation multiple times.

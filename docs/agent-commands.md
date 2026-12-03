@@ -252,7 +252,7 @@ git-po-helper agent-run review po/zh_CN.po po/zh_TW.po
 # Use a specific agent
 git-po-helper agent-run review --agent claude po/zh_CN.po
 
-# Use agent with po/AGENTS.md (agent does extraction, review, and writes review.json)
+# Use default prompt orchestration (agent extracts and reviews the input)
 git-po-helper agent-run review po/zh_CN.po
 
 # Print review report from po/
@@ -263,12 +263,75 @@ git-po-helper agent-run review --report po/
 1. Loads configuration from `git-po-helper.yaml`
 2. Resolves target PO file(s) from arguments or auto-selects from changed files
 3. Selects an agent (auto-selects if only one, or uses `--agent` flag)
-4. Prepares review data (orig vs new) based on `--range`, `--commit`, or `--since`
-5. Executes the agent command with the appropriate prompt template
-6. Extracts JSON from agent output
-7. Parses and validates the review JSON structure
-8. Saves review JSON to `po/XX-reviewed.json`
-9. Calculates review score (0-100) based on issues found
+4. Records the comparison sources and resolves Git endpoints to fixed commit IDs
+5. In local orchestration, generates and binds the input before batching. In
+   default prompt orchestration, passes the fixed revisions to the agent and
+   verifies that the generated input contains the expected entries before
+   binding it and applying suggestions.
+6. Prints the review context, score, and issue statistics from the review artifacts
+
+**Review context**
+
+The tool stores the source information in `review-context.json` alongside
+the original `review-input.po` or `review-input.json` and the review results.
+The immediate report and both report commands show the saved file paths,
+range, endpoints, file-related commits, and worktree status where applicable.
+The commit list describes changes to the file as a whole. It does not track
+the origin of individual translations.
+
+| Mode | Comparison and reported commits |
+| --- | --- |
+| No revision option | Compares HEAD with the worktree and reports zero commits. |
+| `--commit c`, `-r c`, or a range from the first parent to `c` | Compares `c` with its first parent and lists only `c` if the target file changed. For a merge, commits from the other parents are excluded from this list. |
+| `-r a..b` | Compares the two commits and lists target-file commits reachable from `b` and excluded from `a`. If `a` is not an ancestor of `b`, the list covers the `b` side of the comparison. |
+| `--since a` or `-r a..` | Compares `a` with the worktree and lists target-file commits from `a` to the HEAD recorded at review time. |
+| Two file arguments | Compares the two worktree files, displays both paths and zero commits, and omits Git endpoints and worktree status. |
+
+For worktree comparisons, `Uncommitted changes` is `yes` if the target
+file's actual contents or existence differ from the recorded HEAD. For
+example, staging an edit and then restoring the worktree file to HEAD
+produces `no`. Changes to other files do not affect this field.
+
+A report shows the context only when the selected input's name, format,
+and SHA-256 digest match the saved binding. To read the same report after
+switching branches or outside Git, copy the entire artifact set, including
+`review-context.json`, the original input with its filename and bytes
+intact, and the result files. For example, run
+`git-po-helper agent-run review --report artifacts --review-context=artifacts/review-context.json`.
+Historical reports without a context file show `Review context: unavailable`.
+An invalid context, an unfinished binding, or a missing or mismatched input
+also produces a warning. Readable scores and issue statistics remain available.
+
+For the manual review workflow in `po/AGENTS.md`, save the comparison
+context when extracting the input. Once the result files are ready, run
+the report against their directory.
+
+```shell
+git-po-helper compare --json --commit <commit> po/XX.po \
+    --review-context=po/review-context.json -o po/review-input.json
+git-po-helper agent-run review --report po
+```
+
+`review --report` reads `po/review-context.json` by default. Use
+`--review-context=<file>` to read another context file. The report looks
+for the recorded input filename in the directory specified by `--report`.
+
+**Resume or start a new review**
+
+The tool writes a `preparing` context before generating the input and
+changes it to `bound` after verification. After an interruption, repeat
+the same review request. If the input already exists, recovery from
+`preparing` requires matching sources and input entries. If only the
+context file exists, the tool can replace it and retry. A matching
+`bound` review resumes with its original context, and a historical input
+without context can resume without acquiring a saved attribution.
+
+If the request, sources, or bound input do not match, or other artifacts
+remain without a usable input, the tool can stop and ask you to archive
+the artifacts. To start fresh, move the whole review set out of the active
+directory, including both input and output formats, the context, pending,
+todo, done and batch files, and the result and numbered batch results.
+Keep the translation files in place.
 
 **Review JSON Format:**
 The agent must output a JSON object with the following structure:
@@ -304,7 +367,7 @@ The agent must output a JSON object with the following structure:
 **Success Criteria:**
 - Agent command exits with code 0
 - Agent output contains valid JSON matching `ReviewJSONResult` structure
-- JSON file is successfully saved to `po/XX-reviewed.json`
+- The review results are successfully saved to `review-result.json` or numbered batch result files
 - PO file exists and is valid
 
 **Output:**
@@ -499,7 +562,10 @@ git-po-helper agent-test translate --agent claude --runs 10 po/zh_CN.po
 
 ### agent-test review
 
-Test the `review` operation multiple times and calculate an average score. Aggregates JSON from all runs: for each msgid, uses the lowest score; final result is written to one review file.
+Test the `review` operation multiple times. Aggregation uses successful
+runs that passed post-check and requires matching fixed endpoints, source
+digests, and original input digests. For each msgid it keeps the lowest
+score across those runs.
 
 **Usage:**
 ```bash
@@ -536,10 +602,10 @@ git-po-helper agent-test review --since abc123 po/zh_CN.po
 2. Determines number of runs (from `--runs` flag, config file, or default to 3)
 3. For each run:
    - Calls `agent-run review` logic
-   - Parses JSON and records score for this run
-   - Aggregates issues: for each msgid, keeps the lowest score across runs
-4. Generates one aggregated review JSON from all runs
-5. Writes final review result file (e.g., `po/zh_CN-reviewed.json`)
+   - Saves the input, context, and statistics of each run that passes post-check
+4. Verifies that all successful runs used the same sources and input
+5. Archives the current artifacts, restores the matching input and context,
+   and writes the aggregated `review-result.json`
 6. Displays results:
    - Individual run scores (in parentheses)
    - Aggregated score (used as final)

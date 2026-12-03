@@ -32,6 +32,43 @@ func copyFile(src, dst string) error {
 	return err
 }
 
+func copyReviewInputToPending(input, pending string) error {
+	if !IsReviewJSONPath(input) {
+		return copyFile(input, pending)
+	}
+	data, err := os.ReadFile(input)
+	if err != nil {
+		return err
+	}
+	if len(data) == 0 {
+		return os.WriteFile(pending, nil, 0644)
+	}
+	entries, err := LoadFileToGettextJSON(data, input)
+	if err != nil {
+		return err
+	}
+	po, err := GettextJSONToPoBytes(entries, false)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(pending, po, 0644)
+}
+
+func countLocalReviewEntries(path string) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	if len(data) == 0 {
+		return 0, nil
+	}
+	entries, err := LoadFileToGettextJSON(data, path)
+	if err != nil {
+		return 0, err
+	}
+	return len(FilterGettextEntries(entries.Entries, DefaultFilter())), nil
+}
+
 // calcBatchNum reads po/review-batch.txt, increments by 1, writes back, and returns the new batch number.
 func calcBatchNum(batchTxtPath string) (int, error) {
 	batch := 0
@@ -46,50 +83,40 @@ func calcBatchNum(batchTxtPath string) (int, error) {
 	return batch, nil
 }
 
-// cleanReviewIntermediateFiles removes stale intermediate files before a fresh review run.
-// Corresponds to AGENTS.md Task 4 step 2.
-// Does NOT remove review-input.po (source of truth for entry count and OUTPUT_PO template).
-func cleanReviewIntermediateFiles(ps ReviewPathSet) {
-	for _, f := range []string{
-		ps.ReviewBatchTxtPath(),
-		ps.ReviewTodoJSONPath(),
-		ps.ReviewDoneJSONPath(),
-		ps.PendingPO,
-		ps.ResultJSON,
-	} {
-		os.Remove(f)
-	}
-	// Remove review-result-*.json
-	dir := filepath.Dir(ps.ResultJSON)
-	base := strings.TrimSuffix(filepath.Base(ps.ResultJSON), ".json")
-	if matches, err := filepath.Glob(filepath.Join(dir, base+"-*.json")); err == nil {
-		for _, m := range matches {
-			os.Remove(m)
-		}
-	}
-}
-
 // reviewOneBatch implements AGENTS.md Task 4 step 3 (Prepare one batch):
-// if PENDING missing or INPUT_PO newer than PENDING, reset (rm batch/todo/done/result-*.json) and cp input→pending;
+// initialize PENDING from INPUT_PO or continue an existing batch sequence.
+// Legacy inputs retain their timestamp-based reset behavior.
 // then read batch number from review-batch.txt (init 0), increment, extract first NUM entries
 // to review-todo.json, move remainder back to review-pending.po.
 // Returns (batchNum, entryCount, num, done) where done=true means no entries remain (go to step 8).
-func reviewOneBatch(ps ReviewPathSet, minBatchSize int) (batchNum, entryCount, num int, done bool, err error) {
+func reviewOneBatch(ps ReviewPathSet, minBatchSize int, bound bool) (batchNum, entryCount, num int, done bool, err error) {
 	inputPO := ps.InputPO
 	pendingPO := ps.PendingPO
 	todoJSON := ps.ReviewTodoJSONPath()
 	batchTxt := ps.ReviewBatchTxtPath()
 
-	// AGENTS.md review_one_batch: if PENDING missing or INPUT_PO newer than PENDING, reset and copy
 	needReset := !Exist(pendingPO)
-	if !needReset && Exist(inputPO) {
+	if bound && needReset {
+		entries, err := os.ReadDir(ps.BaseDir)
+		if err != nil {
+			return 0, 0, 0, false, reviewArtifactError(ps, err)
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if name == filepath.Base(batchTxt) ||
+				(strings.HasPrefix(name, ps.BaseName+"-result-") && strings.HasSuffix(name, ".json")) {
+				return 0, 0, 0, false, reviewArtifactError(ps, fmt.Errorf("missing pending input %q with existing batch artifact %q", pendingPO, name))
+			}
+		}
+	}
+	if !bound && !needReset && Exist(inputPO) {
 		inputStat, e1 := os.Stat(inputPO)
 		pendingStat, e2 := os.Stat(pendingPO)
 		if e1 == nil && e2 == nil && inputStat.ModTime().After(pendingStat.ModTime()) {
 			needReset = true
 		}
 	}
-	if needReset {
+	if needReset && !bound {
 		os.Remove(batchTxt)
 		os.Remove(todoJSON)
 		os.Remove(ps.ReviewDoneJSONPath())
@@ -100,20 +127,18 @@ func reviewOneBatch(ps ReviewPathSet, minBatchSize int) (batchNum, entryCount, n
 				os.Remove(m)
 			}
 		}
-		if err := copyFile(inputPO, pendingPO); err != nil {
+	}
+	if needReset {
+		if err := copyReviewInputToPending(inputPO, pendingPO); err != nil {
 			return 0, 0, 0, false, fmt.Errorf("failed to copy %s to %s: %w", inputPO, pendingPO, err)
 		}
 		log.Debugf("reset pending from %s to %s", inputPO, pendingPO)
 	}
 
 	// Count remaining entries (exclude header)
-	total, err := CountMsgidEntries(pendingPO)
+	entryCount, err = countLocalReviewEntries(pendingPO)
 	if err != nil {
 		return 0, 0, 0, false, fmt.Errorf("failed to count entries in %s: %w", pendingPO, err)
-	}
-	entryCount = total
-	if entryCount > 0 {
-		entryCount-- // exclude header
 	}
 	if entryCount == 0 {
 		return 0, 0, 0, true, nil
@@ -224,14 +249,14 @@ func loadReviewDoneFromDisk(donePath string, entryCount int) (*ReviewResult, err
 // each iteration checks file state and executes exactly one step, then continues.
 //
 // Step 1 (resume): Check existing files to determine where to resume (order matches AGENTS.md).
-//   - If review-input.po does not exist → step 2 (fresh start).
-//   - Else if review-result.json exists → step 8.
+//   - Prepare or verify the review input and its saved context.
+//   - If review-result.json exists → step 8.
 //   - Else if review-done.json exists → step 6.
 //   - Else if review-todo.json exists → step 5.
 //   - Else → step 3 (Prepare one batch).
 //
-// Step 2: Clean up stale intermediate files (when review-input.po absent).
-// Step 3: Extract entries to review-input.po.
+// Step 2: Reject orphaned or mismatched artifacts.
+// Step 3: Extract and bind the input for a fresh review.
 // Step 4: Prepare one batch (review-todo.json) from review-pending.po (copy from review-input.po if needed).
 // Step 5: Run agent on review-todo.json, write review-done.json.
 // Step 6: Rename review-done.json to review-result-<N>.json.
@@ -248,28 +273,31 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 	}
 	log.Debugf("using agent: %s (%s)", agentName, selectedAgent.Kind)
 
+	prep, err := prepareReview(target, ps)
+	if err != nil {
+		return result, err
+	}
+	if prep.context != nil && prep.context.State == ReviewContextPreparing {
+		fixed := prep.target
+		log.Infof("extracting review entries to %s", ps.InputPO)
+		if err := PrepareReviewData(fixed.OldCommit, fixed.OldFile, fixed.NewCommit, fixed.NewFile, ps.InputPO, false, IsReviewJSONPath(ps.InputPO), false); err != nil {
+			return result, fmt.Errorf("failed to prepare review data: %w", err)
+		}
+	}
+	if err := prep.finish(); err != nil {
+		return result, err
+	}
+	ps.InputPO = prep.selectedInput()
+
 	if batchSize <= 0 {
 		batchSize = 100
 	}
 
 	for {
 		// Resume-state detection (re-evaluated each iteration; order matches AGENTS.md step 1)
-		inputExists := Exist(ps.InputPO)
 		resultExists := Exist(ps.ResultJSON)
 		doneExists := Exist(ps.ReviewDoneJSONPath())
 		todoExists := Exist(ps.ReviewTodoJSONPath())
-
-		// Step 1: review-input.po does not exist → step 2 (fresh start).
-		if !inputExists {
-			log.Infof("starting fresh review; cleaning intermediate files")
-			cleanReviewIntermediateFiles(ps)
-			log.Infof("extracting review entries to %s", ps.InputPO)
-			useJSON := IsReviewJSONPath(ps.InputPO)
-			if err := PrepareReviewData(target.OldCommit, target.OldFile, target.NewCommit, target.NewFile, ps.InputPO, false, useJSON, false); err != nil {
-				return result, fmt.Errorf("failed to prepare review data: %w", err)
-			}
-			continue
-		}
 
 		// Step 1: review-input.po exists → else if review-result.json exists → step 8.
 		if resultExists {
@@ -289,19 +317,21 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 		// Step 5: review-todo.json exists → run agent, write review-done.json.
 		if todoExists {
 			log.Infof("%s exists; running agent (step 5)", ps.ReviewTodoJSONPath())
-			// Use total entry count from review-input.po for scoring.
-			entryCount := 0
-			if total, err := CountMsgidEntries(ps.InputPO); err == nil && total > 0 {
-				entryCount = total - 1
+			entryCount, err := countLocalReviewEntries(ps.InputPO)
+			if err != nil {
+				return result, fmt.Errorf("failed to count review input entries: %w", err)
 			}
 			if err := runReviewOneTodo(cfg, selectedAgent, ps, entryCount, result); err != nil {
+				return result, err
+			}
+			if err := prep.finish(); err != nil {
 				return result, err
 			}
 			continue
 		}
 
 		// Step 3: Prepare one batch from review-pending.po → review-todo.json.
-		batchNum, entryCount, num, done, err := reviewOneBatch(ps, batchSize)
+		batchNum, entryCount, num, done, err := reviewOneBatch(ps, batchSize, prep.context != nil)
 		if err != nil {
 			return result, err
 		}
