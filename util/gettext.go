@@ -738,19 +738,118 @@ func startNewEntry(st *poParseState) {
 // The header includes comments, the empty msgid/msgstr block, and any continuation lines.
 // Content entries are 1-based (header entry with empty msgid is not in Entries).
 func ParsePoEntries(data []byte) (*GettextPO, error) {
+	return parsePoEntries(data, false)
+}
+
+// strictPoEntry tracks declarations independently of their values so that an
+// empty translation is distinguishable from a missing declaration.
+type strictPoEntry struct {
+	context, id, plural, translation bool
+	indexes                          map[int]bool
+}
+
+func (entry *strictPoEntry) complete() bool {
+	if !entry.id {
+		return !entry.context
+	}
+	if !entry.plural {
+		return entry.translation
+	}
+	for idx := 0; idx < len(entry.indexes); idx++ {
+		if !entry.indexes[idx] {
+			return false
+		}
+	}
+	return len(entry.indexes) > 0
+}
+
+func (entry *strictPoEntry) consume(line string) bool {
+	line = strings.TrimSpace(strings.TrimPrefix(line, "#~ "))
+	kind := classifyPoLine(line)
+	var value string
+	switch kind {
+	case poLineMsgctxt, poLineMsgid:
+		if entry.id {
+			if !entry.complete() {
+				return false
+			}
+			*entry = strictPoEntry{}
+		}
+		if kind == poLineMsgctxt {
+			if entry.context {
+				return false
+			}
+			entry.context = true
+		} else {
+			entry.id = true
+		}
+		value = line[strings.IndexByte(line, ' ')+1:]
+	case poLineMsgidPlural:
+		if !entry.id || entry.plural || entry.translation {
+			return false
+		}
+		entry.plural = true
+		entry.indexes = make(map[int]bool)
+		value = strings.TrimPrefix(line, "msgid_plural ")
+	case poLineMsgstr:
+		if !entry.id || entry.plural || entry.translation {
+			return false
+		}
+		entry.translation = true
+		value = strings.TrimPrefix(line, "msgstr ")
+	case poLineMsgstrN:
+		parts := strings.SplitN(strings.TrimPrefix(line, "msgstr["), "] ", 2)
+		index := parts[0]
+		idx, err := strconv.Atoi(index)
+		if len(parts) != 2 || err != nil || idx < 0 || strconv.Itoa(idx) != index || !entry.plural || entry.indexes[idx] {
+			return false
+		}
+		entry.indexes[idx] = true
+		value = parts[1]
+	case poLineQuotedString:
+		if !entry.id && !entry.context {
+			return false
+		}
+		value = line
+	default:
+		return true
+	}
+	return isQuotedPoValue(strings.TrimSpace(value))
+}
+
+func isQuotedPoValue(value string) bool {
+	if len(value) < 2 || value[0] != '"' {
+		return false
+	}
+	for pos := 1; pos < len(value); pos++ {
+		switch value[pos] {
+		case '\\':
+			pos++
+		case '"':
+			return pos == len(value)-1
+		}
+	}
+	return false
+}
+
+func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 	lines := strings.Split(string(data), "\n")
 	var entries []*GettextEntry
 	st := &poParseState{
-		inHeader:           true,
+		inHeader:           !strict || startsWithPoHeader(lines),
 		hasSeenHeaderBlock: false,
 		headerLines:        nil,
 		currentPluralIndex: -1,
 	}
+	var declarations strictPoEntry
 
 	for lineNo, line := range lines {
 		line1Based := lineNo + 1
 		trimmed := strings.TrimSpace(line)
 		st.obsoleteCommentStripPrefix = false
+		if strict && !declarations.consume(trimmed) {
+			return nil, fmt.Errorf("invalid PO declaration at line %d", line1Based)
+		}
 
 		// Obsolete entry format: #~ msgid, #~ msgstr, #~| msgid (check first, before header/comment)
 		if strings.HasPrefix(trimmed, "#~ ") {
@@ -807,7 +906,7 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 		}
 
 		// Header: first msgid "" starts the header block
-		if !st.hasSeenHeaderBlock && strings.HasPrefix(trimmed, "msgid ") {
+		if (!strict || st.inHeader) && !st.hasSeenHeaderBlock && strings.HasPrefix(trimmed, "msgid ") {
 			value := strings.TrimPrefix(trimmed, "msgid ")
 			value = strings.TrimSpace(value)
 			value = strDeQuote(value)
@@ -824,7 +923,7 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 				value := strings.TrimPrefix(trimmed, "msgstr ")
 				value = strings.TrimSpace(value)
 				value = strDeQuote(value)
-				if st.msgidValue.Len() == 0 && value == "" {
+				if st.msgidValue.Len() == 0 && (value == "" || (strict && st.hasSeenHeaderBlock)) {
 					st.headerLines = append(st.headerLines, line)
 					continue
 				}
@@ -847,7 +946,7 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 				st.msgstrValue.Reset()
 				continue
 			}
-			if strings.HasPrefix(trimmed, "msgid ") {
+			if strings.HasPrefix(trimmed, "msgid ") || (strict && st.hasSeenHeaderBlock) {
 				st.inHeader = false
 				st.msgidValue.Reset()
 				st.msgstrValue.Reset()
@@ -877,6 +976,10 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 			}
 
 		case poLineMsgctxt:
+			if st.msgidStartLineNo > 0 {
+				finishCurrentEntry(st, &entries)
+				startNewEntry(st)
+			}
 			if st.currentEntry == nil {
 				st.currentEntry = &GettextEntry{}
 			}
@@ -936,8 +1039,10 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 			st.hasSeenMsgstr = true
 			idxStr := strings.TrimPrefix(trimmed, "msgstr[")
 			idxStr = strings.Split(idxStr, "]")[0]
-			var idx int
-			_, _ = fmt.Sscanf(idxStr, "%d", &idx)
+			idx, err := strconv.Atoi(idxStr)
+			if err != nil || idx < 0 || idx >= len(lines) {
+				return nil, fmt.Errorf("invalid PO plural index at line %d: %q", line1Based, idxStr)
+			}
 			for len(st.msgstrPluralValues) <= idx {
 				st.msgstrPluralValues = append(st.msgstrPluralValues, strings.Builder{})
 			}
@@ -974,6 +1079,9 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 					}
 				}
 			} else {
+				if strict {
+					return nil, fmt.Errorf("quoted string outside PO entry at line %d", line1Based)
+				}
 				log.Warnf("unrecognized PO line at %d (quoted string outside context): %s", line1Based, line)
 			}
 
@@ -1002,12 +1110,19 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 			st.currentPluralIndex = -1
 			st.inObsolete = false
 			st.hasSeenMsgstr = false
+			st.msgidStartLineNo = 0
 
 		default:
+			if strict {
+				return nil, fmt.Errorf("unrecognized PO line at line %d", line1Based)
+			}
 			log.Warnf("unrecognized PO line at %d: %s", line1Based, line)
 		}
 	}
 
+	if strict && !declarations.complete() {
+		return nil, fmt.Errorf("incomplete PO entry at end of input")
+	}
 	finishCurrentEntry(st, &entries)
 	headerEntry := BuildHeaderEntryFromLines(st.headerLines)
 	entriesVal := make([]GettextEntry, len(entries))
@@ -1015,6 +1130,20 @@ func ParsePoEntries(data []byte) (*GettextPO, error) {
 		entriesVal[i] = *e
 	}
 	return &GettextPO{HeaderEntry: headerEntry, Entries: entriesVal}, nil
+}
+
+// A folded, nonempty msgid also starts with msgid "". A header has no
+// context and its empty msgid is followed directly by a translation.
+func startsWithPoHeader(lines []string) bool {
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		return line == `msgid ""` && i+1 < len(lines) &&
+			strings.HasPrefix(strings.TrimSpace(lines[i+1]), "msgstr ")
+	}
+	return false
 }
 
 // entryHasFuzzyFlag returns true if any comment in the entry has the fuzzy flag.
