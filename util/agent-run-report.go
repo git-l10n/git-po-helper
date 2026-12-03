@@ -440,6 +440,7 @@ func PrintReviewReportResult(r *ReviewResult) {
 	if r == nil {
 		return
 	}
+	defer printSavedReviewChecks(r.Context)
 	score, errScore := r.GetScore()
 	totalEntries, errTotal := r.GetTotalEntries()
 	if errScore != nil || errTotal != nil {
@@ -488,6 +489,50 @@ func PrintReviewReportResult(r *ReviewResult) {
 		}
 		fmt.Println()
 	}
+}
+
+func printSavedReviewChecks(context *ReviewContext) {
+	if context == nil {
+		printReviewChecks(nil)
+		return
+	}
+	printReviewChecks(context.Checks)
+}
+
+func printReviewChecks(checks *ReviewChecks) {
+	if checks == nil {
+		printMarkdownReviewBullet("Translation checks", "no saved check results")
+		return
+	}
+	if checks.Warning != "" {
+		printMarkdownReviewBullet("Warning", checks.Warning)
+	}
+	for _, risk := range checks.Risks {
+		printReviewRisk(risk)
+	}
+}
+
+func printReviewRisk(risk ReviewRisk) {
+	reason := "entry absent from authoritative po/git.pot"
+	if risk.Reason == ReviewRiskObsolete {
+		reason = "new obsolete entry"
+	}
+	fmt.Printf("  - P0: %s\n\n", reason)
+	if risk.MsgCtxt != nil {
+		fmt.Printf("        msgctxt: %q\n", poUnescape(*risk.MsgCtxt))
+	}
+	fmt.Printf("        msgid: %q\n", poUnescape(risk.MsgID))
+	if risk.MsgIDPlural != "" {
+		fmt.Printf("        msgid_plural: %q\n", poUnescape(risk.MsgIDPlural))
+	}
+	for index, form := range risk.MsgStr {
+		if risk.MsgIDPlural == "" {
+			fmt.Printf("        msgstr: %q\n", poUnescape(form))
+		} else {
+			fmt.Printf("        msgstr[%d]: %q\n", index, poUnescape(form))
+		}
+	}
+	fmt.Println()
 }
 
 func printReviewContext(context *ReviewContext) {

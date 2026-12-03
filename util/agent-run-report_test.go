@@ -136,6 +136,63 @@ func captureReviewContextReport(t *testing.T, result *ReviewResult) string {
 	return output.String()
 }
 
+func TestReviewReportChecks(t *testing.T) {
+	context := `menu\"path`
+	checks := &ReviewChecks{
+		Warning: "missing po/git.pot",
+		Risks: []ReviewRisk{{
+			Reason: ReviewRiskObsolete, MsgID: `line 1\nline 2`, MsgCtxt: &context,
+			MsgIDPlural: `lines\n`, MsgStr: []string{"", `translated\t\"lines\"`},
+		}},
+	}
+	for _, name := range []string{"saved", "legacy context", "legacy input"} {
+		t.Run(name, func(t *testing.T) {
+			target, paths := lifecycleFixture(t)
+			writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
+			writeLifecycleFile(t, paths.ResultJSON, `{"issues":[{"msgid":"File","score":1,"suggest_msgstr":"Reviewed"}]}`)
+			if name != "legacy input" {
+				_, context, err := prepareReviewSourceContext(target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				context.State, context.InputFile, context.InputFormat = ReviewContextBound, filepath.Base(paths.InputPO), "po"
+				context.InputDigest = reviewDigest([]byte(reviewNewTranslation))
+				if name == "saved" {
+					context.Checks = checks
+				}
+				if err := SaveReviewContext(paths.ContextJSON, context); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := os.ReadFile(paths.ContextJSON)
+			report, err := GetReviewReport(paths.BaseDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := captureReviewContextReport(t, report)
+			want := []string{"Review score: 33/100", "Total entries: 1"}
+			if name == "saved" {
+				want = append(want, "missing po/git.pot", "P0: new obsolete entry",
+					`msgctxt: "menu\"path"`, `msgid: "line 1\nline 2"`,
+					`msgid_plural: "lines\n"`, `msgstr[0]: ""`,
+					`msgstr[1]: "translated\t\"lines\""`)
+			} else {
+				want = append(want, "no saved check results")
+			}
+			for _, item := range want {
+				if !strings.Contains(output, item) {
+					t.Errorf("missing %q in %q", item, output)
+				}
+			}
+			after, _ := os.ReadFile(paths.ContextJSON)
+			applied, err := os.ReadFile(paths.OutputPO)
+			if !bytes.Equal(before, after) || err != nil || !bytes.Contains(applied, []byte(`msgstr "Reviewed"`)) {
+				t.Fatal("expected unchanged context and normal apply output")
+			}
+		})
+	}
+}
+
 func TestCountReviewIssueScores(t *testing.T) {
 	review := &ReviewResult{
 		TotalEntries: 10,

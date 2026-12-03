@@ -42,7 +42,9 @@ type AgentRunResult struct {
 	Error         error // AgentRun failure; nil when agent process succeeded
 
 	// Review: set when from review; nil when not from review
-	ReviewResult *ReviewResult
+	ReviewResult   *ReviewResult
+	reviewPrepared bool
+	reviewChecks   *ReviewChecks
 
 	// Agent output (for saving logs in agent-test)
 	AgentStdout []byte `json:"-"`

@@ -135,6 +135,9 @@ func (w *workflowReview) PostCheck(ctx *AgentRunContext) error {
 func (w *workflowReview) Report(ctx *AgentRunContext) {
 	// Show review statistics
 	PrintReviewReportResult(ctx.Result.ReviewResult)
+	if ctx.Result.ReviewResult == nil && ctx.Result.reviewPrepared {
+		printReviewChecks(ctx.Result.reviewChecks)
+	}
 
 	// PO entry counts (same info formerly logged in PostCheck)
 	labelWidth := ReportLabelWidth

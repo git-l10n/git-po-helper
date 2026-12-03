@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/git-l10n/git-po-helper/repository"
 )
 
 const (
@@ -28,6 +31,47 @@ func lifecycleFixture(t *testing.T) (*CompareTarget, ReviewPathSet) {
 	writeLifecycleFile(t, target.OldFile, reviewOldTranslation)
 	writeLifecycleFile(t, target.NewFile, reviewNewTranslation)
 	return target, GetReviewPathSet(dir)
+}
+
+func TestReviewPreparationPreservesChecks(t *testing.T) {
+	target, paths := lifecycleFixture(t)
+	initRepo := exec.Command("git", "init", paths.BaseDir)
+	if output, err := initRepo.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, output)
+	}
+	repository.OpenRepository(paths.BaseDir)
+	t.Cleanup(func() { repository.OpenRepository(".") })
+	potPath := filepath.Join(paths.BaseDir, PoDir, GitPot)
+	if err := os.Mkdir(filepath.Dir(potPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeLifecycleFile(t, potPath, "msgid \"Different\"\nmsgstr \"\"\n")
+
+	first, err := prepareReview(target, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checks := first.checks(); checks == nil || checks.Warning != "" ||
+		len(checks.Risks) != 1 || checks.Risks[0].MsgID != "File" {
+		t.Fatalf("expected the repository template to flag File: %+v", checks)
+	}
+	writeLifecycleFile(t, potPath, "msgid \"File\"\nmsgstr \"\"\n")
+	retry, err := prepareReview(target, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
+	if err := retry.finish(); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := prepareReview(target, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checks := resumed.checks(); checks == nil || checks.Warning != "" ||
+		len(checks.Risks) != 1 || checks.Risks[0].MsgID != "File" {
+		t.Fatalf("expected original checks after recovery and binding: %+v", checks)
+	}
 }
 
 func TestReviewPreparationStates(t *testing.T) {
@@ -95,6 +139,9 @@ func TestReviewPreparationStates(t *testing.T) {
 			default:
 				if err != nil || prep.context.State != tc.want || prep.context.NewFile != target.NewFile {
 					t.Fatalf("preparation: %+v, %v", prep, err)
+				}
+				if tc.state != "" && tc.input != "" && prep.checks() != nil {
+					t.Fatal("resuming an older review added a check snapshot")
 				}
 				if tc.state == ReviewContextBound && tc.input != "" && !bytes.Equal(before, after) {
 					t.Fatal("bound context was rewritten")

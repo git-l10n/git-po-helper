@@ -91,6 +91,7 @@ type ReviewContext struct {
 	InputFile          string         `json:"input_file,omitempty"`
 	InputFormat        string         `json:"input_format,omitempty"`
 	InputDigest        string         `json:"input_digest,omitempty"`
+	Checks             *ReviewChecks  `json:"checks,omitempty"`
 }
 
 func validReviewSourceDigest(digest string) bool {
