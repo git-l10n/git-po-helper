@@ -134,6 +134,8 @@ func TestPromptReviewUsesFrozenRevisions(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	git("init")
+	git("config", "user.name", "Review Test")
+	git("config", "user.email", "review@example.com")
 	file := filepath.Join(dir, "xx.po")
 	writeLifecycleFile(t, file, reviewOldTranslation)
 	git("add", "xx.po")
