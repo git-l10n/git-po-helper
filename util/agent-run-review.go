@@ -99,9 +99,8 @@ func runAgentReviewDispatch(cfg *config.AgentConfig, agentName string, target *C
 	return RunAgentReviewPromptOrchestration(cfg, agentName, target)
 }
 
-// RunAgentReviewPromptOrchestration executes review using agent with po/AGENTS.md (default mode).
-// No programmatic extraction or batching; the agent does everything and writes review.json.
-// Before execution: deletes review.po and review.json. After: expects review.json to exist.
+// RunAgentReviewPromptOrchestration delegates artifact generation and batching
+// to the agent and verifies its input before reading or applying the report.
 func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string, target *CompareTarget) (*AgentRunResult, error) {
 	ps := GetReviewPathSet(target.NewFile)
 	workDir, _ := os.Getwd()
@@ -128,12 +127,17 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 		return result, fmt.Errorf("PO file does not exist: %s\nHint: Ensure the PO file exists before running review", poFile)
 	}
 
+	prep, err := prepareReview(target, ps)
+	if err != nil {
+		return result, err
+	}
+
 	poFileRel := target.NewFile
 	if rel, err := filepath.Rel(workDir, poFile); err == nil && rel != "" && rel != "." {
 		poFileRel = filepath.ToSlash(rel)
 	}
 	agentsMdPath := filepath.ToSlash(filepath.Join(filepath.Dir(filepath.Clean(poFileRel)), "AGENTS.md"))
-	prompt := buildReviewUseAgentMdPrompt(target)
+	prompt := buildReviewUseAgentMdPrompt(prep.target)
 	agentCmd, outputFormat, err := BuildAgentCommand(selectedAgent, PlaceholderVars{"prompt": prompt, "source": poFileRel, "agents_md": agentsMdPath})
 	if err != nil {
 		return result, fmt.Errorf("failed to build agent command: %w", err)
@@ -155,6 +159,10 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 	}
 	if len(stderr) > 0 {
 		log.Debugf("agent stderr: %s", string(stderr))
+	}
+
+	if err := prep.finish(); err != nil {
+		return result, err
 	}
 
 	if !Exist(ps.ResultJSON) {

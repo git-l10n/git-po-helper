@@ -133,7 +133,14 @@ func (prep *reviewPreparation) checkSources() error {
 // caller. Legacy inputs remain without a context.
 func (prep *reviewPreparation) finish() error {
 	if prep.context == nil {
-		return nil
+		_, err := os.Lstat(prep.paths.ContextJSON)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err == nil {
+			err = fmt.Errorf("unexpected review context appeared during legacy review")
+		}
+		return reviewArtifactError(prep.paths, err)
 	}
 	if err := prep.bindInput(); err != nil {
 		return reviewArtifactError(prep.paths, err)
