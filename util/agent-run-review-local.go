@@ -277,6 +277,10 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 	if err != nil {
 		return result, err
 	}
+	result.reviewPrepared, result.reviewChecks = true, prep.checks()
+	if prep.context.checksOnly() {
+		return result, nil
+	}
 	if prep.context != nil && prep.context.State == ReviewContextPreparing {
 		fixed := prep.target
 		log.Infof("extracting review entries to %s", ps.InputPO)

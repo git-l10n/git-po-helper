@@ -91,6 +91,25 @@ type ReviewContext struct {
 	InputFile          string         `json:"input_file,omitempty"`
 	InputFormat        string         `json:"input_format,omitempty"`
 	InputDigest        string         `json:"input_digest,omitempty"`
+	Checks             *ReviewChecks  `json:"checks,omitempty"`
+}
+
+func (context *ReviewContext) hasObsoleteRisk() bool {
+	if context == nil || context.Checks == nil {
+		return false
+	}
+	for _, risk := range context.Checks.Risks {
+		if risk.Reason == ReviewRiskObsolete {
+			return true
+		}
+	}
+	return false
+}
+
+// Use the saved digest so changes to the input cannot hide a checks-only review.
+func (context *ReviewContext) checksOnly() bool {
+	return context.hasObsoleteRisk() && context.State == ReviewContextBound &&
+		context.InputDigest == reviewDigest(nil)
 }
 
 func validReviewSourceDigest(digest string) bool {
