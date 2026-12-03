@@ -88,6 +88,11 @@ func TestGitReviewContext(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := &ReviewContext{State: ReviewContextPreparing, OldFile: "xx.po", NewFile: "xx.po", OldRevision: tc.oldRevision, NewRevision: tc.newRevision, BaseCommit: tc.base, HeadCommit: tc.head, Commits: tc.commits}
+			if tc.newRevision == "" {
+				changed := false
+				want.UncommittedChanges = &changed
+				want.NewSourceDigest = reviewSourceDigest([]byte("three"))
+			}
 			if !reflect.DeepEqual(context, want) {
 				t.Fatalf("got %+v, want %+v", context, want)
 			}
@@ -131,5 +136,80 @@ func TestGitReviewContext(t *testing.T) {
 				t.Fatalf("unexpected context for %q: %+v", name, context)
 			}
 		})
+	}
+
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertWorktree := func(path, digest string, changed bool) {
+		t.Helper()
+		target := &CompareTarget{OldCommit: "HEAD", OldFile: path, NewFile: path}
+		_, context, err := prepareReviewSourceContext(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if context.HeadCommit != git("rev-parse", "HEAD") ||
+			context.UncommittedChanges == nil || *context.UncommittedChanges != changed ||
+			context.NewSourceDigest != digest {
+			t.Fatalf("unexpected working file context: %+v", context)
+		}
+		if err := context.validate(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(other, "only another file changed")
+	assertWorktree(file, reviewSourceDigest([]byte("three")), false)
+	write(file, "unstaged")
+	assertWorktree(file, reviewSourceDigest([]byte("unstaged")), true)
+	git("add", file)
+	assertWorktree(file, reviewSourceDigest([]byte("unstaged")), true)
+	write(file, "three")
+	assertWorktree(file, reviewSourceDigest([]byte("three")), false)
+	untracked := filepath.Join(dir, "untracked.po")
+	assertWorktree(untracked, ReviewSourceMissing, false)
+	write(untracked, "")
+	assertWorktree(untracked, "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", true)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	assertWorktree(file, ReviewSourceMissing, true)
+	if err := os.Mkdir(file, 0755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = prepareReviewSourceContext(&CompareTarget{OldCommit: "HEAD", OldFile: file, NewFile: file})
+	if err == nil || !strings.Contains(err.Error(), file) {
+		t.Fatalf("expected review source error for directory, got %v", err)
+	}
+}
+
+func TestTwoFileReviewSourceContext(t *testing.T) {
+	dir := t.TempDir()
+	oldFile := filepath.Join(dir, "old.po")
+	newFile := filepath.Join(dir, "new.po")
+	if err := os.WriteFile(oldFile, []byte("old"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	target := &CompareTarget{OldFile: oldFile, NewFile: newFile}
+	fixed, context, err := prepareReviewSourceContext(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := context.validate(); err != nil {
+		t.Fatal(err)
+	}
+	if fixed == target || *fixed != *target ||
+		context.OldFile != oldFile || context.NewFile != newFile ||
+		context.UncommittedChanges != nil || context.BaseCommit != "" || context.HeadCommit != "" ||
+		context.OldSourceDigest != reviewSourceDigest([]byte("old")) || context.NewSourceDigest != ReviewSourceMissing {
+		t.Fatalf("unexpected two-file context: %+v", context)
+	}
+	if err := os.Symlink(filepath.Join(dir, "missing"), newFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := prepareReviewSourceContext(target); err == nil || !strings.Contains(err.Error(), newFile) {
+		t.Fatalf("expected review source error for dangling link, got %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package util
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,51 @@ import (
 	"path/filepath"
 	"regexp"
 )
+
+func reviewSourceDigest(data []byte) string {
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(data))
+}
+
+func readReviewSourceDigest(path string) (string, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if _, linkErr := os.Lstat(path); errors.Is(linkErr, os.ErrNotExist) {
+			return ReviewSourceMissing, nil
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("access review source %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("review source %q is not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read review source %q: %w", path, err)
+	}
+	return reviewSourceDigest(data), nil
+}
+
+// prepareReviewSourceContext freezes a review target and captures its source
+// digests where the comparison uses working files.
+func prepareReviewSourceContext(target *CompareTarget) (*CompareTarget, *ReviewContext, error) {
+	if target.OldCommit != "" || target.NewCommit != "" {
+		return gitReviewContext(target)
+	}
+	oldDigest, err := readReviewSourceDigest(target.OldFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	newDigest, err := readReviewSourceDigest(target.NewFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	fixed := *target
+	return &fixed, &ReviewContext{
+		State: ReviewContextPreparing, OldFile: target.OldFile, NewFile: target.NewFile,
+		OldSourceDigest: oldDigest, NewSourceDigest: newDigest,
+	}, nil
+}
 
 const (
 	ReviewContextPreparing = "preparing"

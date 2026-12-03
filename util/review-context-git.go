@@ -49,7 +49,34 @@ func gitReviewContext(target *CompareTarget) (*CompareTarget, *ReviewContext, er
 		OldRevision: target.OldCommit, NewRevision: target.NewCommit,
 		BaseCommit: base, HeadCommit: head, Commits: commits,
 	}
+	if target.NewCommit == "" {
+		context.NewSourceDigest, err = readReviewSourceDigest(fixed.NewFile)
+		if err != nil {
+			return nil, nil, err
+		}
+		headDigest, err := reviewRevisionSourceDigest(head, newFile)
+		if err != nil {
+			return nil, nil, err
+		}
+		changed := context.NewSourceDigest != headDigest
+		context.UncommittedChanges = &changed
+	}
 	return &fixed, context, nil
+}
+
+func reviewRevisionSourceDigest(revision, file string) (string, error) {
+	entry, err := reviewGit("--literal-pathspecs", "ls-tree", "-z", revision, "--", file)
+	if err != nil {
+		return "", err
+	}
+	if entry == "" {
+		return ReviewSourceMissing, nil
+	}
+	data, err := reviewGit("cat-file", "blob", revision+":"+file)
+	if err != nil {
+		return "", err
+	}
+	return reviewSourceDigest([]byte(data)), nil
 }
 
 func reviewGit(args ...string) (string, error) {
