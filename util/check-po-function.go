@@ -1,0 +1,77 @@
+//go:build typo_function
+// +build typo_function
+
+package util
+
+import (
+	"regexp"
+	"strings"
+)
+
+func init() {
+	activeTypoFieldRules = append(activeTypoFieldRules, functionFields)
+}
+
+var functionWordRE = regexp.MustCompile(`\b[A-Za-z_][A-Za-z0-9_]*\b`)
+
+type functionCall struct {
+	name, parens typoSpan
+}
+
+// Only the source's empty-call notation establishes a constraint. A bare
+// target name can witness lost parentheses if it names a source call.
+func functionExamples(text string, sourceNames map[string]bool) ([]typoExample, []functionCall) {
+	var examples []typoExample
+	var calls []functionCall
+	for _, pos := range functionWordRE.FindAllStringIndex(text, -1) {
+		start, end := pos[0], pos[1]
+		if start > 0 && strings.ContainsRune("%$/.", rune(text[start-1])) {
+			continue
+		}
+		name := text[start:end]
+		parens := ""
+		if strings.HasPrefix(text[end:], "()") {
+			parens = "()"
+		} else if !sourceNames[name] {
+			continue
+		} else if text[end:] == "(" {
+			parens = "("
+		} else if end < len(text) && text[end] == '(' {
+			// The original name survives, but this could be a call with
+			// arguments. Avoid attributing a missing pair to this token.
+			continue
+		}
+		examples = append(examples, typoExample{kind: "function", tokens: []string{name, parens},
+			anchors: []string{name, parens}})
+		calls = append(calls, functionCall{typoSpan{start, end}, typoSpan{end, end + len(parens)}})
+	}
+	return examples, calls
+}
+
+func functionFields(form typoForm) []typoField {
+	src, calls := functionExamples(form.source, nil)
+	if len(src) == 0 {
+		return nil
+	}
+	names := make(map[string]bool)
+	for _, ex := range src {
+		names[ex.tokens[0]] = true
+	}
+	dst, translated := functionExamples(form.target, names)
+	var fields []typoField
+	for i, pair := range pairTypoExamples(src, dst) {
+		if pair.target < 0 {
+			continue
+		}
+		s, d := &calls[i], &translated[pair.target]
+		fields = append(fields, typoField{rule: "function-name", source: &s.name, target: &d.name})
+		field := typoField{rule: "function-parens", source: &s.parens}
+		if d.parens.start == d.parens.end {
+			field.missing = true
+		} else {
+			field.target = &d.parens
+		}
+		fields = append(fields, field)
+	}
+	return fields
+}
