@@ -32,10 +32,10 @@ func (v *checkPoCommand) Command() *cobra.Command {
 		"check initial ASCII letter case in translations")
 	v.cmd.Flags().String("report-file-locations",
 		"",
-		"way to report file-location issues (none, warn, error)")
+		"report location violations: error (default, can fail), warn (continue), none (info, continue). Missing filter warnings are separate")
 	v.cmd.Flags().Bool("no-check-filter",
 		false,
-		"skip PO filter attribute and Git location comment checks")
+		"skip Git filter attribute and PO location comment checks and their advice")
 	_ = viper.BindPFlag("check-po--core", v.cmd.Flags().Lookup("core"))
 	_ = viper.BindPFlag("check-po--report-typos", v.cmd.Flags().Lookup("report-typos"))
 	_ = viper.BindPFlag("check-po--check-initial-letter-case", v.cmd.Flags().Lookup("check-initial-letter-case"))

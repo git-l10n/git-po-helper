@@ -36,10 +36,10 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		"check initial ASCII letter case in translations")
 	v.cmd.Flags().String("report-file-locations",
 		"",
-		"way to report file-location issues (none, warn, error)")
+		"report location violations: error (default, can fail), warn (continue), none (info, continue). Missing filter warnings are separate")
 	v.cmd.Flags().Bool("no-check-filter",
 		false,
-		"skip PO filter attribute and Git location comment checks")
+		"skip Git filter attribute and PO location comment checks and their advice")
 	_ = viper.BindPFlag("check-commits--no-gpg", v.cmd.Flags().Lookup("no-gpg"))
 	_ = viper.BindPFlag("check-commits--force", v.cmd.Flags().Lookup("force"))
 	_ = viper.BindPFlag("check-commits--report-typos", v.cmd.Flags().Lookup("report-typos"))

@@ -24,12 +24,28 @@ test_expect_success "zh_CN.po: has file-locations (--report-file-location=error)
 	test_grep "mismatched patterns" out
 '
 
-test_expect_success "zh_CN.po: has file-locations (no --report-file-location option)" '
-	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
+test_expect_success "staged location violations fail by default" '
+	test_must_fail git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
 	test_grep "No Git .*filter.* attribute" out &&
-	test_grep "location comment not allowed" out &&
-	test_grep "mismatched patterns" out
+	test_grep "ERROR .*location comment not allowed" out
+'
+
+test_expect_success "staged location violations warn or log at INFO without failing" '
+	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
+		--report-file-locations=warn po/zh_CN.po >out 2>&1 &&
+	test_grep "WARNING .*location comment not allowed" out &&
+	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
+		--report-file-locations=none po/zh_CN.po >out 2>&1 &&
+	test_grep "INFO .*location comment not allowed" out &&
+	test_grep "WARNING .*No Git .*filter.* attribute" out
+'
+
+test_expect_success "--no-check-filter skips the violation and missing-filter advice" '
+	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
+		--no-check-filter po/zh_CN.po >out 2>&1 &&
+	test_grep ! "PO filter" out &&
+	test_grep ! "No Git .*filter.* attribute" out
 '
 
 cat >expect <<-\EOF
@@ -79,6 +95,14 @@ test_expect_success "zh_CN.po: remove both files and locations" '
 		po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	test_cmp expect actual
+'
+
+test_expect_success "missing filter alone warns and passes" '
+	git -C workdir rm --cached -- .gitattributes &&
+	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
+		po/zh_CN.po >out 2>&1 &&
+	test_grep "WARNING .*No Git .*filter.* attribute" out &&
+	test_grep ! "location comment not allowed" out
 '
 
 test_done

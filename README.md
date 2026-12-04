@@ -95,8 +95,18 @@ applies locally and in GitHub Actions.
 `gettext-no-location` requires PO entries without `#:` location comments.
 `gettext-no-line-number` allows file references without line numbers. A
 missing filter produces a warning and uses the `gettext-no-location` policy.
-`--no-check-filter` skips this check. The checker reads the stored PO bytes
-directly.
+The checker reads the stored PO bytes directly.
+
+| Option | Effect |
+| --- | --- |
+| `--report-file-locations=error` (default) | Location violations can fail the check. |
+| `--report-file-locations=warn` | Report location violations as warnings and continue. |
+| `--report-file-locations=none` | Check locations, report violations at INFO level and continue. |
+| `--no-check-filter` | Skip the filter attribute and location checks and their advice when focusing on translation content. |
+
+Missing-filter warnings are independent of the reporting level. With
+`check-commits`, the default error mode reports location violations in
+non-tip commits as warnings.
 
 ## Build and install git-po-helper
 
