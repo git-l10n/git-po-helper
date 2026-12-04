@@ -40,6 +40,8 @@ type typoFinding struct {
 	source, target     *typoSpan
 	// Ambiguous legacy set findings retain every candidate for offline review.
 	occurrences []*typoSpan
+	// A legacy token may overlap a compared field without proving identity.
+	reviewOverlap bool
 }
 
 func (f typoFinding) word() string {
@@ -189,7 +191,7 @@ func findMismatchedVariables(locale string, src, target mappedText) []typoFindin
 	return mismatched
 }
 
-func evaluateTypoForm(form typoForm, checkCase bool) []typoFinding {
+func evaluateTypoForm(form typoForm, checkCase bool, rules ...typoFieldRule) []typoFinding {
 	msgID, msgStr := form.source, form.target
 	if msgID == "" || msgStr == "" {
 		return nil
@@ -201,24 +203,37 @@ func evaluateTypoForm(form typoForm, checkCase bool) []typoFinding {
 	}
 
 	src, dst := normalizeTypoText(form)
-	return append(findings, findMismatchedVariables(form.locale, src, dst)...)
+	legacy := findMismatchedVariables(form.locale, src, dst)
+	var fields []typoField
+	for _, rule := range rules {
+		fields = append(fields, rule(form)...)
+	}
+	return append(findings, compareTypoFields(form, fields, legacy)...)
 }
 
 func renderTypoFindings(form typoForm, findings []typoFinding) []string {
 	if len(findings) == 0 {
 		return nil
 	}
-	var msgs, words []string
+	var msgs, words, overlaps []string
 	for _, finding := range findings {
 		switch finding.rule {
 		case "initial-case":
 			msgs = append(msgs, "initial letter case mismatch")
 		case "keep-word":
 			words = append(words, finding.word())
+			if finding.reviewOverlap {
+				overlaps = append(overlaps, finding.word())
+			}
+		default:
+			msgs = append(msgs, fmt.Sprintf("%s: expected %q, found %q", finding.rule, finding.expected, finding.observed))
 		}
 	}
 	if len(words) > 0 {
 		msgs = append(msgs, "mismatched patterns: "+strings.Join(words, ", "))
+	}
+	if len(overlaps) > 0 {
+		msgs = append(msgs, "field overlap needs review: "+strings.Join(overlaps, ", "))
 	}
 	return append(msgs, ">> msgid: "+form.source, ">> msgstr: "+form.target, "")
 }
