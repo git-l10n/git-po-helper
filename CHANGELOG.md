@@ -2,7 +2,7 @@
 
 Changes of git-po-helper.
 
-## 0.10.0 (Unreleased)
+## 0.10.0 (2026-12-04)
 
 ### Translation checks
 
@@ -18,6 +18,10 @@ Changes of git-po-helper.
   examples and punctuation around options. In particular, Bulgarian
   translations can localize the limit in `--filter=blob:limit=<n>`,
   and Traditional Chinese option lists can use the separator `、`.
+* Validate PO location comments against the Git index in `check-po`
+  and the selected commit in `check-commits`. A missing filter warns
+  and uses the default no-location policy. Both commands apply the
+  same policy locally and in GitHub Actions.
 
 ### Translation teams
 
