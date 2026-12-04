@@ -11,6 +11,7 @@ import (
 
 var commandPathRE = regexp.MustCompile(`\bgit\b(?:[ \t]+([\pL\pN_][\pL\pM\pN_-]*))?`)
 var commandActionRE = regexp.MustCompile(`^[ \t]+([\pL\pN_][\pL\pM\pN_-]*)`)
+var wrappedCommandWordRE = regexp.MustCompile(`^[ \t]*\r?\n[ \t]*([\pL\pN_][\pL\pM\pN_-]*)`)
 
 // A flag or a usage metavariable can follow the command directly or
 // follow a subcommand, as in "git refs exists <ref>".
@@ -34,17 +35,25 @@ func commandWordEnd(tail string) bool {
 	return tail == "" || inlineBoundary(r)
 }
 
+func commandOpeningQuote(prefix string) rune {
+	r, _ := utf8.DecodeLastRuneInString(strings.TrimRight(prefix, " \t\u00a0\u202f"))
+	if strings.ContainsRune("'\"`「『«»“„”‘‚’", r) {
+		return r
+	}
+	return 0
+}
+
 func commandEnds(prefix, tail string) bool {
 	end := strings.TrimLeft(tail, " \t")
-	if end == "" || end[0] == '\n' {
+	open := commandOpeningQuote(prefix)
+	if end == "" || end[0] == '\n' && open == 0 {
 		return true
 	}
 	// A quoted argument may start here too. Only a delimiter that
 	// closes the quote around the whole command proves it ended.
-	open, _ := utf8.DecodeLastRuneInString(strings.TrimRight(prefix, " \t\u00a0\u202f"))
 	close, _ := utf8.DecodeRuneInString(strings.TrimLeft(end, "\u00a0\u202f"))
 	switch open {
-	case '\'', '"', '`':
+	case '\'', '"', '`', '”', '’':
 		return close == open
 	case '「':
 		return close == '」'
@@ -64,8 +73,18 @@ func commandEnds(prefix, tail string) bool {
 
 func commandContext(prefix, tail string, hasAction, translatedUsage bool) bool {
 	line := prefix[strings.LastIndexByte(prefix, '\n')+1:]
-	open, _ := utf8.DecodeLastRuneInString(strings.TrimRight(line, " \t\u00a0\u202f"))
-	if strings.ContainsRune("'\"`「『«»“„‘‚", open) || hasAction || commandArgumentRE.MatchString(tail) {
+	open := commandOpeningQuote(line)
+	quoted := open != 0
+	if open == '”' || open == '’' {
+		// These marks can open Swedish quotations or close a preceding
+		// word. Require an opening boundary and its partner on this line.
+		before := strings.TrimRight(line, " \t\u00a0\u202f")
+		before = before[:len(before)-utf8.RuneLen(open)]
+		prev, _ := utf8.DecodeLastRuneInString(before)
+		rest := strings.SplitN(tail, "\n", 2)[0]
+		quoted = (before == "" || inlineBoundary(prev)) && strings.ContainsRune(rest, open)
+	}
+	if quoted || hasAction || commandArgumentRE.MatchString(tail) {
 		return true
 	}
 	// A command on a line by itself or after a shell prompt is also
@@ -84,6 +103,16 @@ func commandPaths(text string, source bool) ([]typoExample, []commandPath) {
 			r, _ := utf8.DecodeLastRuneInString(text[:m[0]])
 			if !inlineBoundary(r) {
 				continue
+			}
+		}
+		// A localized quotation may wrap between git and its command.
+		// Only join lines when a closing quote delimits the argument.
+		if m[2] < 0 && commandOpeningQuote(text[:m[0]]) != 0 {
+			if word := wrappedCommandWordRE.FindStringSubmatchIndex(text[m[1]:]); word != nil {
+				start, end := m[1]+word[2], m[1]+word[3]
+				if strings.TrimSpace(text[end:]) != "" && commandEnds(text[:m[0]], text[end:]) {
+					m[2], m[3] = start, end
+				}
 			}
 		}
 		if m[2] < 0 {
