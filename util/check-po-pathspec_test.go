@@ -1,0 +1,35 @@
+//go:build typo_pathspec
+// +build typo_pathspec
+
+package util
+
+import "testing"
+
+func TestPathspecFields(t *testing.T) {
+	const magic = "invalid parameter for pathspec magic 'prefix'"
+	for _, tc := range []struct{ src, dst, expected, observed string }{
+		{"retry with 'git restore --source=HEAD :/'", "再试「git restore --source=HEAD /」", ":/", "/"},
+		{"run 'git restore --staged :/'", "изпълнете:\n    git restore --staged :/\n", "", ""},
+		{"run 'git restore --staged :/'", "运行「git restore --staged」", ":/", ""},
+		{"git restore :/", "git restore :/subdir", ":/", ":/subdir"},
+		{"git restore :/subdir", "git restore /subdir", "", ""},
+		{"'git restore --staged :/' or 'git restore :/'", "'git restore :/' 或 'git restore --staged .'", ":/", "."},
+		{"visit git://example.org", "访问 git://exemple.org", "", ""},
+		{magic, "неправилен параметър за опцията „prefix“", "", ""},
+		{magic, "无效的路径规格魔法「前缀」", "prefix", "前缀"},
+		{magic, "paramètre incorrect pour « préfixe »", "prefix", "préfixe"},
+		{magic, "paramètre incorrect pour la magie « pathspec » prefix", "", ""},
+		{magic, "paramètre préfixé pour « préfixe » (prefixes)", "prefix", "préfixe"},
+		{magic, "选项「甲」或「乙」", "", ""},
+		{"remove the 'prefix' before retrying", "请删除“前缀”", "", ""},
+	} {
+		form := typoForm{source: tc.src, target: tc.dst}
+		got := compareTypoFields(form, pathspecFields(form), nil)
+		if tc.expected == "" && len(got) == 0 {
+			continue
+		}
+		if tc.expected == "" || len(got) != 1 || got[0].expected != tc.expected || got[0].observed != tc.observed {
+			t.Errorf("%q -> %q: %+v", tc.src, tc.dst, got)
+		}
+	}
+}
