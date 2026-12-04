@@ -75,6 +75,22 @@ func TestRepeatedMultibyteField(t *testing.T) {
 	}
 }
 
+func TestRepeatedFieldWithActiveRules(t *testing.T) {
+	form := typoForm{locale: "bg",
+		source: "Use --show-current-patch=diff or --show-current-patch=diff",
+		target: "Изберете „--show-current-patch=diff“ или „--show-current-patch=diffx“"}
+	got := evaluateTypoForm(form, false, activeTypoFieldRules...)
+	if len(got) != 1 {
+		t.Fatalf("expected one finding for the second example: %+v", got)
+	}
+	f := got[0]
+	if f.rule != "--show-current-patch value" || f.expected != "diff" || f.observed != "diffx" ||
+		f.source == nil || *f.source != *testFieldSpan(form.source, "diff") ||
+		f.target == nil || *f.target != *testFieldSpan(form.target, "diffx") {
+		t.Fatalf("unexpected original byte ranges or diagnostic: %+v", f)
+	}
+}
+
 func TestUnrelatedCompoundTypo(t *testing.T) {
 	form := typoForm{source: "--mode=ok", target: "--mood=bad"}
 	field := typoField{rule: "mode value", source: testFieldSpan(form.source, "ok"),
