@@ -43,3 +43,32 @@ func TestDynamicConfigFormatArgument(t *testing.T) {
 		}
 	}
 }
+
+func TestDynamicConfigLegacyOverlap(t *testing.T) {
+	const key = "remote.%s.followRemoteHEAD"
+	const changed = "remote.%s.followHEAD"
+	form := typoForm{locale: "fr", source: key + " then " + key, target: key + " puis " + changed,
+		entry: &GettextEntry{Comments: []string{"#, c-format"}}}
+	got := evaluateTypoForm(form, false, dynamicConfigFields)
+	if len(got) != 1 || got[0].rule != "dynamic config variable" ||
+		got[0].source.start != len(form.source)-len("followRemoteHEAD") ||
+		got[0].target.start != len(form.target)-len("followHEAD") {
+		t.Fatalf("wrong diagnostic for the second key: %+v", got)
+	}
+	for _, tc := range []struct{ src, dst string }{
+		// The extra token outside the parsed key has no paired variable.
+		{form.source, form.target + " s.followHEAD"},
+		// Different bindings and unpaired examples cannot prove ownership.
+		{key + " %s", "%s " + changed},
+		{key, "distant.%s.followHEAD"},
+	} {
+		form.source, form.target = tc.src, tc.dst
+		found := false
+		for _, f := range evaluateTypoForm(form, false, dynamicConfigFields) {
+			found = found || f.rule == "keep-word" && f.observed == "s.followHEAD"
+		}
+		if !found {
+			t.Errorf("lost legacy finding for %q -> %q", tc.src, tc.dst)
+		}
+	}
+}

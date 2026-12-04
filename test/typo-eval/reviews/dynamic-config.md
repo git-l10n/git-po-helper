@@ -2,7 +2,7 @@
 
 Keep this family available through the `typo_dynamic_config` build tag.
 It detects a real Vietnamese configuration error and three injected argument
-swaps. Three other injected examples still produce overlapping diagnostics
+swaps. The initial candidate reported overlapping diagnostics for three other injected examples
 at the boundary between a printf slot and a configuration variable.
 
 ## Labeled fields
@@ -29,9 +29,26 @@ reports the unique new token `s.followHEAD`. The candidate identifies the
 wrong variable, retains the old finding and emits
 `field overlap needs review: s.followHEAD`. The old token starts inside
 the format slot and extends through the neighboring variable. Neither
-field owns the whole token. The three candidate results stay outside
+field owns the whole token. The three initial candidate results stayed outside
 the scored denominator until the checker can establish shared ownership
 without suppressing unrelated legacy findings.
+
+## Follow-up on overlapping diagnostics
+
+The ownership check pairs the repeated key instances and compares the
+argument bound to the subsection. When only the variable in the second
+`remote.%s.followRemoteHEAD` changes, the variable rule can explain the
+legacy token from the final `s` of that slot through the end of the key.
+The revised candidate emits a single variable diagnostic in bg, fr and
+zh_CN. An unpaired key, a different argument binding or an independent
+occurrence of the same token retains its legacy diagnostic.
+
+The revised candidate scored 7 TP and 6 TN across all 13 fields. The
+untagged parent scored 3 TP, 4 FN and 6 TN. Of the four recovered
+errors, one comes from the Vietnamese catalog and three from injected
+argument swaps. Among the 25 catalogs, only the confirmed Vietnamese
+section changed the pattern output. All other sections and exit codes
+agreed with the untagged parent.
 
 ## Full catalog differences
 
@@ -52,11 +69,12 @@ for missing, fuzzy and obsolete entries.
 
 Prepare the pinned baseline and frozen snapshot using the
 [inline configuration instructions](inline-config.md#reproduction).
-Build both the default executable and the tagged executable at this
-revision, then replay into a fresh directory.
+Build both executables at the ownership fix and replay into a fresh
+directory. For the initial candidate, set `candidate` to
+`d9716cbab9f0fe0ca8cd739d5afd37c9c79e52b9` instead.
 
 ```sh
-candidate=d9716cbab9f0fe0ca8cd739d5afd37c9c79e52b9
+candidate=$(git log --reverse --format=%H -S'func TestDynamicConfigLegacyOverlap(' -- util/check-po-dynamic-config_test.go | head -1)
 git worktree add --detach "$work/dynamic-src" "$candidate"
 (cd "$work/dynamic-src" && go build -o "$work/dynamic-default" . &&
  go build -tags typo_dynamic_config -o "$work/dynamic" .)

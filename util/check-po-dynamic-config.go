@@ -110,6 +110,15 @@ func dynamicConfigFields(form typoForm) []typoField {
 				}
 				field.target = dst
 				field.equivalent = left == right
+				// The legacy key token starts at the conversion letter in
+				// "%s.variable". Its suffix is explained by the variable
+				// change when both slots bind the same string argument.
+				if j == 2 && left != right && source[i].tokens[1] != "" &&
+					source[i].tokens[1] == target[pair.target].tokens[1] &&
+					strings.HasPrefix(source[i].tokens[1], "%") {
+					field.sourceWord = &typoSpan{before[i][1].end - 1, field.source.end}
+					field.targetWord = &typoSpan{after[pair.target][1].end - 1, dst.end}
+				}
 				if j == 1 && left != right && form.source[field.source.start:field.source.end] == form.target[dst.start:dst.end] {
 					field.bindingMismatch = true
 					field.rule += " (" + left + " vs " + right + ")"
