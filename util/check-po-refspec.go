@@ -21,6 +21,18 @@ const refspecPath = `refs/(?:[\w-]+/)+(?:` + refspecSlot + `|\*|[\w-]+)`
 var refspecRE = regexp.MustCompile(`(?:git[ \t]+(push|fetch)[ \t]+([^\s'"\x60]+)[ \t]+)?\+?(HEAD|` +
 	refspecSlot + `|` + refspecPath + `)(:|[ \t]*)(` + refspecPath + `|` + refspecSlot + `|[\pL\pM\pN_-]+)`)
 
+// Canonicalize stand-alone string slots for pairing. Keep the original
+// text and byte offsets for diagnostics and for unsupported formats.
+func refspecOperand(text string, start, end int) string {
+	operand := text[start:end]
+	if operand == "%s" {
+		if arg := configFormatArgument(text, start, operand); arg != "" {
+			return arg
+		}
+	}
+	return operand
+}
+
 func refspecExamples(text string, source bool) ([]typoExample, []typoSpan) {
 	var examples []typoExample
 	var separators []typoSpan
@@ -32,19 +44,14 @@ func refspecExamples(text string, source bool) ([]typoExample, []typoSpan) {
 		if r, _ := utf8.DecodeRuneInString(text[end:]); end < len(text) && !inlineBoundary(r) {
 			continue
 		}
-		left, right := text[m[6]:m[7]], text[m[10]:m[11]]
+		left, right := refspecOperand(text, m[6], m[7]), refspecOperand(text, m[10], m[11])
 		sep := text[m[8]:m[9]]
 		if source && sep != ":" {
 			continue
 		}
 		context := "qualified"
 		if m[2] >= 0 {
-			remote := text[m[4]:m[5]]
-			if remote == "%s" {
-				if argument := configFormatArgument(text, m[4], remote); argument != "" {
-					remote = argument
-				}
-			}
+			remote := refspecOperand(text, m[4], m[5])
 			context = text[m[2]:m[3]] + " " + remote
 		} else if !strings.HasPrefix(right, "refs/") {
 			continue

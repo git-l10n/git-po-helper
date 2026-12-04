@@ -22,6 +22,9 @@ func TestRefspecFields(t *testing.T) {
 		{"'+refs/heads/*:refs/remotes/*'", "'+refs/heads/*refs/remotes/*'", true},
 		{"git fetch repo HEAD:<branch>", "git fetch repo HEADbranch", false},
 		{"<rev>:<path>", "<rev><chemin>", false},
+		{"git push r HEAD:%s or git push r HEAD:%s", "git push r HEAD:%2$s ou git push r HEAD%1$s", true},
+		{"git push r HEAD:%s or git push r HEAD:%s", "git push r HEAD:%2$s ou git push r HEAD:%1$s", false},
+		{"try '%s:refs/heads/%s'", "essayer '%1$srefs/heads/%2$s'", true},
 		{"HEAD: the branch", "HEAD la branche", false},
 		{"git push r HEAD:%s or git push r HEAD:<name>", "git push r HEAD:<name> 或 git push r HEAD%s", true},
 		{"git push r HEAD:<a> or git push r HEAD:<b>", "git push r HEAD<x> 或 git push r HEAD<y>", false},
@@ -34,5 +37,22 @@ func TestRefspecFields(t *testing.T) {
 		if !tc.broken || len(got) != 1 || got[0].expected != ":" {
 			t.Errorf("%q -> %q: %+v", tc.src, tc.dst, got)
 		}
+	}
+}
+
+func TestRefspecQualifiedAttribution(t *testing.T) {
+	form := typoForm{locale: "fr", source: "'%s:refs/heads/%s'", target: "'%srefs/heads/%s'"}
+	var colon, namespace bool
+	findings := evaluateTypoForm(form, false, refspecFields)
+	for _, finding := range findings {
+		switch finding.rule {
+		case "refspec":
+			colon = finding.expected == ":"
+		case "keep-word":
+			namespace = finding.expected == "refs/heads/"
+		}
+	}
+	if !colon || !namespace {
+		t.Fatalf("expected separate separator and legacy namespace diagnostics: %+v", findings)
 	}
 }

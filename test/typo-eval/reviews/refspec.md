@@ -40,13 +40,30 @@ three previously adjudicated [config command findings](config-command.md)
 in ga and pt_PT. The [coverage inventory](inline-config.md#unlabeled-catalog-comparison)
 lists translated, missing, fuzzy and other entries for the same snapshot.
 
+## Positional arguments and repeated examples
+
+The revised tagged candidate pairs equivalent string arguments when a
+translator reorders two push examples and uses positional arguments. For
+example, in `git push r HEAD:%s or git push r HEAD:%s`, the intact
+`HEAD:%2$s` can be paired first, leaving `HEAD%1$s` as the unique
+mapping with a missing colon. Localized destination names are allowed.
+A regression test also checks the qualified mapping independently.
+Deleting its colon still gives both the separator diagnostic and the
+legacy namespace diagnostic.
+
+Against the default at `b274db4`, the revised candidate recovered the
+three labeled push mutants, kept the six valid translations clean and
+left the three qualified mutants pending for historical attribution.
+All 25 full-catalog logs and exit codes agreed with that default.
+
 ## Reproduction
 
 Prepare the frozen snapshot and pinned baseline following the
 [replay instructions](inline-config.md#reproduction). From this repository:
 
 ```sh
-candidate=292ae052bfbaa14542e5ca2f313ff1d9a411105a
+# For the initial run, use 292ae052bfbaa14542e5ca2f313ff1d9a411105a.
+candidate=$(git log --reverse --format=%H -S'func TestRefspecQualifiedAttribution(' -- util/check-po-refspec_test.go | head -1)
 git worktree add --detach "$work/refspec-src" "$candidate"
 (cd "$work/refspec-src" && go build -o "$work/refspec-default" . &&
  go build -tags typo_refspec -o "$work/refspec-candidate" .)
