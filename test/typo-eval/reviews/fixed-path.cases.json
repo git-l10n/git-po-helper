@@ -1,0 +1,280 @@
+[
+  {
+    "id": "ga-read-filename",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "read .gitattributes in working directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributs",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \"\""
+    ],
+    "rationale": "The checked-in filename lacks the e in attributes."
+  },
+  {
+    "id": "ga-index-filename",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "use .gitattributes only from the index",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributs",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \".gitattributs\""
+    ],
+    "rationale": "The checked-in filename lacks the e in attributes."
+  },
+  {
+    "id": "bg-directory-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "do not try <directory>/.git/ if <directory> is no Git directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "directory/suffix",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": ".git/",
+    "target_diagnostics": [
+      "fixed path: expected \".git\", found \".gti\""
+    ],
+    "rationale": "The translation keeps .git/ while localizing the directory argument."
+  },
+  {
+    "id": "fr-directory-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "do not try <directory>/.git/ if <directory> is no Git directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "directory/suffix",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": ".git/",
+    "target_diagnostics": [
+      "fixed path: expected \".git\", found \".gti\""
+    ],
+    "rationale": "The translation keeps .git/ while localizing the directory argument."
+  },
+  {
+    "id": "zh_CN-directory-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "do not try <directory>/.git/ if <directory> is no Git directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "directory/suffix",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": ".git/",
+    "target_diagnostics": [
+      "fixed path: expected \".git\", found \".gti\""
+    ],
+    "rationale": "The translation keeps .git/ while localizing the directory argument."
+  },
+  {
+    "id": "bg-filename-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "read .gitattributes in working directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributes",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \".gitattributs\""
+    ],
+    "rationale": "Git reads attributes from this exact filename."
+  },
+  {
+    "id": "bg-filename-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "read .gitattributes in working directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributs",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \".gitattributs\""
+    ],
+    "rationale": "Git reads attributes from this exact filename.",
+    "replacement": "изчитане на „.gitattributs“ в работната директория"
+  },
+  {
+    "id": "bg-leaf-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "object directory %s does not exist; check .git/objects/info/alternates",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "leaf",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "alternates",
+    "target_diagnostics": [
+      "fixed path: expected \"alternates\", found \"alternatifs\""
+    ],
+    "rationale": "The alternate object database lookup uses this exact path component."
+  },
+  {
+    "id": "bg-leaf-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "object directory %s does not exist; check .git/objects/info/alternates",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "leaf",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "alternatifs",
+    "target_diagnostics": [
+      "fixed path: expected \"alternates\", found \"alternatifs\""
+    ],
+    "rationale": "The alternate object database lookup uses this exact path component.",
+    "replacement": "директорията за обекти „%s“ не съществува, проверете „.git/objects/info/alternatifs“"
+  },
+  {
+    "id": "fr-filename-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "read .gitattributes in working directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributes",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \".gitattributs\""
+    ],
+    "rationale": "Git reads attributes from this exact filename."
+  },
+  {
+    "id": "fr-filename-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "read .gitattributes in working directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributs",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \".gitattributs\""
+    ],
+    "rationale": "Git reads attributes from this exact filename.",
+    "replacement": "lire .gitattributs dans le répertoire de travail"
+  },
+  {
+    "id": "fr-leaf-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "object directory %s does not exist; check .git/objects/info/alternates",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "leaf",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "alternates",
+    "target_diagnostics": [
+      "fixed path: expected \"alternates\", found \"alternatifs\""
+    ],
+    "rationale": "The alternate object database lookup uses this exact path component."
+  },
+  {
+    "id": "fr-leaf-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "object directory %s does not exist; check .git/objects/info/alternates",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "leaf",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "alternatifs",
+    "target_diagnostics": [
+      "fixed path: expected \"alternates\", found \"alternatifs\""
+    ],
+    "rationale": "The alternate object database lookup uses this exact path component.",
+    "replacement": "le répertoire objet %s n'existe pas ; vérifiez .git/objects/info/alternatifs"
+  },
+  {
+    "id": "zh_CN-filename-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "read .gitattributes in working directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributes",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \".gitattributs\""
+    ],
+    "rationale": "Git reads attributes from this exact filename."
+  },
+  {
+    "id": "zh_CN-filename-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "read .gitattributes in working directory",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "filename",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": ".gitattributs",
+    "target_diagnostics": [
+      "fixed path: expected \".gitattributes\", found \".gitattributs\""
+    ],
+    "rationale": "Git reads attributes from this exact filename.",
+    "replacement": "读取工作区中的 .gitattributs"
+  },
+  {
+    "id": "zh_CN-leaf-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "object directory %s does not exist; check .git/objects/info/alternates",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "leaf",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "alternates",
+    "target_diagnostics": [
+      "fixed path: expected \"alternates\", found \"alternatifs\""
+    ],
+    "rationale": "The alternate object database lookup uses this exact path component."
+  },
+  {
+    "id": "zh_CN-leaf-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "object directory %s does not exist; check .git/objects/info/alternates",
+    "plural_index": 0,
+    "rule": "fixed path",
+    "field": "leaf",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "alternatifs",
+    "target_diagnostics": [
+      "fixed path: expected \"alternates\", found \"alternatifs\""
+    ],
+    "rationale": "The alternate object database lookup uses this exact path component.",
+    "replacement": "对象目录 %s 不存在，检查 .git/objects/info/alternatifs"
+  }
+]

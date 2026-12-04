@@ -1,6 +1,3 @@
-//go:build typo_fixed_path
-// +build typo_fixed_path
-
 package util
 
 import (
@@ -11,10 +8,6 @@ import (
 
 	"github.com/git-l10n/git-po-helper/dict"
 )
-
-func init() {
-	activeTypoFieldRules = append(activeTypoFieldRules, fixedPathFields)
-}
 
 // Start at the dotfile so a leading directory, including a translated
 // metavar, never becomes part of a field claimed by this rule.
@@ -46,10 +39,7 @@ func fixedPathExamples(text string, source bool, locale string) ([]typoExample, 
 		if source && path != ".gitattributes" && path != ".git/objects/info/alternates" && path != ".git/" {
 			continue
 		}
-		end := text[m[1]:]
-		if strings.HasPrefix(end, ".") {
-			end = end[1:]
-		}
+		end := strings.TrimPrefix(text[m[1]:], ".")
 		if end != "" {
 			next, _ := utf8.DecodeRuneInString(end)
 			if !inlineBoundary(next) && !strings.ContainsRune(":!?", next) {

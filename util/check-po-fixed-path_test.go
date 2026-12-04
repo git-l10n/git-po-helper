@@ -1,9 +1,13 @@
-//go:build typo_fixed_path
-// +build typo_fixed_path
-
 package util
 
 import "testing"
+
+func TestFixedPathInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("ga", "use .gitattributes only from the index", "bain úsáid as .gitattributs ach ón innéacs")
+	if len(msgs) != 4 || msgs[0] != `fixed path: expected ".gitattributes", found ".gitattributs"` {
+		t.Fatalf("expected one diagnostic for the misspelled filename: %q", msgs)
+	}
+}
 
 func TestFixedPathWithKoreanParticle(t *testing.T) {
 	for _, tc := range []struct {
