@@ -21,21 +21,29 @@ var rebaseActions = map[string]string{
 // The template lists each instruction on its own line as "p, pick".
 // Localized operands and everything following the action are outside
 // these two fields (including prose on wrapped continuation lines).
-var rebaseLineRE = regexp.MustCompile(`(?m)^[ \t]*([\pL\pN_-]*)[ \t]*[,，][ \t]*([\pL\pM\pN_-]*)(?:[ \t]+|$)`)
+var rebaseLineRE = regexp.MustCompile(`(?m)^[ \t]*(?:(<[a-zA-Z0-9_-]+>)[ \t]*)?([\pL\pN_-]*)[ \t]*[,，][ \t]*([\pL\pM\pN_-]*)(?:[ \t]+|$)`)
 
-func rebaseExamples(text string, source bool) ([]typoExample, [][2]typoSpan) {
+func rebaseExamples(text string, sourceLines map[string]string) ([]typoExample, [][2]typoSpan) {
 	var examples []typoExample
 	var spans [][2]typoSpan
 	for _, m := range rebaseLineRE.FindAllStringSubmatchIndex(text, -1) {
-		alias, action := text[m[2]:m[3]], text[m[4]:m[5]]
+		alias, action := text[m[4]:m[5]], text[m[6]:m[7]]
+		if m[2] >= 0 {
+			// A translated synopsis can move a metavar in front of its
+			// alias. Recover the row only if that operand belongs to
+			// the original instruction with this exact alias.
+			if alias == "" || !strings.Contains(sourceLines[alias], text[m[2]:m[3]]) {
+				continue
+			}
+		}
 		if action == "" {
-			tail := strings.TrimLeft(text[m[5]:], " \t")
+			tail := strings.TrimLeft(text[m[7]:], " \t")
 			if tail != "" && !strings.HasPrefix(tail, "\n") && !strings.HasPrefix(tail, "=") && !strings.HasPrefix(tail, "<") {
 				continue
 			}
 		}
-		if source {
-			line := text[m[5]:]
+		if sourceLines == nil {
+			line := text[m[7]:]
 			if end := strings.IndexByte(line, '\n'); end >= 0 {
 				line = line[:end]
 			}
@@ -46,17 +54,25 @@ func rebaseExamples(text string, source bool) ([]typoExample, [][2]typoSpan) {
 		}
 		examples = append(examples, typoExample{kind: "rebase instruction",
 			tokens: []string{alias, action}, anchors: []string{"alias " + alias, "action " + action}})
-		spans = append(spans, [2]typoSpan{{m[2], m[3]}, {m[4], m[5]}})
+		spans = append(spans, [2]typoSpan{{m[4], m[5]}, {m[6], m[7]}})
 	}
 	return examples, spans
 }
 
 func rebaseFields(form typoForm) []typoField {
-	source, left := rebaseExamples(form.source, true)
+	source, left := rebaseExamples(form.source, nil)
 	if len(source) == 0 {
 		return nil
 	}
-	target, right := rebaseExamples(form.target, false)
+	sourceLines := make(map[string]string)
+	for i, spans := range left {
+		line := form.source[spans[1].end:]
+		if end := strings.IndexAny(line, "\n="); end >= 0 {
+			line = line[:end]
+		}
+		sourceLines[source[i].tokens[0]] = line
+	}
+	target, right := rebaseExamples(form.target, sourceLines)
 	var fields []typoField
 	for i, pair := range pairTypoExamples(source, target) {
 		if pair.target < 0 {

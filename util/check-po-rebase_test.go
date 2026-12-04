@@ -8,6 +8,7 @@ import "testing"
 func TestRebaseFields(t *testing.T) {
 	const pick = "p, pick <commit> = use commit"
 	const drop = "d, drop <commit> = remove commit"
+	const merge = "m, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\n    create a merge commit"
 	for _, tc := range []struct {
 		src, dst, want, observed string
 	}{
@@ -22,6 +23,11 @@ func TestRebaseFields(t *testing.T) {
 		{pick + "\n" + drop, drop + "\n" + pick, "", ""},
 		{pick + "\n" + drop, drop + "\np, pic <提交> = 选择", "pick", "pic"},
 		{"m, merge [-C <commit>] <label>\n    create a merge commit", "m, 合并 <标签>\n   创建提交", "merge", "合并"},
+		{pick + "\n" + merge, pick + "\n<oneline>m, cumaisc [-C <commit>| -c<commit>] <label>[#]", "merge", "cumaisc"},
+		{merge, "<oneline> m, cumaisc [-C <commit>] <label>", "merge", "cumaisc"},
+		{merge, "<unrelated>\tm, explanation in prose", "", ""},
+		{pick + "\n" + merge, pick + "\n<oneline>m, merge [-C <commit>]", "", ""},
+		{pick + "\n" + merge, pick + "\n<unrelated>m, explanation in prose", "", ""},
 		{"p, pick a card", "p, choisir une carte", "", ""},
 		{"pick <commit> for example", "choisir un commit", "", ""},
 	} {
