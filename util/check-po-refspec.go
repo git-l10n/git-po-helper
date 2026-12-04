@@ -1,6 +1,3 @@
-//go:build typo_refspec
-// +build typo_refspec
-
 package util
 
 import (
@@ -8,10 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 )
-
-func init() {
-	activeTypoFieldRules = append(activeTypoFieldRules, refspecFields)
-}
 
 const refspecSlot = `(?:<[^<>/\s]+>|%(?:[1-9][0-9]*\$)?s)`
 const refspecPath = `refs/(?:[\w-]+/)+(?:` + refspecSlot + `|\*|[\w-]+)`

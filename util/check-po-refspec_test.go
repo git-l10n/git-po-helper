@@ -1,9 +1,25 @@
-//go:build typo_refspec
-// +build typo_refspec
-
 package util
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestDefaultRefspecCheck(t *testing.T) {
+	po := &GettextPO{Entries: []GettextEntry{{
+		Comments: []string{"#, c-format"},
+		MsgID:    "use git push %s HEAD:%s",
+		MsgStr:   []string{"utilisez git push %1$s HEAD:%2$s"},
+	}}}
+	if msgs, ok := checkTyposInPo("fr", po); !ok {
+		t.Fatalf("valid push mapping: %v", msgs)
+	}
+	po.Entries[0].MsgStr[0] = "utilisez git push %1$s HEAD%2$s"
+	msgs, ok := checkTyposInPo("fr", po)
+	if ok || !strings.Contains(strings.Join(msgs, "\n"), `refspec: expected ":", found ""`) {
+		t.Fatalf("missed deleted colon: %v", msgs)
+	}
+}
 
 func TestRefspecFields(t *testing.T) {
 	for _, tc := range []struct {

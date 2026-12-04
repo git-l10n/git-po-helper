@@ -1,6 +1,6 @@
 # Refspec separators
 
-Keep the refspec rule in the offline build. It detects a deleted colon in
+The default CLI checks refspec separators. It detects a deleted colon in
 `git push %s HEAD:%s` in all three reference languages. Removing the
 colon in a qualified mapping also produces a legacy namespace diagnostic.
 The two diagnostics have different field boundaries and the checker
@@ -56,6 +56,14 @@ three labeled push mutants, kept the six valid translations clean and
 left the three qualified mutants pending for historical attribution.
 All 25 full-catalog logs and exit codes agreed with that default.
 
+## Default enablement
+
+The untagged CLI and the revised tagged candidate at `49f75e6` both
+detected the three injected push errors. All six valid fields passed.
+The three qualified mutants retained their separate separator and legacy
+namespace warnings and their pending attribution. All 22 fixed and three
+reference catalog logs and exit codes matched between the two builds.
+
 ## Reproduction
 
 Prepare the frozen snapshot and pinned baseline following the
@@ -76,3 +84,18 @@ python3 test/typo-eval/replay.py "$work/snapshot" "$work/refspec-results" \
 With Go 1.27.4 on darwin/amd64, Git 2.56.1.743.g86e79b2795 and
 msgfmt 1.0, the catalog checks took 9.94 s on the pinned baseline,
 12.23 s on the previous default and 13.14 s on the tagged candidate.
+
+To reproduce the default comparison, reuse the snapshot and tagged
+candidate from the revised candidate run above.
+
+```sh
+promoted=$(git log --reverse --format=%H -S'func TestDefaultRefspecCheck(' -- util/check-po-refspec_test.go | head -1)
+git worktree add --detach "$work/refspec-promoted-src" "$promoted"
+(cd "$work/refspec-promoted-src" && go build -o "$work/promoted" .)
+python3 test/typo-eval/replay.py "$work/snapshot" "$work/refspec-promotion" \
+  --baseline "$work/baseline" --candidate "$work/promoted" \
+  --candidate-revision "$promoted" --family refspec "$work/refspec-candidate" \
+  --cases test/typo-eval/reviews/refspec.cases.json
+diff -r "$work/refspec-promotion/candidate" "$work/refspec-promotion/refspec"
+(cd "$work/refspec-promoted-src" && make test)
+```
