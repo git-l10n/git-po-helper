@@ -20,7 +20,7 @@ test_expect_success "check typos in vi.po" '
 	test_cmp expect actual
 '
 
-test_expect_success "no typos in master branch" '
+test_expect_success "report the changed revert command in master branch" '
 	git -C workdir checkout master &&
 	test_must_fail git -C workdir $HELPER \
 		check-po $POT_NO --report-typos=error \

@@ -43,6 +43,10 @@
  WARNING [es.po] >> msgid: Server does not support --shallow-exclude
  WARNING [es.po] >> msgstr: El servidor no soporta --shalow-exclude
  WARNING [es.po]
+ WARNING [es.po] git command: expected "version", found "versión"
+ WARNING [es.po] >> msgid: git version [<options>]
+ WARNING [es.po] >> msgstr: git versión [<opciones>]
+ WARNING [es.po]
  WARNING [es.po] mismatched patterns: load_cache_entires, load_cache_entries
  WARNING [es.po] >> msgid: unable to join load_cache_entries thread: %s
  WARNING [es.po] >> msgstr: no es posible unir hilo load_cache_entires: %s
@@ -86,6 +90,10 @@
  WARNING [es.po] mismatched patterns: --porcelain=2, --procelain=2
  WARNING [es.po] >> msgid: 'git status --porcelain=2' failed in submodule %s
  WARNING [es.po] >> msgstr: 'git status --procelain=2' falló en el submódulo %s
+ WARNING [es.po]
+ WARNING [es.po] git command: expected "switch", found "checkout"
+ WARNING [es.po] >> msgid: second guess 'git switch <no-such-branch>'
+ WARNING [es.po] >> msgstr: adivinar segunda opción 'git checkout <no-hay-tal-rama>'
  WARNING [es.po]
  WARNING [es.po] mismatched patterns: --reference, usa--reference
  WARNING [es.po] >> msgid: use --reference only while cloning
@@ -146,6 +154,10 @@
  WARNING [es.po] mismatched patterns: refs/remotes/<...>/HEAD, refs/remotos/<...>/HEAD
  WARNING [es.po] >> msgid: delete refs/remotes/<name>/HEAD
  WARNING [es.po] >> msgstr: borrar refs/remotos/<nombre>/HEAD
+ WARNING [es.po]
+ WARNING [es.po] git command: expected "shortlog", found "shorlog"
+ WARNING [es.po] >> msgid: git log --pretty=short | git shortlog [<options>]
+ WARNING [es.po] >> msgstr: git log --pretty=short | git shorlog [<opciones>]
  WARNING [es.po]
  WARNING [es.po] mismatched patterns: --group, --group=trailer
  WARNING [es.po] >> msgid: using --group=trailer with stdin is not supported

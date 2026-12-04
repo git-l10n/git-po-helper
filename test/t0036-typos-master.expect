@@ -43,4 +43,8 @@
  ERROR [sv.po]
  ERROR [sv.po] Inget av dem fungerade, så vi gav upp. Ange fullständig referens.
  ERROR [sv.po]
+ ERROR [sv.po] git command: expected "switch", found "checkout"
+ ERROR [sv.po] >> msgid: second guess 'git switch <no-such-branch>'
+ ERROR [sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
+ ERROR [sv.po]
 ERROR: check-po command failed

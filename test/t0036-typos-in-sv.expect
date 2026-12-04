@@ -83,6 +83,10 @@
  WARNING [sv.po] >> msgid: git bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [sv.po] >> msgstr: git-bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [sv.po]
+ WARNING [sv.po] git command: expected "switch", found "checkout"
+ WARNING [sv.po] >> msgid: second guess 'git switch <no-such-branch>'
+ WARNING [sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
+ WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: --source=HEAD
  WARNING [sv.po] >> msgid: Clone succeeded, but checkout failed.
  WARNING [sv.po] You can inspect what was checked out with 'git status'

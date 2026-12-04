@@ -22,4 +22,19 @@
  INFO [vi.po] https://lore.kernel.org/git/20220504124121.12683-1-worldhello.net@gmail.com/
  INFO [vi.po]
  INFO [vi.po] entry 1@L26 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
+❌ msgid/msgstr pattern check
+ ERROR [vi.po] git command: expected "revert", found "rebase"
+ ERROR [vi.po] >> msgid: After resolving the conflicts, mark them with
+ ERROR [vi.po] "git add/rm <pathspec>", then run
+ ERROR [vi.po] "git revert --continue".
+ ERROR [vi.po] You can instead skip this commit with "git revert --skip".
+ ERROR [vi.po] To abort and get back to the state before "git revert",
+ ERROR [vi.po] run "git revert --abort".
+ ERROR [vi.po] >> msgstr: Sau khi giải quyết vấn đề này, hãy đánh dấu chúng bằng
+ ERROR [vi.po] "git add/rm <đặc_tả_đường_dẫn_xung_đột>", sau đó chạy
+ ERROR [vi.po] "git revert --continue".
+ ERROR [vi.po] Bạn có thể bỏ qua lần chuyển giao này với "git rebase --skip".
+ ERROR [vi.po] Để bãi bỏ và quay trở lại trạng thái trước "git revert",
+ ERROR [vi.po] chạy "git revert --abort".
+ ERROR [vi.po]
 ERROR: check-po command failed

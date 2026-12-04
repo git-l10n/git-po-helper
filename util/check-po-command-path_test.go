@@ -1,6 +1,9 @@
 package util
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCommandPaths(t *testing.T) {
 	for _, tc := range []struct{ src, dst, want, got string }{
@@ -70,5 +73,16 @@ func TestCommandPathLegacyFallback(t *testing.T) {
 		if expected != tc.expected || observed != tc.observed || legacy != tc.legacy {
 			t.Errorf("%q: got command %q -> %q, legacy %q", tc.source, expected, observed, legacy)
 		}
+	}
+}
+
+func TestDefaultCommandPathCheck(t *testing.T) {
+	const source = "Run 'git worktree add --orphan'."
+	if msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行「git worktree add --orphan」。"); !ok {
+		t.Fatalf("valid translation: %v", msgs)
+	}
+	msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行「git worktree ajouter --orphan」。")
+	if ok || !strings.Contains(strings.Join(msgs, "\n"), `git worktree action: expected "add", found "ajouter"`) {
+		t.Fatalf("missed action substitution: %v", msgs)
 	}
 }

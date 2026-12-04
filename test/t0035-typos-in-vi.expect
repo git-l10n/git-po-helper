@@ -61,6 +61,10 @@
  WARNING [vi.po] >> msgid: git bisect--helper --bisect-state (good|old) [<rev>...]
  WARNING [vi.po] >> msgstr: git bisect--helper --bisect-reset (good|old) [<lần_chuyển_giao>…]
  WARNING [vi.po]
+ WARNING [vi.po] git command: expected "switch", found "checkout"
+ WARNING [vi.po] >> msgid: second guess 'git switch <no-such-branch>'
+ WARNING [vi.po] >> msgstr: gợi ý thứ hai "git checkout <không-nhánh-nào-như-vậy>"
+ WARNING [vi.po]
  WARNING [vi.po] mismatched patterns: --long
  WARNING [vi.po] >> msgid: --long and -z are incompatible
  WARNING [vi.po] >> msgstr: hai tùy chọn -long và -z không tương thích với nhau

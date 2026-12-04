@@ -35,6 +35,7 @@
  WARNING [pt_PT.po] >> msgid: ssh variant 'simple' does not support setting port
  WARNING [pt_PT.po] >> msgstr: o recetor não suporta publicação com --signed
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "diff", found "worktree"
  WARNING [pt_PT.po] mismatched patterns: --no-index
  WARNING [pt_PT.po] >> msgid: git diff --no-index [<options>] <path> <path>
  WARNING [pt_PT.po] >> msgstr: git worktree add [<opções>] <caminho> [<ramo>]
@@ -78,6 +79,10 @@
  WARNING [pt_PT.po] mismatched patterns: $command
  WARNING [pt_PT.po] >> msgid: External commands
  WARNING [pt_PT.po] >> msgstr: a executar $command
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "version", found "column"
+ WARNING [pt_PT.po] >> msgid: git version [<options>]
+ WARNING [pt_PT.po] >> msgstr: git column [<opções>]
  WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: --pretty
  WARNING [pt_PT.po] >> msgid: unable to parse sparse filter data in %s
@@ -243,7 +248,8 @@
  WARNING [pt_PT.po] >> msgid: %s does not accept arguments: '%s'
  WARNING [pt_PT.po] >> msgstr: %%(body) não leva argumentos
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --abort, git cherry-pick, s--abort
+ WARNING [pt_PT.po] git command: expected "revert", found "cherry-pick"
+ WARNING [pt_PT.po] mismatched patterns: --abort, s--abort
  WARNING [pt_PT.po] >> msgid: try "git revert (--continue | %s--abort | --quit)"
  WARNING [pt_PT.po] >> msgstr: tente "git cherry-pick (--continue | --quit |--abort)"
  WARNING [pt_PT.po]
@@ -255,6 +261,26 @@
  WARNING [pt_PT.po] >> msgid: could not reset --hard
  WARNING [pt_PT.po] >> msgstr: não foi possível ler orig-head
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "switch", found "checkout"
+ WARNING [pt_PT.po] >> msgid: Git normally never creates a ref that ends with 40 hex characters
+ WARNING [pt_PT.po] because it will be ignored when you just specify 40-hex. These refs
+ WARNING [pt_PT.po] may be created by mistake. For example,
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git switch -c $br $(git rev-parse ...)
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] where "$br" is somehow empty and a 40-hex ref is created. Please
+ WARNING [pt_PT.po] examine these refs and maybe delete them. Turn this message off by
+ WARNING [pt_PT.po] running "git config advice.objectNameWarning false"
+ WARNING [pt_PT.po] >> msgstr: Normalmente o Git nunca cria referências que terminem em 40 caracteres hexadecimais,
+ WARNING [pt_PT.po] pois uma referência destas seria ignorada se indicasse só 40 caracteres hexadecimais.
+ WARNING [pt_PT.po] Estas referências podem ser criadas por engano. Como no exemplo,
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git checkout -b $br $(git rev-parse ...)
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] onde "$br" está vazio e é criada uma referência de 40 caracteres hexadecimais.
+ WARNING [pt_PT.po] Analise estas referências e elimine-as se desejar. Desative esta
+ WARNING [pt_PT.po] mensagem executando "git config advice.objectNameWarning false"
+ WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: submodule.fetchJobs, submodule.fetchjobs
  WARNING [pt_PT.po] >> msgid: negative values not allowed for submodule.fetchjobs
  WARNING [pt_PT.po] >> msgstr: não é permitido valores negativos em submodule.fetchJobs
@@ -263,7 +289,8 @@
  WARNING [pt_PT.po] >> msgid: bad --ignore-submodules argument: %s
  WARNING [pt_PT.po] >> msgstr: Falha ao analisar parâmetro da opção --submodule: '%s'
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --not, --remotes, git rev-list
+ WARNING [pt_PT.po] git command: expected "rev-list", found "status"
+ WARNING [pt_PT.po] mismatched patterns: --not, --remotes
  WARNING [pt_PT.po] >> msgid: Could not run 'git rev-list <commits> --not --remotes -n 1' command in submodule %s
  WARNING [pt_PT.po] >> msgstr: não foi possível executar 'git status' no submódulo '%s'
  WARNING [pt_PT.po]
@@ -311,17 +338,35 @@
  WARNING [pt_PT.po] >> msgid: failed to push all needed submodules
  WARNING [pt_PT.po] >> msgstr: Falha ao adicionar o submódulo '$sm_path'
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "restore", found "reset"
  WARNING [pt_PT.po] mismatched patterns: --staged
  WARNING [pt_PT.po] >> msgid: (use "git restore --staged <file>..." to unstage)
  WARNING [pt_PT.po] >> msgstr: (use "git reset %s <ficheiro>..." para despreparar)
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "restore", found "reset"
  WARNING [pt_PT.po] mismatched patterns: --source, --staged
  WARNING [pt_PT.po] >> msgid: (use "git restore --source=%s --staged <file>..." to unstage)
  WARNING [pt_PT.po] >> msgstr: (use "git reset %s <ficheiro>..." para despreparar)
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git cherry-pick
+ WARNING [pt_PT.po] git command: expected "restore", found "checkout"
+ WARNING [pt_PT.po] >> msgid: (use "git restore <file>..." to discard changes in working directory)
+ WARNING [pt_PT.po] >> msgstr: (use "git checkout -- <ficheiro>..." para descartar alterações no diretório de trabalho)
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "merge", found "am"
+ WARNING [pt_PT.po] >> msgid: (use "git merge --abort" to abort the merge)
+ WARNING [pt_PT.po] >> msgstr: (use "git am --abort" para abortar a integração)
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "cherry-pick", found "am"
  WARNING [pt_PT.po] >> msgid: (use "git cherry-pick --skip" to skip this patch)
  WARNING [pt_PT.po] >> msgstr: (use "git am --skip" para ignorar este patch)
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "revert", found "rebase"
+ WARNING [pt_PT.po] >> msgid: (use "git revert --skip" to skip this patch)
+ WARNING [pt_PT.po] >> msgstr: (use "git rebase --skip" para ignorar este patch)
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "revert", found "rever"
+ WARNING [pt_PT.po] >> msgid: (use "git revert --abort" to cancel the revert operation)
+ WARNING [pt_PT.po] >> msgstr: (use "git rever --abort" para cancelar a operação de reversão)
  WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: --stdin
  WARNING [pt_PT.po] >> msgid: adding embedded git repository: %s
@@ -457,6 +502,22 @@
  WARNING [pt_PT.po] >> msgid: HEAD (%s) points outside of refs/heads/
  WARNING [pt_PT.po] >> msgstr: HEAD não encontrada em refs/heads!
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "bundle", found "remote"
+ WARNING [pt_PT.po] >> msgid: git bundle create [<options>] <file> <git-rev-list args>
+ WARNING [pt_PT.po] >> msgstr: git remote add [<opções>] <nome> <url>
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "bundle", found "rm"
+ WARNING [pt_PT.po] >> msgid: git bundle verify [<options>] <file>
+ WARNING [pt_PT.po] >> msgstr: git rm [<opções>] [--] <ficheiro>...
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "switch", found "checkout"
+ WARNING [pt_PT.po] >> msgid: git switch [<options>] [<branch>]
+ WARNING [pt_PT.po] >> msgstr: git checkout [<opções>] <ramo>
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "restore", found "checkout"
+ WARNING [pt_PT.po] >> msgid: git restore [<options>] [--source=<branch>] <file>...
+ WARNING [pt_PT.po] >> msgstr: git checkout [<opções>] [<ramo>] -- <ficheiro>...
+ WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: --orphan, --overlay
  WARNING [pt_PT.po] >> msgid: -p and --overlay are mutually exclusive
  WARNING [pt_PT.po] >> msgstr: -b, -B e --orphan são mutuamente exclusivos
@@ -469,6 +530,11 @@
  WARNING [pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --patch
  WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "switch", found "checkout"
+ WARNING [pt_PT.po] >> msgid: second guess 'git switch <no-such-branch>'
+ WARNING [pt_PT.po] >> msgstr: tentar adivinhar 'git checkout <ramo-inexistente>'
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "restore", found "checkout"
  WARNING [pt_PT.po] mismatched patterns: --source=HEAD
  WARNING [pt_PT.po] >> msgid: Clone succeeded, but checkout failed.
  WARNING [pt_PT.po] You can inspect what was checked out with 'git status'
@@ -503,13 +569,15 @@
  WARNING [pt_PT.po] >> msgid: git commit-tree: failed to read
  WARNING [pt_PT.po] >> msgstr: git write-tree falhou ao escrever uma árvore
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "rebase", found "reset"
  WARNING [pt_PT.po] mismatched patterns: --skip
  WARNING [pt_PT.po] >> msgid: Otherwise, please use 'git rebase --skip'
  WARNING [pt_PT.po]
  WARNING [pt_PT.po] >> msgstr: Caso contrário, use 'git reset'
  WARNING [pt_PT.po]
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --skip, git cherry-pick
+ WARNING [pt_PT.po] git command: expected "cherry-pick", found "reset"
+ WARNING [pt_PT.po] mismatched patterns: --skip
  WARNING [pt_PT.po] >> msgid: Otherwise, please use 'git cherry-pick --skip'
  WARNING [pt_PT.po]
  WARNING [pt_PT.po] >> msgstr: Caso contrário, use 'git reset'
@@ -523,6 +591,7 @@
  WARNING [pt_PT.po] >> msgid: Option -m cannot be combined with -c/-C/-F.
  WARNING [pt_PT.po] >> msgstr: A opção -m não pode ser combinada com -c/C/-F/--fixup.
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "restore", found "reset"
  WARNING [pt_PT.po] mismatched patterns: --staged
  WARNING [pt_PT.po] >> msgid: repository has been updated, but unable to write
  WARNING [pt_PT.po] new_index file. Check that disk is not full and quota is
@@ -619,6 +688,10 @@
  WARNING [pt_PT.po] >> msgid: 'git multi-pack-index repack' failed
  WARNING [pt_PT.po] >> msgstr: falha ao ler o ficheiro de comando '%s'
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "maintenance", found "notes"
+ WARNING [pt_PT.po] >> msgid: git maintenance <subcommand> [<options>]
+ WARNING [pt_PT.po] >> msgstr: git notes prune [<opções>]
+ WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: --untracked
  WARNING [pt_PT.po] >> msgid: --untracked not supported with --recurse-submodules
  WARNING [pt_PT.po] >> msgstr: opção não suportada com --recurse-submodules.
@@ -690,14 +763,15 @@
  WARNING [pt_PT.po] 'git pull ...') antes de publicar de novo.
  WARNING [pt_PT.po] Consulte 'Note about fast-forwards' em 'git push --help' para obter detalhes.
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git range-diff
+ WARNING [pt_PT.po] git command: expected "range-diff", found "merge"
  WARNING [pt_PT.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
  WARNING [pt_PT.po] >> msgstr: git merge [<opções>] [<commit>...]
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git range-diff
+ WARNING [pt_PT.po] git command: expected "range-diff", found "mv"
  WARNING [pt_PT.po] >> msgid: git range-diff [<options>] <base> <old-tip> <new-tip>
  WARNING [pt_PT.po] >> msgstr: git mv [<opções>] <origem>... <destino>
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "rebase", found "am"
  WARNING [pt_PT.po] mismatched patterns: --edit-todo
  WARNING [pt_PT.po] >> msgid: git rebase --continue | --abort | --skip | --edit-todo
  WARNING [pt_PT.po] >> msgstr: git am [<opções>] (--continue | --skip | --abort)
@@ -804,6 +878,18 @@
  WARNING [pt_PT.po] >> msgid: git sparse-checkout disable
  WARNING [pt_PT.po] >> msgstr: ignorar a aplicação do filtro de extração esparsa
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "stash", found "worktree"
+ WARNING [pt_PT.po] >> msgid: git stash list [<options>]
+ WARNING [pt_PT.po] >> msgstr: git worktree list [<opções>]
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "stash", found "remote"
+ WARNING [pt_PT.po] >> msgid: git stash show [<options>] [<stash>]
+ WARNING [pt_PT.po] >> msgstr: git remote show [<opções>] <nome>
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git command: expected "stash", found "branch"
+ WARNING [pt_PT.po] >> msgid: git stash branch <branchname> [<stash>]
+ WARNING [pt_PT.po] >> msgstr: git branch [<opções>] [-l] [-f] <nome-ramo> [<ponto-de-partida>]
+ WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: $args
  WARNING [pt_PT.po] >> msgid: '%s' is not a stash-like commit
  WARNING [pt_PT.po] >> msgstr: '$args' não é um commit semelhante a pilha
@@ -832,7 +918,8 @@
  WARNING [pt_PT.po] >> msgid: Saved working directory and index state %s
  WARNING [pt_PT.po] >> msgstr: Diretório de trabalho e estado do índice $stash_msg guardados
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git submodule--helper, update_clone
+ WARNING [pt_PT.po] git command: expected "submodule", found "submodule--helper"
+ WARNING [pt_PT.po] mismatched patterns: update_clone
  WARNING [pt_PT.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
  WARNING [pt_PT.po] >> msgstr: git submodule--helper update_clone [--prefix=<caminho>] [<caminho>...]
  WARNING [pt_PT.po]
@@ -891,6 +978,14 @@
  WARNING [pt_PT.po] mismatched patterns: core.fsmonitor, core.splitIndex
  WARNING [pt_PT.po] >> msgid: core.fsmonitor is set; remove it if you really want to disable fsmonitor
  WARNING [pt_PT.po] >> msgstr: core.splitIndex está definida como true; remova ou altere-a se pretende mesmo desativar índice separado
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git worktree action: expected "move", found "lock"
+ WARNING [pt_PT.po] >> msgid: git worktree move <worktree> <new-path>
+ WARNING [pt_PT.po] >> msgstr: git worktree lock [<opções>] <caminho>
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git worktree action: expected "remove", found "lock"
+ WARNING [pt_PT.po] >> msgid: git worktree remove [<options>] <worktree>
+ WARNING [pt_PT.po] >> msgstr: git worktree lock [<opções>] <caminho>
  WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: git-branch, git-pull
  WARNING [pt_PT.po] >> msgid: set up tracking mode (see git-branch(1))

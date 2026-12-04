@@ -1,11 +1,10 @@
 # Git command names and worktree actions
 
-Keep the command path rule behind the `typo_command_path` build tag.
-On the 22 tracked catalogs it
-found 18 incorrect command names, including three Bulgarian usage lines
-whose checks had previously passed. The same three errors also appear
-in the frozen Bulgarian reference file. A trial rollout also exposed
-unresolved diagnostic overlaps in the historical integration fixtures.
+The default checker now verifies Git command names and worktree actions.
+On the 22 tracked catalogs it found 18 incorrect command names, including
+three Bulgarian usage lines whose checks had previously passed. The frozen
+Bulgarian reference file contains the same three errors. Promotion followed
+a second review of the historical diagnostic overlaps described below.
 
 ## Labeled fields
 
@@ -77,29 +76,35 @@ showed no further changes. The Traditional Chinese standalone control
 reported `add → ajouter` inside `git worktree add --orphan` (exit 255)
 and accepted the valid command (exit 0).
 
-To inspect these historical results, build the tagged checker and run
-the repository integration suite with that checker.
-
-```sh
-go build -tags typo_command_path -o git-po-helper .
-make -C test prove
-```
+The untagged build produces the same diagnostics and exit codes as the
+reviewed candidate on all 25 catalogs. Of the 36 previously missed fields
+in the [historical ledger](combined.tsv), it detects the six command-word
+mutations and the three erroneous Bulgarian originals. The remaining 27
+belong to other rule families. The standalone Traditional Chinese action
+control also passes in the untagged build.
 
 ## Reproduction
 
 Prepare the pinned baseline and frozen snapshot with the
 [inline assignment instructions](inline-config.md#reproduction).
-Build the two binaries at the revision before promotion.
+Build the reviewed candidate at the revision immediately before promotion,
+and the default checker at the promotion commit.
 
 ```sh
-candidate=435d5d4823e3f79f22b9783b80a666d6102aa5ba
-git worktree add --detach "$work/command-src" "$candidate"
-(cd "$work/command-src" && go build -o "$work/command-default" . &&
- go build -tags typo_command_path -o "$work/command-path" .)
+reviewed=989cbac27c7dde181a576dedc91a6c8bcfff4010
+promoted=$(git log -1 --format=%H --diff-filter=D -- util/check-po-command-path-candidate.go)
+git worktree add --detach "$work/command-src" "$reviewed"
+git worktree add --detach "$work/promotion-src" "$promoted"
+(cd "$work/command-src" && go build -tags typo_command_path -o "$work/command-path" .)
+(cd "$work/promotion-src" && go build -o "$work/command-default" .)
 python3 test/typo-eval/replay.py "$work/snapshot" "$work/command-results" \
   --baseline "$work/baseline" --candidate "$work/command-default" \
-  --candidate-revision "$candidate" --family command_path "$work/command-path" \
+  --candidate-revision "$promoted" --family command_path "$work/command-path" \
   --cases test/typo-eval/reviews/command-path.cases.json
+diff -r "$work/command-results/candidate" "$work/command-results/command_path"
+python3 test/typo-eval/remaining.py "$work/command-default" "$work/snapshot" \
+  "$work/command-controls" >"$work/command-fields.tsv"
+(cd "$work/promotion-src" && make test)
 ```
 
 The initial comparison of 25 catalogs took 9.80 s for the baseline,
