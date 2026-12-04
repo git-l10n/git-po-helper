@@ -171,6 +171,18 @@ func findMismatchedVariables(locale string, src, target mappedText) []typoFindin
 	}
 	for _, m := range dict.FindKeepWordRanges(target.text) {
 		key := target.text[m[0]:m[1]]
+		if strings.HasSuffix(key, "=<...>.") && m[1] == len(target.text) {
+			option := key[:len(key)-1]
+			// Accept an added full stop only after the corresponding final
+			// metavar in prose. Quoted literals and Git commands retain it.
+			if hasSource(option) && strings.Count(src.text, option) == 1 && strings.Count(target.text, option) == 1 &&
+				strings.HasSuffix(src.text, " "+option) && !commandPathRE.MatchString(target.text) &&
+				!commandPathRE.MatchString(src.text) && strings.Contains(strings.TrimSuffix(src.text, " "+option), " ") &&
+				commandOpeningQuote(target.text[:m[0]]) == 0 {
+				m[1]--
+				key = option
+			}
+		}
 		if dict.IsShortGitConfigLike(key) {
 			continue
 		}
