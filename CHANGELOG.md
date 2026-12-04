@@ -2,6 +2,37 @@
 
 Changes of git-po-helper.
 
+## 0.10.0 (Unreleased)
+
+### Translation checks
+
+* `check-po` and `check-commits` now report which part of a translated
+  Git example changed, including subcommands, options and fixed values
+  such as `diff` in `git am --show-current-patch=diff` and `origin` in
+  `checkout.defaultRemote=origin`.
+* Detect missing flags, operands and separators in command usage, along
+  with changes to revision expressions, refspecs, paths, shell variables,
+  rebase instructions and function calls. See the
+  [literal checking rules](docs/check-po-typos.md) for examples.
+* Reduce false alarms for localized placeholders, reordered command
+  examples and punctuation around options. In particular, Bulgarian
+  translations can localize the limit in `--filter=blob:limit=<n>`,
+  and Traditional Chinese option lists can use the separator `、`.
+
+### Translation teams
+
+* Require a valid leader for newly added teams in `po/TEAMS` and flag
+  a leader's email address repeated in the members list. Existing teams
+  without a leader can still be maintained.
+
+### Build and testing
+
+* Run `make build` (or `make all`) to build the program. Running `make`
+  now lists the available targets.
+* Add offline regression checks against Git v2.56.0 translation catalogs.
+  Rule tests verify the reported diagnostic in both local error mode and
+  GitHub Actions warning mode.
+
 ## 0.9.3 (2026-12-03)
 
 ### Translation review
