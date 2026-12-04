@@ -151,7 +151,7 @@
  WARNING [es.po] >> msgid: passed to 'git apply'
  WARNING [es.po] >> msgstr: pasado a 'git-apply'
  WARNING [es.po]
- WARNING [es.po] mismatched patterns: refs/remotes/<...>/HEAD, refs/remotos/<...>/HEAD
+ WARNING [es.po] refs path: expected "remotes", found "remotos"
  WARNING [es.po] >> msgid: delete refs/remotes/<name>/HEAD
  WARNING [es.po] >> msgstr: borrar refs/remotos/<nombre>/HEAD
  WARNING [es.po]

@@ -1,9 +1,9 @@
-//go:build typo_revision
-// +build typo_revision
-
 package util
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRevisionFields(t *testing.T) {
 	for _, tc := range []struct{ src, dst, expected, observed string }{
@@ -57,6 +57,35 @@ func TestRemoteNamespaceLegacyCoverage(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("lost legacy diagnosis for %q", dst)
+		}
+	}
+}
+
+func TestDefaultRevisionCheck(t *testing.T) {
+	const source = "Could not parse HEAD^{tree}"
+	if msgs, ok := checkTyposInPoEntry("zh_TW", source, "無法解析 HEAD^{tree}"); !ok {
+		t.Fatalf("valid translation: %v", msgs)
+	}
+	msgs, ok := checkTyposInPoEntry("zh_TW", source, "無法解析 HEAD^{arbre}")
+	if ok || !strings.Contains(strings.Join(msgs, "\n"), `revision: expected "^{tree}", found "^{arbre}"`) {
+		t.Fatalf("missed peel type substitution: %v", msgs)
+	}
+}
+
+func TestRevisionLeavesIndependentLegacyErrors(t *testing.T) {
+	for _, tc := range []struct{ src, dst string }{
+		{"git restore --source=HEAD", "git checkout -f HEAD"},
+		{"HEAD points outside of refs/heads/", "HEAD points outside of refs/heads"},
+	} {
+		form := typoForm{locale: "fr", source: tc.src, target: tc.dst}
+		findings := evaluateTypoForm(form, false, revisionFields)
+		if len(findings) == 0 {
+			t.Fatal("missing legacy finding for " + tc.src)
+		}
+		for _, f := range findings {
+			if f.rule != "keep-word" || f.reviewOverlap {
+				t.Errorf("%s: unexpected finding %+v", tc.src, f)
+			}
 		}
 	}
 }

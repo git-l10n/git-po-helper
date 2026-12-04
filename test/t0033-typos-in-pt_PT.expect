@@ -648,7 +648,7 @@
  WARNING [pt_PT.po] >> msgid: --anonymize-map without --anonymize does not make sense
  WARNING [pt_PT.po] >> msgstr: --name-only não faz sentido
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: FETCH_HEAD
+ WARNING [pt_PT.po] revision: expected "FETCH_HEAD", found ""
  WARNING [pt_PT.po] >> msgid: write fetched references to the FETCH_HEAD file
  WARNING [pt_PT.po] >> msgstr: escrever o arquivo para este ficheiro
  WARNING [pt_PT.po]

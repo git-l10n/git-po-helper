@@ -217,7 +217,7 @@ test_expect_success "check typos of mismatched constant strings" '
 	 WARNING [zh_CN.po] >> msgid: check settings of config_variable
 	 WARNING [zh_CN.po] >> msgstr: 检查配置变量的设置
 	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: CHERRY_PICK_HEAD, CHERRY_PICK_HEADS
+	 WARNING [zh_CN.po] revision: expected "CHERRY_PICK_HEAD", found "CHERRY_PICK_HEADS"
 	 WARNING [zh_CN.po] >> msgid: CHERRY_PICK_HEAD exists
 	 WARNING [zh_CN.po] >> msgstr: 已存在 CHERRY_PICK_HEADS
 	 WARNING [zh_CN.po]

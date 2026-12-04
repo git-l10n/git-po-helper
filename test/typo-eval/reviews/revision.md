@@ -68,13 +68,31 @@ the Korean missing parent operator were newly detected. The independent
 zh_TW CLI control passed for `HEAD^{tree}` and exited 255 for
 `HEAD^{arbre}` with the expected peel finding.
 
+## Default enablement
+
+The untagged checker detects all five previously missed fields. They
+are the original `ga-head-peel` and `ko-git-parent`, and the three
+`*-peel-mutant` substitutions in bg, fr and zh_CN. Across all 16
+annotations the default has 10 TP and 6 TN. Each of the four historical
+namespace overlaps produces a single finding. The 22 fixed and three
+reference catalog logs match the revised tagged checker. The untagged
+zh_TW check accepts `HEAD^{tree}` (exit 0) and rejects `HEAD^{arbre}`
+with a peel diagnostic (exit 255).
+
+Older integration catalogs also contain `--source=HEAD` changed to
+bare `HEAD`, and `refs/heads/` with its trailing slash removed.
+In both cases the revision field itself agrees. The enclosing token
+retains its legacy warning with no added overlap warning. The older
+Chinese, Portuguese and Spanish examples receive field-specific messages,
+and the Korean fixture reports the missing parent operator.
+
 ## Reproduction
 
 Prepare the pinned baseline and frozen snapshot using the
 [replay instructions](inline-config.md#reproduction). From this repository
-build the default and the tagged candidate at the same revision. Use
-`candidate=01fe189160304a72e9bdb22f5114916973fb9d0b` for the initial
-evaluation or select the remote ownership change below.
+build the default and tagged candidate from the remote ownership change.
+For the initial evaluation, replace the following candidate assignment
+with `candidate=01fe189160304a72e9bdb22f5114916973fb9d0b`.
 
 ```sh
 candidate=$(git log --reverse --format=%H -S'func TestRemoteNamespaceLegacyCoverage(' -- util/check-po-revision_test.go | head -1)
@@ -90,3 +108,20 @@ python3 test/typo-eval/replay.py "$work/snapshot" "$work/revision-results" \
 The 25 catalog runs took 9.66 s for the pinned baseline, 10.42 s for
 the previous default and 10.44 s for the tagged candidate with Go 1.27.4
 on darwin/amd64, Git 2.56.1.743.g86e79b2795 and msgfmt 1.0.
+
+To reproduce default enablement, reuse the remote ownership candidate
+and frozen snapshot above:
+
+```sh
+promoted=$(git log --reverse --format=%H -S'func TestDefaultRevisionCheck(' -- util/check-po-revision_test.go | head -1)
+git worktree add --detach "$work/revision-promoted-src" "$promoted"
+(cd "$work/revision-promoted-src" && go build -o "$work/promoted" .)
+python3 test/typo-eval/replay.py "$work/snapshot" "$work/revision-promotion" \
+  --baseline "$work/baseline" --candidate "$work/promoted" \
+  --candidate-revision "$promoted" --family revision "$work/revision-tagged" \
+  --cases test/typo-eval/reviews/revision.cases.json
+diff -r "$work/revision-promotion/candidate" "$work/revision-promotion/revision"
+python3 test/typo-eval/remaining.py "$work/promoted" "$work/snapshot" \
+  "$work/revision-controls" >"$work/revision-fields.tsv"
+(cd "$work/revision-promoted-src" && make test)
+```

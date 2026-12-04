@@ -27,11 +27,11 @@
  ERROR [es.po] >> msgid: second guess 'git switch <no-such-branch>'
  ERROR [es.po] >> msgstr: cuestionar opción 'git checkout <no-hay-tal-rama>'
  ERROR [es.po]
- ERROR [es.po] mismatched patterns: refs/preferch/, refs/prefetch/
+ ERROR [es.po] refs path: expected "prefetch", found "preferch"
  ERROR [es.po] >> msgid: modify the refspec to place all refs within refs/prefetch/
  ERROR [es.po] >> msgstr: modificar el refspec para colocar todas las referencias en refs/preferch/
  ERROR [es.po]
- ERROR [es.po] mismatched patterns: refs/remotes/<...>/HEAD, refs/remotos/<...>/HEAD
+ ERROR [es.po] refs path: expected "remotes", found "remotos"
  ERROR [es.po] >> msgid: delete refs/remotes/<name>/HEAD
  ERROR [es.po] >> msgstr: borrar refs/remotos/<nombre>/HEAD
  ERROR [es.po]

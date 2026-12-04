@@ -1,6 +1,3 @@
-//go:build typo_revision
-// +build typo_revision
-
 package util
 
 import (
@@ -9,10 +6,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 )
-
-func init() {
-	activeTypoFieldRules = append(activeTypoFieldRules, revisionFields)
-}
 
 // Limit revision operands to Git's named references. A translated type
 // inside ^{...} is still a candidate, even when it isn't a Git object type.
@@ -153,6 +146,11 @@ func revisionFields(form typoForm) []typoField {
 			}
 			field := typoField{rule: left.match.kind, source: src}
 			if dst.start < dst.end {
+				// Identical literals cannot explain a legacy mismatch in the
+				// enclosing option or path (e.g. --source=HEAD vs bare HEAD).
+				if form.source[src.start:src.end] == form.target[dst.start:dst.end] {
+					continue
+				}
 				field.target = dst
 			} else if left.match.kind == "revision" || after[p.target].remoteOnly {
 				field.missing = true
