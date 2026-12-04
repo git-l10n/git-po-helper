@@ -1,0 +1,264 @@
+[
+  {
+    "id": "bg-root-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "repository has been updated, but unable to write\\nnew index file. Check that disk is not full and quota is\\nnot exceeded, and then \\\"git restore --staged :/\\\" to recover.",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "git restore --staged :/",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \".\""
+    ],
+    "rationale": "The restore command selects the repository root even from a subdirectory."
+  },
+  {
+    "id": "bg-root-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "repository has been updated, but unable to write\\nnew index file. Check that disk is not full and quota is\\nnot exceeded, and then \\\"git restore --staged :/\\\" to recover.",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "git restore --staged .",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \".\""
+    ],
+    "rationale": "The restore command selects the repository root even from a subdirectory.",
+    "replacement": "хранилището е обновено, но новият файл за индекс не е записан.\\nПроверете дали дискът не е препълнен или не сте превишили\\nдисковата си квота.  За възстановяване изпълнете:\\n\\n    git restore --staged ."
+  },
+  {
+    "id": "bg-magic-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "prefix",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"представка\""
+    ],
+    "rationale": "The quoted name selects the Git pathspec magic keyword."
+  },
+  {
+    "id": "bg-magic-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "представка",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"представка\""
+    ],
+    "rationale": "The quoted name selects the Git pathspec magic keyword.",
+    "replacement": "неправилен параметър за опцията за магически пътища „представка“"
+  },
+  {
+    "id": "fr-root-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "repository has been updated, but unable to write\\nnew index file. Check that disk is not full and quota is\\nnot exceeded, and then \\\"git restore --staged :/\\\" to recover.",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "git restore --staged :/",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \".\""
+    ],
+    "rationale": "The restore command selects the repository root even from a subdirectory."
+  },
+  {
+    "id": "fr-root-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "repository has been updated, but unable to write\\nnew index file. Check that disk is not full and quota is\\nnot exceeded, and then \\\"git restore --staged :/\\\" to recover.",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "git restore --staged .",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \".\""
+    ],
+    "rationale": "The restore command selects the repository root even from a subdirectory.",
+    "replacement": "le dépôt a été mis à jour, mais impossible d'écrire le nouveau fichier\\nd'index. Vérifiez que le disque n'est pas plein ou que le quota\\nn'a pas été dépassé, puis lancez \\\"git restore --staged .\\\" pour réparer."
+  },
+  {
+    "id": "fr-magic-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "prefix",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"préfixe\""
+    ],
+    "rationale": "The quoted name selects the Git pathspec magic keyword."
+  },
+  {
+    "id": "fr-magic-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "préfixe",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"préfixe\""
+    ],
+    "rationale": "The quoted name selects the Git pathspec magic keyword.",
+    "replacement": "paramètre invalide pour le spécificateur magique de chemin 'préfixe'"
+  },
+  {
+    "id": "zh_CN-root-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "repository has been updated, but unable to write\\nnew index file. Check that disk is not full and quota is\\nnot exceeded, and then \\\"git restore --staged :/\\\" to recover.",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "git restore --staged :/",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \".\""
+    ],
+    "rationale": "The restore command selects the repository root even from a subdirectory."
+  },
+  {
+    "id": "zh_CN-root-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "repository has been updated, but unable to write\\nnew index file. Check that disk is not full and quota is\\nnot exceeded, and then \\\"git restore --staged :/\\\" to recover.",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "git restore --staged .",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \".\""
+    ],
+    "rationale": "The restore command selects the repository root even from a subdirectory.",
+    "replacement": "仓库已更新，但无法写入索引文件。检查是否磁盘已满或\\n磁盘配额已耗尽，然后执行 \\\"git restore --staged .\\\" 恢复。"
+  },
+  {
+    "id": "zh_CN-magic-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "prefix",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"前缀\""
+    ],
+    "rationale": "The quoted name selects the Git pathspec magic keyword."
+  },
+  {
+    "id": "zh_CN-magic-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "前缀",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"前缀\""
+    ],
+    "rationale": "The quoted name selects the Git pathspec magic keyword.",
+    "replacement": "路径规格魔法 '前缀' 的参数无效"
+  },
+  {
+    "id": "ca-tracked",
+    "catalog": "fixed",
+    "locale": "ca",
+    "msgid": "repository has been updated, but unable to write\\nnew index file. Check that disk is not full and quota is\\nnot exceeded, and then \\\"git restore --staged :/\\\" to recover.",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": ":/n",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \":/n\""
+    ],
+    "rationale": "The restore instruction must address the repository root."
+  },
+  {
+    "id": "ga-tracked",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "réimír",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"réimír\""
+    ],
+    "rationale": "The diagnostic identifies the literal Git pathspec magic name."
+  },
+  {
+    "id": "tr-tracked",
+    "catalog": "fixed",
+    "locale": "tr",
+    "msgid": "Clone succeeded, but checkout failed.\\nYou can inspect what was checked out with 'git status'\\nand retry with 'git restore --source=HEAD :/'\\n",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "restore/root",
+    "truth": "error",
+    "error_type": "missing-literal",
+    "field_literal": "git restore --source=HEAD",
+    "target_diagnostics": [
+      "pathspec: expected \":/\", found \"\""
+    ],
+    "rationale": "The restore instruction must address the repository root."
+  },
+  {
+    "id": "zh_TW-tracked",
+    "catalog": "fixed",
+    "locale": "zh_TW",
+    "msgid": "invalid parameter for pathspec magic 'prefix'",
+    "plural_index": 0,
+    "rule": "pathspec",
+    "field": "magic/name",
+    "truth": "error",
+    "error_type": "missing-literal",
+    "field_literal": "路徑規格包含無效的神奇前綴",
+    "target_diagnostics": [
+      "pathspec: expected \"prefix\", found \"\""
+    ],
+    "rationale": "The diagnostic identifies the literal Git pathspec magic name."
+  }
+]

@@ -1,9 +1,13 @@
-//go:build typo_pathspec
-// +build typo_pathspec
-
 package util
 
 import "testing"
+
+func TestPathspecInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("tr", "git restore --source=HEAD :/", "git restore --source=HEAD")
+	if len(msgs) != 4 || msgs[0] != `pathspec: expected ":/", found ""` {
+		t.Fatalf("expected one diagnostic for the missing root selector: %q", msgs)
+	}
+}
 
 func TestPathspecFields(t *testing.T) {
 	const magic = "invalid parameter for pathspec magic 'prefix'"

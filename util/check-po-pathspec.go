@@ -1,6 +1,3 @@
-//go:build typo_pathspec
-// +build typo_pathspec
-
 package util
 
 import (
@@ -8,10 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 )
-
-func init() {
-	activeTypoFieldRules = append(activeTypoFieldRules, pathspecFields)
-}
 
 // The template illustrates the root selector in restore commands. Pair
 // each operand with its command and options, including repeated examples.

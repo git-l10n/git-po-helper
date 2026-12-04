@@ -33,6 +33,10 @@
  WARNING [zh_CN.po] >> msgid: unable to join lazy_name thread: %s
  WARNING [zh_CN.po] >> msgstr: 不能加入 lasy_name 线程：%s
  WARNING [zh_CN.po]
+ WARNING [zh_CN.po] pathspec: expected "prefix", found ""
+ WARNING [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
+ WARNING [zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
+ WARNING [zh_CN.po]
  WARNING [zh_CN.po] mismatched patterns: --signed
  WARNING [zh_CN.po] >> msgid: the receiving end does not support --signed push
  WARNING [zh_CN.po] >> msgstr: 接收端不支持签名推送
