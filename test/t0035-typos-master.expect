@@ -37,6 +37,10 @@
  ERROR [vi.po] Để bãi bỏ và quay trở lại trạng thái trước "git revert",
  ERROR [vi.po] chạy "git revert --abort".
  ERROR [vi.po]
+ ERROR [vi.po] revision range separator: expected "...", found "…"
+ ERROR [vi.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ ERROR [vi.po] >> msgstr: git range-diff [<các tùy chọn>] <old-tip>…<new-tip>
+ ERROR [vi.po]
  ERROR [vi.po] dynamic config section: expected "branch", found "lý"
  ERROR [vi.po] >> msgid: unhandled branch.%s.rebase=%s; assuming 'true'
  ERROR [vi.po] >> msgstr: nhánh chưa được quản lý.%s.rebase=%s; giả định là “true”

@@ -47,6 +47,10 @@
  ERROR [sv.po] >> msgid: second guess 'git switch <no-such-branch>'
  ERROR [sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
  ERROR [sv.po]
+ ERROR [sv.po] revision range separator: expected "...", found ".."
+ ERROR [sv.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ ERROR [sv.po] >> msgstr: git range-diff [<flaggor>] <gammal-bas>..<ny-ända>
+ ERROR [sv.po]
  ERROR [sv.po] git short option or separator: expected "-S", found ""
  ERROR [sv.po] >> msgid: git stash [push [-p|--patch] [-S|--staged] [-k|--[no-]keep-index] [-q|--quiet]
  ERROR [sv.po] [-u|--include-untracked] [-a|--all] [-m|--message <message>]

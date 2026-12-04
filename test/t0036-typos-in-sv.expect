@@ -109,6 +109,10 @@
  WARNING [sv.po] >> msgid: --keep-unreachable and --unpack-unreachable are incompatible
  WARNING [sv.po] >> msgstr: --keep-unreachable och -unpack-unreachable kan inte användas samtidigt
  WARNING [sv.po]
+ WARNING [sv.po] revision range separator: expected "...", found ".."
+ WARNING [sv.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ WARNING [sv.po] >> msgstr: git range-diff [<flaggor>] <gammal-bas>..<ny-ända>
+ WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: --group, --group-flagga
  WARNING [sv.po] >> msgid: using multiple --group options with stdin is not supported
  WARNING [sv.po] >> msgstr: mer än en --group-flagga stöds inte med standard in

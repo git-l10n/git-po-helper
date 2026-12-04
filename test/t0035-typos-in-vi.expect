@@ -85,6 +85,10 @@
  WARNING [vi.po] >> msgid: --stdout, --output, and --output-directory are mutually exclusive
  WARNING [vi.po] >> msgstr: Các tùy chọn--stdout, --output, và --output-directory loại từ lẫn nhau
  WARNING [vi.po]
+ WARNING [vi.po] revision range separator: expected "...", found "…"
+ WARNING [vi.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ WARNING [vi.po] >> msgstr: git range-diff [<các tùy chọn>] <old-tip>…<new-tip>
+ WARNING [vi.po]
  WARNING [vi.po] mismatched patterns: git-am
  WARNING [vi.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.
  WARNING [vi.po] >> msgstr: Hình như đang trong quá trình thực hiện lệnh “git-am”. Không thể rebase.
