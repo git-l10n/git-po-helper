@@ -8,6 +8,50 @@ import (
 	"github.com/spf13/viper"
 )
 
+func checkTyposInPoEntry(locale, source, target string) ([]string, bool) {
+	return checkTyposInPo(locale, &GettextPO{Entries: []GettextEntry{{MsgID: source, MsgStr: []string{target}}}})
+}
+
+func TestStructuredTypoFindings(t *testing.T) {
+	context := "help"
+	entry := GettextEntry{MsgCtxt: &context, MsgID: "singular", MsgIDPlural: "use --force", EntryLocation: 9,
+		Comments: []string{"#, c-format"}, MsgStr: []string{"singulier", "é --forced"}}
+	form := newTypoForm("fr", &entry, 1)
+	if form.entry != &entry || form.form != 1 || form.source != entry.MsgIDPlural {
+		t.Fatalf("wrong form: %+v", form)
+	}
+	got := evaluateTypoForm(form, false)
+	want := []typoFinding{
+		{rule: "keep-word", expected: "--force", source: &typoSpan{4, 11}},
+		{rule: "keep-word", observed: "--forced", target: &typoSpan{3, 11}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	form.source = "--force --force"
+	if got := evaluateTypoForm(form, false); got[0].source != nil {
+		t.Fatal("ambiguous set member should not claim a unique range")
+	}
+}
+
+func TestCanonicalizedVariableSpan(t *testing.T) {
+	const both = "${foo} $foobar"
+	const kept = "$foobar"
+	for _, tc := range []struct {
+		src, dst string
+		want     typoFinding
+	}{
+		{both, kept, typoFinding{rule: "keep-word", expected: "$foo", source: &typoSpan{0, 6}}},
+		{kept, both, typoFinding{rule: "keep-word", observed: "$foo", target: &typoSpan{0, 6}}},
+		{"${foo} $foo", kept, typoFinding{rule: "keep-word", expected: "$foo"}},
+	} {
+		got := evaluateTypoForm(typoForm{locale: "fr", source: tc.src, target: tc.dst}, false)
+		if len(got) == 0 || !reflect.DeepEqual(got[0], tc.want) {
+			t.Errorf("%q to %q: got %+v, want %+v", tc.src, tc.dst, got, tc.want)
+		}
+	}
+}
+
 func enableInitialLetterCase(t *testing.T) {
 	t.Helper()
 	viper.Set("check-po--check-initial-letter-case", true)
@@ -101,8 +145,8 @@ func TestFindMismatchedVariables_IgnoresShortConfigLike(t *testing.T) {
 		"for example use color.ui",
 		"p.e. use color.ui")
 	for _, m := range mismatched {
-		if strings.HasPrefix(m, "p.e") || m == "p.e" {
-			t.Errorf("short config-like %q should be ignored; got mismatched: %v", m, mismatched)
+		if strings.HasPrefix(m.word(), "p.e") {
+			t.Errorf("short config-like %q should be ignored; got mismatched: %v", m.word(), mismatched)
 		}
 	}
 	if len(mismatched) != 0 {
@@ -118,7 +162,7 @@ func TestFindMismatchedVariables_IgnoresShortConfigLike(t *testing.T) {
 	}
 	found := false
 	for _, m := range mismatched {
-		if strings.Contains(strings.ToLower(m), "color.ui") {
+		if strings.Contains(strings.ToLower(m.word()), "color.ui") {
 			found = true
 			break
 		}

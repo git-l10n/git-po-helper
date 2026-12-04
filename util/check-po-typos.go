@@ -14,56 +14,59 @@ import (
 
 type CheckPoEntryFunc func(string, string, string) ([]string, bool)
 
-// checkEntriesInPo iterates over po.Entries and applies fn to each translatable
-// entry. Returns a list of messages and a boolean (false = errors, true = ok).
-func checkEntriesInPo(locale string, po *GettextPO, fn CheckPoEntryFunc) (msgs []string, ok bool) {
-	ok = true
+// typoForm identifies a translation and keeps its original entry metadata
+// (including context, flags in Comments and the msgid line number).
+type typoForm struct {
+	locale         string
+	entry          *GettextEntry
+	form           int
+	source, target string
+}
 
-	for _, entry := range po.Entries {
+func newTypoForm(locale string, entry *GettextEntry, form int) typoForm {
+	source := entry.MsgID
+	if form > 0 {
+		source = entry.MsgIDPlural
+	}
+	return typoForm{locale, entry, form, poUnescape(source), poUnescape(entry.MsgStr[form])}
+}
+
+// Offsets are half-open UTF-8 byte offsets into the unescaped form.
+// A nil span on a populated side means the field could not be located.
+type typoSpan struct{ start, end int }
+
+type typoFinding struct {
+	rule               string
+	expected, observed string
+	source, target     *typoSpan
+}
+
+func (f typoFinding) word() string {
+	if f.expected != "" {
+		return f.expected
+	}
+	return f.observed
+}
+
+func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
+	mode := flag.ReportTypos()
+	if mode == flag.ReportIssueNone {
+		return nil, true
+	}
+	checkCase := flag.CheckInitialLetterCase()
+	var msgs []string
+	for i := range po.Entries {
+		entry := &po.Entries[i]
 		if entry.Obsolete {
 			continue
 		}
-		if len(entry.MsgStr) == 0 {
-			// Singular entry with empty msgstr (untranslated)
-			output, ignoreError := fn(locale, poUnescape(entry.MsgID), "")
-			msgs = append(msgs, output...)
-			if !ignoreError {
-				ok = false
-			}
-			continue
-		}
-		if len(entry.MsgStr) == 1 {
-			// Singular entry
-			output, ignoreError := fn(locale, poUnescape(entry.MsgID), poUnescape(entry.MsgStr[0]))
-			msgs = append(msgs, output...)
-			if !ignoreError {
-				ok = false
-			}
-			continue
-		}
-		// Plural entry
 		for i := range entry.MsgStr {
-			var msgID, msgStr string
-			if i == 0 {
-				msgID = poUnescape(entry.MsgID)
-			} else {
-				msgID = poUnescape(entry.MsgIDPlural)
-			}
-			msgStr = poUnescape(entry.MsgStr[i])
-			output, ignoreError := fn(locale, msgID, msgStr)
-			msgs = append(msgs, output...)
-			if !ignoreError {
-				ok = false
-			}
+			form := newTypoForm(locale, entry, i)
+			findings := evaluateTypoForm(form, checkCase)
+			msgs = append(msgs, renderTypoFindings(form, findings)...)
 		}
 	}
-
-	return msgs, ok
-}
-
-// checkTyposInPo checks typos using the already-parsed po object.
-func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
-	return checkEntriesInPo(locale, po, checkTyposInPoEntry)
+	return msgs, len(msgs) == 0 || mode != flag.ReportIssueError
 }
 
 /*
@@ -113,27 +116,37 @@ func isCorrectSentenceSegmentation(str, substr string) error {
 	return nil
 }
 
-func findMismatchedVariables(locale, src, target string) []string {
+// Record the original token spelling only for a unique set member.
+func recordKeepWord(words map[string]string, key, literal string) {
+	if _, exists := words[key]; exists {
+		literal = ""
+	}
+	words[key] = literal
+}
+
+func findMismatchedVariables(locale, src, target string) []typoFinding {
 	var (
-		srcMap     = make(map[string]bool)
-		targetMap  = make(map[string]bool)
-		mismatched []string
+		srcMap     = make(map[string]string)
+		targetMap  = make(map[string]string)
+		mismatched []typoFinding
 	)
 
 	for _, key := range dict.FindKeepWords(src) {
+		literal := key
 		if dict.IsShortGitConfigLike(key) {
 			continue
 		}
 		if strings.HasPrefix(key, "${") && strings.HasSuffix(key, "}") {
 			key = "$" + key[2:len(key)-1]
 		}
-		srcMap[key] = false
+		recordKeepWord(srcMap, key, literal)
 	}
 	hasSource := func(word string) bool {
 		_, ok := srcMap[word]
 		return ok
 	}
 	for _, key := range dict.FindKeepWords(target) {
+		literal := key
 		if dict.IsShortGitConfigLike(key) {
 			continue
 		}
@@ -154,54 +167,35 @@ func findMismatchedVariables(locale, src, target string) []string {
 			key = "$" + key[2:len(key)-1]
 		}
 		key = dict.SmudgeKeepWord(locale, key, hasSource)
-		targetMap[key] = false
+		recordKeepWord(targetMap, key, literal)
 	}
 
-	for key := range targetMap {
-		if _, ok := srcMap[key]; ok {
-			srcMap[key] = true
-			targetMap[key] = true
+	for key, literal := range srcMap {
+		if _, found := targetMap[key]; !found {
+			mismatched = append(mismatched, typoFinding{rule: "keep-word", expected: key, source: uniqueLiteralSpan(src, literal)})
 		}
 	}
-	for key := range srcMap {
-		if !srcMap[key] {
-			mismatched = append(mismatched, key)
+	for key, literal := range targetMap {
+		if _, found := srcMap[key]; !found {
+			mismatched = append(mismatched, typoFinding{rule: "keep-word", observed: key, target: uniqueLiteralSpan(target, literal)})
 		}
 	}
-	for key := range targetMap {
-		if !targetMap[key] {
-			mismatched = append(mismatched, key)
-		}
-	}
-	sort.Strings(mismatched)
+	sort.Slice(mismatched, func(i, j int) bool { return mismatched[i].word() < mismatched[j].word() })
 	return mismatched
 }
-func checkTyposInPoEntry(locale, msgID, msgStr string) ([]string, bool) {
-	var (
-		msgs       []string
-		mismatched []string
-		origMsgID  = msgID
-		origMsgStr = msgStr
-	)
 
-	if flag.ReportTypos() == flag.ReportIssueNone {
-		return nil, true
+func evaluateTypoForm(form typoForm, checkCase bool) []typoFinding {
+	msgID, msgStr := form.source, form.target
+	if msgID == "" || msgStr == "" {
+		return nil
+	}
+	var findings []typoFinding
+	if checkCase && initialLetterCaseMismatch(msgID[0], msgStr[0]) {
+		findings = append(findings, typoFinding{rule: "initial-case", expected: msgID[:1], observed: msgStr[:1],
+			source: &typoSpan{0, 1}, target: &typoSpan{0, 1}})
 	}
 
-	// Header entry
-	if len(msgID) == 0 {
-		return nil, true
-	}
-	// Untranslated entry
-	if len(msgStr) == 0 {
-		return nil, true
-	}
-
-	if flag.CheckInitialLetterCase() && initialLetterCaseMismatch(msgID[0], msgStr[0]) {
-		msgs = append(msgs, "initial letter case mismatch")
-	}
-
-	if smudgeMaps, ok := dict.SmudgeMaps[locale]; ok {
+	if smudgeMaps, ok := dict.SmudgeMaps[form.locale]; ok {
 		for _, smudgeMap := range smudgeMaps {
 			if re, ok := smudgeMap.Pattern.(*regexp.Regexp); ok {
 				if smudgeMap.Reverse {
@@ -236,23 +230,44 @@ func checkTyposInPoEntry(locale, msgID, msgStr string) ([]string, bool) {
 		}
 	}
 
-	mismatched = findMismatchedVariables(locale, msgID, msgStr)
-	if len(mismatched) > 0 {
-		msgs = append(msgs,
-			fmt.Sprintf("mismatched patterns: %s",
-				strings.Join(mismatched, ", ")))
+	for _, finding := range findMismatchedVariables(form.locale, msgID, msgStr) {
+		if form.source != msgID {
+			finding.source = nil
+		}
+		if form.target != msgStr {
+			finding.target = nil
+		}
+		findings = append(findings, finding)
 	}
-	if len(msgs) > 0 {
-		msgs = append(msgs, fmt.Sprintf(">> msgid: %s", origMsgID))
-		msgs = append(msgs, fmt.Sprintf(">> msgstr: %s", origMsgStr))
-		msgs = append(msgs, "")
-	}
+	return findings
+}
 
-	if flag.ReportTypos() == flag.ReportIssueError && len(msgs) > 0 {
-		return msgs, false
+// Only claim a byte range for a literal extracted by the matcher.
+func uniqueLiteralSpan(original, key string) *typoSpan {
+	if key == "" || strings.Count(original, key) != 1 {
+		return nil
 	}
+	start := strings.Index(original, key)
+	return &typoSpan{start, start + len(key)}
+}
 
-	return msgs, true
+func renderTypoFindings(form typoForm, findings []typoFinding) []string {
+	if len(findings) == 0 {
+		return nil
+	}
+	var msgs, words []string
+	for _, finding := range findings {
+		switch finding.rule {
+		case "initial-case":
+			msgs = append(msgs, "initial letter case mismatch")
+		case "keep-word":
+			words = append(words, finding.word())
+		}
+	}
+	if len(words) > 0 {
+		msgs = append(msgs, "mismatched patterns: "+strings.Join(words, ", "))
+	}
+	return append(msgs, ">> msgid: "+form.source, ">> msgstr: "+form.target, "")
 }
 
 func initialLetterCaseMismatch(source, target byte) bool {
