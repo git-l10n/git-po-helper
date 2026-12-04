@@ -1,6 +1,7 @@
 package dict
 
 func init() {
+	LiteralSuffixes["ko"] = map[string]bool{"를": true, "을": true}
 	SmudgeMaps["ko"] = []SmudgeMap{
 		{
 			Pattern: "를",
