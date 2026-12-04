@@ -458,6 +458,7 @@
  WARNING [pt_PT.po] >> msgid: '%s' does not appear to be a valid revision
  WARNING [pt_PT.po] >> msgstr: '$arg' não parecer ser uma revisão válida
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] git bisect action: expected "start", found "reset"
  WARNING [pt_PT.po] mismatched patterns: $start_head
  WARNING [pt_PT.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
  WARNING [pt_PT.po] >> msgstr: Falha ao extrair '$start_head'. Tente 'git bisect reset <ramo-válido>'.
@@ -751,6 +752,10 @@
  WARNING [pt_PT.po] mismatched patterns: --filter, --stdout
  WARNING [pt_PT.po] >> msgid: cannot use --filter without --stdout
  WARNING [pt_PT.po] >> msgstr: não é possível usar -a com -d
+ WARNING [pt_PT.po]
+ WARNING [pt_PT.po] usage option: expected "--progress", found ""
+ WARNING [pt_PT.po] >> msgid: git prune [-n] [-v] [--progress] [--expire <time>] [--] [<head>...]
+ WARNING [pt_PT.po] >> msgstr: git prune [-n] [-v] [--expire <tempo>] [--] [<head>...]
  WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: --help
  WARNING [pt_PT.po] >> msgid: Updates were rejected because the tip of the remote-tracking

@@ -91,6 +91,10 @@
  WARNING [es.po] >> msgid: 'git status --porcelain=2' failed in submodule %s
  WARNING [es.po] >> msgstr: 'git status --procelain=2' falló en el submódulo %s
  WARNING [es.po]
+ WARNING [es.po] usage option: expected "--format", found ""
+ WARNING [es.po] >> msgid: git branch [<options>] [-r | -a] [--format]
+ WARNING [es.po] >> msgstr: git branch [<opciones>] [-r | -a] [--formato]
+ WARNING [es.po]
  WARNING [es.po] git command: expected "switch", found "checkout"
  WARNING [es.po] >> msgid: second guess 'git switch <no-such-branch>'
  WARNING [es.po] >> msgstr: adivinar segunda opción 'git checkout <no-hay-tal-rama>'

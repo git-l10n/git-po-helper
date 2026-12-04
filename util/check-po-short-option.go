@@ -126,6 +126,9 @@ func shortUsageTokens(text string, start, end int) ([]shortUsageOption, bool) {
 				i += size
 			}
 			token := text[word:i]
+			if token == "--" && strings.HasPrefix(text[i:end], "[no-]") {
+				continue // prefix of a negatable long option, not an argument separator
+			}
 			if len(token) > 2 && token[0] == '-' && token[1] != '-' {
 				// Combined flags and attached arguments need command-specific
 				// parsing before absence of an individual flag can be proven.

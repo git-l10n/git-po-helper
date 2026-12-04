@@ -37,6 +37,10 @@
  ERROR [vi.po] Để bãi bỏ và quay trở lại trạng thái trước "git revert",
  ERROR [vi.po] chạy "git revert --abort".
  ERROR [vi.po]
+ ERROR [vi.po] git bisect action: expected "start", found "reset"
+ ERROR [vi.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
+ ERROR [vi.po] >> msgstr: lấy ra “%s” ra gặp lỗi. Hãy thử "git bisect reset <nhánh_hợp_lệ>".
+ ERROR [vi.po]
  ERROR [vi.po] revision range separator: expected "...", found "…"
  ERROR [vi.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
  ERROR [vi.po] >> msgstr: git range-diff [<các tùy chọn>] <old-tip>…<new-tip>

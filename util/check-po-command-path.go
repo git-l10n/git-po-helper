@@ -23,6 +23,18 @@ var worktreeActions = map[string]bool{
 	"remove": true, "repair": true, "unlock": true,
 }
 
+func knownCommandAction(command, action string) bool {
+	switch command {
+	case "worktree":
+		return worktreeActions[action]
+	case "refs":
+		return action == "exists"
+	case "bisect":
+		return action == "start" || action == "reset"
+	}
+	return false
+}
+
 type commandPath struct {
 	name, action, commandWord typoSpan
 	endsAfterName             bool
@@ -134,16 +146,16 @@ func commandPaths(text string, source bool) ([]typoExample, []commandPath) {
 		p := commandPath{name: typoSpan{m[2], m[3]}, commandWord: typoSpan{m[0], m[3]}}
 		p.endsAfterName = commandEnds(text[:m[0]], tail)
 		ex := typoExample{kind: "git command", tokens: []string{name}, anchors: []string{name}}
-		if name == "worktree" {
+		if name == "worktree" || name == "refs" || name == "bisect" {
 			if a := commandActionRE.FindStringSubmatchIndex(tail); a != nil && commandWordEnd(tail[a[3]:]) {
 				action := tail[a[2]:a[3]]
-				if !source || worktreeActions[action] {
+				if !source || knownCommandAction(name, action) {
 					ex.tokens = append(ex.tokens, action)
 					p.action = typoSpan{m[3] + a[2], m[3] + a[3]}
 				}
 			}
 		}
-		knownAction := p.action.end > 0 && worktreeActions[text[p.action.start:p.action.end]]
+		knownAction := p.action.end > 0 && knownCommandAction(name, text[p.action.start:p.action.end])
 		if !commandContext(text[:m[0]], tail, knownAction, !source) {
 			continue
 		}
@@ -197,16 +209,16 @@ func commandPathFields(form typoForm) []typoField {
 			fields = append(fields, typoField{rule: "git command", source: &a.name, target: &b.name,
 				sourceWord: &a.commandWord, targetWord: &b.commandWord})
 		}
-		if a.action.end == 0 || dst[pair.target].tokens[0] != "worktree" {
+		if a.action.end == 0 || src[i].tokens[0] != dst[pair.target].tokens[0] {
 			continue
 		}
 		if b.action.end != 0 {
 			if src[i].tokens[1] == dst[pair.target].tokens[1] {
 				continue
 			}
-			fields = append(fields, typoField{rule: "git worktree action", source: &a.action, target: &b.action})
+			fields = append(fields, typoField{rule: "git " + src[i].tokens[0] + " action", source: &a.action, target: &b.action})
 		} else if b.endsAfterName {
-			fields = append(fields, typoField{rule: "git worktree action", source: &a.action, missing: true})
+			fields = append(fields, typoField{rule: "git " + src[i].tokens[0] + " action", source: &a.action, missing: true})
 		}
 	}
 	return fields

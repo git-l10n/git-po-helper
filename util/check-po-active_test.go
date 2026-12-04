@@ -11,6 +11,16 @@ func TestActiveCatalogControls(t *testing.T) {
 		{"af", "--fixed-value only applies with --value=<pattern>", "--fixed-value is slegs van toepassing saam met --value=<patroon>.", ""},
 		{"fr", "git log --value=<pattern>", "git log --value=<motif>.", "mismatched patterns"},
 		{"fr", "Use '--value=<pattern>'", "Utiliser '--value=<motif>.'", "mismatched patterns"},
+		{"fr", "git fsck [--[no-]references] [--strict] [<object>...]", "git fsck [--strict] [--references | --no-references] [<objet>...]", ""},
+		{"sv", "git describe [--all] [--tags]", "git describe [--all] [--tag]", ""},
+		{"fr", "git config list [--includes]", "git config --list [--includes]", ""},
+		{"ca", "git notes add [--[no-]separator] [<object>] [-e]", "git notes add [--[no-]separator] [<objecte>]", "git short option or separator"},
+		{"id", "git refs verify [--strict] [--verbose]", "git refs verify [--strict] [---verbose]", "usage option"},
+		{"fr", "git refs exists <ref>", "git refs exists <référence>", ""},
+		{"fr", "git write-tree failed to write a tree", "git write-tree a échoué à écrire un arbre", ""},
+		{"fr", "git bisect (bad|new|<term-new>) [<rev>]", "git bisect (new | bad | <terme-nouveau>) [<rév>]", ""},
+		{"fr", "git history split <commit> [--update-refs=(branches|head)]", "git history split <objet> [--update-refs=(head|branches)]", ""},
+		{"fr", "git notes [--ref <notes-ref>] copy", "git notes [--ref=<réf>] copy", ""},
 	} {
 		msgs, ok := checkTyposInPoEntry(tc.lang, tc.src, tc.dst)
 		if ok != (tc.finding == "") || !ok && !strings.Contains(strings.Join(msgs, "\n"), tc.finding) {

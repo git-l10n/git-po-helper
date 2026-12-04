@@ -15,7 +15,7 @@ import (
 type CheckPoEntryFunc func(string, string, string) ([]string, bool)
 
 var activeTypoFieldRules = []typoFieldRule{
-	inlineConfigFields, configCommandFields, longOptionFields, pathspecFields, fixedPathFields, transportFields, rebaseFields, commandPathFields, shortOptionFields, revisionFields, dynamicConfigFields, refspecFields, functionFields, synopsisFields,
+	inlineConfigFields, configCommandFields, longOptionFields, pathspecFields, fixedPathFields, transportFields, rebaseFields, commandPathFields, shortOptionFields, revisionFields, dynamicConfigFields, refspecFields, functionFields, synopsisFields, usageLiteralFields,
 }
 
 // typoForm identifies a translation and keeps its original entry metadata

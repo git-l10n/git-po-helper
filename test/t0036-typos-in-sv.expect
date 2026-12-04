@@ -83,6 +83,10 @@
  WARNING [sv.po] >> msgid: git bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [sv.po] >> msgstr: git-bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [sv.po]
+ WARNING [sv.po] git bisect action: expected "start", found "reset"
+ WARNING [sv.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
+ WARNING [sv.po] >> msgstr: misslyckades checka ut "%s". Försök "git bisect reset <giltig_gren>".
+ WARNING [sv.po]
  WARNING [sv.po] git command: expected "switch", found "checkout"
  WARNING [sv.po] >> msgid: second guess 'git switch <no-such-branch>'
  WARNING [sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
@@ -116,6 +120,10 @@
  WARNING [sv.po] mismatched patterns: --group, --group-flagga
  WARNING [sv.po] >> msgid: using multiple --group options with stdin is not supported
  WARNING [sv.po] >> msgstr: mer än en --group-flagga stöds inte med standard in
+ WARNING [sv.po]
+ WARNING [sv.po] usage option: expected "--quiet", found ""
+ WARNING [sv.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
+ WARNING [sv.po] >> msgstr: git submodule status [--quitet] [--cached] [--recursive] [<sökväg>...]
  WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: git-dir, git-dirs
  WARNING [sv.po] >> msgid: git submodule--helper absorb-git-dirs [<options>] [<path>...]
