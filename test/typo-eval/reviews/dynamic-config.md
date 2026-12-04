@@ -1,6 +1,6 @@
 # Dynamic configuration keys
 
-Keep this family available through the `typo_dynamic_config` build tag.
+The default checker compares dynamic configuration keys.
 It detects a real Vietnamese configuration error and three injected argument
 swaps. The initial candidate reported overlapping diagnostics for three other injected examples
 at the boundary between a printf slot and a configuration variable.
@@ -65,6 +65,15 @@ three builds for all 25 catalogs. The Vietnamese catalog already exited
 255. See the [coverage inventory](inline-config.md#unlabeled-catalog-comparison)
 for missing, fuzzy and obsolete entries.
 
+## Default enablement
+
+With the default CLI, the Vietnamese section error and the three injected
+argument swaps now produce field-specific diagnostics. The three
+second-occurrence variable errors each produce one finding. All six
+valid controls pass, giving 7 TP and 6 TN. The default and revised
+candidate produce identical diagnostic logs and exit codes for the 22
+fixed catalogs and the three reference catalogs.
+
 ## Reproduction
 
 Prepare the pinned baseline and frozen snapshot using the
@@ -87,3 +96,18 @@ python3 test/typo-eval/replay.py "$work/snapshot" "$work/dynamic-results" \
 The 25 checks took 11.44 s for the baseline, 12.00 s for the previous
 default and 13.00 s for the tagged candidate. The replay recorded Go
 1.27.4 (darwin/amd64), Git 2.56.1.743.g86e79b2795 and msgfmt 1.0.
+
+To verify default enablement, reuse the frozen snapshot, pinned baseline
+and revised tagged candidate above:
+
+```sh
+promoted=$(git log --reverse --format=%H -S'func TestDefaultDynamicConfigCheck(' -- util/check-po-dynamic-config_test.go | head -1)
+git worktree add --detach "$work/dynamic-promoted-src" "$promoted"
+(cd "$work/dynamic-promoted-src" && go build -o "$work/promoted" .)
+python3 test/typo-eval/replay.py "$work/snapshot" "$work/dynamic-promotion" \
+  --baseline "$work/baseline" --candidate "$work/promoted" \
+  --candidate-revision "$promoted" --family dynamic_config "$work/dynamic" \
+  --cases test/typo-eval/reviews/dynamic-config.cases.json
+diff -r "$work/dynamic-promotion/candidate" "$work/dynamic-promotion/dynamic_config"
+(cd "$work/dynamic-promoted-src" && make test)
+```
