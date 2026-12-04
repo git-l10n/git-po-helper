@@ -11,6 +11,7 @@ import tempfile
 import time
 
 from freeze import BASELINE, LOCALES, REFERENCE, REVISION
+from score import evaluate
 
 
 def digest(path):
@@ -85,7 +86,7 @@ def checked_sections(run, runner, catalog):
     return classify(output)
 
 
-def replay(snapshot, output, baseline, candidate, revision, family_programs):
+def replay(snapshot, output, baseline, candidate, revision, family_programs, cases=()):
     manifest = verify(snapshot)
     if output.exists():
         raise ValueError(f"output already exists: {output}")
@@ -124,6 +125,8 @@ def replay(snapshot, output, baseline, candidate, revision, family_programs):
                 log.write_bytes(run.stdout)
                 catalog["runs"][label] = {"exit_code": run.returncode, "seconds": elapsed,
                                           "sections": checked_sections(run, label, name)}
+        if cases:
+            report["labeled"] = evaluate(cases, snapshot, result, runs, env, checked_sections)
         (result / "report.json").write_text(json.dumps(report, ensure_ascii=False,
                                                        sort_keys=True, indent=2), encoding="utf-8")
         os.rename(result, output)
@@ -136,6 +139,7 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--candidate-revision", required=True)
+    parser.add_argument("--cases", type=Path, help="JSON array of annotated target fields")
     parser.add_argument("--family", nargs=2, action="append", default=[], metavar=("NAME", "BINARY"),
                         help="also run an offline check-po build with this candidate family enabled")
     args = parser.parse_args()
@@ -144,6 +148,7 @@ if __name__ == "__main__":
     try:
         replay(args.snapshot.resolve(), args.output.resolve(), args.baseline.resolve(),
                args.candidate.resolve(), args.candidate_revision,
-               [(name, Path(program).resolve()) for name, program in args.family])
+               [(name, Path(program).resolve()) for name, program in args.family],
+               json.loads(args.cases.read_text(encoding="utf-8")) if args.cases else [])
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"replay: {error}\n")
