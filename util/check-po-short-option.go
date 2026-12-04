@@ -10,10 +10,14 @@ import (
 // Brackets and parentheses also introduce explanatory prose.
 var shortUsageArgumentRE = regexp.MustCompile(`^(?:<[\pL\pN_][\pL\pM\pN_.-]*>|--?[a-zA-Z]|--(?:[ \t)\]]|$))`)
 
-// A bare localized metavar can introduce a continuation when the rest
+// A localized metavar can introduce a continuation when the rest
 // of that line consists of argument groups, including an option group.
 // Validate the actual nesting and option boundaries in shortUsageTokens.
-var shortUsageGroupsRE = regexp.MustCompile(`^(?:[\pL\pM\pN_….-]+[ \t]+)?(?:\[[\pL\pM\pN_….[\]<>|() \t=-]+\][ \t]*)+$`)
+const shortMetavarWord = `[\pL\pN_][\pL\pM\pN_.-]*`
+const shortMultiwordMetavar = `<` + shortMetavarWord + `(?:[ \t]+` + shortMetavarWord + `)+>`
+
+var shortUsageGroupsRE = regexp.MustCompile(`^(?:(?:[\pL\pM\pN_….-]+|` + shortMultiwordMetavar +
+	`)[ \t]+)?(?:\[[\pL\pM\pN_….[\]<>|() \t=-]+\][ \t]*)+$`)
 
 // An unquoted example in prose has a proven endpoint when only isolated
 // flags follow the command up to the end of the line.

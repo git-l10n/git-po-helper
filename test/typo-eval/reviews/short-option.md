@@ -70,10 +70,14 @@ substitution `-e` → `-z` (exit 255). For this inline form, only a known
 command followed exclusively by standalone flags up to the line end
 provides a boundary for comparison.
 
-The 18 labeled fields reproduced the table above (12 TP, 6 TN). Across
-all 25 catalogs the only changes relative to the untagged checker were
-the six reviewed diagnostics in ga, id, and uk. Other sections and exit
-codes matched in every run.
+The 18 labeled fields reproduced the table above (12 TP, 6 TN).
+The six diagnostics in ga, id, and uk from the table also appeared
+in this replay. The final whole-file review identified two more in id
+after the checker started following wrapped usage lines. The Indonesian
+`git cat-file` synopsis changes `[-Z]` to `[-z]`, a confirmed error.
+The `git hook run` synopsis retains the separator in
+`<nama kait> [-- <argumen kait>]`, a false alarm. Other sections and
+exit codes matched in every run.
 
 ## Default enablement
 
@@ -94,6 +98,13 @@ the `-z` substitution (exit 255). Both historical Swedish integration
 tests pass with the new default: the master fixture adds the missing
 `-S` finding, and the older fixture retains its independent malformed
 `--format` diagnostic.
+
+The follow-up recognizes a multiword angle-bracket metavar before grouped
+arguments on a continuation line. In the Indonesian example the checker
+accepts the intact separator and detects its deletion. Across all 25
+catalogs the only change from `5dde465` is the removal of that false
+alarm. The separate `[-Z]` diagnosis remains. All 18 annotated fields
+retain their outcomes.
 
 ## Reproduction
 
