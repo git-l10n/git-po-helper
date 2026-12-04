@@ -213,13 +213,13 @@ func TestCheckTyposInPoEntry_BulgarianOptionValues(t *testing.T) {
 			name:     "unexpected ASCII suffix inside quotes",
 			msgID:    "use --filter=blob:limit=<n>",
 			msgStr:   "използвайте „--filter=blob:limit=БРОЙ:unexpected“",
-			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=<...>:unexpected",
+			mismatch: `--filter=blob:limit value: expected "<n>", found "БРОЙ:unexpected"`,
 		},
 		{
 			name:     "unexpected Cyrillic suffix inside quotes",
 			msgID:    "use --filter=blob:limit=<n>",
 			msgStr:   "използвайте „--filter=blob:limit=БРОЙ:грешка“",
-			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=<...>:грешка",
+			mismatch: `--filter=blob:limit value: expected "<n>", found "БРОЙ:грешка"`,
 		},
 		{
 			name:   "colon before prose after a bare filter",
@@ -230,13 +230,13 @@ func TestCheckTyposInPoEntry_BulgarianOptionValues(t *testing.T) {
 			name:     "source requires a literal filter limit",
 			msgID:    "use --filter=blob:limit=10",
 			msgStr:   "използвайте „--filter=blob:limit=БРОЙ“",
-			mismatch: "mismatched patterns: --filter=blob:limit=10, --filter=blob:limit=БРОЙ",
+			mismatch: `--filter=blob:limit value: expected "10", found "БРОЙ"`,
 		},
 		{
 			name:     "extra filter assignment",
 			msgID:    "use --filter=blob:limit=<n>",
 			msgStr:   "използвайте --filter=blob:limit=БРОЙ=1",
-			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=<...>=1",
+			mismatch: `--filter=blob:limit value: expected "<n>", found "БРОЙ=1"`,
 		},
 		{
 			name:   "colon before prose",
@@ -266,7 +266,7 @@ func TestCheckTyposInPoEntry_FilterPlaceholderIsLocaleSpecific(t *testing.T) {
 	msgs, _ := checkTyposInPoEntry("fr",
 		"use --filter=blob:limit=<n>",
 		"utiliser --filter=blob:limit=БРОЙ")
-	want := "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=БРОЙ"
+	want := `--filter=blob:limit value: expected "<n>", found "БРОЙ"`
 	if len(msgs) == 0 || msgs[0] != want {
 		t.Fatalf("got %q, want %q", msgs, want)
 	}

@@ -13,7 +13,7 @@ import (
 
 type CheckPoEntryFunc func(string, string, string) ([]string, bool)
 
-var activeTypoFieldRules = []typoFieldRule{inlineConfigFields, configCommandFields}
+var activeTypoFieldRules = []typoFieldRule{inlineConfigFields, configCommandFields, longOptionFields}
 
 // typoForm identifies a translation and keeps its original entry metadata
 // (including context, flags in Comments and the msgid line number).

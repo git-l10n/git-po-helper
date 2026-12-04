@@ -1,0 +1,311 @@
+[
+  {
+    "id": "bg-show-current-patch-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Use 'git am --show-current-patch=diff' to see the failed patch",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--show-current-patch/value/1",
+    "truth": "valid",
+    "error_type": "changed-enum",
+    "field_literal": "diff",
+    "target_diagnostics": [
+      "--show-current-patch value: expected \"diff\", found \"diif\"",
+      "mismatched patterns: --show-current-patch=diff, --show-current-patch=diif"
+    ],
+    "rationale": "The enumerated option value is fixed."
+  },
+  {
+    "id": "bg-show-current-patch-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Use 'git am --show-current-patch=diff' to see the failed patch",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--show-current-patch/value/1",
+    "truth": "error",
+    "error_type": "changed-enum",
+    "field_literal": "diif",
+    "target_diagnostics": [
+      "--show-current-patch value: expected \"diff\", found \"diif\"",
+      "mismatched patterns: --show-current-patch=diff, --show-current-patch=diif"
+    ],
+    "rationale": "The enumerated option value is fixed.",
+    "replacement": "За да видите неуспешно приложени кръпки, използвайте:\\n\\n    git am --show-current-patch=diif"
+  },
+  {
+    "id": "bg-recurse-submodules-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "\\nPlease try\\n\\n\\tgit push --recurse-submodules=on-demand\\n\\nor cd to the path and use\\n\\n\\tgit push\\n\\nto push them to a remote.\\n\\n",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--recurse-submodules/value/1",
+    "truth": "valid",
+    "error_type": "changed-enum",
+    "field_literal": "on-demand",
+    "target_diagnostics": [
+      "--recurse-submodules value: expected \"on-demand\", found \"on-demond\""
+    ],
+    "rationale": "The enumerated option value is fixed."
+  },
+  {
+    "id": "bg-recurse-submodules-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "\\nPlease try\\n\\n\\tgit push --recurse-submodules=on-demand\\n\\nor cd to the path and use\\n\\n\\tgit push\\n\\nto push them to a remote.\\n\\n",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--recurse-submodules/value/1",
+    "truth": "error",
+    "error_type": "changed-enum",
+    "field_literal": "on-demond",
+    "target_diagnostics": [
+      "--recurse-submodules value: expected \"on-demand\", found \"on-demond\""
+    ],
+    "rationale": "The enumerated option value is fixed.",
+    "replacement": "\\nПробвайте да ги изтласкате чрез командата:\\n\\n    git push --recurse-submodules=on-demond\\n\\nили отидете в съответната директория и изпълнете:\\n\\n    git push\\n\\n"
+  },
+  {
+    "id": "bg-filter-blob-limit-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--filter=blob:limit/value/1",
+    "truth": "valid",
+    "error_type": "changed-slot",
+    "field_literal": "БРОЙ",
+    "target_diagnostics": [
+      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
+      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
+    ],
+    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ."
+  },
+  {
+    "id": "bg-filter-blob-limit-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--filter=blob:limit/value/1",
+    "truth": "error",
+    "error_type": "changed-slot",
+    "field_literal": "BROJ",
+    "target_diagnostics": [
+      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
+      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
+    ],
+    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ.",
+    "replacement": "засега опцията „--drop-filtered“ поддържа само „--filter=blob:limit=BROJ“"
+  },
+  {
+    "id": "fr-show-current-patch-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Use 'git am --show-current-patch=diff' to see the failed patch",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--show-current-patch/value/1",
+    "truth": "valid",
+    "error_type": "changed-enum",
+    "field_literal": "diff",
+    "target_diagnostics": [
+      "--show-current-patch value: expected \"diff\", found \"diif\"",
+      "mismatched patterns: --show-current-patch=diff, --show-current-patch=diif"
+    ],
+    "rationale": "The enumerated option value is fixed."
+  },
+  {
+    "id": "fr-show-current-patch-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Use 'git am --show-current-patch=diff' to see the failed patch",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--show-current-patch/value/1",
+    "truth": "error",
+    "error_type": "changed-enum",
+    "field_literal": "diif",
+    "target_diagnostics": [
+      "--show-current-patch value: expected \"diff\", found \"diif\"",
+      "mismatched patterns: --show-current-patch=diff, --show-current-patch=diif"
+    ],
+    "rationale": "The enumerated option value is fixed.",
+    "replacement": "Utilisez 'git am --show-current-patch=diif' pour visualiser la rustine en échec"
+  },
+  {
+    "id": "fr-recurse-submodules-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "\\nPlease try\\n\\n\\tgit push --recurse-submodules=on-demand\\n\\nor cd to the path and use\\n\\n\\tgit push\\n\\nto push them to a remote.\\n\\n",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--recurse-submodules/value/1",
+    "truth": "valid",
+    "error_type": "changed-enum",
+    "field_literal": "on-demand",
+    "target_diagnostics": [
+      "--recurse-submodules value: expected \"on-demand\", found \"on-demond\""
+    ],
+    "rationale": "The enumerated option value is fixed."
+  },
+  {
+    "id": "fr-recurse-submodules-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "\\nPlease try\\n\\n\\tgit push --recurse-submodules=on-demand\\n\\nor cd to the path and use\\n\\n\\tgit push\\n\\nto push them to a remote.\\n\\n",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--recurse-submodules/value/1",
+    "truth": "error",
+    "error_type": "changed-enum",
+    "field_literal": "on-demond",
+    "target_diagnostics": [
+      "--recurse-submodules value: expected \"on-demand\", found \"on-demond\""
+    ],
+    "rationale": "The enumerated option value is fixed.",
+    "replacement": "\\nVeuillez essayer\\n\\n\\tgit push --recurse-submodules=on-demond\\n\\nou bien changez de répertoire et utilisez\\n\\n\\tgit push\\n\\npour les pousser vers un serveur distant.\\n\\n"
+  },
+  {
+    "id": "fr-filter-blob-limit-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--filter=blob:limit/value/1",
+    "truth": "valid",
+    "error_type": "changed-slot",
+    "field_literal": "<n>",
+    "target_diagnostics": [
+      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
+      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
+    ],
+    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ."
+  },
+  {
+    "id": "fr-filter-blob-limit-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--filter=blob:limit/value/1",
+    "truth": "error",
+    "error_type": "changed-slot",
+    "field_literal": "BROJ",
+    "target_diagnostics": [
+      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
+      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
+    ],
+    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ.",
+    "replacement": "--drop-filtered ne gère pour l'instant que --filter=blob:limit=BROJ"
+  },
+  {
+    "id": "zh_CN-show-current-patch-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Use 'git am --show-current-patch=diff' to see the failed patch",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--show-current-patch/value/1",
+    "truth": "valid",
+    "error_type": "changed-enum",
+    "field_literal": "diff",
+    "target_diagnostics": [
+      "--show-current-patch value: expected \"diff\", found \"diif\"",
+      "mismatched patterns: --show-current-patch=diff, --show-current-patch=diif"
+    ],
+    "rationale": "The enumerated option value is fixed."
+  },
+  {
+    "id": "zh_CN-show-current-patch-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Use 'git am --show-current-patch=diff' to see the failed patch",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--show-current-patch/value/1",
+    "truth": "error",
+    "error_type": "changed-enum",
+    "field_literal": "diif",
+    "target_diagnostics": [
+      "--show-current-patch value: expected \"diff\", found \"diif\"",
+      "mismatched patterns: --show-current-patch=diff, --show-current-patch=diif"
+    ],
+    "rationale": "The enumerated option value is fixed.",
+    "replacement": "用 'git am --show-current-patch=diif' 命令查看失败的补丁"
+  },
+  {
+    "id": "zh_CN-recurse-submodules-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "\\nPlease try\\n\\n\\tgit push --recurse-submodules=on-demand\\n\\nor cd to the path and use\\n\\n\\tgit push\\n\\nto push them to a remote.\\n\\n",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--recurse-submodules/value/1",
+    "truth": "valid",
+    "error_type": "changed-enum",
+    "field_literal": "on-demand",
+    "target_diagnostics": [
+      "--recurse-submodules value: expected \"on-demand\", found \"on-demond\""
+    ],
+    "rationale": "The enumerated option value is fixed."
+  },
+  {
+    "id": "zh_CN-recurse-submodules-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "\\nPlease try\\n\\n\\tgit push --recurse-submodules=on-demand\\n\\nor cd to the path and use\\n\\n\\tgit push\\n\\nto push them to a remote.\\n\\n",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--recurse-submodules/value/1",
+    "truth": "error",
+    "error_type": "changed-enum",
+    "field_literal": "on-demond",
+    "target_diagnostics": [
+      "--recurse-submodules value: expected \"on-demand\", found \"on-demond\""
+    ],
+    "rationale": "The enumerated option value is fixed.",
+    "replacement": "\\n请尝试\\n\\n\\tgit push --recurse-submodules=on-demond\\n\\n或者进入到子目录执行\\n\\n\\tgit push\\n\\n以推送至远程。\\n\\n"
+  },
+  {
+    "id": "zh_CN-filter-blob-limit-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--filter=blob:limit/value/1",
+    "truth": "valid",
+    "error_type": "changed-slot",
+    "field_literal": "<n>",
+    "target_diagnostics": [
+      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
+      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
+    ],
+    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ."
+  },
+  {
+    "id": "zh_CN-filter-blob-limit-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
+    "plural_index": 0,
+    "rule": "long-option",
+    "field": "--filter=blob:limit/value/1",
+    "truth": "error",
+    "error_type": "changed-slot",
+    "field_literal": "BROJ",
+    "target_diagnostics": [
+      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
+      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
+    ],
+    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ.",
+    "replacement": "--drop-filtered 目前仅支持 --filter=blob:limit=BROJ"
+  }
+]

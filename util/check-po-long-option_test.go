@@ -2,6 +2,14 @@ package util
 
 import "testing"
 
+func TestLongOptionInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("fr", "git push --recurse-submodules=on-demand",
+		"git push --recurse-submodules=on-demond")
+	if len(msgs) != 4 || msgs[0] != `--recurse-submodules value: expected "on-demand", found "on-demond"` {
+		t.Fatalf("expected a single diagnostic for the changed option value: %q", msgs)
+	}
+}
+
 func TestLongOptionValues(t *testing.T) {
 	for _, tc := range []struct{ locale, src, dst, want, got string }{
 		{"fr", "git am --show-current-patch=diff", "git am --show-current-patch=diffusion", "diff", "diffusion"},
