@@ -33,13 +33,26 @@ enough evidence. The following checks run through both `check-po` and
 | Git paths and transports | Known filenames and fixed path components, including `.gitattributes` and `.git/objects/info/alternates`, and transport schemes such as `git://`. | Translate a directory metavar, example host or repository name. |
 | Interactive rebase help | Short aliases and instruction names in the table, including `p, pick`. | Translate operands and descriptions or move whole rows. |
 | Environment and shell variables | Documented names and simple expansion boundaries. | `$name` and `${name}` may be equivalent on their own. Removing braces from `${name}suffix` changes the expanded name. |
+| Git commands and actions | Command words in usage lines and identifiable examples, including `add` in `git worktree add --orphan`. | Reorder intact commands, translate surrounding prose and use localized quotation marks. |
+| Short options and separators | Standalone flags in a paired command, including `-e` in `git cat-file -e`, the `--` separator and its optional brackets. | Translate operands and use a path beginning with a hyphen after `--`. |
+| Refs and revisions | Fixed namespaces, pseudorefs and supported revision operators, including the type in `HEAD^{tree}` and the parent in `HEAD^`. | Translate a remote-name metavar and the word “tree” in prose. |
+| Dynamic configuration keys | Fixed segments and the identity of the printf argument in keys such as `remote.%s.followRemoteHEAD`. | Use positional arguments when rearranging an example while preserving which argument fills the subsection. |
+| Refspecs | The colon in paired mappings such as `git push %s HEAD:%s`. | Reorder intact examples and localize dynamic destination names. |
+| Function calls | The identifier in a paired call and empty parentheses when the source shows a standalone call, a backticked call, or a diagnostic such as `parse_one_signature() returned`. | Insert horizontal whitespace before the parentheses or refer to a function by name in explanatory prose. |
 
-The seven other rule families have offline tests and individual qualification
-reports. They cover dynamic configuration keys, command paths and actions,
-short options and separators, refs and revisions, refspecs, Git format
-atoms, and function calls. Their review records identify unresolved
-attribution or interpretation. The [integrated evaluation](../test/typo-eval/reviews/combined.md)
-gives the release decisions and links to all fifteen reports.
+The default checker now catches all 36 previously confirmed field-level
+misses, including 12 original translation errors. All 102 valid controls
+still pass. Six fields remain pending. The
+[evaluation report](../test/typo-eval/reviews/remaining-results.md)
+lists the field transitions and whole-catalog differences.
+[Git format atoms](../test/typo-eval/reviews/format-atom.md) remain an
+offline rule because two Bulgarian mutations produce overlapping findings.
+
+One known false positive concerns commas in prose. In
+`Use --value=<pattern>, then retry`, the generic token check includes the
+ASCII comma in the option value. A translation using a fullwidth comma
+after the same option can therefore receive a mismatch. This observation
+is outside the 36-field cohort.
 
 ### Underlying token checks
 

@@ -1,0 +1,232 @@
+id	rule	locale	catalog	input	field	error_type	previous	default	previous_diagnostics	default_diagnostics	pending_reason
+bg-action-mutant	command-path	bg	reference	injected	git worktree/action/1	changed-action	FN	TP		git worktree action: expected "add", found "adm"	-
+bg-action-valid	command-path	bg	reference	real	git worktree/action/1	changed-action	TN	TN			-
+bg-argument-mutant	dynamic-config	bg	reference	injected	branch.%s.mergeoptions/subsection	wrong-format-argument	FN	TP		dynamic config subsection: expected "%s", found "%2$s"	-
+bg-argument-valid	dynamic-config	bg	reference	real	branch.%s.mergeoptions/subsection	wrong-format-argument	TN	TN			-
+bg-braced	shell-variable	bg	reference	injected	shell-variable	equivalent-expansion	TN	TN			-
+bg-checkout-mutant	inline-config	bg	reference	injected	checkout.defaultRemote/value/1	changed-value	TP	TP	checkout.defaultRemote value: expected "origin", found "начало"	checkout.defaultRemote value: expected "origin", found "начало"	-
+bg-checkout-valid	inline-config	bg	reference	real	checkout.defaultRemote/value/1	changed-value	TN	TN			-
+bg-color-typo	format-atom	bg	reference	injected	atom name	changed-literal	TP	TP	mismatched patterns: %%(color:), %%(colr:)	mismatched patterns: %%(color:), %%(colr:)	-
+bg-color-valid	format-atom	bg	reference	real	atom name	changed-literal	TN	TN			-
+bg-directory-valid	fixed path	bg	reference	real	directory/suffix	changed-literal	TN	TN			-
+bg-env-name	environment-name	bg	reference	injected	environment-name	changed-name	TP	TP	environment-name: expected "GIT_AUTHOR_NAME", found "GIT_AUTHOR_NAM"	environment-name: expected "GIT_AUTHOR_NAME", found "GIT_AUTHOR_NAM"	-
+bg-env-original	environment-name	bg	reference	real	environment-name	changed-name	TN	TN			-
+bg-file-mutant	transport	bg	reference	injected	scheme	changed-literal	TP	TP	transport: expected "file://", found "file:/"	transport: expected "file://", found "file:/"	-
+bg-file-valid	transport	bg	reference	real	scheme	changed-literal	TN	TN			-
+bg-filename-mutant	fixed path	bg	reference	injected	filename	changed-literal	TP	TP	fixed path: expected ".gitattributes", found ".gitattributs"	fixed path: expected ".gitattributes", found ".gitattributs"	-
+bg-filename-valid	fixed path	bg	reference	real	filename	changed-literal	TN	TN			-
+bg-filter-blob-limit-mutant	long-option	bg	reference	injected	--filter=blob:limit/value/1	changed-slot	TP	TP	--filter=blob:limit value: expected "<n>", found "BROJ"	--filter=blob:limit value: expected "<n>", found "BROJ"	-
+bg-filter-blob-limit-valid	long-option	bg	reference	real	--filter=blob:limit/value/1	changed-slot	TN	TN			-
+bg-fixed-parse_pack_objects-0	function-parens	bg	fixed	real	call parentheses	missing-delimiter	pending	pending			unresolved annotation
+bg-fixed-utime-1	function-parens	bg	fixed	real	call parentheses	missing-delimiter	pending	pending			unresolved annotation
+bg-fixed-utime-2	function-parens	bg	fixed	real	call parentheses	missing-delimiter	pending	pending			unresolved annotation
+bg-flag-mutant	short-option	bg	reference	injected	flag/1	changed-flag	FN	TP		git short option or separator: expected "-e", found "-z"	-
+bg-flag-valid	short-option	bg	reference	real	flag/1	changed-flag	TN	TN			-
+bg-git-mutant	transport	bg	reference	injected	scheme	changed-literal	TP	TP	transport: expected "git://", found "gitx://"	transport: expected "git://", found "gitx://"	-
+bg-git-valid	transport	bg	reference	real	scheme	changed-literal	TN	TN			-
+bg-heads-mutant	refspec	bg	reference	injected	heads/separator/1	missing-separator	pending	pending	mismatched patterns: refs/heads/	refspec: expected ":", found "" | mismatched patterns: refs/heads/	unclassified pattern diagnostic
+bg-heads-valid	refspec	bg	reference	real	heads/separator/1	missing-separator	TN	TN			-
+bg-hook-mutant	config-command	bg	reference	injected	git config set/advice.ignoredHook/value/1	changed-value	TP	TP	advice.ignoredHook value: expected "false", found "невярно"	advice.ignoredHook value: expected "false", found "невярно"	-
+bg-hook-valid	config-command	bg	reference	real	git config set/advice.ignoredHook/value/1	changed-value	TN	TN			-
+bg-inotify_rm_watch-changed	function-name	bg	reference	injected	function identifier	changed-literal	TP	TP	mismatched patterns: inotify_rm_wahtc, inotify_rm_watch	function-name: expected "inotify_rm_watch", found "inotify_rm_wahtc"	-
+bg-inotify_rm_watch-original	function-name	bg	reference	real	function identifier	changed-literal	TN	TN			-
+bg-leaf-mutant	fixed path	bg	reference	injected	leaf	changed-literal	TP	TP	fixed path: expected "alternates", found "alternatifs"	fixed path: expected "alternates", found "alternatifs"	-
+bg-leaf-valid	fixed path	bg	reference	real	leaf	changed-literal	TN	TN			-
+bg-magic-mutant	pathspec	bg	reference	injected	magic/name	changed-literal	TP	TP	pathspec: expected "prefix", found "представка"	pathspec: expected "prefix", found "представка"	-
+bg-magic-valid	pathspec	bg	reference	real	magic/name	changed-literal	TN	TN			-
+bg-name	shell-variable	bg	reference	injected	shell-variable	changed-name	TP	TP	shell-variable: expected "$HOME", found "$HOM"	shell-variable: expected "$HOME", found "$HOM"	-
+bg-name-mutant	command-path	bg	reference	injected	git/name/1	changed-name	FN	TP		git command: expected "am", found "amm"	-
+bg-name-valid	command-path	bg	reference	real	git/name/1	changed-name	TN	TN			-
+bg-namespace-mutant	revision	bg	reference	injected	namespace/1	changed-literal	TP	TP	mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD	refs path: expected "remotes", found "remotse"	-
+bg-namespace-valid	revision	bg	reference	real	namespace/1	changed-literal	TN	TN			-
+bg-parse_one_signature-changed	function-parens	bg	reference	injected	call parentheses	missing-delimiter	FN	TP		function-parens: expected "()", found ""	-
+bg-parse_one_signature-original	function-parens	bg	reference	real	call parentheses	missing-delimiter	TN	TN			-
+bg-peel-mutant	revision	bg	reference	injected	peel/1	changed-literal	FN	TP		revision: expected "^{tree}", found "^{arbre}"	-
+bg-peel-valid	revision	bg	reference	real	peel/1	changed-literal	TN	TN			-
+bg-pick-error	rebase-action	bg	reference	injected	pick/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pik"	rebase-action: expected "pick", found "pik"	-
+bg-pick-valid	rebase-action	bg	reference	real	pick/action	changed-literal	TN	TN			-
+bg-pull-mutant	config-command	bg	reference	injected	git config/pull.ff/value/1	changed-value	TP	TP	pull.ff value: expected "only", found "само"	pull.ff value: expected "only", found "само"	-
+bg-pull-original	command-path	bg	reference	real	git/name/1	changed-name	FN	TP		git command: expected "pull", found "push"	-
+bg-pull-valid	config-command	bg	reference	real	git config/pull.ff/value/1	changed-value	TN	TN			-
+bg-push-mutant	refspec	bg	reference	injected	push/separator/1	missing-separator	FN	TP		refspec: expected ":", found ""	-
+bg-push-valid	refspec	bg	reference	real	push/separator/1	missing-separator	TN	TN			-
+bg-r-error	rebase-alias	bg	reference	injected	reword/alias	changed-literal	TP	TP	rebase-alias: expected "r", found "z"	rebase-alias: expected "r", found "z"	-
+bg-r-valid	rebase-alias	bg	reference	real	reword/alias	changed-literal	TN	TN			-
+bg-recurse-mutant	inline-config	bg	reference	injected	push.recurseSubmodules/value/1	changed-value	TP	TP	push.recurseSubmodules value: expected "only", found "само"	push.recurseSubmodules value: expected "only", found "само"	-
+bg-recurse-submodules-mutant	long-option	bg	reference	injected	--recurse-submodules/value/1	changed-enum	TP	TP	--recurse-submodules value: expected "on-demand", found "on-demond"	--recurse-submodules value: expected "on-demand", found "on-demond"	-
+bg-recurse-submodules-valid	long-option	bg	reference	real	--recurse-submodules/value/1	changed-enum	TN	TN			-
+bg-recurse-valid	inline-config	bg	reference	real	push.recurseSubmodules/value/1	changed-value	TN	TN			-
+bg-refs-original	command-path	bg	reference	real	git/name/1	changed-name	FN	TP		git command: expected "refs", found "ref"	-
+bg-remote-mutant	dynamic-config	bg	reference	injected	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TP	TP	mismatched patterns: s.followHEAD	dynamic config variable: expected "followRemoteHEAD", found "followHEAD"	-
+bg-remote-valid	dynamic-config	bg	reference	real	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TN	TN			-
+bg-root-mutant	pathspec	bg	reference	injected	restore/root	changed-literal	TP	TP	pathspec: expected ":/", found "."	pathspec: expected ":/", found "."	-
+bg-root-valid	pathspec	bg	reference	real	restore/root	changed-literal	TN	TN			-
+bg-separator-mutant	short-option	bg	reference	injected	separator/1	changed-separator	FN	TP		git short option or separator: expected "[--]", found "--"	-
+bg-separator-valid	short-option	bg	reference	real	separator/1	changed-separator	TN	TN			-
+bg-shell	shell-variable	bg	reference	real	shell-variable	changed-name	TN	TN			-
+bg-show-current-patch-mutant	long-option	bg	reference	injected	--show-current-patch/value/1	changed-enum	TP	TP	--show-current-patch value: expected "diff", found "diif"	--show-current-patch value: expected "diff", found "diif"	-
+bg-show-current-patch-valid	long-option	bg	reference	real	--show-current-patch/value/1	changed-enum	TN	TN			-
+bg-stash-original	command-path	bg	reference	real	git/name/1	changed-name	FN	TP		git command: expected "stash", found "bisect"	-
+bg-trailers-typo	format-atom-argument	bg	reference	injected	fixed parameter	changed-literal	TP	TP	mismatched patterns: %%(trailers:keey=), %%(trailers:key=)	mismatched patterns: %%(trailers:keey=), %%(trailers:key=)	-
+bg-trailers-valid	format-atom-argument	bg	reference	real	fixed parameter	changed-literal	TN	TN			-
+ca-tracked	pathspec	ca	fixed	real	restore/root	changed-literal	TP	TP	pathspec: expected ":/", found ":/n"	pathspec: expected ":/", found ":/n"	-
+es-preferch-namespace	revision	es	fixed	real	namespace/1	changed-literal	TP	TP	mismatched patterns: refs/preferch/, refs/prefetch/	refs path: expected "prefetch", found "preferch"	-
+es-remotos-namespace	revision	es	fixed	real	namespace/1	changed-literal	TP	TP	mismatched patterns: refs/remotes/<...>/HEAD, refs/remotos/<...>/HEAD	refs path: expected "remotes", found "remotos"	-
+fr-action-mutant	command-path	fr	reference	injected	git worktree/action/1	changed-action	FN	TP		git worktree action: expected "add", found "adm"	-
+fr-action-valid	command-path	fr	reference	real	git worktree/action/1	changed-action	TN	TN			-
+fr-argument-mutant	dynamic-config	fr	reference	injected	branch.%s.mergeoptions/subsection	wrong-format-argument	FN	TP		dynamic config subsection: expected "%s", found "%2$s"	-
+fr-argument-valid	dynamic-config	fr	reference	real	branch.%s.mergeoptions/subsection	wrong-format-argument	TN	TN			-
+fr-braced	shell-variable	fr	reference	injected	shell-variable	equivalent-expansion	TN	TN			-
+fr-checkout-mutant	inline-config	fr	reference	injected	checkout.defaultRemote/value/1	changed-value	TP	TP	checkout.defaultRemote value: expected "origin", found "origine"	checkout.defaultRemote value: expected "origin", found "origine"	-
+fr-checkout-valid	inline-config	fr	reference	real	checkout.defaultRemote/value/1	changed-value	TN	TN			-
+fr-color-typo	format-atom	fr	reference	injected	atom name	changed-literal	TP	TP	mismatched patterns: %%(color:<...>), %%(colr:<...>)	mismatched patterns: %%(color:<...>), %%(colr:<...>)	-
+fr-color-valid	format-atom	fr	reference	real	atom name	changed-literal	TN	TN			-
+fr-directory-valid	fixed path	fr	reference	real	directory/suffix	changed-literal	TN	TN			-
+fr-env-name	environment-name	fr	reference	injected	environment-name	changed-name	TP	TP	environment-name: expected "GIT_AUTHOR_NAME", found "GIT_AUTHOR_NAM"	environment-name: expected "GIT_AUTHOR_NAME", found "GIT_AUTHOR_NAM"	-
+fr-env-original	environment-name	fr	reference	real	environment-name	changed-name	TN	TN			-
+fr-file-mutant	transport	fr	reference	injected	scheme	changed-literal	TP	TP	transport: expected "file://", found "file:/"	transport: expected "file://", found "file:/"	-
+fr-file-valid	transport	fr	reference	real	scheme	changed-literal	TN	TN			-
+fr-filename-mutant	fixed path	fr	reference	injected	filename	changed-literal	TP	TP	fixed path: expected ".gitattributes", found ".gitattributs"	fixed path: expected ".gitattributes", found ".gitattributs"	-
+fr-filename-valid	fixed path	fr	reference	real	filename	changed-literal	TN	TN			-
+fr-filter-blob-limit-mutant	long-option	fr	reference	injected	--filter=blob:limit/value/1	changed-slot	TP	TP	--filter=blob:limit value: expected "<n>", found "BROJ"	--filter=blob:limit value: expected "<n>", found "BROJ"	-
+fr-filter-blob-limit-valid	long-option	fr	reference	real	--filter=blob:limit/value/1	changed-slot	TN	TN			-
+fr-flag-mutant	short-option	fr	reference	injected	flag/1	changed-flag	FN	TP		git short option or separator: expected "-e", found "-z"	-
+fr-flag-valid	short-option	fr	reference	real	flag/1	changed-flag	TN	TN			-
+fr-git-mutant	transport	fr	reference	injected	scheme	changed-literal	TP	TP	transport: expected "git://", found "gitx://"	transport: expected "git://", found "gitx://"	-
+fr-git-valid	transport	fr	reference	real	scheme	changed-literal	TN	TN			-
+fr-heads-mutant	refspec	fr	reference	injected	heads/separator/1	missing-separator	pending	pending	mismatched patterns: refs/heads/	refspec: expected ":", found "" | mismatched patterns: refs/heads/	unclassified pattern diagnostic
+fr-heads-valid	refspec	fr	reference	real	heads/separator/1	missing-separator	TN	TN			-
+fr-hook-mutant	config-command	fr	reference	injected	git config set/advice.ignoredHook/value/1	changed-value	TP	TP	advice.ignoredHook value: expected "false", found "faux"	advice.ignoredHook value: expected "false", found "faux"	-
+fr-hook-valid	config-command	fr	reference	real	git config set/advice.ignoredHook/value/1	changed-value	TN	TN			-
+fr-inotify_rm_watch-changed	function-name	fr	reference	injected	function identifier	changed-literal	TP	TP	mismatched patterns: inotify_rm_wahtc, inotify_rm_watch	function-name: expected "inotify_rm_watch", found "inotify_rm_wahtc"	-
+fr-inotify_rm_watch-original	function-name	fr	reference	real	function identifier	changed-literal	TN	TN			-
+fr-leaf-mutant	fixed path	fr	reference	injected	leaf	changed-literal	TP	TP	fixed path: expected "alternates", found "alternatifs"	fixed path: expected "alternates", found "alternatifs"	-
+fr-leaf-valid	fixed path	fr	reference	real	leaf	changed-literal	TN	TN			-
+fr-magic-mutant	pathspec	fr	reference	injected	magic/name	changed-literal	TP	TP	pathspec: expected "prefix", found "préfixe"	pathspec: expected "prefix", found "préfixe"	-
+fr-magic-valid	pathspec	fr	reference	real	magic/name	changed-literal	TN	TN			-
+fr-name	shell-variable	fr	reference	injected	shell-variable	changed-name	TP	TP	shell-variable: expected "$HOME", found "$HOM"	shell-variable: expected "$HOME", found "$HOM"	-
+fr-name-mutant	command-path	fr	reference	injected	git/name/1	changed-name	FN	TP		git command: expected "am", found "amm"	-
+fr-name-valid	command-path	fr	reference	real	git/name/1	changed-name	TN	TN			-
+fr-namespace-mutant	revision	fr	reference	injected	namespace/1	changed-literal	TP	TP	mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD	refs path: expected "remotes", found "remotse"	-
+fr-namespace-valid	revision	fr	reference	real	namespace/1	changed-literal	TN	TN			-
+fr-parse_one_signature-changed	function-parens	fr	reference	injected	call parentheses	missing-delimiter	FN	TP		function-parens: expected "()", found ""	-
+fr-parse_one_signature-original	function-parens	fr	reference	real	call parentheses	missing-delimiter	TN	TN			-
+fr-peel-mutant	revision	fr	reference	injected	peel/1	changed-literal	FN	TP		revision: expected "^{tree}", found "^{arbre}"	-
+fr-peel-valid	revision	fr	reference	real	peel/1	changed-literal	TN	TN			-
+fr-pick-error	rebase-action	fr	reference	injected	pick/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pik"	rebase-action: expected "pick", found "pik"	-
+fr-pick-valid	rebase-action	fr	reference	real	pick/action	changed-literal	TN	TN			-
+fr-pull-mutant	config-command	fr	reference	injected	git config/pull.ff/value/1	changed-value	TP	TP	pull.ff value: expected "only", found "seulement"	pull.ff value: expected "only", found "seulement"	-
+fr-pull-valid	config-command	fr	reference	real	git config/pull.ff/value/1	changed-value	TN	TN			-
+fr-push-mutant	refspec	fr	reference	injected	push/separator/1	missing-separator	FN	TP		refspec: expected ":", found ""	-
+fr-push-valid	refspec	fr	reference	real	push/separator/1	missing-separator	TN	TN			-
+fr-r-error	rebase-alias	fr	reference	injected	reword/alias	changed-literal	TP	TP	rebase-alias: expected "r", found "z"	rebase-alias: expected "r", found "z"	-
+fr-r-valid	rebase-alias	fr	reference	real	reword/alias	changed-literal	TN	TN			-
+fr-recurse-mutant	inline-config	fr	reference	injected	push.recurseSubmodules/value/1	changed-value	TP	TP	push.recurseSubmodules value: expected "only", found "seulement"	push.recurseSubmodules value: expected "only", found "seulement"	-
+fr-recurse-submodules-mutant	long-option	fr	reference	injected	--recurse-submodules/value/1	changed-enum	TP	TP	--recurse-submodules value: expected "on-demand", found "on-demond"	--recurse-submodules value: expected "on-demand", found "on-demond"	-
+fr-recurse-submodules-valid	long-option	fr	reference	real	--recurse-submodules/value/1	changed-enum	TN	TN			-
+fr-recurse-valid	inline-config	fr	reference	real	push.recurseSubmodules/value/1	changed-value	TN	TN			-
+fr-remote-mutant	dynamic-config	fr	reference	injected	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TP	TP	mismatched patterns: s.followHEAD	dynamic config variable: expected "followRemoteHEAD", found "followHEAD"	-
+fr-remote-valid	dynamic-config	fr	reference	real	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TN	TN			-
+fr-root-mutant	pathspec	fr	reference	injected	restore/root	changed-literal	TP	TP	pathspec: expected ":/", found "."	pathspec: expected ":/", found "."	-
+fr-root-valid	pathspec	fr	reference	real	restore/root	changed-literal	TN	TN			-
+fr-separator-mutant	short-option	fr	reference	injected	separator/1	changed-separator	FN	TP		git short option or separator: expected "[--]", found "--"	-
+fr-separator-valid	short-option	fr	reference	real	separator/1	changed-separator	TN	TN			-
+fr-shell	shell-variable	fr	reference	real	shell-variable	changed-name	TN	TN			-
+fr-show-current-patch-mutant	long-option	fr	reference	injected	--show-current-patch/value/1	changed-enum	TP	TP	--show-current-patch value: expected "diff", found "diif"	--show-current-patch value: expected "diff", found "diif"	-
+fr-show-current-patch-valid	long-option	fr	reference	real	--show-current-patch/value/1	changed-enum	TN	TN			-
+fr-trailers-typo	format-atom-argument	fr	reference	injected	fixed parameter	changed-literal	TP	TP	mismatched patterns: %%(trailers:keey=<...>), %%(trailers:key=<...>)	mismatched patterns: %%(trailers:keey=<...>), %%(trailers:key=<...>)	-
+fr-trailers-valid	format-atom-argument	fr	reference	real	fixed parameter	changed-literal	TN	TN			-
+ga-break-error	rebase-action	ga	fixed	real	break/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-depth-scheme	transport	ga	fixed	real	scheme	changed-literal	TP	TP	transport: expected "file://", found "comhad://"	transport: expected "file://", found "comhad://"	-
+ga-drop-error	rebase-action	ga	fixed	real	drop/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-edit-error	rebase-action	ga	fixed	real	edit/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-fetch-original	config-command	ga	fixed	real	git config/fetch.showForcedUpdates/value/1	changed-value	TP	TP	fetch.showForcedUpdates value: expected "false", found "bréaga"	fetch.showForcedUpdates value: expected "false", found "bréaga"	-
+ga-fixed-uname-3	function-parens	ga	fixed	real	call parentheses	missing-delimiter	TN	TN			-
+ga-fixed-utime-1	function-parens	ga	fixed	real	call parentheses	missing-delimiter	TN	TN			-
+ga-fixed-utime-2	function-parens	ga	fixed	real	call parentheses	missing-delimiter	TN	TN			-
+ga-head-peel	revision	ga	fixed	real	peel/1	changed-literal	FN	TP		revision: expected "^{tree}", found ""	-
+ga-index-filename	fixed path	ga	fixed	real	filename	changed-literal	TP	TP	fixed path: expected ".gitattributes", found ".gitattributs"	fixed path: expected ".gitattributes", found ".gitattributs"	-
+ga-label-error	rebase-action	ga	fixed	real	label/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-merge-error	rebase-action	ga	fixed	real	merge/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-pick-error	rebase-action	ga	fixed	real	pick/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-read-filename	fixed path	ga	fixed	real	filename	changed-literal	TP	TP	fixed path: expected ".gitattributes", found ""	fixed path: expected ".gitattributes", found ""	-
+ga-reset-error	rebase-action	ga	fixed	real	reset/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-reword-error	rebase-action	ga	fixed	real	reword/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	rebase-action: expected "pick", found "pioc" | rebase-action: expected "reword", found "athfhocal" | rebase-action: expected "edit", found "eagarthóire" | rebase-action: expected "break", found "briseadh" | rebase-action: expected "drop", found "titim" | rebase-action: expected "label", found "lipéad" | rebase-action: expected "reset", found "athshocraigh" | rebase-action: expected "merge", found "cumaisc"	-
+ga-separator	short-option	ga	fixed	real	separator/1	changed-usage	FN	TP		git short option or separator: expected "--", found ""	-
+ga-submodule-original	config-command	ga	fixed	real	git config/extensions.submodulePathConfig/value/1	changed-value	TP	TP	extensions.submodulePathConfig value: expected "true", found "fíor"	extensions.submodulePathConfig value: expected "true", found "fíor"	-
+ga-tracked	pathspec	ga	fixed	real	magic/name	changed-literal	TP	TP	pathspec: expected "prefix", found "réimír"	pathspec: expected "prefix", found "réimír"	-
+id-delete	short-option	id	fixed	real	delete/1	changed-usage	FN	TP		git optional argument group: expected "-d", found "[" | git optional argument group: expected "-D", found "["	-
+id-force-delete	short-option	id	fixed	real	force-delete/1	changed-usage	FN	TP		git optional argument group: expected "-d", found "[" | git optional argument group: expected "-D", found "["	-
+id-optional-separator	short-option	id	fixed	real	optional-separator/1	changed-usage	FN	TP		git short option or separator: expected "[--]", found "--"	-
+id-separator	short-option	id	fixed	real	separator/1	changed-usage	FN	TP		git short option or separator: expected "--", found ""	-
+ko-git-parent	revision	ko	fixed	real	parent/1	changed-literal	FN	TP		revision: expected "^", found ""	-
+pt_PT-fetch-original	config-command	pt_PT	fixed	real	git config/fetch.showForcedUpdates/value/1	changed-value	TP	TP	fetch.showForcedUpdates value: expected "false", found "true"	fetch.showForcedUpdates value: expected "false", found "true"	-
+pt_PT-merge-alias	rebase-alias	pt_PT	fixed	real	merge/alias	changed-literal	TP	TP	rebase-alias: expected "m", found "n"	rebase-alias: expected "m", found "n"	-
+tr-tracked	pathspec	tr	fixed	real	restore/root	missing-literal	TP	TP	pathspec: expected ":/", found ""	pathspec: expected ":/", found ""	-
+uk-separator	short-option	uk	fixed	real	separator/1	changed-usage	FN	TP		git short option or separator: expected "[--]", found ""	-
+vi-original-section	dynamic-config	vi	fixed	real	branch.%s.rebase/section/1	changed-section	FN	TP		dynamic config section: expected "branch", found "lý"	-
+zh_CN-action-mutant	command-path	zh_CN	reference	injected	git worktree/action/1	changed-action	FN	TP		git worktree action: expected "add", found "adm"	-
+zh_CN-action-valid	command-path	zh_CN	reference	real	git worktree/action/1	changed-action	TN	TN			-
+zh_CN-argument-mutant	dynamic-config	zh_CN	reference	injected	branch.%s.mergeoptions/subsection	wrong-format-argument	FN	TP		dynamic config subsection: expected "%s", found "%2$s"	-
+zh_CN-argument-valid	dynamic-config	zh_CN	reference	real	branch.%s.mergeoptions/subsection	wrong-format-argument	TN	TN			-
+zh_CN-braced	shell-variable	zh_CN	reference	injected	shell-variable	equivalent-expansion	TN	TN			-
+zh_CN-checkout-mutant	inline-config	zh_CN	reference	injected	checkout.defaultRemote/value/1	changed-value	TP	TP	checkout.defaultRemote value: expected "origin", found "来源"	checkout.defaultRemote value: expected "origin", found "来源"	-
+zh_CN-checkout-valid	inline-config	zh_CN	reference	real	checkout.defaultRemote/value/1	changed-value	TN	TN			-
+zh_CN-color-typo	format-atom	zh_CN	reference	injected	atom name	changed-literal	TP	TP	mismatched patterns: %%(color:<...>), %%(colr:<...>)	mismatched patterns: %%(color:<...>), %%(colr:<...>)	-
+zh_CN-color-valid	format-atom	zh_CN	reference	real	atom name	changed-literal	TN	TN			-
+zh_CN-directory-valid	fixed path	zh_CN	reference	real	directory/suffix	changed-literal	TN	TN			-
+zh_CN-env-name	environment-name	zh_CN	reference	injected	environment-name	changed-name	TP	TP	environment-name: expected "GIT_AUTHOR_NAME", found "GIT_AUTHOR_NAM"	environment-name: expected "GIT_AUTHOR_NAME", found "GIT_AUTHOR_NAM"	-
+zh_CN-env-original	environment-name	zh_CN	reference	real	environment-name	changed-name	TN	TN			-
+zh_CN-file-mutant	transport	zh_CN	reference	injected	scheme	changed-literal	TP	TP	transport: expected "file://", found "file:/"	transport: expected "file://", found "file:/"	-
+zh_CN-file-valid	transport	zh_CN	reference	real	scheme	changed-literal	TN	TN			-
+zh_CN-filename-mutant	fixed path	zh_CN	reference	injected	filename	changed-literal	TP	TP	fixed path: expected ".gitattributes", found ".gitattributs"	fixed path: expected ".gitattributes", found ".gitattributs"	-
+zh_CN-filename-valid	fixed path	zh_CN	reference	real	filename	changed-literal	TN	TN			-
+zh_CN-filter-blob-limit-mutant	long-option	zh_CN	reference	injected	--filter=blob:limit/value/1	changed-slot	TP	TP	--filter=blob:limit value: expected "<n>", found "BROJ"	--filter=blob:limit value: expected "<n>", found "BROJ"	-
+zh_CN-filter-blob-limit-valid	long-option	zh_CN	reference	real	--filter=blob:limit/value/1	changed-slot	TN	TN			-
+zh_CN-flag-mutant	short-option	zh_CN	reference	injected	flag/1	changed-flag	FN	TP		git short option or separator: expected "-e", found "-z"	-
+zh_CN-flag-valid	short-option	zh_CN	reference	real	flag/1	changed-flag	TN	TN			-
+zh_CN-git-mutant	transport	zh_CN	reference	injected	scheme	changed-literal	TP	TP	transport: expected "git://", found "gitx://"	transport: expected "git://", found "gitx://"	-
+zh_CN-git-valid	transport	zh_CN	reference	real	scheme	changed-literal	TN	TN			-
+zh_CN-heads-mutant	refspec	zh_CN	reference	injected	heads/separator/1	missing-separator	pending	pending	mismatched patterns: refs/heads/	refspec: expected ":", found "" | mismatched patterns: refs/heads/	unclassified pattern diagnostic
+zh_CN-heads-valid	refspec	zh_CN	reference	real	heads/separator/1	missing-separator	TN	TN			-
+zh_CN-hook-mutant	config-command	zh_CN	reference	injected	git config set/advice.ignoredHook/value/1	changed-value	TP	TP	advice.ignoredHook value: expected "false", found "假"	advice.ignoredHook value: expected "false", found "假"	-
+zh_CN-hook-valid	config-command	zh_CN	reference	real	git config set/advice.ignoredHook/value/1	changed-value	TN	TN			-
+zh_CN-inotify_rm_watch-changed	function-name	zh_CN	reference	injected	function identifier	changed-literal	TP	TP	mismatched patterns: inotify_rm_wahtc, inotify_rm_watch	function-name: expected "inotify_rm_watch", found "inotify_rm_wahtc"	-
+zh_CN-inotify_rm_watch-original	function-name	zh_CN	reference	real	function identifier	changed-literal	TN	TN			-
+zh_CN-leaf-mutant	fixed path	zh_CN	reference	injected	leaf	changed-literal	TP	TP	fixed path: expected "alternates", found "alternatifs"	fixed path: expected "alternates", found "alternatifs"	-
+zh_CN-leaf-valid	fixed path	zh_CN	reference	real	leaf	changed-literal	TN	TN			-
+zh_CN-magic-mutant	pathspec	zh_CN	reference	injected	magic/name	changed-literal	TP	TP	pathspec: expected "prefix", found "前缀"	pathspec: expected "prefix", found "前缀"	-
+zh_CN-magic-valid	pathspec	zh_CN	reference	real	magic/name	changed-literal	TN	TN			-
+zh_CN-name	shell-variable	zh_CN	reference	injected	shell-variable	changed-name	TP	TP	shell-variable: expected "$HOME", found "$HOM"	shell-variable: expected "$HOME", found "$HOM"	-
+zh_CN-name-mutant	command-path	zh_CN	reference	injected	git/name/1	changed-name	FN	TP		git command: expected "am", found "amm"	-
+zh_CN-name-valid	command-path	zh_CN	reference	real	git/name/1	changed-name	TN	TN			-
+zh_CN-namespace-mutant	revision	zh_CN	reference	injected	namespace/1	changed-literal	TP	TP	mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD	refs path: expected "remotes", found "remotse"	-
+zh_CN-namespace-valid	revision	zh_CN	reference	real	namespace/1	changed-literal	TN	TN			-
+zh_CN-parse_one_signature-changed	function-parens	zh_CN	reference	injected	call parentheses	missing-delimiter	FN	TP		function-parens: expected "()", found ""	-
+zh_CN-parse_one_signature-original	function-parens	zh_CN	reference	real	call parentheses	missing-delimiter	TN	TN			-
+zh_CN-peel-mutant	revision	zh_CN	reference	injected	peel/1	changed-literal	FN	TP		revision: expected "^{tree}", found "^{arbre}"	-
+zh_CN-peel-valid	revision	zh_CN	reference	real	peel/1	changed-literal	TN	TN			-
+zh_CN-pick-error	rebase-action	zh_CN	reference	injected	pick/action	changed-literal	TP	TP	rebase-action: expected "pick", found "pik"	rebase-action: expected "pick", found "pik"	-
+zh_CN-pick-valid	rebase-action	zh_CN	reference	real	pick/action	changed-literal	TN	TN			-
+zh_CN-pull-mutant	config-command	zh_CN	reference	injected	git config/pull.ff/value/1	changed-value	TP	TP	pull.ff value: expected "only", found "仅"	pull.ff value: expected "only", found "仅"	-
+zh_CN-pull-valid	config-command	zh_CN	reference	real	git config/pull.ff/value/1	changed-value	TN	TN			-
+zh_CN-push-mutant	refspec	zh_CN	reference	injected	push/separator/1	missing-separator	FN	TP		refspec: expected ":", found ""	-
+zh_CN-push-valid	refspec	zh_CN	reference	real	push/separator/1	missing-separator	TN	TN			-
+zh_CN-r-error	rebase-alias	zh_CN	reference	injected	reword/alias	changed-literal	TP	TP	rebase-alias: expected "r", found "z"	rebase-alias: expected "r", found "z"	-
+zh_CN-r-valid	rebase-alias	zh_CN	reference	real	reword/alias	changed-literal	TN	TN			-
+zh_CN-recurse-mutant	inline-config	zh_CN	reference	injected	push.recurseSubmodules/value/1	changed-value	TP	TP	push.recurseSubmodules value: expected "only", found "仅限"	push.recurseSubmodules value: expected "only", found "仅限"	-
+zh_CN-recurse-submodules-mutant	long-option	zh_CN	reference	injected	--recurse-submodules/value/1	changed-enum	TP	TP	--recurse-submodules value: expected "on-demand", found "on-demond"	--recurse-submodules value: expected "on-demand", found "on-demond"	-
+zh_CN-recurse-submodules-valid	long-option	zh_CN	reference	real	--recurse-submodules/value/1	changed-enum	TN	TN			-
+zh_CN-recurse-valid	inline-config	zh_CN	reference	real	push.recurseSubmodules/value/1	changed-value	TN	TN			-
+zh_CN-remote-mutant	dynamic-config	zh_CN	reference	injected	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TP	TP	mismatched patterns: s.followHEAD	dynamic config variable: expected "followRemoteHEAD", found "followHEAD"	-
+zh_CN-remote-valid	dynamic-config	zh_CN	reference	real	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TN	TN			-
+zh_CN-root-mutant	pathspec	zh_CN	reference	injected	restore/root	changed-literal	TP	TP	pathspec: expected ":/", found "."	pathspec: expected ":/", found "."	-
+zh_CN-root-valid	pathspec	zh_CN	reference	real	restore/root	changed-literal	TN	TN			-
+zh_CN-separator-mutant	short-option	zh_CN	reference	injected	separator/1	changed-separator	FN	TP		git short option or separator: expected "[--]", found "--"	-
+zh_CN-separator-valid	short-option	zh_CN	reference	real	separator/1	changed-separator	TN	TN			-
+zh_CN-shell	shell-variable	zh_CN	reference	real	shell-variable	changed-name	TN	TN			-
+zh_CN-show-current-patch-mutant	long-option	zh_CN	reference	injected	--show-current-patch/value/1	changed-enum	TP	TP	--show-current-patch value: expected "diff", found "diif"	--show-current-patch value: expected "diff", found "diif"	-
+zh_CN-show-current-patch-valid	long-option	zh_CN	reference	real	--show-current-patch/value/1	changed-enum	TN	TN			-
+zh_CN-trailers-typo	format-atom-argument	zh_CN	reference	injected	fixed parameter	changed-literal	TP	TP	mismatched patterns: %%(trailers:keey=<...>), %%(trailers:key=<...>)	mismatched patterns: %%(trailers:keey=<...>), %%(trailers:key=<...>)	-
+zh_CN-trailers-valid	format-atom-argument	zh_CN	reference	real	fixed parameter	changed-literal	TN	TN			-
+zh_TW-tracked	pathspec	zh_TW	fixed	real	magic/name	missing-literal	TP	TP	pathspec: expected "prefix", found ""	pathspec: expected "prefix", found ""	-
