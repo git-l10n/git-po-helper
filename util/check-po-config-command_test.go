@@ -2,6 +2,14 @@ package util
 
 import "testing"
 
+func TestConfigCommandInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("pt_PT", "git config fetch.showForcedUpdates false",
+		"git config fetch.showForcedUpdates true")
+	if len(msgs) != 4 || msgs[0] != `fetch.showForcedUpdates value: expected "false", found "true"` {
+		t.Fatalf("expected the reversed boolean to be reported once: %q", msgs)
+	}
+}
+
 func TestConfigCommandFields(t *testing.T) {
 	for _, tc := range []struct {
 		source, target string

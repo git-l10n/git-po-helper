@@ -1,0 +1,248 @@
+[
+  {
+    "id": "bg-pull-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "You have divergent branches and need to specify how to reconcile them.\\nYou can do so by running one of the following commands sometime before\\nyour next pull:\\n\\n  git config pull.rebase false  # merge\\n  git config pull.rebase true   # rebase\\n  git config pull.ff only       # fast-forward only\\n\\nYou can replace \\\"git config\\\" with \\\"git config --global\\\" to set a default\\npreference for all repositories. You can also pass --rebase, --no-rebase,\\nor --ff-only on the command line to override the configured default per\\ninvocation.\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/pull.ff/value/1",
+    "error_type": "changed-value",
+    "truth": "valid",
+    "field_literal": "git config pull.ff only",
+    "target_diagnostics": [
+      "pull.ff value: expected \"only\", found \"само\""
+    ],
+    "rationale": "The command retains the required literal value."
+  },
+  {
+    "id": "bg-pull-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "You have divergent branches and need to specify how to reconcile them.\\nYou can do so by running one of the following commands sometime before\\nyour next pull:\\n\\n  git config pull.rebase false  # merge\\n  git config pull.rebase true   # rebase\\n  git config pull.ff only       # fast-forward only\\n\\nYou can replace \\\"git config\\\" with \\\"git config --global\\\" to set a default\\npreference for all repositories. You can also pass --rebase, --no-rebase,\\nor --ff-only on the command line to override the configured default per\\ninvocation.\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/pull.ff/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config pull.ff само",
+    "target_diagnostics": [
+      "pull.ff value: expected \"only\", found \"само\""
+    ],
+    "rationale": "Only the selected command value was localized.",
+    "replacement": "Някои от кло̀ните са се раздалечили и трябва да укажете как да се решава\\nтова.  За да заглушите това съобщение, изпълнете някоя от следните\\nкоманди преди следващото издърпване:\\n\\n    git config pull.rebase false  # сливане\\n    git config pull.rebase true   # пребазиране\\n    git config pull.ff само       # само превъртане\\n\\nЗа да зададете стандартната настройка за всички свои хранилища, добавете и\\nопцията „--global“.  За да укажете стратегия при конкретно издърпване,\\nизползвайте опциите „--rebase“, „--no-rebase“, „--ff-only“.  Те са с\\nприоритет пред настройките.\\n"
+  },
+  {
+    "id": "bg-hook-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "The '%s' hook was ignored because it's not set as executable.\\nYou can disable this warning with `git config set advice.ignoredHook false`.",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config set/advice.ignoredHook/value/1",
+    "error_type": "changed-value",
+    "truth": "valid",
+    "field_literal": "git config set advice.ignoredHook false",
+    "target_diagnostics": [
+      "advice.ignoredHook value: expected \"false\", found \"невярно\""
+    ],
+    "rationale": "The command retains the required literal value."
+  },
+  {
+    "id": "bg-hook-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "The '%s' hook was ignored because it's not set as executable.\\nYou can disable this warning with `git config set advice.ignoredHook false`.",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config set/advice.ignoredHook/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config set advice.ignoredHook невярно",
+    "target_diagnostics": [
+      "advice.ignoredHook value: expected \"false\", found \"невярно\""
+    ],
+    "rationale": "Only the selected command value was localized.",
+    "replacement": "Куката „%s“ се прескача, защото липсват права̀ за изпълнение.\\nЗа да изключите това предупреждение, изпълнете:\\n\\n    git config set advice.ignoredHook невярно"
+  },
+  {
+    "id": "fr-pull-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "You have divergent branches and need to specify how to reconcile them.\\nYou can do so by running one of the following commands sometime before\\nyour next pull:\\n\\n  git config pull.rebase false  # merge\\n  git config pull.rebase true   # rebase\\n  git config pull.ff only       # fast-forward only\\n\\nYou can replace \\\"git config\\\" with \\\"git config --global\\\" to set a default\\npreference for all repositories. You can also pass --rebase, --no-rebase,\\nor --ff-only on the command line to override the configured default per\\ninvocation.\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/pull.ff/value/1",
+    "error_type": "changed-value",
+    "truth": "valid",
+    "field_literal": "git config pull.ff only",
+    "target_diagnostics": [
+      "pull.ff value: expected \"only\", found \"seulement\""
+    ],
+    "rationale": "The command retains the required literal value."
+  },
+  {
+    "id": "fr-pull-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "You have divergent branches and need to specify how to reconcile them.\\nYou can do so by running one of the following commands sometime before\\nyour next pull:\\n\\n  git config pull.rebase false  # merge\\n  git config pull.rebase true   # rebase\\n  git config pull.ff only       # fast-forward only\\n\\nYou can replace \\\"git config\\\" with \\\"git config --global\\\" to set a default\\npreference for all repositories. You can also pass --rebase, --no-rebase,\\nor --ff-only on the command line to override the configured default per\\ninvocation.\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/pull.ff/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config pull.ff seulement",
+    "target_diagnostics": [
+      "pull.ff value: expected \"only\", found \"seulement\""
+    ],
+    "rationale": "Only the selected command value was localized.",
+    "replacement": "Vous avez des branches divergentes et vous devez spécifier comment\\nles réconcilier. Vous pouvez le faire en lançant une des\\ncommandes suivantes avant votre prochain tirage :\\n\\n  git config pull.rebase false  # fusion\\n  git config pull.rebase true   # rebasage\\n  git config pull.ff seulement       # avance rapide seulement\\n\\nVous pouvez remplacer \\\"git config\\\" par \\\"git config --global\\\" pour que\\nce soit l'option par défaut pour tous les dépôts. Vous pouvez aussi\\npasser --rebase, --no-rebase ou --ff-only sur la ligne de commande pour\\nremplacer à l'invocation la valeur par défaut configurée.\\n"
+  },
+  {
+    "id": "fr-hook-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "The '%s' hook was ignored because it's not set as executable.\\nYou can disable this warning with `git config set advice.ignoredHook false`.",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config set/advice.ignoredHook/value/1",
+    "error_type": "changed-value",
+    "truth": "valid",
+    "field_literal": "git config set advice.ignoredHook false",
+    "target_diagnostics": [
+      "advice.ignoredHook value: expected \"false\", found \"faux\""
+    ],
+    "rationale": "The command retains the required literal value."
+  },
+  {
+    "id": "fr-hook-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "The '%s' hook was ignored because it's not set as executable.\\nYou can disable this warning with `git config set advice.ignoredHook false`.",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config set/advice.ignoredHook/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config set advice.ignoredHook faux",
+    "target_diagnostics": [
+      "advice.ignoredHook value: expected \"false\", found \"faux\""
+    ],
+    "rationale": "Only the selected command value was localized.",
+    "replacement": "Le crochet '%s' a été ignoré parce qu'il n'est pas marqué comme exécutable.\\nVous pouvez désactiver cet avertissement avec `git config set advice.ignoredHook faux`."
+  },
+  {
+    "id": "zh_CN-pull-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "You have divergent branches and need to specify how to reconcile them.\\nYou can do so by running one of the following commands sometime before\\nyour next pull:\\n\\n  git config pull.rebase false  # merge\\n  git config pull.rebase true   # rebase\\n  git config pull.ff only       # fast-forward only\\n\\nYou can replace \\\"git config\\\" with \\\"git config --global\\\" to set a default\\npreference for all repositories. You can also pass --rebase, --no-rebase,\\nor --ff-only on the command line to override the configured default per\\ninvocation.\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/pull.ff/value/1",
+    "error_type": "changed-value",
+    "truth": "valid",
+    "field_literal": "git config pull.ff only",
+    "target_diagnostics": [
+      "pull.ff value: expected \"only\", found \"仅\""
+    ],
+    "rationale": "The command retains the required literal value."
+  },
+  {
+    "id": "zh_CN-pull-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "You have divergent branches and need to specify how to reconcile them.\\nYou can do so by running one of the following commands sometime before\\nyour next pull:\\n\\n  git config pull.rebase false  # merge\\n  git config pull.rebase true   # rebase\\n  git config pull.ff only       # fast-forward only\\n\\nYou can replace \\\"git config\\\" with \\\"git config --global\\\" to set a default\\npreference for all repositories. You can also pass --rebase, --no-rebase,\\nor --ff-only on the command line to override the configured default per\\ninvocation.\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/pull.ff/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config pull.ff 仅",
+    "target_diagnostics": [
+      "pull.ff value: expected \"only\", found \"仅\""
+    ],
+    "rationale": "Only the selected command value was localized.",
+    "replacement": "您有偏离的分支，需要指定如何调和它们。您可以在执行下一次\\npull 操作之前执行下面一条命令来抑制本消息：\\n\\n  git config pull.rebase false  # 合并\\n  git config pull.rebase true   # 变基\\n  git config pull.ff 仅       # 仅快进\\n\\n您可以将 \\\"git config\\\" 替换为 \\\"git config --global\\\" 以便为所有仓库设置\\n默认的配置项。您也可以在每次执行 pull 命令时添加 --rebase、--no-rebase，\\n或者 --ff-only 参数覆盖默认设置。\\n"
+  },
+  {
+    "id": "zh_CN-hook-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "The '%s' hook was ignored because it's not set as executable.\\nYou can disable this warning with `git config set advice.ignoredHook false`.",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config set/advice.ignoredHook/value/1",
+    "error_type": "changed-value",
+    "truth": "valid",
+    "field_literal": "git config set advice.ignoredHook false",
+    "target_diagnostics": [
+      "advice.ignoredHook value: expected \"false\", found \"假\""
+    ],
+    "rationale": "The command retains the required literal value."
+  },
+  {
+    "id": "zh_CN-hook-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "The '%s' hook was ignored because it's not set as executable.\\nYou can disable this warning with `git config set advice.ignoredHook false`.",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config set/advice.ignoredHook/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config set advice.ignoredHook 假",
+    "target_diagnostics": [
+      "advice.ignoredHook value: expected \"false\", found \"假\""
+    ],
+    "rationale": "Only the selected command value was localized.",
+    "replacement": "因为没有将钩子 '%s' 设置为可执行，钩子被忽略。您可以通过\\n配置 `git config set advice.ignoredHook 假` 来关闭这条警告。"
+  },
+  {
+    "id": "ga-fetch-original",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "it took %.2f seconds to check forced updates; you can use\\n'--no-show-forced-updates' or run 'git config fetch.showForcedUpdates false'\\nto avoid this check\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/fetch.showForcedUpdates/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config fetch.showForcedUpdates bréaga",
+    "target_diagnostics": [
+      "fetch.showForcedUpdates value: expected \"false\", found \"bréaga\""
+    ],
+    "rationale": "The Boolean command argument has been translated."
+  },
+  {
+    "id": "ga-submodule-original",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "could not enable submodulePathConfig extension. It is required\\nfor migration to work. Please enable it in the root repo:\\ngit config extensions.submodulePathConfig true",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/extensions.submodulePathConfig/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config extensions.submodulePathConfig fíor",
+    "target_diagnostics": [
+      "extensions.submodulePathConfig value: expected \"true\", found \"fíor\""
+    ],
+    "rationale": "The Boolean command argument has been translated."
+  },
+  {
+    "id": "pt_PT-fetch-original",
+    "catalog": "fixed",
+    "locale": "pt_PT",
+    "msgid": "it took %.2f seconds to check forced updates; you can use\\n'--no-show-forced-updates' or run 'git config fetch.showForcedUpdates false'\\nto avoid this check\\n",
+    "plural_index": 0,
+    "rule": "config-command",
+    "field": "git config/fetch.showForcedUpdates/value/1",
+    "error_type": "changed-value",
+    "truth": "error",
+    "field_literal": "git config fetch.showForcedUpdates true",
+    "target_diagnostics": [
+      "fetch.showForcedUpdates value: expected \"false\", found \"true\""
+    ],
+    "rationale": "The Boolean command argument has been inverted."
+  }
+]

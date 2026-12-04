@@ -1,0 +1,34 @@
+ℹ️ Syntax check with msgfmt
+ INFO [pt_PT.po] 4344 translated messages, 2 fuzzy translations, 936 untranslated messages.
+ℹ️ PO filter (.gitattributes)
+ INFO [pt_PT.po] No Git `filter` attribute is set for *.po files on this path.
+ INFO [pt_PT.po]
+ INFO [pt_PT.po] The filter attribute describes how Git should normalize #: location comments on each
+ INFO [pt_PT.po] PO entry when you commit. Those comments change often as source files move; committing
+ INFO [pt_PT.po] their churn produces noisy diffs and inflates the repository.
+ INFO [pt_PT.po]
+ INFO [pt_PT.po] Setting filter=gettext-no-location or filter=gettext-no-line-number in .gitattributes
+ INFO [pt_PT.po] tells git-po-helper which location style you intend, so it can flag bad #: lines in
+ INFO [pt_PT.po] the PO (for example references that still include line numbers).
+ INFO [pt_PT.po]
+ INFO [pt_PT.po] Please configure the filter for XX.po, for example:
+ INFO [pt_PT.po]
+ INFO [pt_PT.po] .gitattributes: *.po filter=gettext-no-location
+ INFO [pt_PT.po]
+ INFO [pt_PT.po] See:
+ INFO [pt_PT.po]
+ INFO [pt_PT.po] https://lore.kernel.org/git/20220504124121.12683-1-worldhello.net@gmail.com/
+ INFO [pt_PT.po]
+ INFO [pt_PT.po] entry 1@L249 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
+❌ msgid/msgstr pattern check
+ ERROR [pt_PT.po] fetch.showForcedUpdates value: expected "false", found "true"
+ ERROR [pt_PT.po] >> msgid: it took %.2f seconds to check forced updates; you can use
+ ERROR [pt_PT.po] '--no-show-forced-updates' or run 'git config fetch.showForcedUpdates false'
+ ERROR [pt_PT.po] to avoid this check
+ ERROR [pt_PT.po]
+ ERROR [pt_PT.po] >> msgstr: demorou %.2f segundos a verificar por atualizações forçadas: podes usar
+ ERROR [pt_PT.po] '--no-show-forced-updates' ou executar 'git config fetch.showForcedUpdates true'
+ ERROR [pt_PT.po] para evitar esta verificação
+ ERROR [pt_PT.po]
+ ERROR [pt_PT.po]
+ERROR: check-po command failed
