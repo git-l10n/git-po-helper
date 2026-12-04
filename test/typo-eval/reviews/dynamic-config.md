@@ -1,5 +1,9 @@
 # Dynamic configuration keys
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 The default checker compares dynamic configuration keys.
 It detects a real Vietnamese configuration error and three injected argument
 swaps. The initial candidate reported overlapping diagnostics for three other injected examples

@@ -5,16 +5,18 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
 
 BASELINE = "dcf8e7aa87f75b22179fce333bdfb1b16a979a79"
-REVISION = "417d49fce2fe06cbe57d5e81f450873548de69aa"
+# Git v2.56.0 (peeled tag).
+REVISION = "a018953688f1b10bddf91bff8747068f5f4746a4"
 LOCALES = "af bg ca de el es fr ga id is it ko pl pt_BR pt_PT ru sv tr uk vi zh_CN zh_TW".split()
 REFERENCE = {
-    "git.pot": "df5d8154db844c8d5f027e25f6bb33a96ef8f7c521b8ba4b62b4964c0ec9a671",
-    "bg.po": "ae9dadbb17dd2dc9351d95210818eb1fc65ccfd98c69b86b2af05f736f889c1e",
+    "git.pot": "2b05a733a92b1dc8ee07b10975fe09693fe9b502eac2881388636811b9d650e8",
+    "bg.po": "f4d869358a755d2e13eb5236c231aaf1e296573da9e4f9d27366e7562116dd23",
     "fr.po": "18169e0f6fc8fc7ee6b351b6f9fa60408c8c3978316b0f2a6be870d2ba54de4c",
     "zh_CN.po": "2fc5066f3257a2d4ea044563565dd178ff2c280b6a66b4b1d59e7a7165386dbf",
 }
@@ -42,6 +44,13 @@ def write_snapshot(repo, po, output, revision=REVISION, locales=LOCALES,
             }
         for name, expected in reference.items():
             data = (po / name).read_bytes()
+            if name == "git.pot":
+                # Git's generated header includes the local build time.
+                header, separator, entries = data.partition(b"\n\n")
+                header = re.sub(rb'^"POT-Creation-Date: [^"\n]*\\n"$',
+                                lambda _: b'"POT-Creation-Date: 2026-12-04 15:08+0800\\n"',
+                                header, count=1, flags=re.MULTILINE)
+                data = header + separator + entries
             digest = hashlib.sha256(data).hexdigest()
             if digest != expected:
                 raise ValueError(f"SHA-256 mismatch for {name}: expected {expected}, got {digest}")

@@ -15,8 +15,6 @@ bg-file-mutant	transport	bg	reference	injected	scheme	changed-literal	TP	TP	tran
 bg-file-valid	transport	bg	reference	real	scheme	changed-literal	TN	TN			-
 bg-filename-mutant	fixed path	bg	reference	injected	filename	changed-literal	TP	TP	fixed path: expected ".gitattributes", found ".gitattributs"	fixed path: expected ".gitattributes", found ".gitattributs"	-
 bg-filename-valid	fixed path	bg	reference	real	filename	changed-literal	TN	TN			-
-bg-filter-blob-limit-mutant	long-option	bg	reference	injected	--filter=blob:limit/value/1	changed-slot	TP	TP	--filter=blob:limit value: expected "<n>", found "BROJ"	--filter=blob:limit value: expected "<n>", found "BROJ"	-
-bg-filter-blob-limit-valid	long-option	bg	reference	real	--filter=blob:limit/value/1	changed-slot	TN	TN			-
 bg-fixed-parse_pack_objects-0	function-parens	bg	fixed	real	call parentheses	missing-delimiter	pending	pending			unresolved annotation
 bg-fixed-utime-1	function-parens	bg	fixed	real	call parentheses	missing-delimiter	pending	pending			unresolved annotation
 bg-fixed-utime-2	function-parens	bg	fixed	real	call parentheses	missing-delimiter	pending	pending			unresolved annotation

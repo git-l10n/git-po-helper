@@ -1,5 +1,9 @@
 # Git format atoms
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 Keep this rule behind the `typo_format_atom` build tag. Isolated French
 and Chinese mutations receive precise field diagnostics. Two Bulgarian
 mutations still produce both a field diagnostic and a legacy mismatch

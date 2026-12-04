@@ -1,5 +1,9 @@
 # Shell expansions and environment names
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 Enable field comparisons for simple shell expansions and documented Git
 environment names. A standalone `$name` may become `${name}`. Dropping
 braces from `${name}suffix` changes the expanded name. Directory slots

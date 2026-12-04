@@ -1,5 +1,9 @@
 # Git transport schemes
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 Enable the transport rule for `git://`, `file://` and `ssh://`. It compares
 the scheme and delimiter. Sample hosts and repository paths may be localized.
 When two examples retain distinct endpoints, those endpoints identify the

@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 
-revision = "417d49fce2fe06cbe57d5e81f450873548de69aa"
+revision = "a018953688f1b10bddf91bff8747068f5f4746a4"
 catalog = subprocess.check_output(
     ["git", "-C", sys.argv[1], "show", revision + ":command-list.txt"], text=True
 )

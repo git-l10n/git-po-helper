@@ -3,7 +3,7 @@
     "id": "bg-remote-valid",
     "catalog": "reference",
     "locale": "bg",
-    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or set\\n'remote.%s.followRemoteHEAD' configuration option to a different value\\nif you do not want to see this message. Specifically running\\n'git config set remote.%s.followRemoteHEAD warn-if-not-branch-%s'\\nwill disable the warning until the remote changes HEAD to something else.",
     "plural_index": 0,
     "rule": "dynamic-config",
     "field": "git config set/remote.%s.followRemoteHEAD/variable",
@@ -20,7 +20,7 @@
     "id": "bg-remote-mutant",
     "catalog": "reference",
     "locale": "bg",
-    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or set\\n'remote.%s.followRemoteHEAD' configuration option to a different value\\nif you do not want to see this message. Specifically running\\n'git config set remote.%s.followRemoteHEAD warn-if-not-branch-%s'\\nwill disable the warning until the remote changes HEAD to something else.",
     "plural_index": 0,
     "rule": "dynamic-config",
     "field": "git config set/remote.%s.followRemoteHEAD/variable",
@@ -32,7 +32,7 @@
       "mismatched patterns: s.followHEAD"
     ],
     "rationale": "The variable name selects which Git setting the command changes.",
-    "replacement": "Изпълнете\\n\\n    git remote set-head %s %s\\n\\nза да следвате промяната или задайте друга стойност на някоя от\\nнастройките „remote.%s.followRemoteHEAD“ или „fetch.followRemoteHEAD“,\\nза да се обработва ситуацията по различен начин.\\n\\nИзпълнението на\\n\\n    git config set remote.%s.followHEAD warn-if-not-%s\\n\\nще изключи предупреждението, докато отдалеченият указател HEAD не\\nзапочне да сочи нещо друго."
+    "replacement": "Изпълнете\\n\\n    git remote set-head %s %s\\n\\nза да следвате промяната или задайте друга стойност на настройката\\n„remote.%s.followRemoteHEAD, ако не искате тези съобщения.\\nИзпълнението на\\n\\n    git config set remote.%s.followHEAD warn-if-not-branch-%s\\n\\nще изключи предупреждението, докато отдалеченият указател HEAD не\\nзапочне да сочи нещо друго."
   },
   {
     "id": "bg-argument-valid",

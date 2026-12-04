@@ -2,7 +2,7 @@
   {
     "catalog": "reference",
     "locale": "bg",
-    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "msgid": "If you meant to check out a remote tracking branch on, e.g. 'origin',\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track origin/<name>\\n\\nIf you'd like to always have checkouts of an ambiguous <name> prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
     "plural_index": 0,
     "rule": "inline-config",
     "field": "checkout.defaultRemote/value/1",
@@ -18,7 +18,7 @@
   {
     "catalog": "reference",
     "locale": "bg",
-    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "msgid": "If you meant to check out a remote tracking branch on, e.g. 'origin',\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track origin/<name>\\n\\nIf you'd like to always have checkouts of an ambiguous <name> prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
     "plural_index": 0,
     "rule": "inline-config",
     "field": "checkout.defaultRemote/value/1",
@@ -29,7 +29,7 @@
     "id": "bg-checkout-mutant",
     "truth": "error",
     "field_literal": "checkout.defaultRemote=начало",
-    "replacement": "Ако искате да изтеглите следящ клон от конкретно ОТДАЛЕЧЕНО_ХРАНИЛИЩЕ,\\nизрично укажете пълното име към опцията „--track“:\\n\\n    git %s --track ОТДАЛЕЧЕНО_ХРАНИЛИЩЕ/%s\\n\\nАко искате винаги да се предпочита конкретно хранилище при нееднозначно\\nиме, напр. „origin“, задайте следната настройка в конфигурационния\\nфайл:\\n\\n    checkout.defaultRemote=начало",
+    "replacement": "Ако искате да изтеглите клона от конкретно хранилище, напр. „origin“,\\nизрично го укажете към опцията „--track“:\\n\\n    git %s --track origin/ИМЕ_НА_КЛОН\\n\\nАко искате винаги да се предпочита конкретно хранилище при нееднозначно\\nИМЕ_НА_КЛОН, напр. „origin“, задайте следната настройка в конфигурационния\\nфайл:\\n\\n    checkout.defaultRemote=начало",
     "rationale": "Only the assigned remote name was translated."
   },
   {

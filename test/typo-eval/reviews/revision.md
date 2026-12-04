@@ -1,5 +1,9 @@
 # References and revision expressions
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 The first candidate used the `typo_revision` build tag. It found two
 previously undetected errors in published catalogs, including a Korean
 instruction that changes the target of `git reset`. In four labeled

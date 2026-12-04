@@ -3,19 +3,42 @@
 The untagged checker at `c995c1a56574df41bbbc223febb19e0d000f472b`
 detects all 36 misses frozen at `d44a64021a457196c784b2cee07e62751f8cf75f`.
 The [field ledger](remaining-results.tsv) records both outcomes and the
-diagnostics emitted for each of the original 231 IDs. Use the ID to look
+diagnostics emitted for the 229 fields available in the release corpus. Use the ID to look
 up the original PO entry, edit, expected field and permitted diagnostics
 in the corresponding family’s `.cases.json`.
+
+## Corpus baseline
+
+Git tag **v2.56.0** resolves to commit
+`a018953688f1b10bddf91bff8747068f5f4746a4`. The 22 PO files and
+`command-list.txt` come from that commit. Its generated `po/git.pot`
+contains 6,471 non-header entries. The reference copies of Bulgarian,
+French and Simplified Chinese match the tracked files byte for byte.
+
+| Reference file | SHA-256 |
+| --- | --- |
+| `po/git.pot` | `2b05a733a92b1dc8ee07b10975fe09693fe9b502eac2881388636811b9d650e8` |
+| `po/bg.po` | `f4d869358a755d2e13eb5236c231aaf1e296573da9e4f9d27366e7562116dd23` |
+| `po/fr.po` | `18169e0f6fc8fc7ee6b351b6f9fa60408c8c3978316b0f2a6be870d2ba54de4c` |
+| `po/zh_CN.po` | `2fc5066f3257a2d4ea044563565dd178ff2c280b6a66b4b1d59e7a7165386dbf` |
+
+Four Bulgarian annotations for `checkout.defaultRemote` and
+`remote.%s.followRemoteHEAD` use the release wording and apply each
+mutation to that translation. The release Bulgarian catalog has no
+`--drop-filtered` entry. Its two historical `bg-filter-blob-limit` cases
+are therefore excluded from the release score. The Bulgarian metavar
+remains covered by the checker's regression tests. The historical 231-field
+ledger and annotations are available at helper commit `b26b367`.
 
 ## Field transitions
 
 | Input | FN → TP | TP → TP | TN → TN | Pending → pending |
 | --- | ---: | ---: | ---: | ---: |
-| Original translations | 12 | 21 | 99 | 3 |
-| Controlled edits | 24 | 66 | 3 | 3 |
-| Total | 36 | 87 | 102 | 6 |
+| Original translations | 12 | 21 | 98 | 3 |
+| Controlled edits | 24 | 65 | 3 | 3 |
+| Total | 36 | 86 | 101 | 6 |
 
-The 225 scored fields now yield 123 TP, 0 FP, 0 FN and 102 TN. The
+The 223 scored fields yield 122 TP, 0 FP, 0 FN and 101 TN. The
 [baseline ledger](remaining-baseline.tsv) identifies the 36 target fields.
 All six pending fields retain their original annotation and stay outside
 both score denominators.
@@ -44,10 +67,8 @@ The replay used the pinned 22-language corpus and three separately
 hashed reference catalogs. Counts below are newly diagnosed fields per
 catalog, so the two Bulgarian inputs count separately. In the Spanish
 catalog, two older generic warnings also changed to single field-specific
-diagnostics. Syntax and completeness output matched. The two Bulgarian
-inputs gained the final command-failure line as their exits changed from
-0 to 255. The
-other 23 inputs returned 255 with each checker.
+diagnostics. Syntax and completeness output matched. Both checker versions returned 0 for Afrikaans and 255 for the other
+24 inputs. Both Bulgarian runs already failed template completeness checks.
 
 | Catalog | Added fields | Adjudication |
 | --- | ---: | --- |
@@ -88,16 +109,23 @@ known false alarm is outside the labeled cohort and its score.
 
 ## Reproduce
 
-From the helper repository, prepare the empty absolute work directory,
-pinned baseline binary and frozen snapshot as in the
-[historical replay](combined.md#reproduce). Build both untagged checkers
-from their recorded revisions. The `previous` column is the default
-immediately preceding this work. The `baseline` run retains the older
-pinned checker for comparison with the original evaluation.
+From the helper repository, set `git_po` to the absolute path of the Git
+checkout at v2.56.0. Use the same gettext toolchain for regeneration
+(GNU gettext 1.0). The freeze step pins the creation date in its copy of
+the POT header and verifies all other bytes against the digest above.
+Helper commits identify the checker binaries independently of the Git
+release used as input.
 
 ```sh
+work=$(mktemp -d)
+test "$(git -C "$git_po" rev-parse HEAD)" = a018953688f1b10bddf91bff8747068f5f4746a4 || exit 1
+make -C "$git_po" po/git.pot
+python3 -B test/typo-eval/freeze.py "$git_po" "$git_po/po" "$work/snapshot"
+baseline=dcf8e7aa87f75b22179fce333bdfb1b16a979a79
 previous=d44a64021a457196c784b2cee07e62751f8cf75f
 current=c995c1a56574df41bbbc223febb19e0d000f472b
+git worktree add --detach "$work/baseline-src" "$baseline"
+(cd "$work/baseline-src" && go build -o "$work/baseline" .)
 git worktree add --detach "$work/previous-src" "$previous"
 git worktree add --detach "$work/final-src" "$current"
 (cd "$work/previous-src" && go build -o "$work/previous" .)

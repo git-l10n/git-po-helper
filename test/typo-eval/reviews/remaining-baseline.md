@@ -1,5 +1,9 @@
 # Remaining field-level misses before rule changes
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 The untagged checker at `d44a64021a457196c784b2cee07e62751f8cf75f`
 still missed all 36 fields scored FN in the default column of the
 [combined evaluation](combined.md). The [replayed ledger](remaining-baseline.tsv)

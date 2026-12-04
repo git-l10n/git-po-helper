@@ -1,5 +1,9 @@
 # Integrated default rule evaluation
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 Compared the pinned checker `dcf8e7aa87f75b22179fce333bdfb1b16a979a79`
 with the untagged build of `eece854cf266aa29f7300488e42c093b6f0da3d6`.
 The frozen catalog revision is `417d49fce2fe06cbe57d5e81f450873548de69aa`.

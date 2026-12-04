@@ -1,5 +1,9 @@
 # Inline configuration assignment review
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 Enable the inline assignment value rule. Six injected value substitutions became
 detectable. All six original translations preserved the field. The three builds
 produced identical pattern sections, other diagnostics and exit codes on each

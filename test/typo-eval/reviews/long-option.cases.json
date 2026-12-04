@@ -68,41 +68,6 @@
     "replacement": "\\nПробвайте да ги изтласкате чрез командата:\\n\\n    git push --recurse-submodules=on-demond\\n\\nили отидете в съответната директория и изпълнете:\\n\\n    git push\\n\\n"
   },
   {
-    "id": "bg-filter-blob-limit-valid",
-    "catalog": "reference",
-    "locale": "bg",
-    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
-    "plural_index": 0,
-    "rule": "long-option",
-    "field": "--filter=blob:limit/value/1",
-    "truth": "valid",
-    "error_type": "changed-slot",
-    "field_literal": "БРОЙ",
-    "target_diagnostics": [
-      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
-      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
-    ],
-    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ."
-  },
-  {
-    "id": "bg-filter-blob-limit-mutant",
-    "catalog": "reference",
-    "locale": "bg",
-    "msgid": "--drop-filtered only supports --filter=blob:limit=<n> for now",
-    "plural_index": 0,
-    "rule": "long-option",
-    "field": "--filter=blob:limit/value/1",
-    "truth": "error",
-    "error_type": "changed-slot",
-    "field_literal": "BROJ",
-    "target_diagnostics": [
-      "--filter=blob:limit value: expected \"<n>\", found \"BROJ\"",
-      "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=BROJ"
-    ],
-    "rationale": "The limit must remain a metavar in this example. The Bulgarian dictionary recognizes БРОЙ.",
-    "replacement": "засега опцията „--drop-filtered“ поддържа само „--filter=blob:limit=BROJ“"
-  },
-  {
     "id": "fr-show-current-patch-valid",
     "catalog": "reference",
     "locale": "fr",

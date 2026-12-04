@@ -40,8 +40,11 @@ enough evidence. The following checks run through both `check-po` and
 | Refspecs | The colon in paired mappings such as `git push %s HEAD:%s`. | Reorder intact examples and localize dynamic destination names. |
 | Function calls | The identifier in a paired call and empty parentheses when the source shows a standalone call, a backticked call, or a diagnostic such as `parse_one_signature() returned`. | Insert horizontal whitespace before the parentheses or refer to a function by name in explanatory prose. |
 
-The default checker now catches all 36 previously confirmed field-level
-misses, including 12 original translation errors. All 102 valid controls
+The evaluation uses Git **v2.56.0** (commit
+`a018953688f1b10bddf91bff8747068f5f4746a4`), its tracked translations
+and command list, and the 6,471 source entries in its generated `po/git.pot`.
+The default checker catches all 36 previously confirmed field-level
+misses, including 12 original translation errors. All 101 valid controls
 still pass. Six fields remain pending. The
 [evaluation report](../test/typo-eval/reviews/remaining-results.md)
 lists the field transitions and whole-catalog differences.
@@ -85,7 +88,7 @@ The rules and comparison are implemented in
 ## Gaps recorded before the refactor
 
 The examples below come from Git's translation template, `po/git.pot`, which
-contained 6,552 non-header source entries when inspected. The source
+contained 6,552 non-header source entries in the historical pre-refactor survey. The source
 snippets are searchable anchors. PO continuation lines were joined
 before selecting the examples. To verify each mutation, a temporary
 Git-project `fr.po` contained the original `msgid` and a copy as

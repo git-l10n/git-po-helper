@@ -1,5 +1,9 @@
 # Function calls
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 The initial candidate used the `typo_function` build tag. Removing the
 parentheses from `parse_one_signature()` in a controlled translation
 produces a precise diagnostic. Three Bulgarian messages use quoted

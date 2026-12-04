@@ -1,5 +1,9 @@
 # Refspec separators
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 The default CLI checks refspec separators. It detects a deleted colon in
 `git push %s HEAD:%s` in all three reference languages. Removing the
 colon in a qualified mapping also produces a legacy namespace diagnostic.

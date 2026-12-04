@@ -1,5 +1,9 @@
 # Git command names and worktree actions
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 The default checker now verifies Git command names and worktree actions.
 On the 22 tracked catalogs it found 18 incorrect command names, including
 three Bulgarian usage lines whose checks had previously passed. The frozen

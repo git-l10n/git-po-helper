@@ -1,5 +1,9 @@
 # Fixed Git paths
 
+This historical review uses the corpus, annotations and replay scripts from
+helper commit `b26b367`. Run its reproduction commands from that checkout.
+See the [Git v2.56.0 replay](remaining-results.md) for the current baseline.
+
 Enable checks for `.gitattributes`, the components of
 `.git/objects/info/alternates` and the fixed portion of
 `<directory>/.git/`. The leading directory can be translated.
