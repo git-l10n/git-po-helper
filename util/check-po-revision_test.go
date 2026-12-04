@@ -37,3 +37,26 @@ func TestRevisionFields(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteNamespaceLegacyCoverage(t *testing.T) {
+	const source = "delete refs/remotes/<name>/HEAD"
+	for _, tc := range []struct{ locale, remote string }{
+		{"bg", "ИМЕ"}, {"fr", "<nom>"}, {"zh_CN", "<名称>"}, {"es", "<nombre>"},
+	} {
+		form := typoForm{locale: tc.locale, source: source, target: "delete refs/remotse/" + tc.remote + "/HEAD"}
+		got := evaluateTypoForm(form, false, revisionFields)
+		if len(got) != 1 || got[0].expected != "remotes" || got[0].observed != "remotse" {
+			t.Errorf("%s: %+v", tc.locale, got)
+		}
+	}
+	for _, dst := range []string{"refs/remotse/origin/HEAD", "refs/remotse/<nom>/main", "refs/remotse/<nom>/HEAD.extra"} {
+		form := typoForm{locale: "fr", source: source, target: dst}
+		found := false
+		for _, f := range evaluateTypoForm(form, false, revisionFields) {
+			found = found || f.rule == "keep-word"
+		}
+		if !found {
+			t.Errorf("lost legacy diagnosis for %q", dst)
+		}
+	}
+}

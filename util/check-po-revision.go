@@ -48,6 +48,7 @@ func revisionBounded(text string, start, end int) bool {
 type revisionExample struct {
 	match      typoExample
 	spans      [2]typoSpan
+	path       typoSpan
 	remoteOnly bool // Complete refs/remotes/<remote>, with no leaf.
 }
 
@@ -95,6 +96,7 @@ func revisionExamples(text string, source bool) []revisionExample {
 		rows = append(rows, revisionExample{
 			match:      typoExample{kind: "refs path", tokens: []string{namespace, tail}, anchors: []string{"refs/"}},
 			spans:      [2]typoSpan{{m[2], m[3]}, leaf},
+			path:       typoSpan{m[0], m[1]},
 			remoteOnly: remoteOnly,
 		})
 	}
@@ -107,6 +109,23 @@ func revisionMatches(rows []revisionExample) []typoExample {
 		matches[i] = rows[i].match
 	}
 	return matches
+}
+
+// For a remote namespace error the older checker reports the whole path.
+// Claim that path only when removing the namespace leaves the same fixed
+// HEAD leaf and the dictionary recognizes both remote names as metavars.
+func equivalentRemoteTail(form typoForm, left, right revisionExample) bool {
+	if left.match.kind != "refs path" || left.match.tokens[0] != "remotes" {
+		return false
+	}
+	src, dst := left.match.tokens[1], right.match.tokens[1]
+	if !strings.HasPrefix(src, "/<") || !strings.HasSuffix(src, ">/HEAD") ||
+		strings.Count(src, "/") != 2 || strings.Count(dst, "/") != 2 || !strings.HasSuffix(dst, "/HEAD") {
+		return false
+	}
+	form.source, form.target = src, dst
+	a, b := normalizeTypoText(form)
+	return a.text == "/<...>/HEAD" && b.text == a.text
 }
 
 func revisionFields(form typoForm) []typoField {
@@ -139,6 +158,9 @@ func revisionFields(form typoForm) []typoField {
 				field.missing = true
 			} else {
 				continue
+			}
+			if j == 0 && equivalentRemoteTail(form, *left, after[p.target]) {
+				field.sourceWord, field.targetWord = &left.path, &after[p.target].path
 			}
 			fields = append(fields, field)
 		}

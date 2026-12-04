@@ -1,9 +1,9 @@
 # References and revision expressions
 
-Keep the rule behind the `typo_revision` build tag. It finds two
+The first candidate used the `typo_revision` build tag. It found two
 previously undetected errors in published catalogs, including a Korean
 instruction that changes the target of `git reset`. In four labeled
-examples the namespace diagnostic overlaps a legacy whole-path finding.
+examples its namespace diagnostic overlapped a legacy whole-path finding.
 
 ## Labeled fields
 
@@ -45,14 +45,39 @@ reviewed [configuration command errors](config-command.md). See the
 [snapshot coverage inventory](inline-config.md#unlabeled-catalog-comparison)
 for the individual translation counts and statuses.
 
+## Remote namespace ownership replay
+
+The revised tagged checker reports one namespace finding for each of
+`bg-namespace-mutant`, `fr-namespace-mutant`, `zh_CN-namespace-mutant`
+and `es-remotos-namespace`. In each paired path, the terminal `HEAD`
+is identical and both remote components normalize to the same metavar.
+The Bulgarian dictionary preserves the byte origins of the surrounding
+slashes when converting `ИМЕ`. A changed concrete remote, a changed
+leaf or an unrecognized suffix still permits the legacy finding.
+
+| Checker | TP | FP | FN | TN | Pending |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pinned baseline and pre-promotion default | 5 | 0 | 5 | 6 | 0 |
+| Original tagged candidate | 6 | 0 | 0 | 6 | 4 |
+| Revised tagged candidate | 10 | 0 | 0 | 6 | 0 |
+
+Against the pre-promotion default, the 25 full catalog runs differed
+only in the pattern sections for fixed es, ga and ko. The two Spanish
+namespaces gained field-specific findings. The Irish detached peel and
+the Korean missing parent operator were newly detected. The independent
+zh_TW CLI control passed for `HEAD^{tree}` and exited 255 for
+`HEAD^{arbre}` with the expected peel finding.
+
 ## Reproduction
 
 Prepare the pinned baseline and frozen snapshot using the
 [replay instructions](inline-config.md#reproduction). From this repository
-build the previous default and the tagged candidate at the same revision.
+build the default and the tagged candidate at the same revision. Use
+`candidate=01fe189160304a72e9bdb22f5114916973fb9d0b` for the initial
+evaluation or select the remote ownership change below.
 
 ```sh
-candidate=01fe189160304a72e9bdb22f5114916973fb9d0b
+candidate=$(git log --reverse --format=%H -S'func TestRemoteNamespaceLegacyCoverage(' -- util/check-po-revision_test.go | head -1)
 git worktree add --detach "$work/revision-src" "$candidate"
 (cd "$work/revision-src" && go build -o "$work/revision-default" . &&
  go build -tags typo_revision -o "$work/revision-tagged" .)

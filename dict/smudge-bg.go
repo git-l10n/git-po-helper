@@ -193,8 +193,8 @@ func init() {
 		 * This will cause false positive report of typos. Hack as follows:
 		 */
 		{
-			Pattern: regexp.MustCompile(`/ИМЕ/`),
-			Replace: "/<name>/",
+			Pattern: regexp.MustCompile(`(/)ИМЕ(/)`),
+			Replace: "${1}<name>${2}",
 		},
 	}
 }
