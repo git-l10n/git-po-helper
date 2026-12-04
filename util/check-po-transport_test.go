@@ -1,9 +1,14 @@
-//go:build typo_transport
-// +build typo_transport
-
 package util
 
 import "testing"
+
+func TestTransportInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("ga", "--depth is ignored in local clones; use file:// instead.",
+		"--depth déantar neamhaird de i gclóin áitiúla; bain úsáid as comhad:// ina ionad.")
+	if len(msgs) != 4 || msgs[0] != `transport: expected "file://", found "comhad://"` {
+		t.Fatalf("expected a diagnostic for the translated scheme: %q", msgs)
+	}
+}
 
 func TestTransportFields(t *testing.T) {
 	for _, tc := range []struct{ src, dst, expected, observed string }{

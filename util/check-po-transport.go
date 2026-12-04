@@ -1,16 +1,9 @@
-//go:build typo_transport
-// +build typo_transport
-
 package util
 
 import (
 	"regexp"
 	"strings"
 )
-
-func init() {
-	activeTypoFieldRules = append(activeTypoFieldRules, transportFields)
-}
 
 // Keep the scheme and delimiter as one field. The host and repository path
 // may be localized in examples and must never be claimed by this rule.
