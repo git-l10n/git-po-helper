@@ -942,12 +942,4 @@
  WARNING [pt_PT.po] >> msgid: Unable to fetch in submodule path '$displaypath'; trying to directly fetch $sha1:
  WARNING [pt_PT.po] >> msgstr: Não é possível obter no caminho de submódulo '$displaypath'
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $n
- WARNING [pt_PT.po] >> msgid: This is the commit message #${n}:
- WARNING [pt_PT.po] >> msgstr: Esta é a mensagem de commit nº${n}:
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $n
- WARNING [pt_PT.po] >> msgid: The commit message #${n} will be skipped:
- WARNING [pt_PT.po] >> msgstr: A mensagem de commit nº${n} será ignorada:
- WARNING [pt_PT.po]
 ERROR: check-po command failed

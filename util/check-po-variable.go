@@ -1,6 +1,3 @@
-//go:build typo_variable
-// +build typo_variable
-
 package util
 
 import (

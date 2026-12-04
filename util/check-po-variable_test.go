@@ -1,9 +1,13 @@
-//go:build typo_variable
-// +build typo_variable
-
 package util
 
 import "testing"
+
+func TestVariableInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("fr", "$HOME not set", "$HOM non défini")
+	if len(msgs) != 4 || msgs[0] != `shell-variable: expected "$HOME", found "$HOM"` {
+		t.Fatalf("expected a single variable diagnostic: %q", msgs)
+	}
+}
 
 func TestVariableFields(t *testing.T) {
 	for _, tc := range []struct{ src, dst, expected, observed string }{
