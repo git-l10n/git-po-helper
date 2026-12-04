@@ -10,6 +10,7 @@ func TestAuditedLiteralRegressions(t *testing.T) {
 	const merge = "git merge-base [-a | --all] <commit> <commit>..."
 	const revision = "git range-diff [<options>] <old-tip>...<new-tip>"
 	const call = "parse_one_signature() returned unknown hash algo"
+	const comma = "Use --value=<pattern>, then retry"
 	for _, tc := range []struct{ locale, src, dst, finding string }{
 		{"sv", revision, "git range-diff [<flaggor>] <gammal-bas>..<ny-ända>", "revision range separator"},
 		{"sv", revision, "git range-diff [<flaggor>] <gammal-bas>...<ny-ända>", ""},
@@ -22,6 +23,12 @@ func TestAuditedLiteralRegressions(t *testing.T) {
 		{"zh_TW", call, "parse_one_signature( 回傳了未知的雜湊演算法", "function-parens"},
 		{"zh_TW", call, "parse_one_signature(x) 回傳了未知的雜湊演算法", "function-parens"},
 		{"zh_TW", call, "parse_one_signature ( ) 回傳了未知的雜湊演算法", ""},
+		{"zh_TW", comma, "請使用 --value=<pattern>，再重試", ""},
+		{"zh_TW", comma, "請使用 --valu=<pattern>，再重試", "mismatched patterns"},
+		{"zh_TW", "git example --value=<pattern>, then retry", "git example --value=<pattern>，then retry", "mismatched patterns"},
+		{"zh_TW", "Run 'git log --value=<pattern>, then retry'", "執行 'git log --value=<pattern>，then retry'", "mismatched patterns"},
+		{"zh_TW", "Use --value=<pattern>, then retry", "請使用 '--value=<pattern>，' 再重試", "mismatched patterns"},
+		{"zh_TW", "Use --value=<pattern>,<other>, then retry", "請使用 --value=<pattern><other>，再重試", "mismatched patterns"},
 	} {
 		msgs, ok := checkTyposInPoEntry(tc.locale, tc.src, tc.dst)
 		if ok != (tc.finding == "") || !ok && !strings.Contains(strings.Join(msgs, "\n"), tc.finding) {

@@ -103,9 +103,9 @@ diagnose the value and fail in `error`. The full suite passed, including
 291 integration tests.
 
 A separate zh_TW example, `Use --value=<pattern>, then retry` translated
-as `請使用 --value=<pattern>，再重試`, still raises a legacy pattern mismatch.
-The generic matcher includes the ASCII prose comma in its token. This
-known false alarm is outside the labeled cohort and its score.
+as `請使用 --value=<pattern>，再重試`, raised a legacy pattern mismatch
+with the checker evaluated here. The subsequent [synopsis and punctuation checks](../../../docs/check-po-typos.md#default-checks)
+cover this case and the Swedish range separator found outside this cohort.
 
 ## Reproduce
 

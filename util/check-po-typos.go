@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -119,6 +120,31 @@ func isCorrectSentenceSegmentation(str string, start, end int) error {
 	return nil
 }
 
+// A localized comma after the same standalone option is evidence that the
+// comma introducing an English prose clause belongs to the sentence.
+var proseLead = regexp.MustCompile(`^[ \t]*[\pL][\pL \t-]*[ \t]+$`)
+var localizedCommaClause = regexp.MustCompile(`^[，、،][ \t]*[\pL]`)
+var proseClause = regexp.MustCompile(`^[ \t]+(?:then|but|and|or)\b`)
+
+func localizedOptionComma(src, dst string, start, end int) bool {
+	word := src[start:end]
+	if !strings.HasSuffix(word, "=<...>,") || !strings.HasPrefix(word, "--") ||
+		!proseClause.MatchString(src[end:]) {
+		return false
+	}
+	option := strings.TrimSuffix(word, ",")
+	line := src[strings.LastIndexByte(src[:start], '\n')+1 : start]
+	if !proseLead.MatchString(line) || commandPathRE.MatchString(line) {
+		return false
+	}
+	if strings.Count(src, option) != 1 || strings.Count(dst, option) != 1 {
+		return false
+	}
+	at := strings.Index(dst, option)
+	tail := dst[at+len(option):]
+	return optionStartsAt(dst, at) && localizedCommaClause.MatchString(tail)
+}
+
 func findMismatchedVariables(locale string, src, target mappedText) []typoFinding {
 	var (
 		srcMap     = make(map[string][]*typoSpan)
@@ -127,6 +153,9 @@ func findMismatchedVariables(locale string, src, target mappedText) []typoFindin
 	)
 
 	for _, m := range dict.FindKeepWordRanges(src.text) {
+		if localizedOptionComma(src.text, target.text, m[0], m[1]) {
+			m[1]--
+		}
 		key := src.text[m[0]:m[1]]
 		if dict.IsShortGitConfigLike(key) {
 			continue

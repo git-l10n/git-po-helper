@@ -61,11 +61,11 @@ translated diagnostic text. The synopsis rules require a complete,
 recognizable command form. Shell operators embedded in prose or nested
 expressions require separate evidence.
 
-One known false positive concerns commas in prose. In
-`Use --value=<pattern>, then retry`, the generic token check includes the
-ASCII comma in the option value. A translation using a fullwidth comma
-after the same option can therefore receive a mismatch. This observation
-is outside the 36-field cohort.
+In `Use --value=<pattern>, then retry`, a translation may put a localized
+comma after the same option and continue the sentence. The checker uses
+the source clause and the unique option occurrence on each side to
+identify the punctuation. Quoted values and commas within an option
+remain subject to literal comparison.
 
 ### Underlying token checks
 
