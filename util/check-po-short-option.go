@@ -15,6 +15,10 @@ var shortUsageArgumentRE = regexp.MustCompile(`^(?:<[\pL\pN_][\pL\pM\pN_.-]*>|--
 // Validate the actual nesting and option boundaries in shortUsageTokens.
 var shortUsageGroupsRE = regexp.MustCompile(`^(?:[\pL\pM\pN_….-]+[ \t]+)?(?:\[[\pL\pM\pN_….[\]<>|() \t=-]+\][ \t]*)+$`)
 
+// An unquoted example in prose has a proven endpoint when only isolated
+// flags follow the command up to the end of the line.
+var inlineShortFlagsRE = regexp.MustCompile(`^(?:[ \t]+-(?:[a-zA-Z]|-))+[ \t]*$`)
+
 // Parse standalone command lines and explicitly quoted examples. Restrict
 // the scanner to usage syntax; a quoted shell argument or another shell
 // command can contain option-like data of its own.
@@ -33,11 +37,13 @@ func shortCommandOptions(text string) ([]typoExample, [][]shortUsageOption) {
 		prefix := text[:m[0]]
 		line := strings.TrimSpace(prefix[strings.LastIndexByte(prefix, '\n')+1:])
 		open := commandOpeningQuote(line)
-		if open == 0 && line != "" && line != "$" {
-			continue
-		}
 		end := m[3] + len(strings.SplitN(text[m[3]:], "\n", 2)[0])
-		if open == 0 {
+		if open == 0 && line != "" && line != "$" {
+			prev, _ := utf8.DecodeLastRuneInString(prefix)
+			if !inlineBoundary(prev) || !inlineShortFlagsRE.MatchString(text[m[3]:end]) {
+				continue
+			}
+		} else if open == 0 {
 			// Usage synopses wrap groups and metavariables onto later lines.
 			// Require a usage delimiter before absorbing another line.
 			for end < len(text) {
@@ -164,7 +170,8 @@ func shortOptionFields(form typoForm) []typoField {
 			for j, d := range target {
 				if !used[j] && form.source[s.span.start:s.span.end] == form.target[d.span.start:d.span.end] && (s.open >= 0) == (d.open >= 0) {
 					used[j], matched = true, true
-					fields = append(fields, typoField{rule: "git short option or separator", source: &s.span, target: &target[j].span})
+					// An intact flag explains no legacy mismatch. Claiming
+					// it could attach an unrelated, unlocated long option.
 					break
 				}
 			}

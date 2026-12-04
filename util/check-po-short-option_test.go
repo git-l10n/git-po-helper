@@ -18,6 +18,10 @@ func TestShortOptions(t *testing.T) {
 		{"git clean -n\ngit clean -f", "git clean -f\ngit clean -z", "-n", "-z"},
 		{"git clean -n\ngit clean -f", "git clean -x\ngit clean -z", "", ""},
 		{"git clean -n\ngit clean -n", "git clean -n\ngit clean -z", "-n", "-z"},
+		{"Run git cat-file -e", "執行 git cat-file -z", "-e", "-z"},
+		{"Run git cat-file -e", "執行 git cat-file -e", "", ""},
+		{"see /git cat-file -e", "見 /git cat-file -z", "", ""},
+		{"try git cat-file -e then -f", "試試 git cat-file -e 然後 -n", "", ""},
 		{"a hyphen -e in prose", "un tiret -z en prose", "", ""},
 		{"use 'git cat-file -e' in prose -p", "use 'git cat-file -e' in prose -t", "", ""},
 		{"git commit -m \"-e\"", "git commit -m \"-z\"", "", ""},
@@ -39,5 +43,13 @@ func TestShortOptions(t *testing.T) {
 		if len(got) != 1 || got[0].expected != tc.want || got[0].observed != tc.got {
 			t.Errorf("%q -> %q: %+v", tc.src, tc.dst, got)
 		}
+	}
+}
+
+func TestShortOptionKeepsSwedishFormatWarning(t *testing.T) {
+	form := typoForm{locale: "sv", source: "git verify-tag [-v | --verbose] [--format=<format>] <tag>...", target: "git verify-tag [-v | --verbose] [--format=<format] <tagg>..."}
+	got := evaluateTypoForm(form, false, shortOptionFields)
+	if len(got) != 1 || got[0].rule != "keep-word" || got[0].word() != "--format=<...>..." || got[0].reviewOverlap {
+		t.Fatalf("expected independent legacy format warning, got %+v", got)
 	}
 }

@@ -1,8 +1,7 @@
 # Short options and the argument separator
 
-Keep the rule available through the `typo_short_option` build tag. A
-historical Swedish fixture produced an unresolved overlap when testing the
-candidate through the normal checker.
+The `typo_short_option` build tag selects the offline candidate. The
+first review and the subsequent historical fixture replay are recorded below.
 
 ## Labeled fields
 
@@ -53,17 +52,39 @@ The tagged checker detected a missing hyphen in the Swedish
 The separate `po-2.31.1` Swedish fixture added an overlap warning for the
 legacy `--format=<...>...` finding in `git verify-tag [-v | --verbose]`.
 Its exact legacy span could not be attributed to the short flag. This
-pending finding keeps the rule offline. The two historical results are
+overlap kept the initial candidate offline. The two historical results are
 outside the frozen field counts.
+
+## Candidate replay after command-path enablement
+
+On top of `68cfbe3`, the candidate pairs identical short options without
+claiming their bytes. Replaying the Swedish `po-2.31.1` catalog now gives
+byte-identical default and candidate output, including the malformed
+`--format` warning. On the historical master fixture the only additional
+finding is the missing hyphen in `-S`.
+
+The independent zh_TW controls use an unquoted `Run git cat-file -e`
+example. The candidate accepts the original (exit 0) and identifies the
+substitution `-e` → `-z` (exit 255). For this inline form, only a known
+command followed exclusively by standalone flags up to the line end
+provides a boundary for comparison.
+
+The 18 labeled fields reproduced the table above (12 TP, 6 TN). Across
+all 25 catalogs the only changes relative to the untagged checker were
+the six reviewed diagnostics in ga, id, and uk. Other sections and exit
+codes matched in every run.
 
 ## Reproduction
 
 Prepare the frozen snapshot and pinned baseline binary with the
-[replay instructions](inline-config.md#reproduction). Build the corrected
-candidate at the commit that first contains this report.
+[replay instructions](inline-config.md#reproduction). For the replay after command-path
+enablement, select the commit that introduced the Swedish ownership
+regression test. To reproduce the initial evaluation instead, set
+`candidate=c1c48e3685f38113b97b3655e68f5c07df91ef81` before creating the
+worktree. Use a fresh work directory for each run.
 
 ```sh
-candidate=$(git log -1 --diff-filter=A --format=%H -- test/typo-eval/reviews/short-option.md)
+candidate=$(git log --reverse --format=%H -S'func TestShortOptionKeepsSwedishFormatWarning(' -- util/check-po-short-option_test.go | head -1)
 git worktree add --detach "$work/short-src" "$candidate"
 (cd "$work/short-src" && go build -o "$work/short-default" . &&
  go build -tags typo_short_option -o "$work/short-candidate" .)
