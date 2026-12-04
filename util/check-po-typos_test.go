@@ -12,6 +12,23 @@ func checkTyposInPoEntry(locale, source, target string) ([]string, bool) {
 	return checkTyposInPo(locale, &GettextPO{Entries: []GettextEntry{{MsgID: source, MsgStr: []string{target}}}})
 }
 
+func TestOptionListPunctuation(t *testing.T) {
+	source := "cannot overwrite multiple values with a single value\n       Use --value=<pattern>, --append or --all to change %s."
+	target := "無法用一個值覆蓋多個值\n       使用 --value=<pattern>、--append 或 --all 來變更 %s。"
+	if msgs, ok := checkTyposInPoEntry("zh_TW", source, target); !ok {
+		t.Fatalf("localized list separator: %v", msgs)
+	}
+	for _, tc := range []struct{ source, target string }{
+		{source, strings.Replace(target, "--append", "--apend", 1)},
+		{"use --mode=a,b, --all", "使用 --mode=ab、--all"},
+		{"use '--mode=a,' or --all", "使用 '--mode=a' 或 --all"},
+	} {
+		if _, ok := checkTyposInPoEntry("zh_TW", tc.source, tc.target); ok {
+			t.Errorf("missed changed option in %q", tc.target)
+		}
+	}
+}
+
 func TestStructuredTypoFindings(t *testing.T) {
 	context := "help"
 	entry := GettextEntry{MsgCtxt: &context, MsgID: "singular", MsgIDPlural: "use --force", EntryLocation: 9,

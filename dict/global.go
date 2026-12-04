@@ -59,8 +59,15 @@ func FindKeepWordRanges(text string) [][]int {
 	return matches
 }
 
+var nextListOption = regexp.MustCompile(`^[[:space:]]+--(\[[a-z-]+\])?[a-zA-Z0-9]`)
+
 func keepWord(text string, start, end int) string {
 	key := text[start:end]
+	// In "--value=<pattern>, --append" the comma separates two options.
+	// Keep commas inside values and inside quoted arguments.
+	if strings.HasPrefix(key, "--") && strings.HasSuffix(key, ",") && nextListOption.MatchString(text[end:]) {
+		return key[:len(key)-1]
+	}
 	if !strings.HasPrefix(key, "--filter=blob:") || !strings.HasPrefix(text[end:], ":") {
 		return key
 	}
