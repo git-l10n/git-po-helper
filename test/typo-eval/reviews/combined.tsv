@@ -1,0 +1,232 @@
+id	family	locale	catalog	input	field	error_type	baseline	default	pending_reason
+bg-action-mutant	command-path	bg	reference	injected	git worktree/action/1	changed-action	FN	FN	-
+bg-action-valid	command-path	bg	reference	real	git worktree/action/1	changed-action	TN	TN	-
+bg-argument-mutant	dynamic-config	bg	reference	injected	branch.%s.mergeoptions/subsection	wrong-format-argument	FN	FN	-
+bg-argument-valid	dynamic-config	bg	reference	real	branch.%s.mergeoptions/subsection	wrong-format-argument	TN	TN	-
+bg-braced	variable	bg	reference	injected	shell-variable	equivalent-expansion	TN	TN	-
+bg-checkout-mutant	inline-config	bg	reference	injected	checkout.defaultRemote/value/1	changed-value	FN	TP	-
+bg-checkout-valid	inline-config	bg	reference	real	checkout.defaultRemote/value/1	changed-value	TN	TN	-
+bg-color-typo	format-atom	bg	reference	injected	atom name	changed-literal	TP	TP	-
+bg-color-valid	format-atom	bg	reference	real	atom name	changed-literal	TN	TN	-
+bg-directory-valid	fixed-path	bg	reference	real	directory/suffix	changed-literal	TN	TN	-
+bg-env-name	variable	bg	reference	injected	environment-name	changed-name	TP	TP	-
+bg-env-original	variable	bg	reference	real	environment-name	changed-name	TN	TN	-
+bg-file-mutant	transport	bg	reference	injected	scheme	changed-literal	FN	TP	-
+bg-file-valid	transport	bg	reference	real	scheme	changed-literal	TN	TN	-
+bg-filename-mutant	fixed-path	bg	reference	injected	filename	changed-literal	FN	TP	-
+bg-filename-valid	fixed-path	bg	reference	real	filename	changed-literal	TN	TN	-
+bg-filter-blob-limit-mutant	long-option	bg	reference	injected	--filter=blob:limit/value/1	changed-slot	TP	TP	-
+bg-filter-blob-limit-valid	long-option	bg	reference	real	--filter=blob:limit/value/1	changed-slot	TN	TN	-
+bg-fixed-parse_pack_objects-0	function	bg	fixed	real	call parentheses	missing-delimiter	pending	pending	unresolved annotation
+bg-fixed-utime-1	function	bg	fixed	real	call parentheses	missing-delimiter	pending	pending	unresolved annotation
+bg-fixed-utime-2	function	bg	fixed	real	call parentheses	missing-delimiter	pending	pending	unresolved annotation
+bg-flag-mutant	short-option	bg	reference	injected	flag/1	changed-flag	FN	FN	-
+bg-flag-valid	short-option	bg	reference	real	flag/1	changed-flag	TN	TN	-
+bg-git-mutant	transport	bg	reference	injected	scheme	changed-literal	FN	TP	-
+bg-git-valid	transport	bg	reference	real	scheme	changed-literal	TN	TN	-
+bg-heads-mutant	refspec	bg	reference	injected	heads/separator/1	missing-separator	pending	pending	unclassified pattern diagnostic
+bg-heads-valid	refspec	bg	reference	real	heads/separator/1	missing-separator	TN	TN	-
+bg-hook-mutant	config-command	bg	reference	injected	git config set/advice.ignoredHook/value/1	changed-value	FN	TP	-
+bg-hook-valid	config-command	bg	reference	real	git config set/advice.ignoredHook/value/1	changed-value	TN	TN	-
+bg-inotify_rm_watch-changed	function	bg	reference	injected	function identifier	changed-literal	TP	TP	-
+bg-inotify_rm_watch-original	function	bg	reference	real	function identifier	changed-literal	TN	TN	-
+bg-leaf-mutant	fixed-path	bg	reference	injected	leaf	changed-literal	FN	TP	-
+bg-leaf-valid	fixed-path	bg	reference	real	leaf	changed-literal	TN	TN	-
+bg-magic-mutant	pathspec	bg	reference	injected	magic/name	changed-literal	FN	TP	-
+bg-magic-valid	pathspec	bg	reference	real	magic/name	changed-literal	TN	TN	-
+bg-name	variable	bg	reference	injected	shell-variable	changed-name	TP	TP	-
+bg-name-mutant	command-path	bg	reference	injected	git/name/1	changed-name	FN	FN	-
+bg-name-valid	command-path	bg	reference	real	git/name/1	changed-name	TN	TN	-
+bg-namespace-mutant	revision	bg	reference	injected	namespace/1	changed-literal	TP	TP	-
+bg-namespace-valid	revision	bg	reference	real	namespace/1	changed-literal	TN	TN	-
+bg-parse_one_signature-changed	function	bg	reference	injected	call parentheses	missing-delimiter	FN	FN	-
+bg-parse_one_signature-original	function	bg	reference	real	call parentheses	missing-delimiter	TN	TN	-
+bg-peel-mutant	revision	bg	reference	injected	peel/1	changed-literal	FN	FN	-
+bg-peel-valid	revision	bg	reference	real	peel/1	changed-literal	TN	TN	-
+bg-pick-error	rebase	bg	reference	injected	pick/action	changed-literal	FN	TP	-
+bg-pick-valid	rebase	bg	reference	real	pick/action	changed-literal	TN	TN	-
+bg-pull-mutant	config-command	bg	reference	injected	git config/pull.ff/value/1	changed-value	FN	TP	-
+bg-pull-original	command-path	bg	reference	real	git/name/1	changed-name	FN	FN	-
+bg-pull-valid	config-command	bg	reference	real	git config/pull.ff/value/1	changed-value	TN	TN	-
+bg-push-mutant	refspec	bg	reference	injected	push/separator/1	missing-separator	FN	FN	-
+bg-push-valid	refspec	bg	reference	real	push/separator/1	missing-separator	TN	TN	-
+bg-r-error	rebase	bg	reference	injected	reword/alias	changed-literal	FN	TP	-
+bg-r-valid	rebase	bg	reference	real	reword/alias	changed-literal	TN	TN	-
+bg-recurse-mutant	inline-config	bg	reference	injected	push.recurseSubmodules/value/1	changed-value	FN	TP	-
+bg-recurse-submodules-mutant	long-option	bg	reference	injected	--recurse-submodules/value/1	changed-enum	FN	TP	-
+bg-recurse-submodules-valid	long-option	bg	reference	real	--recurse-submodules/value/1	changed-enum	TN	TN	-
+bg-recurse-valid	inline-config	bg	reference	real	push.recurseSubmodules/value/1	changed-value	TN	TN	-
+bg-refs-original	command-path	bg	reference	real	git/name/1	changed-name	FN	FN	-
+bg-remote-mutant	dynamic-config	bg	reference	injected	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TP	TP	-
+bg-remote-valid	dynamic-config	bg	reference	real	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TN	TN	-
+bg-root-mutant	pathspec	bg	reference	injected	restore/root	changed-literal	FN	TP	-
+bg-root-valid	pathspec	bg	reference	real	restore/root	changed-literal	TN	TN	-
+bg-separator-mutant	short-option	bg	reference	injected	separator/1	changed-separator	FN	FN	-
+bg-separator-valid	short-option	bg	reference	real	separator/1	changed-separator	TN	TN	-
+bg-shell	variable	bg	reference	real	shell-variable	changed-name	TN	TN	-
+bg-show-current-patch-mutant	long-option	bg	reference	injected	--show-current-patch/value/1	changed-enum	TP	TP	-
+bg-show-current-patch-valid	long-option	bg	reference	real	--show-current-patch/value/1	changed-enum	TN	TN	-
+bg-stash-original	command-path	bg	reference	real	git/name/1	changed-name	FN	FN	-
+bg-trailers-typo	format-atom	bg	reference	injected	fixed parameter	changed-literal	TP	TP	-
+bg-trailers-valid	format-atom	bg	reference	real	fixed parameter	changed-literal	TN	TN	-
+ca-tracked	pathspec	ca	fixed	real	restore/root	changed-literal	FN	TP	-
+es-preferch-namespace	revision	es	fixed	real	namespace/1	changed-literal	TP	TP	-
+es-remotos-namespace	revision	es	fixed	real	namespace/1	changed-literal	TP	TP	-
+fr-action-mutant	command-path	fr	reference	injected	git worktree/action/1	changed-action	FN	FN	-
+fr-action-valid	command-path	fr	reference	real	git worktree/action/1	changed-action	TN	TN	-
+fr-argument-mutant	dynamic-config	fr	reference	injected	branch.%s.mergeoptions/subsection	wrong-format-argument	FN	FN	-
+fr-argument-valid	dynamic-config	fr	reference	real	branch.%s.mergeoptions/subsection	wrong-format-argument	TN	TN	-
+fr-braced	variable	fr	reference	injected	shell-variable	equivalent-expansion	TN	TN	-
+fr-checkout-mutant	inline-config	fr	reference	injected	checkout.defaultRemote/value/1	changed-value	FN	TP	-
+fr-checkout-valid	inline-config	fr	reference	real	checkout.defaultRemote/value/1	changed-value	TN	TN	-
+fr-color-typo	format-atom	fr	reference	injected	atom name	changed-literal	TP	TP	-
+fr-color-valid	format-atom	fr	reference	real	atom name	changed-literal	TN	TN	-
+fr-directory-valid	fixed-path	fr	reference	real	directory/suffix	changed-literal	TN	TN	-
+fr-env-name	variable	fr	reference	injected	environment-name	changed-name	TP	TP	-
+fr-env-original	variable	fr	reference	real	environment-name	changed-name	TN	TN	-
+fr-file-mutant	transport	fr	reference	injected	scheme	changed-literal	FN	TP	-
+fr-file-valid	transport	fr	reference	real	scheme	changed-literal	TN	TN	-
+fr-filename-mutant	fixed-path	fr	reference	injected	filename	changed-literal	FN	TP	-
+fr-filename-valid	fixed-path	fr	reference	real	filename	changed-literal	TN	TN	-
+fr-filter-blob-limit-mutant	long-option	fr	reference	injected	--filter=blob:limit/value/1	changed-slot	TP	TP	-
+fr-filter-blob-limit-valid	long-option	fr	reference	real	--filter=blob:limit/value/1	changed-slot	TN	TN	-
+fr-flag-mutant	short-option	fr	reference	injected	flag/1	changed-flag	FN	FN	-
+fr-flag-valid	short-option	fr	reference	real	flag/1	changed-flag	TN	TN	-
+fr-git-mutant	transport	fr	reference	injected	scheme	changed-literal	FN	TP	-
+fr-git-valid	transport	fr	reference	real	scheme	changed-literal	TN	TN	-
+fr-heads-mutant	refspec	fr	reference	injected	heads/separator/1	missing-separator	pending	pending	unclassified pattern diagnostic
+fr-heads-valid	refspec	fr	reference	real	heads/separator/1	missing-separator	TN	TN	-
+fr-hook-mutant	config-command	fr	reference	injected	git config set/advice.ignoredHook/value/1	changed-value	FN	TP	-
+fr-hook-valid	config-command	fr	reference	real	git config set/advice.ignoredHook/value/1	changed-value	TN	TN	-
+fr-inotify_rm_watch-changed	function	fr	reference	injected	function identifier	changed-literal	TP	TP	-
+fr-inotify_rm_watch-original	function	fr	reference	real	function identifier	changed-literal	TN	TN	-
+fr-leaf-mutant	fixed-path	fr	reference	injected	leaf	changed-literal	FN	TP	-
+fr-leaf-valid	fixed-path	fr	reference	real	leaf	changed-literal	TN	TN	-
+fr-magic-mutant	pathspec	fr	reference	injected	magic/name	changed-literal	FN	TP	-
+fr-magic-valid	pathspec	fr	reference	real	magic/name	changed-literal	TN	TN	-
+fr-name	variable	fr	reference	injected	shell-variable	changed-name	TP	TP	-
+fr-name-mutant	command-path	fr	reference	injected	git/name/1	changed-name	FN	FN	-
+fr-name-valid	command-path	fr	reference	real	git/name/1	changed-name	TN	TN	-
+fr-namespace-mutant	revision	fr	reference	injected	namespace/1	changed-literal	TP	TP	-
+fr-namespace-valid	revision	fr	reference	real	namespace/1	changed-literal	TN	TN	-
+fr-parse_one_signature-changed	function	fr	reference	injected	call parentheses	missing-delimiter	FN	FN	-
+fr-parse_one_signature-original	function	fr	reference	real	call parentheses	missing-delimiter	TN	TN	-
+fr-peel-mutant	revision	fr	reference	injected	peel/1	changed-literal	FN	FN	-
+fr-peel-valid	revision	fr	reference	real	peel/1	changed-literal	TN	TN	-
+fr-pick-error	rebase	fr	reference	injected	pick/action	changed-literal	FN	TP	-
+fr-pick-valid	rebase	fr	reference	real	pick/action	changed-literal	TN	TN	-
+fr-pull-mutant	config-command	fr	reference	injected	git config/pull.ff/value/1	changed-value	FN	TP	-
+fr-pull-valid	config-command	fr	reference	real	git config/pull.ff/value/1	changed-value	TN	TN	-
+fr-push-mutant	refspec	fr	reference	injected	push/separator/1	missing-separator	FN	FN	-
+fr-push-valid	refspec	fr	reference	real	push/separator/1	missing-separator	TN	TN	-
+fr-r-error	rebase	fr	reference	injected	reword/alias	changed-literal	FN	TP	-
+fr-r-valid	rebase	fr	reference	real	reword/alias	changed-literal	TN	TN	-
+fr-recurse-mutant	inline-config	fr	reference	injected	push.recurseSubmodules/value/1	changed-value	FN	TP	-
+fr-recurse-submodules-mutant	long-option	fr	reference	injected	--recurse-submodules/value/1	changed-enum	FN	TP	-
+fr-recurse-submodules-valid	long-option	fr	reference	real	--recurse-submodules/value/1	changed-enum	TN	TN	-
+fr-recurse-valid	inline-config	fr	reference	real	push.recurseSubmodules/value/1	changed-value	TN	TN	-
+fr-remote-mutant	dynamic-config	fr	reference	injected	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TP	TP	-
+fr-remote-valid	dynamic-config	fr	reference	real	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TN	TN	-
+fr-root-mutant	pathspec	fr	reference	injected	restore/root	changed-literal	FN	TP	-
+fr-root-valid	pathspec	fr	reference	real	restore/root	changed-literal	TN	TN	-
+fr-separator-mutant	short-option	fr	reference	injected	separator/1	changed-separator	FN	FN	-
+fr-separator-valid	short-option	fr	reference	real	separator/1	changed-separator	TN	TN	-
+fr-shell	variable	fr	reference	real	shell-variable	changed-name	TN	TN	-
+fr-show-current-patch-mutant	long-option	fr	reference	injected	--show-current-patch/value/1	changed-enum	TP	TP	-
+fr-show-current-patch-valid	long-option	fr	reference	real	--show-current-patch/value/1	changed-enum	TN	TN	-
+fr-trailers-typo	format-atom	fr	reference	injected	fixed parameter	changed-literal	TP	TP	-
+fr-trailers-valid	format-atom	fr	reference	real	fixed parameter	changed-literal	TN	TN	-
+ga-break-error	rebase	ga	fixed	real	break/action	changed-literal	FN	TP	-
+ga-depth-scheme	transport	ga	fixed	real	scheme	changed-literal	FN	TP	-
+ga-drop-error	rebase	ga	fixed	real	drop/action	changed-literal	FN	TP	-
+ga-edit-error	rebase	ga	fixed	real	edit/action	changed-literal	FN	TP	-
+ga-fetch-original	config-command	ga	fixed	real	git config/fetch.showForcedUpdates/value/1	changed-value	FN	TP	-
+ga-fixed-uname-3	function	ga	fixed	real	call parentheses	missing-delimiter	TN	TN	-
+ga-fixed-utime-1	function	ga	fixed	real	call parentheses	missing-delimiter	TN	TN	-
+ga-fixed-utime-2	function	ga	fixed	real	call parentheses	missing-delimiter	TN	TN	-
+ga-head-peel	revision	ga	fixed	real	peel/1	changed-literal	FN	FN	-
+ga-index-filename	fixed-path	ga	fixed	real	filename	changed-literal	FN	TP	-
+ga-label-error	rebase	ga	fixed	real	label/action	changed-literal	FN	TP	-
+ga-merge-error	rebase	ga	fixed	real	merge/action	changed-literal	FN	TP	-
+ga-pick-error	rebase	ga	fixed	real	pick/action	changed-literal	FN	TP	-
+ga-read-filename	fixed-path	ga	fixed	real	filename	changed-literal	FN	TP	-
+ga-reset-error	rebase	ga	fixed	real	reset/action	changed-literal	FN	TP	-
+ga-reword-error	rebase	ga	fixed	real	reword/action	changed-literal	FN	TP	-
+ga-separator	short-option	ga	fixed	real	separator/1	changed-usage	FN	FN	-
+ga-submodule-original	config-command	ga	fixed	real	git config/extensions.submodulePathConfig/value/1	changed-value	FN	TP	-
+ga-tracked	pathspec	ga	fixed	real	magic/name	changed-literal	FN	TP	-
+id-delete	short-option	id	fixed	real	delete/1	changed-usage	FN	FN	-
+id-force-delete	short-option	id	fixed	real	force-delete/1	changed-usage	FN	FN	-
+id-optional-separator	short-option	id	fixed	real	optional-separator/1	changed-usage	FN	FN	-
+id-separator	short-option	id	fixed	real	separator/1	changed-usage	FN	FN	-
+ko-git-parent	revision	ko	fixed	real	parent/1	changed-literal	FN	FN	-
+pt_PT-fetch-original	config-command	pt_PT	fixed	real	git config/fetch.showForcedUpdates/value/1	changed-value	FN	TP	-
+pt_PT-merge-alias	rebase	pt_PT	fixed	real	merge/alias	changed-literal	FN	TP	-
+tr-tracked	pathspec	tr	fixed	real	restore/root	missing-literal	FN	TP	-
+uk-separator	short-option	uk	fixed	real	separator/1	changed-usage	FN	FN	-
+vi-original-section	dynamic-config	vi	fixed	real	branch.%s.rebase/section/1	changed-section	FN	FN	-
+zh_CN-action-mutant	command-path	zh_CN	reference	injected	git worktree/action/1	changed-action	FN	FN	-
+zh_CN-action-valid	command-path	zh_CN	reference	real	git worktree/action/1	changed-action	TN	TN	-
+zh_CN-argument-mutant	dynamic-config	zh_CN	reference	injected	branch.%s.mergeoptions/subsection	wrong-format-argument	FN	FN	-
+zh_CN-argument-valid	dynamic-config	zh_CN	reference	real	branch.%s.mergeoptions/subsection	wrong-format-argument	TN	TN	-
+zh_CN-braced	variable	zh_CN	reference	injected	shell-variable	equivalent-expansion	TN	TN	-
+zh_CN-checkout-mutant	inline-config	zh_CN	reference	injected	checkout.defaultRemote/value/1	changed-value	FN	TP	-
+zh_CN-checkout-valid	inline-config	zh_CN	reference	real	checkout.defaultRemote/value/1	changed-value	TN	TN	-
+zh_CN-color-typo	format-atom	zh_CN	reference	injected	atom name	changed-literal	TP	TP	-
+zh_CN-color-valid	format-atom	zh_CN	reference	real	atom name	changed-literal	TN	TN	-
+zh_CN-directory-valid	fixed-path	zh_CN	reference	real	directory/suffix	changed-literal	TN	TN	-
+zh_CN-env-name	variable	zh_CN	reference	injected	environment-name	changed-name	TP	TP	-
+zh_CN-env-original	variable	zh_CN	reference	real	environment-name	changed-name	TN	TN	-
+zh_CN-file-mutant	transport	zh_CN	reference	injected	scheme	changed-literal	FN	TP	-
+zh_CN-file-valid	transport	zh_CN	reference	real	scheme	changed-literal	TN	TN	-
+zh_CN-filename-mutant	fixed-path	zh_CN	reference	injected	filename	changed-literal	FN	TP	-
+zh_CN-filename-valid	fixed-path	zh_CN	reference	real	filename	changed-literal	TN	TN	-
+zh_CN-filter-blob-limit-mutant	long-option	zh_CN	reference	injected	--filter=blob:limit/value/1	changed-slot	TP	TP	-
+zh_CN-filter-blob-limit-valid	long-option	zh_CN	reference	real	--filter=blob:limit/value/1	changed-slot	TN	TN	-
+zh_CN-flag-mutant	short-option	zh_CN	reference	injected	flag/1	changed-flag	FN	FN	-
+zh_CN-flag-valid	short-option	zh_CN	reference	real	flag/1	changed-flag	TN	TN	-
+zh_CN-git-mutant	transport	zh_CN	reference	injected	scheme	changed-literal	FN	TP	-
+zh_CN-git-valid	transport	zh_CN	reference	real	scheme	changed-literal	TN	TN	-
+zh_CN-heads-mutant	refspec	zh_CN	reference	injected	heads/separator/1	missing-separator	pending	pending	unclassified pattern diagnostic
+zh_CN-heads-valid	refspec	zh_CN	reference	real	heads/separator/1	missing-separator	TN	TN	-
+zh_CN-hook-mutant	config-command	zh_CN	reference	injected	git config set/advice.ignoredHook/value/1	changed-value	FN	TP	-
+zh_CN-hook-valid	config-command	zh_CN	reference	real	git config set/advice.ignoredHook/value/1	changed-value	TN	TN	-
+zh_CN-inotify_rm_watch-changed	function	zh_CN	reference	injected	function identifier	changed-literal	TP	TP	-
+zh_CN-inotify_rm_watch-original	function	zh_CN	reference	real	function identifier	changed-literal	TN	TN	-
+zh_CN-leaf-mutant	fixed-path	zh_CN	reference	injected	leaf	changed-literal	FN	TP	-
+zh_CN-leaf-valid	fixed-path	zh_CN	reference	real	leaf	changed-literal	TN	TN	-
+zh_CN-magic-mutant	pathspec	zh_CN	reference	injected	magic/name	changed-literal	FN	TP	-
+zh_CN-magic-valid	pathspec	zh_CN	reference	real	magic/name	changed-literal	TN	TN	-
+zh_CN-name	variable	zh_CN	reference	injected	shell-variable	changed-name	TP	TP	-
+zh_CN-name-mutant	command-path	zh_CN	reference	injected	git/name/1	changed-name	FN	FN	-
+zh_CN-name-valid	command-path	zh_CN	reference	real	git/name/1	changed-name	TN	TN	-
+zh_CN-namespace-mutant	revision	zh_CN	reference	injected	namespace/1	changed-literal	TP	TP	-
+zh_CN-namespace-valid	revision	zh_CN	reference	real	namespace/1	changed-literal	TN	TN	-
+zh_CN-parse_one_signature-changed	function	zh_CN	reference	injected	call parentheses	missing-delimiter	FN	FN	-
+zh_CN-parse_one_signature-original	function	zh_CN	reference	real	call parentheses	missing-delimiter	TN	TN	-
+zh_CN-peel-mutant	revision	zh_CN	reference	injected	peel/1	changed-literal	FN	FN	-
+zh_CN-peel-valid	revision	zh_CN	reference	real	peel/1	changed-literal	TN	TN	-
+zh_CN-pick-error	rebase	zh_CN	reference	injected	pick/action	changed-literal	FN	TP	-
+zh_CN-pick-valid	rebase	zh_CN	reference	real	pick/action	changed-literal	TN	TN	-
+zh_CN-pull-mutant	config-command	zh_CN	reference	injected	git config/pull.ff/value/1	changed-value	FN	TP	-
+zh_CN-pull-valid	config-command	zh_CN	reference	real	git config/pull.ff/value/1	changed-value	TN	TN	-
+zh_CN-push-mutant	refspec	zh_CN	reference	injected	push/separator/1	missing-separator	FN	FN	-
+zh_CN-push-valid	refspec	zh_CN	reference	real	push/separator/1	missing-separator	TN	TN	-
+zh_CN-r-error	rebase	zh_CN	reference	injected	reword/alias	changed-literal	FN	TP	-
+zh_CN-r-valid	rebase	zh_CN	reference	real	reword/alias	changed-literal	TN	TN	-
+zh_CN-recurse-mutant	inline-config	zh_CN	reference	injected	push.recurseSubmodules/value/1	changed-value	FN	TP	-
+zh_CN-recurse-submodules-mutant	long-option	zh_CN	reference	injected	--recurse-submodules/value/1	changed-enum	FN	TP	-
+zh_CN-recurse-submodules-valid	long-option	zh_CN	reference	real	--recurse-submodules/value/1	changed-enum	TN	TN	-
+zh_CN-recurse-valid	inline-config	zh_CN	reference	real	push.recurseSubmodules/value/1	changed-value	TN	TN	-
+zh_CN-remote-mutant	dynamic-config	zh_CN	reference	injected	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TP	TP	-
+zh_CN-remote-valid	dynamic-config	zh_CN	reference	real	git config set/remote.%s.followRemoteHEAD/variable	changed-variable	TN	TN	-
+zh_CN-root-mutant	pathspec	zh_CN	reference	injected	restore/root	changed-literal	FN	TP	-
+zh_CN-root-valid	pathspec	zh_CN	reference	real	restore/root	changed-literal	TN	TN	-
+zh_CN-separator-mutant	short-option	zh_CN	reference	injected	separator/1	changed-separator	FN	FN	-
+zh_CN-separator-valid	short-option	zh_CN	reference	real	separator/1	changed-separator	TN	TN	-
+zh_CN-shell	variable	zh_CN	reference	real	shell-variable	changed-name	TN	TN	-
+zh_CN-show-current-patch-mutant	long-option	zh_CN	reference	injected	--show-current-patch/value/1	changed-enum	TP	TP	-
+zh_CN-show-current-patch-valid	long-option	zh_CN	reference	real	--show-current-patch/value/1	changed-enum	TN	TN	-
+zh_CN-trailers-typo	format-atom	zh_CN	reference	injected	fixed parameter	changed-literal	TP	TP	-
+zh_CN-trailers-valid	format-atom	zh_CN	reference	real	fixed parameter	changed-literal	TN	TN	-
+zh_TW-tracked	pathspec	zh_TW	fixed	real	magic/name	missing-literal	FN	TP	-

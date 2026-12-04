@@ -1,0 +1,260 @@
+[
+  {
+    "id": "bg-shell",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "Already up to date with $pretty_name",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "$pretty_name",
+    "target_diagnostics": [
+      "shell-variable: expected \"$pretty_name\", found \"$pretty_nam\""
+    ],
+    "rationale": "The reference keeps the shell expansion."
+  },
+  {
+    "id": "bg-braced",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "Already up to date with $pretty_name",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "valid",
+    "error_type": "equivalent-expansion",
+    "field_literal": "${pretty_name}",
+    "target_diagnostics": [
+      "mismatched patterns: $pretty_name",
+      "shell-variable: expected \"$pretty_name\", found \"${pretty_name}\""
+    ],
+    "rationale": "Braces terminate the same standalone shell name.",
+    "replacement": "Вече е обновено с ${pretty_name}"
+  },
+  {
+    "id": "bg-name",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "$HOME not set",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "$HOM",
+    "target_diagnostics": [
+      "shell-variable: expected \"$HOME\", found \"$HOM\"",
+      "mismatched patterns: $HOM, $HOME"
+    ],
+    "rationale": "The shortened expansion names a different variable.",
+    "replacement": "стойността „$HOM“ не е зададена"
+  },
+  {
+    "id": "bg-env-original",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "missing 'GIT_AUTHOR_NAME'",
+    "plural_index": 0,
+    "rule": "environment-name",
+    "field": "environment-name",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "GIT_AUTHOR_NAME",
+    "target_diagnostics": [
+      "environment-name: expected \"GIT_AUTHOR_NAME\", found \"GIT_AUTHOR_NAM\""
+    ],
+    "rationale": "The reference preserves the documented Git environment name."
+  },
+  {
+    "id": "bg-env-name",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "missing 'GIT_AUTHOR_NAME'",
+    "plural_index": 0,
+    "rule": "environment-name",
+    "field": "environment-name",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "GIT_AUTHOR_NAM",
+    "target_diagnostics": [
+      "environment-name: expected \"GIT_AUTHOR_NAME\", found \"GIT_AUTHOR_NAM\"",
+      "mismatched patterns: GIT_AUTHOR_NAM, GIT_AUTHOR_NAME"
+    ],
+    "rationale": "The shortened environment name cannot configure the author.",
+    "replacement": "настройката за автор „GIT_AUTHOR_NAM“ липсва"
+  },
+  {
+    "id": "fr-shell",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "Already up to date with $pretty_name",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "$pretty_name",
+    "target_diagnostics": [
+      "shell-variable: expected \"$pretty_name\", found \"$pretty_nam\""
+    ],
+    "rationale": "The reference keeps the shell expansion."
+  },
+  {
+    "id": "fr-braced",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "Already up to date with $pretty_name",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "valid",
+    "error_type": "equivalent-expansion",
+    "field_literal": "${pretty_name}",
+    "target_diagnostics": [
+      "mismatched patterns: $pretty_name",
+      "shell-variable: expected \"$pretty_name\", found \"${pretty_name}\""
+    ],
+    "rationale": "Braces terminate the same standalone shell name.",
+    "replacement": "Déjà à jour avec ${pretty_name}"
+  },
+  {
+    "id": "fr-name",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "$HOME not set",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "$HOM",
+    "target_diagnostics": [
+      "shell-variable: expected \"$HOME\", found \"$HOM\"",
+      "mismatched patterns: $HOM, $HOME"
+    ],
+    "rationale": "The shortened expansion names a different variable.",
+    "replacement": "$HOM n'est pas défini"
+  },
+  {
+    "id": "fr-env-original",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "missing 'GIT_AUTHOR_NAME'",
+    "plural_index": 0,
+    "rule": "environment-name",
+    "field": "environment-name",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "GIT_AUTHOR_NAME",
+    "target_diagnostics": [
+      "environment-name: expected \"GIT_AUTHOR_NAME\", found \"GIT_AUTHOR_NAM\""
+    ],
+    "rationale": "The reference preserves the documented Git environment name."
+  },
+  {
+    "id": "fr-env-name",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "missing 'GIT_AUTHOR_NAME'",
+    "plural_index": 0,
+    "rule": "environment-name",
+    "field": "environment-name",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "GIT_AUTHOR_NAM",
+    "target_diagnostics": [
+      "environment-name: expected \"GIT_AUTHOR_NAME\", found \"GIT_AUTHOR_NAM\"",
+      "mismatched patterns: GIT_AUTHOR_NAM, GIT_AUTHOR_NAME"
+    ],
+    "rationale": "The shortened environment name cannot configure the author.",
+    "replacement": "'GIT_AUTHOR_NAM' manquant"
+  },
+  {
+    "id": "zh_CN-shell",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "Already up to date with $pretty_name",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "$pretty_name",
+    "target_diagnostics": [
+      "shell-variable: expected \"$pretty_name\", found \"$pretty_nam\""
+    ],
+    "rationale": "The reference keeps the shell expansion."
+  },
+  {
+    "id": "zh_CN-braced",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "Already up to date with $pretty_name",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "valid",
+    "error_type": "equivalent-expansion",
+    "field_literal": "${pretty_name}",
+    "target_diagnostics": [
+      "mismatched patterns: $pretty_name",
+      "shell-variable: expected \"$pretty_name\", found \"${pretty_name}\""
+    ],
+    "rationale": "Braces terminate the same standalone shell name.",
+    "replacement": "已经和 ${pretty_name} 保持一致"
+  },
+  {
+    "id": "zh_CN-name",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "$HOME not set",
+    "plural_index": 0,
+    "rule": "shell-variable",
+    "field": "shell-variable",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "$HOM",
+    "target_diagnostics": [
+      "shell-variable: expected \"$HOME\", found \"$HOM\"",
+      "mismatched patterns: $HOM, $HOME"
+    ],
+    "rationale": "The shortened expansion names a different variable.",
+    "replacement": "$HOM 未设置"
+  },
+  {
+    "id": "zh_CN-env-original",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "missing 'GIT_AUTHOR_NAME'",
+    "plural_index": 0,
+    "rule": "environment-name",
+    "field": "environment-name",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "GIT_AUTHOR_NAME",
+    "target_diagnostics": [
+      "environment-name: expected \"GIT_AUTHOR_NAME\", found \"GIT_AUTHOR_NAM\""
+    ],
+    "rationale": "The reference preserves the documented Git environment name."
+  },
+  {
+    "id": "zh_CN-env-name",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "missing 'GIT_AUTHOR_NAME'",
+    "plural_index": 0,
+    "rule": "environment-name",
+    "field": "environment-name",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "GIT_AUTHOR_NAM",
+    "target_diagnostics": [
+      "environment-name: expected \"GIT_AUTHOR_NAME\", found \"GIT_AUTHOR_NAM\"",
+      "mismatched patterns: GIT_AUTHOR_NAM, GIT_AUTHOR_NAME"
+    ],
+    "rationale": "The shortened environment name cannot configure the author.",
+    "replacement": "缺少 'GIT_AUTHOR_NAM'"
+  }
+]

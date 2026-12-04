@@ -61,6 +61,14 @@
  WARNING [vi.po] >> msgid: git bisect--helper --bisect-state (good|old) [<rev>...]
  WARNING [vi.po] >> msgstr: git bisect--helper --bisect-reset (good|old) [<lần_chuyển_giao>…]
  WARNING [vi.po]
+ WARNING [vi.po] git bisect action: expected "start", found "reset"
+ WARNING [vi.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
+ WARNING [vi.po] >> msgstr: lấy ra “%s” ra gặp lỗi. Hãy thử "git bisect reset <nhánh_hợp_lệ>".
+ WARNING [vi.po]
+ WARNING [vi.po] git command: expected "switch", found "checkout"
+ WARNING [vi.po] >> msgid: second guess 'git switch <no-such-branch>'
+ WARNING [vi.po] >> msgstr: gợi ý thứ hai "git checkout <không-nhánh-nào-như-vậy>"
+ WARNING [vi.po]
  WARNING [vi.po] mismatched patterns: --long
  WARNING [vi.po] >> msgid: --long and -z are incompatible
  WARNING [vi.po] >> msgstr: hai tùy chọn -long và -z không tương thích với nhau
@@ -80,6 +88,10 @@
  WARNING [vi.po] mismatched patterns: --stdout
  WARNING [vi.po] >> msgid: --stdout, --output, and --output-directory are mutually exclusive
  WARNING [vi.po] >> msgstr: Các tùy chọn--stdout, --output, và --output-directory loại từ lẫn nhau
+ WARNING [vi.po]
+ WARNING [vi.po] revision range separator: expected "...", found "…"
+ WARNING [vi.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ WARNING [vi.po] >> msgstr: git range-diff [<các tùy chọn>] <old-tip>…<new-tip>
  WARNING [vi.po]
  WARNING [vi.po] mismatched patterns: git-am
  WARNING [vi.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.

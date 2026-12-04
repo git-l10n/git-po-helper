@@ -41,6 +41,10 @@
  ERROR [bg.po] >> msgid: create a mirror repository (implies bare)
  ERROR [bg.po] >> msgstr: създаване на хранилище-огледало (включва опцията „--bare“ за голо хранилище)
  ERROR [bg.po]
+ ERROR [bg.po] git command: expected "pull", found "push"
+ ERROR [bg.po] >> msgid: git pull [<options>] [<repository> [<refspec>...]]
+ ERROR [bg.po] >> msgstr: git push [ОПЦИЯ…] [ХРАНИЛИЩЕ [УКАЗАТЕЛ_НА_ВЕРСИЯ…]]
+ ERROR [bg.po]
  ERROR [bg.po] mismatched patterns: --mirror
  ERROR [bg.po] >> msgid: unknown mirror argument: %s
  ERROR [bg.po] >> msgstr: неправилна стойност за „--mirror“: %s

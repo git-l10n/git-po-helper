@@ -23,11 +23,19 @@
  INFO [es.po]
  INFO [es.po] entry 1@L23 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:380"
 ❌ msgid/msgstr pattern check
- ERROR [es.po] mismatched patterns: refs/preferch/, refs/prefetch/
+ ERROR [es.po] usage option: expected "--format", found ""
+ ERROR [es.po] >> msgid: git branch [<options>] [-r | -a] [--format]
+ ERROR [es.po] >> msgstr: git branch [<opciones>] [-r | -a] [--formato]
+ ERROR [es.po]
+ ERROR [es.po] git command: expected "switch", found "checkout"
+ ERROR [es.po] >> msgid: second guess 'git switch <no-such-branch>'
+ ERROR [es.po] >> msgstr: cuestionar opción 'git checkout <no-hay-tal-rama>'
+ ERROR [es.po]
+ ERROR [es.po] refs path: expected "prefetch", found "preferch"
  ERROR [es.po] >> msgid: modify the refspec to place all refs within refs/prefetch/
  ERROR [es.po] >> msgstr: modificar el refspec para colocar todas las referencias en refs/preferch/
  ERROR [es.po]
- ERROR [es.po] mismatched patterns: refs/remotes/<...>/HEAD, refs/remotos/<...>/HEAD
+ ERROR [es.po] refs path: expected "remotes", found "remotos"
  ERROR [es.po] >> msgid: delete refs/remotes/<name>/HEAD
  ERROR [es.po] >> msgstr: borrar refs/remotos/<nombre>/HEAD
  ERROR [es.po]

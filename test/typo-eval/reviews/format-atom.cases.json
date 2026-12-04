@@ -1,0 +1,206 @@
+[
+  {
+    "id": "bg-color-valid",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "expected format: %%(color:<color>)",
+    "plural_index": 0,
+    "rule": "format-atom",
+    "field": "atom name",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "color",
+    "target_diagnostics": [
+      "format-atom: expected \"color\", found \"colr\""
+    ],
+    "rationale": "The checked-in atom retains the fixed field and localizes its surrounding message."
+  },
+  {
+    "id": "bg-color-typo",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "expected format: %%(color:<color>)",
+    "plural_index": 0,
+    "rule": "format-atom",
+    "field": "atom name",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "colr",
+    "target_diagnostics": [
+      "format-atom: expected \"color\", found \"colr\"",
+      "mismatched patterns: %%(color:), %%(colr:)"
+    ],
+    "rationale": "The mutation changes only the fixed field in the Git format atom.",
+    "replacement": "очакван формат: %%(colr:ЦВЯТ)"
+  },
+  {
+    "id": "bg-trailers-valid",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "expected %%(trailers:key=<value>)",
+    "plural_index": 0,
+    "rule": "format-atom-argument",
+    "field": "fixed parameter",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "key",
+    "target_diagnostics": [
+      "format-atom-argument: expected \"key\", found \"keey\""
+    ],
+    "rationale": "The checked-in atom retains the fixed field and localizes its surrounding message."
+  },
+  {
+    "id": "bg-trailers-typo",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "expected %%(trailers:key=<value>)",
+    "plural_index": 0,
+    "rule": "format-atom-argument",
+    "field": "fixed parameter",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "keey",
+    "target_diagnostics": [
+      "format-atom-argument: expected \"key\", found \"keey\"",
+      "mismatched patterns: %%(trailers:keey=), %%(trailers:key=)"
+    ],
+    "rationale": "The mutation changes only the fixed field in the Git format atom.",
+    "replacement": "очаква се %%(trailers:keey=ЕПИЛОГ)"
+  },
+  {
+    "id": "fr-color-valid",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "expected format: %%(color:<color>)",
+    "plural_index": 0,
+    "rule": "format-atom",
+    "field": "atom name",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "color",
+    "target_diagnostics": [
+      "format-atom: expected \"color\", found \"colr\""
+    ],
+    "rationale": "The checked-in atom retains the fixed field and localizes its surrounding message."
+  },
+  {
+    "id": "fr-color-typo",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "expected format: %%(color:<color>)",
+    "plural_index": 0,
+    "rule": "format-atom",
+    "field": "atom name",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "colr",
+    "target_diagnostics": [
+      "format-atom: expected \"color\", found \"colr\"",
+      "mismatched patterns: %%(color:<...>), %%(colr:<...>)"
+    ],
+    "rationale": "The mutation changes only the fixed field in the Git format atom.",
+    "replacement": "format attendu : %%(colr:<couleur>)"
+  },
+  {
+    "id": "fr-trailers-valid",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "expected %%(trailers:key=<value>)",
+    "plural_index": 0,
+    "rule": "format-atom-argument",
+    "field": "fixed parameter",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "key",
+    "target_diagnostics": [
+      "format-atom-argument: expected \"key\", found \"keey\""
+    ],
+    "rationale": "The checked-in atom retains the fixed field and localizes its surrounding message."
+  },
+  {
+    "id": "fr-trailers-typo",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "expected %%(trailers:key=<value>)",
+    "plural_index": 0,
+    "rule": "format-atom-argument",
+    "field": "fixed parameter",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "keey",
+    "target_diagnostics": [
+      "format-atom-argument: expected \"key\", found \"keey\"",
+      "mismatched patterns: %%(trailers:keey=<...>), %%(trailers:key=<...>)"
+    ],
+    "rationale": "The mutation changes only the fixed field in the Git format atom.",
+    "replacement": "%%(trailers:keey=<value>) attendu"
+  },
+  {
+    "id": "zh_CN-color-valid",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "expected format: %%(color:<color>)",
+    "plural_index": 0,
+    "rule": "format-atom",
+    "field": "atom name",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "color",
+    "target_diagnostics": [
+      "format-atom: expected \"color\", found \"colr\""
+    ],
+    "rationale": "The checked-in atom retains the fixed field and localizes its surrounding message."
+  },
+  {
+    "id": "zh_CN-color-typo",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "expected format: %%(color:<color>)",
+    "plural_index": 0,
+    "rule": "format-atom",
+    "field": "atom name",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "colr",
+    "target_diagnostics": [
+      "format-atom: expected \"color\", found \"colr\"",
+      "mismatched patterns: %%(color:<...>), %%(colr:<...>)"
+    ],
+    "rationale": "The mutation changes only the fixed field in the Git format atom.",
+    "replacement": "期望的格式：%%(colr:<颜色>)"
+  },
+  {
+    "id": "zh_CN-trailers-valid",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "expected %%(trailers:key=<value>)",
+    "plural_index": 0,
+    "rule": "format-atom-argument",
+    "field": "fixed parameter",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "key",
+    "target_diagnostics": [
+      "format-atom-argument: expected \"key\", found \"keey\""
+    ],
+    "rationale": "The checked-in atom retains the fixed field and localizes its surrounding message."
+  },
+  {
+    "id": "zh_CN-trailers-typo",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "expected %%(trailers:key=<value>)",
+    "plural_index": 0,
+    "rule": "format-atom-argument",
+    "field": "fixed parameter",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "keey",
+    "target_diagnostics": [
+      "format-atom-argument: expected \"key\", found \"keey\"",
+      "mismatched patterns: %%(trailers:keey=<...>), %%(trailers:key=<...>)"
+    ],
+    "rationale": "The mutation changes only the fixed field in the Git format atom.",
+    "replacement": "预期 %%(trailers:keey=<值>)"
+  }
+]

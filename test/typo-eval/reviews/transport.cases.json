@@ -1,0 +1,216 @@
+[
+  {
+    "id": "ga-depth-scheme",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "--depth is ignored in local clones; use file:// instead.",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "comhad://",
+    "target_diagnostics": [
+      "transport: expected \"file://\", found \"comhad://\""
+    ],
+    "rationale": "Translating file changes the transport name in the clone instruction."
+  },
+  {
+    "id": "bg-file-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "--depth is ignored in local clones; use file:// instead.",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "file://",
+    "target_diagnostics": [
+      "transport: expected \"file://\", found \"file:/\""
+    ],
+    "rationale": "A local clone must use the file transport with the complete delimiter."
+  },
+  {
+    "id": "bg-file-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "--depth is ignored in local clones; use file:// instead.",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "file:/",
+    "target_diagnostics": [
+      "transport: expected \"file://\", found \"file:/\""
+    ],
+    "rationale": "A local clone must use the file transport with the complete delimiter.",
+    "replacement": "При локално клониране опцията „--depth“ се прескача.  Ползвайте схемата „file:/“."
+  },
+  {
+    "id": "bg-git-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "newline is forbidden in git:// hosts and repo paths",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "git://",
+    "target_diagnostics": [
+      "transport: expected \"git://\", found \"gitx://\""
+    ],
+    "rationale": "The newline restriction applies to the Git transport."
+  },
+  {
+    "id": "bg-git-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "newline is forbidden in git:// hosts and repo paths",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "gitx://",
+    "target_diagnostics": [
+      "transport: expected \"git://\", found \"gitx://\""
+    ],
+    "rationale": "The newline restriction applies to the Git transport.",
+    "replacement": "знакът за нов ред не е позволен в адресите и в пътищата до хранилищата „gitx://“"
+  },
+  {
+    "id": "fr-file-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "--depth is ignored in local clones; use file:// instead.",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "file://",
+    "target_diagnostics": [
+      "transport: expected \"file://\", found \"file:/\""
+    ],
+    "rationale": "A local clone must use the file transport with the complete delimiter."
+  },
+  {
+    "id": "fr-file-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "--depth is ignored in local clones; use file:// instead.",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "file:/",
+    "target_diagnostics": [
+      "transport: expected \"file://\", found \"file:/\""
+    ],
+    "rationale": "A local clone must use the file transport with the complete delimiter.",
+    "replacement": "--depth est ignoré dans les clones locaux : utilisez plutôt \\\"file:/\\\"."
+  },
+  {
+    "id": "fr-git-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "newline is forbidden in git:// hosts and repo paths",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "git://",
+    "target_diagnostics": [
+      "transport: expected \"git://\", found \"gitx://\""
+    ],
+    "rationale": "The newline restriction applies to the Git transport."
+  },
+  {
+    "id": "fr-git-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "newline is forbidden in git:// hosts and repo paths",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "gitx://",
+    "target_diagnostics": [
+      "transport: expected \"git://\", found \"gitx://\""
+    ],
+    "rationale": "The newline restriction applies to the Git transport.",
+    "replacement": "le retour chariot est interdit dans les hôtes gitx:// et les chemins de dépôt"
+  },
+  {
+    "id": "zh_CN-file-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "--depth is ignored in local clones; use file:// instead.",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "file://",
+    "target_diagnostics": [
+      "transport: expected \"file://\", found \"file:/\""
+    ],
+    "rationale": "A local clone must use the file transport with the complete delimiter."
+  },
+  {
+    "id": "zh_CN-file-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "--depth is ignored in local clones; use file:// instead.",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "file:/",
+    "target_diagnostics": [
+      "transport: expected \"file://\", found \"file:/\""
+    ],
+    "rationale": "A local clone must use the file transport with the complete delimiter.",
+    "replacement": "--depth 在本地克隆时被忽略，请改用 file:/ 协议。"
+  },
+  {
+    "id": "zh_CN-git-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "newline is forbidden in git:// hosts and repo paths",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "git://",
+    "target_diagnostics": [
+      "transport: expected \"git://\", found \"gitx://\""
+    ],
+    "rationale": "The newline restriction applies to the Git transport."
+  },
+  {
+    "id": "zh_CN-git-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "newline is forbidden in git:// hosts and repo paths",
+    "plural_index": 0,
+    "rule": "transport",
+    "field": "scheme",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "gitx://",
+    "target_diagnostics": [
+      "transport: expected \"git://\", found \"gitx://\""
+    ],
+    "rationale": "The newline restriction applies to the Git transport.",
+    "replacement": "在 gitx:// 主机和仓库路径中禁止使用换行符"
+  }
+]

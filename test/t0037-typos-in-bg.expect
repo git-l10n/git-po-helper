@@ -95,7 +95,7 @@
  WARNING [bg.po] >> msgid: update_ref failed for ref '%s': %s
  WARNING [bg.po] >> msgstr: неуспешно обновяване на указателя „%s“: %s
  WARNING [bg.po]
- WARNING [bg.po] mismatched patterns: git cherry-pick
+ WARNING [bg.po] git command: expected "revert", found "cherry-pick"
  WARNING [bg.po] >> msgid: try "git revert (--continue | %s--abort | --quit)"
  WARNING [bg.po] >> msgstr: използвайте „git cherry-pick (--continue | %s--abort | --quit)“
  WARNING [bg.po]
@@ -202,6 +202,10 @@
  WARNING [bg.po] >> msgid: cannot use --filter without --stdout
  WARNING [bg.po] >> msgstr: опцията „-filter“ изисква „-stdout“
  WARNING [bg.po]
+ WARNING [bg.po] git command: expected "pull", found "push"
+ WARNING [bg.po] >> msgid: git pull [<options>] [<repository> [<refspec>...]]
+ WARNING [bg.po] >> msgstr: git push [ОПЦИЯ…] [ХРАНИЛИЩЕ [УКАЗАТЕЛ_НА_ВЕРСИЯ…]]
+ WARNING [bg.po]
  WARNING [bg.po] mismatched patterns: git-am
  WARNING [bg.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.
  WARNING [bg.po] >> msgstr: Изглежда, че сега се прилагат кръпки чрез командата „git-am“. Не може да пребазирате в момента.
@@ -242,11 +246,11 @@
  WARNING [bg.po] >> msgid: --points-at option is only allowed in list mode
  WARNING [bg.po] >> msgstr: Опцията „-points-at“ изисква режим на списък.
  WARNING [bg.po]
- WARNING [bg.po] mismatched patterns: git upload-pack, git upload-repack
+ WARNING [bg.po] git command: expected "upload-pack", found "upload-repack"
  WARNING [bg.po] >> msgid: git upload-pack [<options>] <dir>
  WARNING [bg.po] >> msgstr: git upload-repack [ОПЦИЯ…] ДИРЕКТОРИЯ
  WARNING [bg.po]
- WARNING [bg.po] mismatched patterns: git verify-commit, git verify-tag
+ WARNING [bg.po] git command: expected "verify-commit", found "verify-tag"
  WARNING [bg.po] >> msgid: git verify-commit [-v | --verbose] <commit>...
  WARNING [bg.po] >> msgstr: git verify-tag [-v | --verbose] ПОДАВАНЕ…
  WARNING [bg.po]

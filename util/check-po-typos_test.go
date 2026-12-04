@@ -8,6 +8,74 @@ import (
 	"github.com/spf13/viper"
 )
 
+func checkTyposInPoEntry(locale, source, target string) ([]string, bool) {
+	return checkTyposInPo(locale, &GettextPO{Entries: []GettextEntry{{MsgID: source, MsgStr: []string{target}}}})
+}
+
+func TestOptionListPunctuation(t *testing.T) {
+	source := "cannot overwrite multiple values with a single value\n       Use --value=<pattern>, --append or --all to change %s."
+	target := "無法用一個值覆蓋多個值\n       使用 --value=<pattern>、--append 或 --all 來變更 %s。"
+	if msgs, ok := checkTyposInPoEntry("zh_TW", source, target); !ok {
+		t.Fatalf("localized list separator: %v", msgs)
+	}
+	bg := "множество стойности не може да се заменят с една.\n    За да променѝте „%s“, ползвайте  --value=РЕГУЛЯРЕН_ИЗРАЗ, „--append“ или „--all“."
+	if msgs, ok := checkTyposInPoEntry("bg", source, bg); !ok {
+		t.Fatalf("quoted option after localized metavar: %v", msgs)
+	}
+	if _, ok := checkTyposInPoEntry("bg", source, strings.Replace(bg, "--append", "--apend", 1)); ok {
+		t.Fatal("missed misspelled quoted option")
+	}
+	for _, tc := range []struct{ source, target string }{
+		{source, strings.Replace(target, "--append", "--apend", 1)},
+		{"use --mode=a,b, --all", "使用 --mode=ab、--all"},
+		{"use '--mode=a,' or --all", "使用 '--mode=a' 或 --all"},
+	} {
+		if _, ok := checkTyposInPoEntry("zh_TW", tc.source, tc.target); ok {
+			t.Errorf("missed changed option in %q", tc.target)
+		}
+	}
+}
+
+func TestStructuredTypoFindings(t *testing.T) {
+	context := "help"
+	entry := GettextEntry{MsgCtxt: &context, MsgID: "singular", MsgIDPlural: "use --force", EntryLocation: 9,
+		Comments: []string{"#, c-format"}, MsgStr: []string{"singulier", "é --forced"}}
+	form := newTypoForm("fr", &entry, 1)
+	if form.entry != &entry || form.form != 1 || form.source != entry.MsgIDPlural {
+		t.Fatalf("wrong form: %+v", form)
+	}
+	got := evaluateTypoForm(form, false)
+	want := []typoFinding{
+		{rule: "keep-word", expected: "--force", source: &typoSpan{4, 11}},
+		{rule: "keep-word", observed: "--forced", target: &typoSpan{3, 11}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	form.source = "--force --force"
+	if got := evaluateTypoForm(form, false); got[0].source != nil {
+		t.Fatal("ambiguous set member should not claim a unique range")
+	}
+}
+
+func TestCanonicalizedVariableSpan(t *testing.T) {
+	const both = "${foo} $foobar"
+	const kept = "$foobar"
+	for _, tc := range []struct {
+		src, dst string
+		want     typoFinding
+	}{
+		{both, kept, typoFinding{rule: "keep-word", expected: "$foo", source: &typoSpan{0, 6}}},
+		{kept, both, typoFinding{rule: "keep-word", observed: "$foo", target: &typoSpan{0, 6}}},
+		{"${foo} $foo", kept, typoFinding{rule: "keep-word", expected: "$foo", occurrences: []*typoSpan{{0, 6}, {7, 11}}}},
+	} {
+		got := evaluateTypoForm(typoForm{locale: "fr", source: tc.src, target: tc.dst}, false)
+		if len(got) == 0 || !reflect.DeepEqual(got[0], tc.want) {
+			t.Errorf("%q to %q: got %+v, want %+v", tc.src, tc.dst, got, tc.want)
+		}
+	}
+}
+
 func enableInitialLetterCase(t *testing.T) {
 	t.Helper()
 	viper.Set("check-po--check-initial-letter-case", true)
@@ -98,11 +166,11 @@ func TestFindMismatchedVariables_IgnoresShortConfigLike(t *testing.T) {
 	// Spanish/Portuguese "p.e." (por ejemplo) looks like a git config variable
 	// but has only 2 letters; must not be reported as a mismatch.
 	mismatched := findMismatchedVariables("es",
-		"for example use color.ui",
-		"p.e. use color.ui")
+		originalText("for example use color.ui"),
+		originalText("p.e. use color.ui"))
 	for _, m := range mismatched {
-		if strings.HasPrefix(m, "p.e") || m == "p.e" {
-			t.Errorf("short config-like %q should be ignored; got mismatched: %v", m, mismatched)
+		if strings.HasPrefix(m.word(), "p.e") {
+			t.Errorf("short config-like %q should be ignored; got mismatched: %v", m.word(), mismatched)
 		}
 	}
 	if len(mismatched) != 0 {
@@ -111,14 +179,14 @@ func TestFindMismatchedVariables_IgnoresShortConfigLike(t *testing.T) {
 
 	// Real config variables with >= 6 letters are still checked.
 	mismatched = findMismatchedVariables("zh_CN",
-		"set color.ui to auto",
-		"set color.UI to auto")
+		originalText("set color.ui to auto"),
+		originalText("set color.UI to auto"))
 	if len(mismatched) == 0 {
 		t.Fatal("expected mismatch for color.ui vs color.UI")
 	}
 	found := false
 	for _, m := range mismatched {
-		if strings.Contains(strings.ToLower(m), "color.ui") {
+		if strings.Contains(strings.ToLower(m.word()), "color.ui") {
 			found = true
 			break
 		}
@@ -137,5 +205,93 @@ func TestCheckTyposInPoEntry_ShortConfigLikeNoReport(t *testing.T) {
 	}
 	if len(msgs) != 0 {
 		t.Errorf("expected no typo messages for p.e.; got %v", msgs)
+	}
+}
+
+func TestCheckTyposInPoEntry_BulgarianOptionValues(t *testing.T) {
+	for _, test := range []struct {
+		name, msgID, msgStr, mismatch string
+	}{
+		{
+			name:   "identical filter option",
+			msgID:  "--drop-filtered only supports --filter=blob:limit=<n> for now",
+			msgStr: "--drop-filtered only supports --filter=blob:limit=<n> for now",
+		},
+		{
+			name:   "translated filter placeholder",
+			msgID:  "use --filter=blob:limit=<n>",
+			msgStr: "използвайте „--filter=blob:limit=<брой>“",
+		},
+		{
+			name:   "unbracketed filter placeholder",
+			msgID:  "--drop-filtered only supports --filter=blob:limit=<n> for now",
+			msgStr: "засега опцията „--drop-filtered“ поддържа само „--filter=blob:limit=БРОЙ“",
+		},
+		{
+			name:     "misspelled filter value",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте „--filter=blob:limt=БРОЙ“",
+			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limt=БРОЙ",
+		},
+		{
+			name:     "unexpected ASCII suffix inside quotes",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте „--filter=blob:limit=БРОЙ:unexpected“",
+			mismatch: `--filter=blob:limit value: expected "<n>", found "БРОЙ:unexpected"`,
+		},
+		{
+			name:     "unexpected Cyrillic suffix inside quotes",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте „--filter=blob:limit=БРОЙ:грешка“",
+			mismatch: `--filter=blob:limit value: expected "<n>", found "БРОЙ:грешка"`,
+		},
+		{
+			name:   "colon before prose after a bare filter",
+			msgID:  "--filter=blob:limit=<n>:limit blob size",
+			msgStr: "--filter=blob:limit=БРОЙ: ограничаване на размера",
+		},
+		{
+			name:     "source requires a literal filter limit",
+			msgID:    "use --filter=blob:limit=10",
+			msgStr:   "използвайте „--filter=blob:limit=БРОЙ“",
+			mismatch: `--filter=blob:limit value: expected "10", found "БРОЙ"`,
+		},
+		{
+			name:     "extra filter assignment",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте --filter=blob:limit=БРОЙ=1",
+			mismatch: `--filter=blob:limit value: expected "<n>", found "БРОЙ=1"`,
+		},
+		{
+			name:   "colon before prose",
+			msgID:  "--color=always:show colors",
+			msgStr: "--color=always: показване на цветове",
+		},
+		{
+			name:   "unbracketed Bulgarian placeholder",
+			msgID:  "use --source=<branch>",
+			msgStr: "използвайте „--source=КЛОН“",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			msgs, ok := checkTyposInPoEntry("bg", test.msgID, test.msgStr)
+			if test.mismatch == "" {
+				if !ok || len(msgs) != 0 {
+					t.Fatalf("unexpected diagnostics: %q, ok=%t", msgs, ok)
+				}
+			} else if len(msgs) == 0 || msgs[0] != test.mismatch {
+				t.Fatalf("got %q, want %q", msgs, test.mismatch)
+			}
+		})
+	}
+}
+
+func TestCheckTyposInPoEntry_FilterPlaceholderIsLocaleSpecific(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("fr",
+		"use --filter=blob:limit=<n>",
+		"utiliser --filter=blob:limit=БРОЙ")
+	want := `--filter=blob:limit value: expected "<n>", found "БРОЙ"`
+	if len(msgs) == 0 || msgs[0] != want {
+		t.Fatalf("got %q, want %q", msgs, want)
 	}
 }

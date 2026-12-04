@@ -217,7 +217,7 @@ test_expect_success "check typos of mismatched constant strings" '
 	 WARNING [zh_CN.po] >> msgid: check settings of config_variable
 	 WARNING [zh_CN.po] >> msgstr: 检查配置变量的设置
 	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: CHERRY_PICK_HEAD, CHERRY_PICK_HEADS
+	 WARNING [zh_CN.po] revision: expected "CHERRY_PICK_HEAD", found "CHERRY_PICK_HEADS"
 	 WARNING [zh_CN.po] >> msgid: CHERRY_PICK_HEAD exists
 	 WARNING [zh_CN.po] >> msgstr: 已存在 CHERRY_PICK_HEADS
 	 WARNING [zh_CN.po]
@@ -362,6 +362,29 @@ test_expect_success "check-commits also checks initial letter case only on reque
 	! grep "initial letter case mismatch" out &&
 	test_must_fail git -C workdir $HELPER check-commits $POT_NO --no-check-filter --check-initial-letter-case --report-typos=error HEAD^..HEAD >out 2>&1 &&
 	test_grep "ERROR.*initial letter case mismatch" out
+'
+
+test_expect_success "both checkers apply the report mode to a changed config value" '
+	sed "/^$/q" workdir/po/sv.po >header &&
+	cat header - >workdir/po/sv.po <<-\EOF &&
+	msgid "Use checkout.defaultRemote=origin"
+	msgstr "Använd checkout.defaultRemote=ursprung"
+	EOF
+	git -C workdir add po/sv.po &&
+	git -C workdir commit -s -m "l10n: update Swedish config example" &&
+	for command in check-po check-commits
+	do
+		case $command in
+		check-po) input=po/sv.po ;;
+		check-commits) input=HEAD^..HEAD ;;
+		esac &&
+		git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=none "$input" >out 2>&1 &&
+		! grep "msgid/msgstr pattern check" out &&
+		git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=warn "$input" >out 2>&1 &&
+		test_grep "WARNING.*checkout.defaultRemote value:" out &&
+		test_must_fail git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=error "$input" >out 2>&1 &&
+		test_grep "ERROR.*checkout.defaultRemote value:" out || return 1
+	done
 '
 
 test_done

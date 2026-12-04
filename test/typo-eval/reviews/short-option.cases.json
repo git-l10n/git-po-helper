@@ -1,0 +1,302 @@
+[
+  {
+    "id": "bg-flag-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "git cat-file (-e | -p | -t | -s) <object>",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "flag/1",
+    "truth": "valid",
+    "error_type": "changed-flag",
+    "field_literal": "-e",
+    "target_diagnostics": [
+      "git short option or separator: expected \"-e\", found \"-z\""
+    ],
+    "rationale": "The command accepts -e here."
+  },
+  {
+    "id": "bg-flag-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "git cat-file (-e | -p | -t | -s) <object>",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "flag/1",
+    "truth": "error",
+    "error_type": "changed-flag",
+    "field_literal": "-z",
+    "target_diagnostics": [
+      "git short option or separator: expected \"-e\", found \"-z\""
+    ],
+    "rationale": "The command accepts -e here.",
+    "replacement": "git cat-file (-z|-p|-t|-s) ОБЕКТ"
+  },
+  {
+    "id": "bg-separator-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "git add [<options>] [--] <pathspec>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "valid",
+    "error_type": "changed-separator",
+    "field_literal": "[--]",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"--\""
+    ],
+    "rationale": "Brackets make the separator optional."
+  },
+  {
+    "id": "bg-separator-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "git add [<options>] [--] <pathspec>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "error",
+    "error_type": "changed-separator",
+    "field_literal": "--",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"--\""
+    ],
+    "rationale": "Brackets make the separator optional.",
+    "replacement": "git add [ОПЦИЯ…] -- ШАБЛОН_ЗА_ПЪТИЩА…"
+  },
+  {
+    "id": "fr-flag-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "git cat-file (-e | -p | -t | -s) <object>",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "flag/1",
+    "truth": "valid",
+    "error_type": "changed-flag",
+    "field_literal": "-e",
+    "target_diagnostics": [
+      "git short option or separator: expected \"-e\", found \"-z\""
+    ],
+    "rationale": "The command accepts -e here."
+  },
+  {
+    "id": "fr-flag-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "git cat-file (-e | -p | -t | -s) <object>",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "flag/1",
+    "truth": "error",
+    "error_type": "changed-flag",
+    "field_literal": "-z",
+    "target_diagnostics": [
+      "git short option or separator: expected \"-e\", found \"-z\""
+    ],
+    "rationale": "The command accepts -e here.",
+    "replacement": "git cat-file (-z | -p | -t | -s) <objet>"
+  },
+  {
+    "id": "fr-separator-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "git add [<options>] [--] <pathspec>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "valid",
+    "error_type": "changed-separator",
+    "field_literal": "[--]",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"--\""
+    ],
+    "rationale": "Brackets make the separator optional."
+  },
+  {
+    "id": "fr-separator-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "git add [<options>] [--] <pathspec>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "error",
+    "error_type": "changed-separator",
+    "field_literal": "--",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"--\""
+    ],
+    "rationale": "Brackets make the separator optional.",
+    "replacement": "git add [<options>] -- <chemin>..."
+  },
+  {
+    "id": "zh_CN-flag-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "git cat-file (-e | -p | -t | -s) <object>",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "flag/1",
+    "truth": "valid",
+    "error_type": "changed-flag",
+    "field_literal": "-e",
+    "target_diagnostics": [
+      "git short option or separator: expected \"-e\", found \"-z\""
+    ],
+    "rationale": "The command accepts -e here."
+  },
+  {
+    "id": "zh_CN-flag-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "git cat-file (-e | -p | -t | -s) <object>",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "flag/1",
+    "truth": "error",
+    "error_type": "changed-flag",
+    "field_literal": "-z",
+    "target_diagnostics": [
+      "git short option or separator: expected \"-e\", found \"-z\""
+    ],
+    "rationale": "The command accepts -e here.",
+    "replacement": "git cat-file (-z | -p | -t | -s) <对象>"
+  },
+  {
+    "id": "zh_CN-separator-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "git add [<options>] [--] <pathspec>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "valid",
+    "error_type": "changed-separator",
+    "field_literal": "[--]",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"--\""
+    ],
+    "rationale": "Brackets make the separator optional."
+  },
+  {
+    "id": "zh_CN-separator-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "git add [<options>] [--] <pathspec>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "error",
+    "error_type": "changed-separator",
+    "field_literal": "--",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"--\""
+    ],
+    "rationale": "Brackets make the separator optional.",
+    "replacement": "git add [<选项>] -- <路径规格>..."
+  },
+  {
+    "id": "ga-separator",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "git checkout [<options>] [<branch>] -- <file>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "error",
+    "error_type": "changed-usage",
+    "field_literal": "--<comhad>",
+    "target_diagnostics": [
+      "git short option or separator: expected \"--\", found \"\""
+    ],
+    "rationale": "Joining the separator to the file argument removes the standalone -- token."
+  },
+  {
+    "id": "id-delete",
+    "catalog": "fixed",
+    "locale": "id",
+    "msgid": "git branch [<options>] [-r] (-d | -D) <branch-name>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "delete/1",
+    "truth": "error",
+    "error_type": "changed-usage",
+    "field_literal": "-d",
+    "target_diagnostics": [
+      "git optional argument group: expected \"-d\", found \"[\""
+    ],
+    "other_diagnostics": [
+      "git optional argument group: expected \"-D\", found \"[\""
+    ],
+    "rationale": "A misplaced closing bracket makes the first deletion alternative optional."
+  },
+  {
+    "id": "id-force-delete",
+    "catalog": "fixed",
+    "locale": "id",
+    "msgid": "git branch [<options>] [-r] (-d | -D) <branch-name>...",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "force-delete/1",
+    "truth": "error",
+    "error_type": "changed-usage",
+    "field_literal": "-D",
+    "target_diagnostics": [
+      "git optional argument group: expected \"-D\", found \"[\""
+    ],
+    "other_diagnostics": [
+      "git optional argument group: expected \"-d\", found \"[\""
+    ],
+    "rationale": "The same misplaced bracket makes the forced-deletion alternative optional."
+  },
+  {
+    "id": "id-separator",
+    "catalog": "fixed",
+    "locale": "id",
+    "msgid": "--mixed with paths is deprecated; use 'git reset -- <paths>' instead.",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "error",
+    "error_type": "changed-usage",
+    "field_literal": "--<jalur>",
+    "target_diagnostics": [
+      "git short option or separator: expected \"--\", found \"\""
+    ],
+    "rationale": "The translated instruction concatenates the separator and the argument."
+  },
+  {
+    "id": "id-optional-separator",
+    "catalog": "fixed",
+    "locale": "id",
+    "msgid": "git submodule summary [<options>] [<commit>] [--] [<path>]",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "optional-separator/1",
+    "truth": "error",
+    "error_type": "changed-usage",
+    "field_literal": " -- ",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"--\""
+    ],
+    "rationale": "The translation makes the optional separator compulsory."
+  },
+  {
+    "id": "uk-separator",
+    "catalog": "fixed",
+    "locale": "uk",
+    "msgid": "git checkout-index [<options>] [--] [<file>...]",
+    "plural_index": 0,
+    "rule": "short-option",
+    "field": "separator/1",
+    "truth": "error",
+    "error_type": "changed-usage",
+    "field_literal": "[—]",
+    "target_diagnostics": [
+      "git short option or separator: expected \"[--]\", found \"\""
+    ],
+    "rationale": "An em dash replaces the two hyphens in the separator."
+  }
+]

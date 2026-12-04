@@ -1,0 +1,272 @@
+[
+  {
+    "id": "bg-peel-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Could not parse HEAD^{tree}",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "peel/1",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "^{tree}",
+    "target_diagnostics": [
+      "revision: expected \"^{tree}\", found \"^{arbre}\""
+    ],
+    "rationale": "The object type in a peel expression is fixed."
+  },
+  {
+    "id": "bg-peel-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Could not parse HEAD^{tree}",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "peel/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "^{arbre}",
+    "target_diagnostics": [
+      "revision: expected \"^{tree}\", found \"^{arbre}\""
+    ],
+    "rationale": "The object type in a peel expression is fixed.",
+    "replacement": "Указателят „HEAD^{arbre}“ не може да се анализира"
+  },
+  {
+    "id": "bg-namespace-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "delete refs/remotes/<name>/HEAD",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "remotes",
+    "target_diagnostics": [
+      "refs path: expected \"remotes\", found \"remotse\"",
+      "mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD"
+    ],
+    "rationale": "The remote namespace is fixed while the remote name may be localized."
+  },
+  {
+    "id": "bg-namespace-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "delete refs/remotes/<name>/HEAD",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "remotse",
+    "target_diagnostics": [
+      "refs path: expected \"remotes\", found \"remotse\"",
+      "mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD"
+    ],
+    "rationale": "The remote namespace is fixed while the remote name may be localized.",
+    "replacement": "изтриване на refs/remotse/ИМЕ/HEAD"
+  },
+  {
+    "id": "fr-peel-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Could not parse HEAD^{tree}",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "peel/1",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "^{tree}",
+    "target_diagnostics": [
+      "revision: expected \"^{tree}\", found \"^{arbre}\""
+    ],
+    "rationale": "The object type in a peel expression is fixed."
+  },
+  {
+    "id": "fr-peel-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Could not parse HEAD^{tree}",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "peel/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "^{arbre}",
+    "target_diagnostics": [
+      "revision: expected \"^{tree}\", found \"^{arbre}\""
+    ],
+    "rationale": "The object type in a peel expression is fixed.",
+    "replacement": "Impossible d'analyser HEAD^{arbre}"
+  },
+  {
+    "id": "fr-namespace-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "delete refs/remotes/<name>/HEAD",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "remotes",
+    "target_diagnostics": [
+      "refs path: expected \"remotes\", found \"remotse\"",
+      "mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD"
+    ],
+    "rationale": "The remote namespace is fixed while the remote name may be localized."
+  },
+  {
+    "id": "fr-namespace-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "delete refs/remotes/<name>/HEAD",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "remotse",
+    "target_diagnostics": [
+      "refs path: expected \"remotes\", found \"remotse\"",
+      "mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD"
+    ],
+    "rationale": "The remote namespace is fixed while the remote name may be localized.",
+    "replacement": "supprimer refs/remotse/<nom>/HEAD"
+  },
+  {
+    "id": "zh_CN-peel-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Could not parse HEAD^{tree}",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "peel/1",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "^{tree}",
+    "target_diagnostics": [
+      "revision: expected \"^{tree}\", found \"^{arbre}\""
+    ],
+    "rationale": "The object type in a peel expression is fixed."
+  },
+  {
+    "id": "zh_CN-peel-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Could not parse HEAD^{tree}",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "peel/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "^{arbre}",
+    "target_diagnostics": [
+      "revision: expected \"^{tree}\", found \"^{arbre}\""
+    ],
+    "rationale": "The object type in a peel expression is fixed.",
+    "replacement": "无法解析 HEAD^{arbre}"
+  },
+  {
+    "id": "zh_CN-namespace-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "delete refs/remotes/<name>/HEAD",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "remotes",
+    "target_diagnostics": [
+      "refs path: expected \"remotes\", found \"remotse\"",
+      "mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD"
+    ],
+    "rationale": "The remote namespace is fixed while the remote name may be localized."
+  },
+  {
+    "id": "zh_CN-namespace-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "delete refs/remotes/<name>/HEAD",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "remotse",
+    "target_diagnostics": [
+      "refs path: expected \"remotes\", found \"remotse\"",
+      "mismatched patterns: refs/remotes/<...>/HEAD, refs/remotse/<...>/HEAD"
+    ],
+    "rationale": "The remote namespace is fixed while the remote name may be localized.",
+    "replacement": "删除 refs/remotse/<名称>/HEAD"
+  },
+  {
+    "id": "es-preferch-namespace",
+    "catalog": "fixed",
+    "locale": "es",
+    "msgid": "modify the refspec to place all refs within refs/prefetch/",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "preferch",
+    "target_diagnostics": [
+      "refs path: expected \"prefetch\", found \"preferch\"",
+      "mismatched patterns: refs/preferch/, refs/prefetch/"
+    ],
+    "rationale": "The prefetch namespace is misspelled."
+  },
+  {
+    "id": "es-remotos-namespace",
+    "catalog": "fixed",
+    "locale": "es",
+    "msgid": "delete refs/remotes/<name>/HEAD",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "namespace/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "remotos",
+    "target_diagnostics": [
+      "refs path: expected \"remotes\", found \"remotos\"",
+      "mismatched patterns: refs/remotes/<...>/HEAD, refs/remotos/<...>/HEAD"
+    ],
+    "rationale": "The fixed remotes namespace has been translated."
+  },
+  {
+    "id": "ga-head-peel",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "Could not parse HEAD^{tree}",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "peel/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "HEAD ^ {tree}",
+    "target_diagnostics": [
+      "revision: expected \"^{tree}\", found \"\""
+    ],
+    "rationale": "Spaces detach the peel operator and object type from HEAD."
+  },
+  {
+    "id": "ko-git-parent",
+    "catalog": "fixed",
+    "locale": "ko",
+    "msgid": "You asked to amend the most recent commit, but doing so would make\\nit empty. You can repeat your command with --allow-empty, or you can\\nremove the commit entirely with \\\"git reset HEAD^\\\".\\n",
+    "plural_index": 0,
+    "rule": "revision",
+    "field": "parent/1",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "git reset HEAD",
+    "target_diagnostics": [
+      "revision: expected \"^\", found \"\""
+    ],
+    "rationale": "Dropping the caret changes the reset target from the parent to HEAD."
+  }
+]

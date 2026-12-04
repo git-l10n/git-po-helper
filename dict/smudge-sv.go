@@ -13,10 +13,6 @@ func init() {
 			Replace: "refspec",
 		},
 		{
-			Pattern: "--dirstat=filer",
-			Replace: "--dirstat=files",
-		},
-		{
 			Pattern: "git-branch-åtgärder",
 			Replace: "git-branch actions",
 		},

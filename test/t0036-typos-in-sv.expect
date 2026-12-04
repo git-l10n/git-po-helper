@@ -35,6 +35,10 @@
  WARNING [sv.po] >> msgid: --name-only, --name-status, --check and -s are mutually exclusive
  WARNING [sv.po] >> msgstr: --name-only, --name-status, -check och -s är ömsesidigt uteslutande
  WARNING [sv.po]
+ WARNING [sv.po] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
+ WARNING [sv.po] >> msgid: synonym for --dirstat=files,param1,param2...
+ WARNING [sv.po] >> msgstr: synonym för --dirstat=filer,param1,param2...
+ WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: git fetch-pack, git fetch-patch
  WARNING [sv.po] >> msgid: git fetch-pack: fetch failed.
  WARNING [sv.po] >> msgstr: git fetch-patch: hämtning misslyckades.
@@ -83,6 +87,14 @@
  WARNING [sv.po] >> msgid: git bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [sv.po] >> msgstr: git-bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [sv.po]
+ WARNING [sv.po] git bisect action: expected "start", found "reset"
+ WARNING [sv.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
+ WARNING [sv.po] >> msgstr: misslyckades checka ut "%s". Försök "git bisect reset <giltig_gren>".
+ WARNING [sv.po]
+ WARNING [sv.po] git command: expected "switch", found "checkout"
+ WARNING [sv.po] >> msgid: second guess 'git switch <no-such-branch>'
+ WARNING [sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
+ WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: --source=HEAD
  WARNING [sv.po] >> msgid: Clone succeeded, but checkout failed.
  WARNING [sv.po] You can inspect what was checked out with 'git status'
@@ -105,9 +117,17 @@
  WARNING [sv.po] >> msgid: --keep-unreachable and --unpack-unreachable are incompatible
  WARNING [sv.po] >> msgstr: --keep-unreachable och -unpack-unreachable kan inte användas samtidigt
  WARNING [sv.po]
+ WARNING [sv.po] revision range separator: expected "...", found ".."
+ WARNING [sv.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ WARNING [sv.po] >> msgstr: git range-diff [<flaggor>] <gammal-bas>..<ny-ända>
+ WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: --group, --group-flagga
  WARNING [sv.po] >> msgid: using multiple --group options with stdin is not supported
  WARNING [sv.po] >> msgstr: mer än en --group-flagga stöds inte med standard in
+ WARNING [sv.po]
+ WARNING [sv.po] usage option: expected "--quiet", found ""
+ WARNING [sv.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
+ WARNING [sv.po] >> msgstr: git submodule status [--quitet] [--cached] [--recursive] [<sökväg>...]
  WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: git-dir, git-dirs
  WARNING [sv.po] >> msgid: git submodule--helper absorb-git-dirs [<options>] [<path>...]

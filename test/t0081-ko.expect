@@ -25,6 +25,16 @@
  ERROR [ko.po] >> msgid: HEAD not found below refs/heads!
  ERROR [ko.po] >> msgstr: 레퍼런스/헤드 아래에 HEAD가 없습니다!
  ERROR [ko.po]
+ ERROR [ko.po] revision: expected "^", found ""
+ ERROR [ko.po] >> msgid: You asked to amend the most recent commit, but doing so would make
+ ERROR [ko.po] it empty. You can repeat your command with --allow-empty, or you can
+ ERROR [ko.po] remove the commit entirely with "git reset HEAD^".
+ ERROR [ko.po]
+ ERROR [ko.po] >> msgstr: 최초의 커밋을 바꾸려고 하지만, 그렇게 하면 커밋이 비어 있게 됩니다.
+ ERROR [ko.po] --allow-empty 옵션과 같이 이 명령을 반복할 수도 있고, "git reset HEAD"
+ ERROR [ko.po] 명령으로 커밋을 완전히 제거할 수도 있습니다.
+ ERROR [ko.po]
+ ERROR [ko.po]
  ERROR [ko.po] mismatched patterns: refs/remotes/
  ERROR [ko.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
  ERROR [ko.po] to delete it, use:

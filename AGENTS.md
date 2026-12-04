@@ -171,6 +171,74 @@ conventions:
 6. **Spell Checking**: Check for common spelling errors (supports
    multiple languages)
 
+### Maintaining check-po literal rules
+
+Read [Checking literals in Git translations](docs/check-po-typos.md) for
+the supported syntax, valid localization choices and known ambiguities.
+Use the following workflow when an upstream Git release changes commands,
+usage strings or other literals shown to translators.
+
+#### Find the affected rules
+
+1. Compare the old and target Git releases. In the commands below,
+   `GIT_SRC` is a local Git source repository, `old` and `new` are
+   release tags, and `old_tree` and `new_tree` are checkouts at those tags.
+
+   ```sh
+   git -C "$GIT_SRC" diff "$old" "$new" -- command-list.txt
+   git -C "$GIT_SRC" diff --stat "$old" "$new" -- builtin Documentation
+   make -C "$old_tree" po/git.pot
+   make -C "$new_tree" po/git.pot
+   git-po-helper compare --msgid "$old_tree/po/git.pot" "$new_tree/po/git.pot"
+   ```
+
+   Inspect the changed messages and their source references. Comparing
+   parsed entries preserves the distinction between PO line wrapping and
+   a newline inside a command word.
+2. From the helper root, run `rg -n -F -- "$literal" util dict test docs`
+   for a changed spelling. Also search for its command or a neighboring
+   supported value to find rules expressed as regexes, switches or maps.
+   Trace default field rules via `activeTypoFieldRules` in
+   `util/check-po-typos.go` and registrations returned by
+   `rg -n 'activeTypoFieldRules|^//go:build typo_' util`. Check build
+   tags when deciding whether a rule runs in the shipped binary.
+
+| Upstream change | Where to check in the helper |
+| --- | --- |
+| Top-level command, such as `git foo` | `util/generate-command-names.py` reads `command-list.txt` at its pinned Git commit. To adopt a new command list, update the script's `revision` to the target tag's peeled commit, run `python3 util/generate-command-names.py "$GIT_SRC"` from the helper root and review the generated `util/check-po-command-names.go` diff. Changing the checkout's HEAD alone reads the same pinned list. Find consumers with `rg -n gitCommandNames util`. |
+| Action, such as `git foo bar` | Inspect `util/check-po-command-path.go` for paired commands and recognized actions, and `util/check-po-usage-literals.go` for command-specific usage alternatives and `git config` actions. Exercise both a synopsis and an inline example when the template contains both. |
+| Option name, value or operand | `util/check-po-usage-literals.go` derives bracketed long names from the source synopsis. Try a misspelled name first. Inspect `util/check-po-long-option.go` for fixed values and filter syntax, `util/check-po-short-option.go` for short flags and separators, and `util/check-po-synopsis.go` for operand and pipeline syntax. |
+| Configuration, environment or shell variables | Under `util/`, inspect `check-po-inline.go` for assignments, `check-po-config-command.go` for command arguments, `check-po-dynamic-config.go` for interpolated keys and `check-po-variable.go` for documented environment names and shell expansion. |
+| Other fixed syntax | Under `util/`, inspect the matching `check-po-` file for rebase instructions (`rebase`), paths (`fixed-path`, `pathspec`), refs (`revision`, `refspec`), transport schemes (`transport`) or function calls (`function`). Format atoms in `check-po-format-atom.go` currently require the offline build tag `typo_format_atom`. |
+| Existing token warning or locale-specific spelling | Trace the legacy comparison in `util/check-po-typos.go` through `dict/global.go` and `dict/smudge.go`. Inspect the applicable `dict/smudge-<locale>.go` for substitutions that could hide a changed literal. Keep language-specific equivalences there. |
+
+#### Verify coverage and preserve the baseline
+
+- Add a regression case for the changed field and a valid translation
+  that exercises the same syntax. For example, mistype the action in
+  `git refs exists <ref>`, then keep `exists` intact and translate
+  `<ref>`. Assert the specific field diagnostic so an unrelated warning
+  in the same entry cannot hide a miss. Run the relevant Go tests and
+  `make test`. For an offline rule, also exercise its build tag.
+- Replay the old and proposed helper binaries on identical frozen inputs.
+  The [reproduction recipe](test/typo-eval/reviews/remaining-results.md#reproduce)
+  gives the `freeze.py` and `replay.py` arguments, including `--cases`
+  for field-level scoring. Separately run both binaries against the target
+  release's generated template and active PO files using the
+  [active-catalog procedure](test/typo-eval/reviews/active-catalogs-v2.56.0.md#reproduction).
+  Review added and removed diagnostics against the actual translations.
+  Report labeled field outcomes and unlabelled catalog differences separately.
+- Keep three revisions explicit: the Git commit supplying command names,
+  the Git release supplying evaluation data (currently v2.56.0), and the
+  helper commit used for comparison. Updating a rule or command list can
+  use the existing frozen corpus. For an intentional corpus upgrade,
+  review `REVISION`, reference hashes and POT header normalization in
+  `test/typo-eval/freeze.py`; check that annotated source keys and
+  translations still exist. Record the new version, inputs, labels and
+  replay results alongside the historical audit. Search for the old tag,
+  commit and reference digests in `util`, `test`, `docs` and `AGENTS.md`
+  to locate other version-dependent references.
+
 ### Data Generation
 
 The project includes mechanisms for generating Go code from CSV files:

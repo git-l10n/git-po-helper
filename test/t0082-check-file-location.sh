@@ -34,6 +34,10 @@ cat >expect <<-\EOF
 ℹ️ Syntax check with msgfmt
  INFO [zh_CN.po] 5282 translated messages.
 ❌ msgid/msgstr pattern check
+ ERROR [zh_CN.po] pathspec: expected "prefix", found ""
+ ERROR [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
+ ERROR [zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
+ ERROR [zh_CN.po]
  ERROR [zh_CN.po] mismatched patterns: refs/remotes/
  ERROR [zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
  ERROR [zh_CN.po] to delete it, use:

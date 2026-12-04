@@ -21,6 +21,10 @@
  WARNING [zh_CN.po]
  WARNING [zh_CN.po] entry 1@L160 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
 ⚠️ msgid/msgstr pattern check
+ WARNING [zh_CN.po] pathspec: expected "prefix", found ""
+ WARNING [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
+ WARNING [zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
+ WARNING [zh_CN.po]
  WARNING [zh_CN.po] mismatched patterns: refs/remotes/
  WARNING [zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
  WARNING [zh_CN.po] to delete it, use:

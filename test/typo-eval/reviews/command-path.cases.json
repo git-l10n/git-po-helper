@@ -1,0 +1,248 @@
+[
+  {
+    "id": "bg-name-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "git am",
+    "target_diagnostics": [
+      "git command: expected \"am\", found \"amm\""
+    ],
+    "rationale": "The original command word is retained."
+  },
+  {
+    "id": "bg-name-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "git amm",
+    "target_diagnostics": [
+      "git command: expected \"am\", found \"amm\""
+    ],
+    "rationale": "One command word was mistyped.",
+    "replacement": "по време на прилагане на поредица от кръпки не може да преминете към друг клон.\\nПробвайте с:\\n\\n    git amm --quit\\n\\nили\\n\\n    git worktree add"
+  },
+  {
+    "id": "bg-action-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git worktree/action/1",
+    "truth": "valid",
+    "error_type": "changed-action",
+    "field_literal": "git worktree add",
+    "target_diagnostics": [
+      "git worktree action: expected \"add\", found \"adm\""
+    ],
+    "rationale": "The original command word is retained."
+  },
+  {
+    "id": "bg-action-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git worktree/action/1",
+    "truth": "error",
+    "error_type": "changed-action",
+    "field_literal": "git worktree adm",
+    "target_diagnostics": [
+      "git worktree action: expected \"add\", found \"adm\""
+    ],
+    "rationale": "One command word was mistyped.",
+    "replacement": "по време на прилагане на поредица от кръпки не може да преминете към друг клон.\\nПробвайте с:\\n\\n    git am --quit\\n\\nили\\n\\n    git worktree adm"
+  },
+  {
+    "id": "fr-name-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "git am",
+    "target_diagnostics": [
+      "git command: expected \"am\", found \"amm\""
+    ],
+    "rationale": "The original command word is retained."
+  },
+  {
+    "id": "fr-name-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "git amm",
+    "target_diagnostics": [
+      "git command: expected \"am\", found \"amm\""
+    ],
+    "rationale": "One command word was mistyped.",
+    "replacement": "impossible de basculer de branche pendant une session am\\nEnvisagez \\\"git amm --quit\\\" ou \\\"git worktree add\\\"."
+  },
+  {
+    "id": "fr-action-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git worktree/action/1",
+    "truth": "valid",
+    "error_type": "changed-action",
+    "field_literal": "git worktree add",
+    "target_diagnostics": [
+      "git worktree action: expected \"add\", found \"adm\""
+    ],
+    "rationale": "The original command word is retained."
+  },
+  {
+    "id": "fr-action-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git worktree/action/1",
+    "truth": "error",
+    "error_type": "changed-action",
+    "field_literal": "git worktree adm",
+    "target_diagnostics": [
+      "git worktree action: expected \"add\", found \"adm\""
+    ],
+    "rationale": "One command word was mistyped.",
+    "replacement": "impossible de basculer de branche pendant une session am\\nEnvisagez \\\"git am --quit\\\" ou \\\"git worktree adm\\\"."
+  },
+  {
+    "id": "zh_CN-name-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "valid",
+    "error_type": "changed-name",
+    "field_literal": "git am",
+    "target_diagnostics": [
+      "git command: expected \"am\", found \"amm\""
+    ],
+    "rationale": "The original command word is retained."
+  },
+  {
+    "id": "zh_CN-name-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "git amm",
+    "target_diagnostics": [
+      "git command: expected \"am\", found \"amm\""
+    ],
+    "rationale": "One command word was mistyped.",
+    "replacement": "不能在一个 am 会话期间切换分支\\n考虑使用 \\\"git amm --quit\\\" 或 \\\"git worktree add\\\"。"
+  },
+  {
+    "id": "zh_CN-action-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git worktree/action/1",
+    "truth": "valid",
+    "error_type": "changed-action",
+    "field_literal": "git worktree add",
+    "target_diagnostics": [
+      "git worktree action: expected \"add\", found \"adm\""
+    ],
+    "rationale": "The original command word is retained."
+  },
+  {
+    "id": "zh_CN-action-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "cannot switch branch in the middle of an am session\\nConsider \\\"git am --quit\\\" or \\\"git worktree add\\\".",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git worktree/action/1",
+    "truth": "error",
+    "error_type": "changed-action",
+    "field_literal": "git worktree adm",
+    "target_diagnostics": [
+      "git worktree action: expected \"add\", found \"adm\""
+    ],
+    "rationale": "One command word was mistyped.",
+    "replacement": "不能在一个 am 会话期间切换分支\\n考虑使用 \\\"git am --quit\\\" 或 \\\"git worktree adm\\\"。"
+  },
+  {
+    "id": "bg-pull-original",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "git pull [<options>] [<repository> [<refspec>...]]",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "git push",
+    "target_diagnostics": [
+      "git command: expected \"pull\", found \"push\""
+    ],
+    "rationale": "The translated usage line names a different Git command."
+  },
+  {
+    "id": "bg-refs-original",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "git refs exists <ref>",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "git ref",
+    "target_diagnostics": [
+      "git command: expected \"refs\", found \"ref\""
+    ],
+    "rationale": "The translated usage line names a different Git command."
+  },
+  {
+    "id": "bg-stash-original",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "git stash import <commit>",
+    "plural_index": 0,
+    "rule": "command-path",
+    "field": "git/name/1",
+    "truth": "error",
+    "error_type": "changed-name",
+    "field_literal": "git bisect",
+    "target_diagnostics": [
+      "git command: expected \"stash\", found \"bisect\""
+    ],
+    "rationale": "The translated usage line names a different Git command."
+  }
+]

@@ -1,0 +1,37 @@
+id	family	locale	catalog	field	error_type	input	eece854	observed
+bg-action-mutant	command-path	bg	reference	git worktree/action/1	changed-action	injected	FN	FN
+bg-argument-mutant	dynamic-config	bg	reference	branch.%s.mergeoptions/subsection	wrong-format-argument	injected	FN	FN
+bg-flag-mutant	short-option	bg	reference	flag/1	changed-flag	injected	FN	FN
+bg-name-mutant	command-path	bg	reference	git/name/1	changed-name	injected	FN	FN
+bg-parse_one_signature-changed	function	bg	reference	call parentheses	missing-delimiter	injected	FN	FN
+bg-peel-mutant	revision	bg	reference	peel/1	changed-literal	injected	FN	FN
+bg-pull-original	command-path	bg	reference	git/name/1	changed-name	real	FN	FN
+bg-push-mutant	refspec	bg	reference	push/separator/1	missing-separator	injected	FN	FN
+bg-refs-original	command-path	bg	reference	git/name/1	changed-name	real	FN	FN
+bg-separator-mutant	short-option	bg	reference	separator/1	changed-separator	injected	FN	FN
+bg-stash-original	command-path	bg	reference	git/name/1	changed-name	real	FN	FN
+fr-action-mutant	command-path	fr	reference	git worktree/action/1	changed-action	injected	FN	FN
+fr-argument-mutant	dynamic-config	fr	reference	branch.%s.mergeoptions/subsection	wrong-format-argument	injected	FN	FN
+fr-flag-mutant	short-option	fr	reference	flag/1	changed-flag	injected	FN	FN
+fr-name-mutant	command-path	fr	reference	git/name/1	changed-name	injected	FN	FN
+fr-parse_one_signature-changed	function	fr	reference	call parentheses	missing-delimiter	injected	FN	FN
+fr-peel-mutant	revision	fr	reference	peel/1	changed-literal	injected	FN	FN
+fr-push-mutant	refspec	fr	reference	push/separator/1	missing-separator	injected	FN	FN
+fr-separator-mutant	short-option	fr	reference	separator/1	changed-separator	injected	FN	FN
+ga-head-peel	revision	ga	fixed	peel/1	changed-literal	real	FN	FN
+ga-separator	short-option	ga	fixed	separator/1	changed-usage	real	FN	FN
+id-delete	short-option	id	fixed	delete/1	changed-usage	real	FN	FN
+id-force-delete	short-option	id	fixed	force-delete/1	changed-usage	real	FN	FN
+id-optional-separator	short-option	id	fixed	optional-separator/1	changed-usage	real	FN	FN
+id-separator	short-option	id	fixed	separator/1	changed-usage	real	FN	FN
+ko-git-parent	revision	ko	fixed	parent/1	changed-literal	real	FN	FN
+uk-separator	short-option	uk	fixed	separator/1	changed-usage	real	FN	FN
+vi-original-section	dynamic-config	vi	fixed	branch.%s.rebase/section/1	changed-section	real	FN	FN
+zh_CN-action-mutant	command-path	zh_CN	reference	git worktree/action/1	changed-action	injected	FN	FN
+zh_CN-argument-mutant	dynamic-config	zh_CN	reference	branch.%s.mergeoptions/subsection	wrong-format-argument	injected	FN	FN
+zh_CN-flag-mutant	short-option	zh_CN	reference	flag/1	changed-flag	injected	FN	FN
+zh_CN-name-mutant	command-path	zh_CN	reference	git/name/1	changed-name	injected	FN	FN
+zh_CN-parse_one_signature-changed	function	zh_CN	reference	call parentheses	missing-delimiter	injected	FN	FN
+zh_CN-peel-mutant	revision	zh_CN	reference	peel/1	changed-literal	injected	FN	FN
+zh_CN-push-mutant	refspec	zh_CN	reference	push/separator/1	missing-separator	injected	FN	FN
+zh_CN-separator-mutant	short-option	zh_CN	reference	separator/1	changed-separator	injected	FN	FN

@@ -165,6 +165,9 @@ may legitimately change word order or capitalization. Enable it explicitly with
 `--check-initial-letter-case`. Its diagnostics follow `--report-typos` (`none`,
 `warn`, or `error`); other typo checks are unaffected.
 
+See [Checking literals in Git translations](docs/check-po-typos.md) for
+the `--report-typos` rules and known coverage gaps.
+
 ### PO file operations
 
 | Command | Description |

@@ -28,13 +28,61 @@ var KeepWordsPattern = regexp.MustCompile(`(` +
 	`|` +
 	`\b[a-z-]+--[a-z-]+` + // match helper commands: bisect--helper, ...
 	`|` +
-	// match git options: --option, --option=param1,param2 ..., --[no-]signed
+	// Match blob filters before ordinary options, including misspelled
+	// keys and extra assignments so they can be reported.
+	`--filter=blob:[a-zA-Z0-9-]+=(<[^>]+>|[\p{L}0-9_-]+)(=[\p{L}0-9_-]+)*` +
+	`|` +
+	// match git options: --option, --option=param1,param2, --[no-]signed
 	`--(\[[a-z-]+\])?[a-zA-Z0-9-]+(=[a-zA-Z0-9,<\.>*]+)?` +
 	`|` +
 	`%%\(.*?\)` + // match %(fieldname) in format argument of git-for-each-ref, ...
 	`|` +
 	`\brefs/[a-zA-Z0-9{}<>_.,/-]*` + // match refspec like: refs/remotes/<name>/HEAD, refs/{heads,tags}/...
 	`)`)
+
+// FindKeepWords extracts keep words, including suffixes in quoted blob filters.
+func FindKeepWords(text string) []string {
+	matches := FindKeepWordRanges(text)
+	words := make([]string, 0, len(matches))
+	for _, match := range matches {
+		words = append(words, text[match[0]:match[1]])
+	}
+	return words
+}
+
+// FindKeepWordRanges returns the half-open UTF-8 byte range of every match.
+func FindKeepWordRanges(text string) [][]int {
+	matches := KeepWordsPattern.FindAllStringIndex(text, -1)
+	for _, m := range matches {
+		m[1] = m[0] + len(keepWord(text, m[0], m[1]))
+	}
+	return matches
+}
+
+var nextListOption = regexp.MustCompile("^[[:space:]]+['\"`]?" + `--(\[[a-z-]+\])?[a-zA-Z0-9]`)
+
+func keepWord(text string, start, end int) string {
+	key := text[start:end]
+	// In "--value=<pattern>, --append" the comma separates two options.
+	// Keep commas inside values and inside quoted arguments.
+	if strings.HasPrefix(key, "--") && strings.HasSuffix(key, ",") && nextListOption.MatchString(text[end:]) {
+		return key[:len(key)-1]
+	}
+	if !strings.HasPrefix(key, "--filter=blob:") || !strings.HasPrefix(text[end:], ":") {
+		return key
+	}
+
+	// After a bare filter value, a colon can introduce prose. Inside
+	// matching quotes it can also be part of the literal argument.
+	for _, quotes := range [][2]string{{"'", "'"}, {"\"", "\""}, {"`", "`"}, {"„", "“"}, {"“", "”"}, {"«", "»"}} {
+		if strings.HasSuffix(text[:start], quotes[0]) {
+			if close := strings.Index(text[end:], quotes[1]); close >= 0 {
+				return text[start : end+close]
+			}
+		}
+	}
+	return key
+}
 
 // IsShortGitConfigLike reports whether s looks like a git config variable
 // token (letters and '.' only, containing at least one '.') but has fewer than
