@@ -13,6 +13,8 @@ import (
 
 type CheckPoEntryFunc func(string, string, string) ([]string, bool)
 
+var activeTypoFieldRules []typoFieldRule
+
 // typoForm identifies a translation and keeps its original entry metadata
 // (including context, flags in Comments and the msgid line number).
 type typoForm struct {
@@ -65,7 +67,7 @@ func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
 		}
 		for i := range entry.MsgStr {
 			form := newTypoForm(locale, entry, i)
-			findings := evaluateTypoForm(form, checkCase)
+			findings := evaluateTypoForm(form, checkCase, activeTypoFieldRules...)
 			msgs = append(msgs, renderTypoFindings(form, findings)...)
 		}
 	}
