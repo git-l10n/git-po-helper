@@ -58,6 +58,11 @@ func variableExamples(text string, source bool) ([]typoExample, []typoSpan) {
 				}
 			}
 		default:
+			// A bracketed directory component, as in <GIT_DIR>/info/grafts,
+			// names a metavar even when it resembles an environment name.
+			if pos[0] > 0 && text[pos[0]-1] == '<' && strings.HasPrefix(text[pos[1]:], ">/") {
+				continue
+			}
 			if source && !templateEnvironmentName(name) {
 				continue
 			}
