@@ -10,6 +10,11 @@ import (
 // Brackets and parentheses also introduce explanatory prose.
 var shortUsageArgumentRE = regexp.MustCompile(`^(?:<[\pL\pN_][\pL\pM\pN_.-]*>|--?[a-zA-Z]|--(?:[ \t)\]]|$))`)
 
+// A bare localized metavar can introduce a continuation when the rest
+// of that line consists of argument groups, including an option group.
+// Validate the actual nesting and option boundaries in shortUsageTokens.
+var shortUsageGroupsRE = regexp.MustCompile(`^(?:[\pL\pM\pN_….-]+[ \t]+)?(?:\[[\pL\pM\pN_….[\]<>|() \t=-]+\][ \t]*)+$`)
+
 // Parse standalone command lines and explicitly quoted examples. Restrict
 // the scanner to usage syntax; a quoted shell argument or another shell
 // command can contain option-like data of its own.
@@ -38,8 +43,9 @@ func shortCommandOptions(text string) ([]typoExample, [][]shortUsageOption) {
 			for end < len(text) {
 				next := strings.SplitN(text[end+1:], "\n", 2)[0]
 				tail := strings.TrimLeft(next, " \t")
-				if tail == "" || !strings.ContainsRune("[<(", rune(tail[0])) ||
-					!shortUsageArgumentRE.MatchString(strings.TrimLeft(tail, "[( \t")) {
+				syntax := tail != "" && strings.ContainsRune("[<(", rune(tail[0])) &&
+					shortUsageArgumentRE.MatchString(strings.TrimLeft(tail, "[( \t"))
+				if !syntax && !(strings.Contains(tail, "[-") && shortUsageGroupsRE.MatchString(tail)) {
 					break
 				}
 				end += 1 + len(next)
