@@ -1,9 +1,14 @@
 package util
 
 import (
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
+
+// A new line can resume a synopsis at a metavar or an option group.
+// Brackets and parentheses also introduce explanatory prose.
+var shortUsageArgumentRE = regexp.MustCompile(`^(?:<[\pL\pN_][\pL\pM\pN_.-]*>|--?[a-zA-Z]|--(?:[ \t)\]]|$))`)
 
 // Parse standalone command lines and explicitly quoted examples. Restrict
 // the scanner to usage syntax; a quoted shell argument or another shell
@@ -27,7 +32,19 @@ func shortCommandOptions(text string) ([]typoExample, [][]shortUsageOption) {
 			continue
 		}
 		end := m[3] + len(strings.SplitN(text[m[3]:], "\n", 2)[0])
-		if open != 0 {
+		if open == 0 {
+			// Usage synopses wrap groups and metavariables onto later lines.
+			// Require a usage delimiter before absorbing another line.
+			for end < len(text) {
+				next := strings.SplitN(text[end+1:], "\n", 2)[0]
+				tail := strings.TrimLeft(next, " \t")
+				if tail == "" || !strings.ContainsRune("[<(", rune(tail[0])) ||
+					!shortUsageArgumentRE.MatchString(strings.TrimLeft(tail, "[( \t")) {
+					break
+				}
+				end += 1 + len(next)
+			}
+		} else {
 			closed := false
 			for off := range text[m[3]:end] {
 				if commandEnds(prefix, text[m[3]+off:end]) {
@@ -40,7 +57,7 @@ func shortCommandOptions(text string) ([]typoExample, [][]shortUsageOption) {
 				continue
 			}
 		}
-		if end > m[3] && !strings.ContainsRune(" \t", rune(text[m[3]])) {
+		if end > m[3] && !strings.ContainsRune(" \t\n", rune(text[m[3]])) {
 			continue
 		}
 		spans, ok := shortUsageTokens(text, m[3], end)
@@ -67,7 +84,7 @@ func shortUsageTokens(text string, start, end int) ([]shortUsageOption, bool) {
 	var groups []int
 	for i := start; i < end; {
 		switch text[i] {
-		case ' ', '\t':
+		case ' ', '\t', '\n':
 			i++
 		case '|':
 			if len(groups) == 0 {
@@ -85,7 +102,7 @@ func shortUsageTokens(text string, start, end int) ([]shortUsageOption, bool) {
 			i++
 		default:
 			word := i
-			for i < end && !strings.ContainsRune(" \t[]()|", rune(text[i])) {
+			for i < end && !strings.ContainsRune(" \t\n[]()|", rune(text[i])) {
 				r, size := utf8.DecodeRuneInString(text[i:end])
 				if strings.ContainsRune("'\x22`\\;&$「」『』«»“”„‘’", r) {
 					return nil, false

@@ -22,6 +22,11 @@ func TestShortOptions(t *testing.T) {
 		{"use 'git cat-file -e' in prose -p", "use 'git cat-file -e' in prose -t", "", ""},
 		{"git commit -m \"-e\"", "git commit -m \"-z\"", "", ""},
 		{"git show | grep -e", "git show | grep -z", "", ""},
+		{"git hook run [--to-stdin=<path>] [(-j|--jobs) <n>]\n<hook-name> [-- <hook-args>]", "git hook run\n  [--to-stdin=<yol>] [(-j|--jobs) <n>] <kanca-adı> [-- <arg>]", "", ""},
+		{"git hook run [(-j|--jobs) <n>]", "git hook run\n  [(-x|--jobs) <n>]", "-j", "-x"},
+		{"git hook run [-j]\n   git clean [-n]", "git hook run [-j]\n   git clean [-f]", "[-n]", "[-f]"},
+		{"git cat-file -e\n(see 'git help cat-file')", "git cat-file -x\n(voir 'git help cat-file')", "-e", "-x"},
+		{"git cat-file -e\n(see flag -p)", "git cat-file -e\n(voir option -t)", "", ""},
 	} {
 		form := typoForm{source: tc.src, target: tc.dst}
 		got := compareTypoFields(form, shortOptionFields(form), nil)
