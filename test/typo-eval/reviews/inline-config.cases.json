@@ -1,0 +1,200 @@
+[
+  {
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "checkout.defaultRemote/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "checkout.defaultRemote value: expected \"origin\", found \"начало\""
+    ],
+    "id": "bg-checkout-valid",
+    "truth": "valid",
+    "field_literal": "checkout.defaultRemote=origin",
+    "rationale": "The example preserves the selected remote name."
+  },
+  {
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "checkout.defaultRemote/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "checkout.defaultRemote value: expected \"origin\", found \"начало\""
+    ],
+    "id": "bg-checkout-mutant",
+    "truth": "error",
+    "field_literal": "checkout.defaultRemote=начало",
+    "replacement": "Ако искате да изтеглите следящ клон от конкретно ОТДАЛЕЧЕНО_ХРАНИЛИЩЕ,\\nизрично укажете пълното име към опцията „--track“:\\n\\n    git %s --track ОТДАЛЕЧЕНО_ХРАНИЛИЩЕ/%s\\n\\nАко искате винаги да се предпочита конкретно хранилище при нееднозначно\\nиме, напр. „origin“, задайте следната настройка в конфигурационния\\nфайл:\\n\\n    checkout.defaultRemote=начало",
+    "rationale": "Only the assigned remote name was translated."
+  },
+  {
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "checkout.defaultRemote/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "checkout.defaultRemote value: expected \"origin\", found \"origine\""
+    ],
+    "id": "fr-checkout-valid",
+    "truth": "valid",
+    "field_literal": "checkout.defaultRemote=origin",
+    "rationale": "The example preserves the selected remote name."
+  },
+  {
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "checkout.defaultRemote/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "checkout.defaultRemote value: expected \"origin\", found \"origine\""
+    ],
+    "id": "fr-checkout-mutant",
+    "truth": "error",
+    "field_literal": "checkout.defaultRemote=origine",
+    "replacement": "Si vous vouliez extraire une branche de suivi distante sur <distant>,\\nvous pouvez le faire en qualifiant complètement le nom avec l'option --track :\\n\\n    git %s --track <distant>/%s\\n\\nSi vous souhaitez que les extractions d'un nom ambigu privilégient\\ntoujours un distant, par exemple le distant 'origin', envisagez de définir\\ncheckout.defaultRemote=origine dans votre configuration.",
+    "rationale": "Only the assigned remote name was translated."
+  },
+  {
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "checkout.defaultRemote/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "checkout.defaultRemote value: expected \"origin\", found \"来源\""
+    ],
+    "id": "zh_CN-checkout-valid",
+    "truth": "valid",
+    "field_literal": "checkout.defaultRemote=origin",
+    "rationale": "The example preserves the selected remote name."
+  },
+  {
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "If you meant to check out a remote tracking branch on <remote>,\\nyou can do so by fully qualifying the name with the --track option:\\n\\n    git %s --track <remote>/%s\\n\\nIf you'd like to always have checkouts of an ambiguous name prefer\\none remote, e.g. the 'origin' remote, consider setting\\ncheckout.defaultRemote=origin in your config.",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "checkout.defaultRemote/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "checkout.defaultRemote value: expected \"origin\", found \"来源\""
+    ],
+    "id": "zh_CN-checkout-mutant",
+    "truth": "error",
+    "field_literal": "checkout.defaultRemote=来源",
+    "replacement": "若您想检出 <远程> 上的远程跟踪分支，可以使用 --track 选项写出完整名称：\\n\\n    git %s --track <远程>/%s\\n\\n若您希望在检出有歧义的名称时总是偏好某个远程（例如 'origin' 远程），\\n请考虑在配置中设置 checkout.defaultRemote=来源。",
+    "rationale": "Only the assigned remote name was translated."
+  },
+  {
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "recursing into submodule with push.recurseSubmodules=only; using on-demand instead",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "push.recurseSubmodules/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "push.recurseSubmodules value: expected \"only\", found \"само\""
+    ],
+    "id": "bg-recurse-valid",
+    "truth": "valid",
+    "field_literal": "push.recurseSubmodules=only",
+    "rationale": "The configured push mode is preserved."
+  },
+  {
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "recursing into submodule with push.recurseSubmodules=only; using on-demand instead",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "push.recurseSubmodules/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "push.recurseSubmodules value: expected \"only\", found \"само\""
+    ],
+    "id": "bg-recurse-mutant",
+    "truth": "error",
+    "field_literal": "push.recurseSubmodules=само",
+    "replacement": "рекурсивно обхождане на подмодулите чрез „push.recurseSubmodules=само“.  Вместо това се ползва ПРИ_НУЖДА",
+    "rationale": "Only the fixed push mode was translated."
+  },
+  {
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "recursing into submodule with push.recurseSubmodules=only; using on-demand instead",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "push.recurseSubmodules/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "push.recurseSubmodules value: expected \"only\", found \"seulement\""
+    ],
+    "id": "fr-recurse-valid",
+    "truth": "valid",
+    "field_literal": "push.recurseSubmodules=only",
+    "rationale": "The configured push mode is preserved."
+  },
+  {
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "recursing into submodule with push.recurseSubmodules=only; using on-demand instead",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "push.recurseSubmodules/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "push.recurseSubmodules value: expected \"only\", found \"seulement\""
+    ],
+    "id": "fr-recurse-mutant",
+    "truth": "error",
+    "field_literal": "push.recurseSubmodules=seulement",
+    "replacement": "la récursion dans le sous-module avec push.recurseSubmodules=seulement ; utilisation de on-demande à la place",
+    "rationale": "Only the fixed push mode was translated."
+  },
+  {
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "recursing into submodule with push.recurseSubmodules=only; using on-demand instead",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "push.recurseSubmodules/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "push.recurseSubmodules value: expected \"only\", found \"仅限\""
+    ],
+    "id": "zh_CN-recurse-valid",
+    "truth": "valid",
+    "field_literal": "push.recurseSubmodules=only",
+    "rationale": "The configured push mode is preserved."
+  },
+  {
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "recursing into submodule with push.recurseSubmodules=only; using on-demand instead",
+    "plural_index": 0,
+    "rule": "inline-config",
+    "field": "push.recurseSubmodules/value/1",
+    "error_type": "changed-value",
+    "target_diagnostics": [
+      "push.recurseSubmodules value: expected \"only\", found \"仅限\""
+    ],
+    "id": "zh_CN-recurse-mutant",
+    "truth": "error",
+    "field_literal": "push.recurseSubmodules=仅限",
+    "replacement": "在 push.recurseSubmodules=仅限 时递归进入子模组；取而代之使用 on-demand",
+    "rationale": "Only the fixed push mode was translated."
+  }
+]

@@ -2,6 +2,14 @@ package util
 
 import "testing"
 
+func TestInlineConfigInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("fr", "Use checkout.defaultRemote=origin.",
+		"Utilisez checkout.defaultRemote=origine.")
+	if len(msgs) != 4 || msgs[0] != `checkout.defaultRemote value: expected "origin", found "origine"` {
+		t.Fatalf("missing inline assignment diagnostic: %q", msgs)
+	}
+}
+
 func TestInlineConfigCandidate(t *testing.T) {
 	for _, tc := range []struct {
 		source, target string
