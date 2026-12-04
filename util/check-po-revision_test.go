@@ -1,7 +1,6 @@
 package util
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -63,13 +62,11 @@ func TestRemoteNamespaceLegacyCoverage(t *testing.T) {
 
 func TestDefaultRevisionCheck(t *testing.T) {
 	const source = "Could not parse HEAD^{tree}"
-	if msgs, ok := checkTyposInPoEntry("zh_TW", source, "無法解析 HEAD^{tree}"); !ok {
+	if msgs, _ := checkTyposInPoEntry("zh_TW", source, "無法解析 HEAD^{tree}"); len(msgs) != 0 {
 		t.Fatalf("valid translation: %v", msgs)
 	}
-	msgs, ok := checkTyposInPoEntry("zh_TW", source, "無法解析 HEAD^{arbre}")
-	if ok || !strings.Contains(strings.Join(msgs, "\n"), `revision: expected "^{tree}", found "^{arbre}"`) {
-		t.Fatalf("missed peel type substitution: %v", msgs)
-	}
+	msgs, _ := checkTyposInPoEntry("zh_TW", source, "無法解析 HEAD^{arbre}")
+	assertTypoDiagnostic(t, msgs, `revision: expected "^{tree}", found "^{arbre}"`)
 }
 
 func TestRevisionLeavesIndependentLegacyErrors(t *testing.T) {

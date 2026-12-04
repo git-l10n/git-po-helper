@@ -1,7 +1,6 @@
 package util
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -11,14 +10,12 @@ func TestDefaultDynamicConfigCheck(t *testing.T) {
 		MsgID:    "Bad branch.%s.mergeoptions string: %s",
 		MsgStr:   []string{"Valeur %2$s pour branch.%1$s.mergeoptions"},
 	}}}
-	if msgs, ok := checkTyposInPo("fr", po); !ok {
+	if msgs, _ := checkTyposInPo("fr", po); len(msgs) != 0 {
 		t.Fatalf("valid argument reorder: %v", msgs)
 	}
 	po.Entries[0].MsgStr[0] = "Valeur %1$s pour branch.%2$s.mergeoptions"
-	msgs, ok := checkTyposInPo("fr", po)
-	if ok || !strings.Contains(strings.Join(msgs, "\n"), `dynamic config subsection: expected "%s", found "%2$s"`) {
-		t.Fatalf("missed changed branch argument: %v", msgs)
-	}
+	msgs, _ := checkTyposInPo("fr", po)
+	assertTypoDiagnostic(t, msgs, `dynamic config subsection: expected "%s", found "%2$s"`)
 }
 
 func TestDynamicConfigKeys(t *testing.T) {

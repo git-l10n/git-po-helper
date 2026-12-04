@@ -12,27 +12,45 @@ func checkTyposInPoEntry(locale, source, target string) ([]string, bool) {
 	return checkTyposInPo(locale, &GettextPO{Entries: []GettextEntry{{MsgID: source, MsgStr: []string{target}}}})
 }
 
+// Check the diagnostic independently of whether the reporting policy fails the check.
+func assertTypoDiagnostic(t *testing.T, msgs []string, prefix string) {
+	t.Helper()
+	if prefix == "" {
+		if len(msgs) != 0 {
+			t.Errorf("unexpected diagnostics: %q", msgs)
+		}
+		return
+	}
+	for _, msg := range msgs {
+		if strings.HasPrefix(msg, ">> msgid:") {
+			break
+		}
+		if strings.HasPrefix(msg, prefix) {
+			return
+		}
+	}
+	t.Errorf("missing diagnostic %q in %q", prefix, msgs)
+}
+
 func TestOptionListPunctuation(t *testing.T) {
 	source := "cannot overwrite multiple values with a single value\n       Use --value=<pattern>, --append or --all to change %s."
 	target := "無法用一個值覆蓋多個值\n       使用 --value=<pattern>、--append 或 --all 來變更 %s。"
-	if msgs, ok := checkTyposInPoEntry("zh_TW", source, target); !ok {
+	if msgs, _ := checkTyposInPoEntry("zh_TW", source, target); len(msgs) != 0 {
 		t.Fatalf("localized list separator: %v", msgs)
 	}
 	bg := "множество стойности не може да се заменят с една.\n    За да променѝте „%s“, ползвайте  --value=РЕГУЛЯРЕН_ИЗРАЗ, „--append“ или „--all“."
-	if msgs, ok := checkTyposInPoEntry("bg", source, bg); !ok {
+	if msgs, _ := checkTyposInPoEntry("bg", source, bg); len(msgs) != 0 {
 		t.Fatalf("quoted option after localized metavar: %v", msgs)
 	}
-	if _, ok := checkTyposInPoEntry("bg", source, strings.Replace(bg, "--append", "--apend", 1)); ok {
-		t.Fatal("missed misspelled quoted option")
-	}
+	msgs, _ := checkTyposInPoEntry("bg", source, strings.Replace(bg, "--append", "--apend", 1))
+	assertTypoDiagnostic(t, msgs, "mismatched patterns:")
 	for _, tc := range []struct{ source, target string }{
 		{source, strings.Replace(target, "--append", "--apend", 1)},
 		{"use --mode=a,b, --all", "使用 --mode=ab、--all"},
 		{"use '--mode=a,' or --all", "使用 '--mode=a' 或 --all"},
 	} {
-		if _, ok := checkTyposInPoEntry("zh_TW", tc.source, tc.target); ok {
-			t.Errorf("missed changed option in %q", tc.target)
-		}
+		msgs, _ := checkTyposInPoEntry("zh_TW", tc.source, tc.target)
+		assertTypoDiagnostic(t, msgs, "mismatched patterns:")
 	}
 }
 

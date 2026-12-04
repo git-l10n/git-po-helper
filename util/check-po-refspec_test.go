@@ -1,7 +1,6 @@
 package util
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -11,14 +10,12 @@ func TestDefaultRefspecCheck(t *testing.T) {
 		MsgID:    "use git push %s HEAD:%s",
 		MsgStr:   []string{"utilisez git push %1$s HEAD:%2$s"},
 	}}}
-	if msgs, ok := checkTyposInPo("fr", po); !ok {
+	if msgs, _ := checkTyposInPo("fr", po); len(msgs) != 0 {
 		t.Fatalf("valid push mapping: %v", msgs)
 	}
 	po.Entries[0].MsgStr[0] = "utilisez git push %1$s HEAD%2$s"
-	msgs, ok := checkTyposInPo("fr", po)
-	if ok || !strings.Contains(strings.Join(msgs, "\n"), `refspec: expected ":", found ""`) {
-		t.Fatalf("missed deleted colon: %v", msgs)
-	}
+	msgs, _ := checkTyposInPo("fr", po)
+	assertTypoDiagnostic(t, msgs, `refspec: expected ":", found ""`)
 }
 
 func TestRefspecFields(t *testing.T) {

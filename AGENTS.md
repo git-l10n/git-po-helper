@@ -123,6 +123,18 @@ The project uses automatically generated version files:
    - Use Go's standard testing framework
    - Test files end with `_test.go`
    - Run command: `make ut`
+   - In `util/` tests for `check-po` rules, capture the diagnostics with
+     `msgs, _ := checkTyposInPoEntry(locale, source, target)`. Use
+     `assertTypoDiagnostic(t, msgs, prefix)` with the expected field
+     diagnostic for an error or an empty prefix for a valid translation.
+     The helper searches diagnostic lines before the source and translation
+     excerpts. See the [command action test](util/check-po-command-path_test.go).
+   - The returned `ok` reflects reporting policy. The same finding yields
+     `ok == false` with the local `error` default and `ok == true` with
+     the GitHub Actions `warn` default. When testing that policy, set the
+     mode or CI environment explicitly, restore it after the test, and
+     assert the expected outcome. Run `make ut` and `make gh-ut` when
+     changing these tests.
 
 2. **Integration Tests**:
    - Use git test-lib framework (located in `test/lib/`)
@@ -271,8 +283,9 @@ Fix any failures and rerun the affected checks before committing.
 2. Run `make lint` for static analysis.
 3. Run `make ut` for unit tests.
 
-Run `make it` before promoting a version. Fix any failures and rerun the
-integration suite before proceeding.
+Before releasing a version, run `make gh-ut` to exercise unit tests with
+GitHub Actions defaults, and `make it` for integration tests. Fix any
+failures and rerun the affected suite before proceeding.
 
 - **Specification**: Commit messages MUST follow the
   [Conventional Commits Specification](https://www.conventionalcommits.org/en/v1.0.0/).

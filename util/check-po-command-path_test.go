@@ -1,7 +1,6 @@
 package util
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -78,11 +77,9 @@ func TestCommandPathLegacyFallback(t *testing.T) {
 
 func TestDefaultCommandPathCheck(t *testing.T) {
 	const source = "Run 'git worktree add --orphan'."
-	if msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行「git worktree add --orphan」。"); !ok {
+	if msgs, _ := checkTyposInPoEntry("zh_TW", source, "執行「git worktree add --orphan」。"); len(msgs) != 0 {
 		t.Fatalf("valid translation: %v", msgs)
 	}
-	msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行「git worktree ajouter --orphan」。")
-	if ok || !strings.Contains(strings.Join(msgs, "\n"), `git worktree action: expected "add", found "ajouter"`) {
-		t.Fatalf("missed action substitution: %v", msgs)
-	}
+	msgs, _ := checkTyposInPoEntry("zh_TW", source, "執行「git worktree ajouter --orphan」。")
+	assertTypoDiagnostic(t, msgs, `git worktree action: expected "add", found "ajouter"`)
 }

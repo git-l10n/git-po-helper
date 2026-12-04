@@ -1,7 +1,6 @@
 package util
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -30,10 +29,8 @@ func TestAuditedLiteralRegressions(t *testing.T) {
 		{"zh_TW", "Use --value=<pattern>, then retry", "請使用 '--value=<pattern>，' 再重試", "mismatched patterns"},
 		{"zh_TW", "Use --value=<pattern>,<other>, then retry", "請使用 --value=<pattern><other>，再重試", "mismatched patterns"},
 	} {
-		msgs, ok := checkTyposInPoEntry(tc.locale, tc.src, tc.dst)
-		if ok != (tc.finding == "") || !ok && !strings.Contains(strings.Join(msgs, "\n"), tc.finding) {
-			t.Errorf("%q -> %q: %v", tc.src, tc.dst, msgs)
-		}
+		msgs, _ := checkTyposInPoEntry(tc.locale, tc.src, tc.dst)
+		assertTypoDiagnostic(t, msgs, tc.finding)
 	}
 }
 

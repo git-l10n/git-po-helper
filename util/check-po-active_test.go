@@ -26,10 +26,8 @@ func TestActiveCatalogControls(t *testing.T) {
 		{"fr", "git notes [--ref <notes-ref>] copy", "git notes [--ref=<réf>] copy", ""},
 		{"sv", "synonym for --dirstat=files,<a>,<b>...", "synonym för --dirstat=files,<ett>,<två>...", ""},
 	} {
-		msgs, ok := checkTyposInPoEntry(tc.lang, tc.src, tc.dst)
-		if ok != (tc.finding == "") || !ok && !strings.Contains(strings.Join(msgs, "\n"), tc.finding) {
-			t.Errorf("%q -> %q: %v", tc.src, tc.dst, msgs)
-		}
+		msgs, _ := checkTyposInPoEntry(tc.lang, tc.src, tc.dst)
+		assertTypoDiagnostic(t, msgs, tc.finding)
 	}
 }
 
@@ -50,18 +48,7 @@ func TestActiveReleaseFields(t *testing.T) {
 		if len(cols) != 6 {
 			t.Fatalf("invalid ledger row: %q", row)
 		}
-		msgs, ok := checkTyposInPoEntry(cols[0], cols[1], cols[4])
-		got := false
-		for _, msg := range msgs {
-			if strings.HasPrefix(msg, ">> msgid:") {
-				break
-			}
-			if strings.HasPrefix(msg, cols[5]) {
-				got = true
-			}
-		}
-		if ok || !got {
-			t.Errorf("%s %q: wanted %q; got %v", cols[0], cols[2], cols[5], msgs)
-		}
+		msgs, _ := checkTyposInPoEntry(cols[0], cols[1], cols[4])
+		assertTypoDiagnostic(t, msgs, cols[5])
 	}
 }

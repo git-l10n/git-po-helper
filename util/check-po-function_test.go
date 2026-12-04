@@ -1,7 +1,6 @@
 package util
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -10,14 +9,12 @@ func TestDefaultFunctionCheck(t *testing.T) {
 		MsgID:  "parse_one_signature() returned unknown hash algo",
 		MsgStr: []string{"échec de parse_one_signature ()"},
 	}}}
-	if msgs, ok := checkTyposInPo("fr", po); !ok {
+	if msgs, _ := checkTyposInPo("fr", po); len(msgs) != 0 {
 		t.Fatalf("valid function call: %v", msgs)
 	}
 	po.Entries[0].MsgStr[0] = "échec de parse_one_signature"
-	msgs, ok := checkTyposInPo("fr", po)
-	if ok || !strings.Contains(strings.Join(msgs, "\n"), `function-parens: expected "()", found ""`) {
-		t.Fatalf("missed missing parentheses: %v", msgs)
-	}
+	msgs, _ := checkTyposInPo("fr", po)
+	assertTypoDiagnostic(t, msgs, `function-parens: expected "()", found ""`)
 }
 
 func TestFunctionFields(t *testing.T) {

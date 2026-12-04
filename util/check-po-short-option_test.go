@@ -1,7 +1,6 @@
 package util
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -62,11 +61,9 @@ func TestShortOptionKeepsSwedishFormatWarning(t *testing.T) {
 
 func TestDefaultShortOptionCheck(t *testing.T) {
 	const source = "Run git cat-file -e"
-	if msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行 git cat-file -e"); !ok {
+	if msgs, _ := checkTyposInPoEntry("zh_TW", source, "執行 git cat-file -e"); len(msgs) != 0 {
 		t.Fatalf("valid translation: %v", msgs)
 	}
-	msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行 git cat-file -z")
-	if ok || !strings.Contains(strings.Join(msgs, "\n"), `git short option or separator: expected "-e", found "-z"`) {
-		t.Fatalf("missed flag substitution: %v", msgs)
-	}
+	msgs, _ := checkTyposInPoEntry("zh_TW", source, "執行 git cat-file -z")
+	assertTypoDiagnostic(t, msgs, `git short option or separator: expected "-e", found "-z"`)
 }
