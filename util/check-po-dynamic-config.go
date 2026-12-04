@@ -72,19 +72,23 @@ func dynamicConfigExamples(text string, source, cFormat bool) ([]typoExample, []
 	return examples, ranges
 }
 
-func dynamicConfigFields(form typoForm) []typoField {
-	var cFormat bool
+func (form typoForm) hasCFormatFlag() bool {
 	if form.entry != nil {
 		for _, comment := range form.entry.Comments {
 			if strings.HasPrefix(comment, "#,") || strings.HasPrefix(comment, "#=") {
 				for _, flag := range strings.Split(comment[2:], ",") {
 					if strings.TrimSpace(flag) == "c-format" {
-						cFormat = true
+						return true
 					}
 				}
 			}
 		}
 	}
+	return false
+}
+
+func dynamicConfigFields(form typoForm) []typoField {
+	cFormat := form.hasCFormatFlag()
 	source, before := dynamicConfigExamples(form.source, true, cFormat)
 	if len(source) == 0 {
 		return nil
