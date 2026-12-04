@@ -43,7 +43,7 @@ func TestCanonicalizedVariableSpan(t *testing.T) {
 	}{
 		{both, kept, typoFinding{rule: "keep-word", expected: "$foo", source: &typoSpan{0, 6}}},
 		{kept, both, typoFinding{rule: "keep-word", observed: "$foo", target: &typoSpan{0, 6}}},
-		{"${foo} $foo", kept, typoFinding{rule: "keep-word", expected: "$foo"}},
+		{"${foo} $foo", kept, typoFinding{rule: "keep-word", expected: "$foo", occurrences: []*typoSpan{{0, 6}, {7, 11}}}},
 	} {
 		got := evaluateTypoForm(typoForm{locale: "fr", source: tc.src, target: tc.dst}, false)
 		if len(got) == 0 || !reflect.DeepEqual(got[0], tc.want) {
@@ -142,8 +142,8 @@ func TestFindMismatchedVariables_IgnoresShortConfigLike(t *testing.T) {
 	// Spanish/Portuguese "p.e." (por ejemplo) looks like a git config variable
 	// but has only 2 letters; must not be reported as a mismatch.
 	mismatched := findMismatchedVariables("es",
-		"for example use color.ui",
-		"p.e. use color.ui")
+		originalText("for example use color.ui"),
+		originalText("p.e. use color.ui"))
 	for _, m := range mismatched {
 		if strings.HasPrefix(m.word(), "p.e") {
 			t.Errorf("short config-like %q should be ignored; got mismatched: %v", m.word(), mismatched)
@@ -155,8 +155,8 @@ func TestFindMismatchedVariables_IgnoresShortConfigLike(t *testing.T) {
 
 	// Real config variables with >= 6 letters are still checked.
 	mismatched = findMismatchedVariables("zh_CN",
-		"set color.ui to auto",
-		"set color.UI to auto")
+		originalText("set color.ui to auto"),
+		originalText("set color.UI to auto"))
 	if len(mismatched) == 0 {
 		t.Fatal("expected mismatch for color.ui vs color.UI")
 	}

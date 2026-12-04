@@ -42,12 +42,21 @@ var KeepWordsPattern = regexp.MustCompile(`(` +
 
 // FindKeepWords extracts keep words, including suffixes in quoted blob filters.
 func FindKeepWords(text string) []string {
-	matches := KeepWordsPattern.FindAllStringIndex(text, -1)
+	matches := FindKeepWordRanges(text)
 	words := make([]string, 0, len(matches))
 	for _, match := range matches {
-		words = append(words, keepWord(text, match[0], match[1]))
+		words = append(words, text[match[0]:match[1]])
 	}
 	return words
+}
+
+// FindKeepWordRanges returns the half-open UTF-8 byte range of every match.
+func FindKeepWordRanges(text string) [][]int {
+	matches := KeepWordsPattern.FindAllStringIndex(text, -1)
+	for _, m := range matches {
+		m[1] = m[0] + len(keepWord(text, m[0], m[1]))
+	}
+	return matches
 }
 
 func keepWord(text string, start, end int) string {

@@ -2,7 +2,6 @@ package util
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -39,6 +38,8 @@ type typoFinding struct {
 	rule               string
 	expected, observed string
 	source, target     *typoSpan
+	// Ambiguous legacy set findings retain every candidate for offline review.
+	occurrences []*typoSpan
 }
 
 func (f typoFinding) word() string {
@@ -86,17 +87,13 @@ func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
  * But for bg (Bulgarian) translations, the "<>" around the placeholders
  * are removed, we should turn off this check for bg translations.
  */
-func isCorrectSentenceSegmentation(str, substr string) error {
+func isCorrectSentenceSegmentation(str string, start, end int) error {
 	var (
 		r    rune
 		size int
 	)
-	idx := strings.Index(str, substr)
-	if idx < 0 {
-		return fmt.Errorf("substr %s not in %s", substr, str)
-	}
-	head := str[0:idx]
-	tail := str[idx+len(substr):]
+	head := str[:start]
+	tail := str[end:]
 	if len(head) != 0 {
 		r, size = utf8.DecodeLastRuneInString(head)
 		if size > 1 {
@@ -116,37 +113,29 @@ func isCorrectSentenceSegmentation(str, substr string) error {
 	return nil
 }
 
-// Record the original token spelling only for a unique set member.
-func recordKeepWord(words map[string]string, key, literal string) {
-	if _, exists := words[key]; exists {
-		literal = ""
-	}
-	words[key] = literal
-}
-
-func findMismatchedVariables(locale, src, target string) []typoFinding {
+func findMismatchedVariables(locale string, src, target mappedText) []typoFinding {
 	var (
-		srcMap     = make(map[string]string)
-		targetMap  = make(map[string]string)
+		srcMap     = make(map[string][]*typoSpan)
+		targetMap  = make(map[string][]*typoSpan)
 		mismatched []typoFinding
 	)
 
-	for _, key := range dict.FindKeepWords(src) {
-		literal := key
+	for _, m := range dict.FindKeepWordRanges(src.text) {
+		key := src.text[m[0]:m[1]]
 		if dict.IsShortGitConfigLike(key) {
 			continue
 		}
 		if strings.HasPrefix(key, "${") && strings.HasSuffix(key, "}") {
 			key = "$" + key[2:len(key)-1]
 		}
-		recordKeepWord(srcMap, key, literal)
+		srcMap[key] = append(srcMap[key], src.origin(m[0], m[1]))
 	}
 	hasSource := func(word string) bool {
 		_, ok := srcMap[word]
 		return ok
 	}
-	for _, key := range dict.FindKeepWords(target) {
-		literal := key
+	for _, m := range dict.FindKeepWordRanges(target.text) {
+		key := target.text[m[0]:m[1]]
 		if dict.IsShortGitConfigLike(key) {
 			continue
 		}
@@ -159,7 +148,11 @@ func findMismatchedVariables(locale, src, target string) []typoFinding {
 			// boundary characters for false positive matches.
 			fallthrough
 		default:
-			if err := isCorrectSentenceSegmentation(target, key); err != nil {
+			// Preserve the legacy set-level decision based on the first
+			// spelling, but only attach evidence for complete occurrences.
+			first := strings.Index(target.text, key)
+			if isCorrectSentenceSegmentation(target.text, first, first+len(key)) != nil ||
+				isCorrectSentenceSegmentation(target.text, m[0], m[1]) != nil {
 				continue
 			}
 		}
@@ -167,17 +160,29 @@ func findMismatchedVariables(locale, src, target string) []typoFinding {
 			key = "$" + key[2:len(key)-1]
 		}
 		key = dict.SmudgeKeepWord(locale, key, hasSource)
-		recordKeepWord(targetMap, key, literal)
+		targetMap[key] = append(targetMap[key], target.origin(m[0], m[1]))
 	}
 
-	for key, literal := range srcMap {
+	for key, spans := range srcMap {
 		if _, found := targetMap[key]; !found {
-			mismatched = append(mismatched, typoFinding{rule: "keep-word", expected: key, source: uniqueLiteralSpan(src, literal)})
+			f := typoFinding{rule: "keep-word", expected: key}
+			if len(spans) == 1 {
+				f.source = spans[0]
+			} else {
+				f.occurrences = spans
+			}
+			mismatched = append(mismatched, f)
 		}
 	}
-	for key, literal := range targetMap {
+	for key, spans := range targetMap {
 		if _, found := srcMap[key]; !found {
-			mismatched = append(mismatched, typoFinding{rule: "keep-word", observed: key, target: uniqueLiteralSpan(target, literal)})
+			f := typoFinding{rule: "keep-word", observed: key}
+			if len(spans) == 1 {
+				f.target = spans[0]
+			} else {
+				f.occurrences = spans
+			}
+			mismatched = append(mismatched, f)
 		}
 	}
 	sort.Slice(mismatched, func(i, j int) bool { return mismatched[i].word() < mismatched[j].word() })
@@ -195,60 +200,8 @@ func evaluateTypoForm(form typoForm, checkCase bool) []typoFinding {
 			source: &typoSpan{0, 1}, target: &typoSpan{0, 1}})
 	}
 
-	if smudgeMaps, ok := dict.SmudgeMaps[form.locale]; ok {
-		for _, smudgeMap := range smudgeMaps {
-			if re, ok := smudgeMap.Pattern.(*regexp.Regexp); ok {
-				if smudgeMap.Reverse {
-					msgID = re.ReplaceAllString(msgID, smudgeMap.Replace)
-				} else {
-					msgStr = re.ReplaceAllString(msgStr, smudgeMap.Replace)
-				}
-			} else {
-				if smudgeMap.Reverse {
-					msgID = strings.Replace(
-						msgID,
-						smudgeMap.Pattern.(string),
-						smudgeMap.Replace,
-						-1)
-				} else {
-					msgStr = strings.Replace(
-						msgStr,
-						smudgeMap.Pattern.(string),
-						smudgeMap.Replace,
-						-1)
-				}
-			}
-		}
-	}
-
-	for _, re := range dict.GlobalSkipPatterns {
-		if re.Pattern.MatchString(msgID) {
-			msgID = re.Pattern.ReplaceAllString(msgID, re.Replace)
-		}
-		if re.Pattern.MatchString(msgStr) {
-			msgStr = re.Pattern.ReplaceAllString(msgStr, re.Replace)
-		}
-	}
-
-	for _, finding := range findMismatchedVariables(form.locale, msgID, msgStr) {
-		if form.source != msgID {
-			finding.source = nil
-		}
-		if form.target != msgStr {
-			finding.target = nil
-		}
-		findings = append(findings, finding)
-	}
-	return findings
-}
-
-// Only claim a byte range for a literal extracted by the matcher.
-func uniqueLiteralSpan(original, key string) *typoSpan {
-	if key == "" || strings.Count(original, key) != 1 {
-		return nil
-	}
-	start := strings.Index(original, key)
-	return &typoSpan{start, start + len(key)}
+	src, dst := normalizeTypoText(form)
+	return append(findings, findMismatchedVariables(form.locale, src, dst)...)
 }
 
 func renderTypoFindings(form typoForm, findings []typoFinding) []string {

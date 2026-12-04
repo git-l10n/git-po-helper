@@ -139,13 +139,13 @@ func init() {
 		 * several smudge maps as below.
 		 */
 		{
-			Pattern: regexp.MustCompile(`(%%\([^\s\)]+?:([^\s\)]*?=)?).*?\)`),
-			Replace: "$1)",
+			Pattern: regexp.MustCompile(`(%%\([^\s\)]+?:([^\s\)]*?=)?).*?(\))`),
+			Replace: "$1$3",
 			Reverse: true,
 		},
 		{
-			Pattern: regexp.MustCompile(`(%%\([^\s\)]+?:([^\s\)]*?=)?).*?\)`),
-			Replace: "$1)",
+			Pattern: regexp.MustCompile(`(%%\([^\s\)]+?:([^\s\)]*?=)?).*?(\))`),
+			Replace: "$1$3",
 		},
 
 		/*
