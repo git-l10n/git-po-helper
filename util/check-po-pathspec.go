@@ -17,7 +17,9 @@ func init() {
 // each operand with its command and options, including repeated examples.
 var restoreSelectorRE = regexp.MustCompile(`\bgit[ \t]+restore\b((?:[ \t]+--[A-Za-z0-9=-]+)*)(?:[ \t]+([:/.\pL\pM\pN_-]+))?`)
 var magicKeywordRE = regexp.MustCompile(`\bpathspec magic '([a-z]+)'`)
-var magicWordRE = regexp.MustCompile(`[\pL\pM\pN_-]+`)
+
+// An ASCII keyword may directly adjoin translated text in unspaced scripts.
+var preservedPrefixRE = regexp.MustCompile(`(^|[^A-Za-z0-9_-])prefix([^A-Za-z0-9_-]|$)`)
 var quotedMagicWordRE = regexp.MustCompile(`(['"\x60「『«»“„”‘‚’])[\p{Zs}]*([\pL\pM\pN_-]+)[\p{Zs}]*(['"\x60」』«»“”‘’])`)
 
 func restoreSelectors(text string, source bool) ([]typoExample, []typoSpan) {
@@ -71,16 +73,19 @@ func pathspecFields(form typoForm) []typoField {
 		return fields
 	}
 	words := quotedMagicWordRE.FindAllStringSubmatchIndex(form.target, 2)
+	if len(words) == 0 && form.target != "" &&
+		!strings.ContainsAny(form.target, "'\"`「」『』«»“„”‘‚’") &&
+		!preservedPrefixRE.MatchString(form.target) {
+		// The source names a single literal. Its absence is certain even
+		// when there is no quoted target field to use as a replacement.
+		return append(fields, typoField{rule: "pathspec", source: &typoSpan{m[2], m[3]}, missing: true})
+	}
 	if len(words) == 1 {
 		w := words[0]
 		// Translators may quote a different word while retaining the
 		// literal elsewhere. In that case the quote cannot prove a typo.
-		if form.target[w[4]:w[5]] != "prefix" {
-			for _, word := range magicWordRE.FindAllString(form.target, -1) {
-				if word == "prefix" {
-					return fields
-				}
-			}
+		if form.target[w[4]:w[5]] != "prefix" && preservedPrefixRE.MatchString(form.target) {
+			return fields
 		}
 		open, _ := utf8.DecodeRuneInString(form.target[w[2]:w[3]])
 		close, _ := utf8.DecodeRuneInString(form.target[w[6]:w[7]])
