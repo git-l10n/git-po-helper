@@ -92,9 +92,11 @@ Compile `git-po-helper` using the following commands:
 ```
 $ git clone https://github.com/git-l10n/git-po-helper.git
 $ cd git-po-helper
-$ make
+$ make build
 $ make test
 ```
+
+Run `make` to list the available targets.
 
 The build embeds a version via `VERSION-GEN`, in this order:
 

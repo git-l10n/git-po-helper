@@ -46,7 +46,7 @@ jobs:
         run: |
           export GO111MODULE=on
           go version
-          make
+          make build
 
       - name: Install test prerequisites
         run: test/install-prereq.sh
@@ -93,7 +93,7 @@ jobs:
         run: |
           export GO111MODULE=on
           go version
-          make
+          make build
 
       - name: Install test prerequisites
         run: test/install-prereq.sh

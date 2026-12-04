@@ -63,7 +63,7 @@ git clone https://github.com/git-l10n/git-po-helper.git
 cd git-po-helper
 
 # Build the project
-make
+make build
 
 # Run tests (including unit tests and integration tests)
 make test
@@ -88,7 +88,8 @@ cp git-po-helper /usr/local/bin/
 
 ### Main Makefile Targets
 
-- `make` or `make all` - Build the `git-po-helper` binary
+- `make` or `make help` - List available targets
+- `make build` or `make all` - Build the `git-po-helper` binary
 - `make test` - Run the complete test suite (including lint, unit
   tests, and integration tests)
 - `make ut` - Run unit tests only
