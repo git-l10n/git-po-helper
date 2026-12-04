@@ -23,6 +23,10 @@
  INFO [sv.po]
  INFO [sv.po] entry 1@L22 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
 ❌ msgid/msgstr pattern check
+ ERROR [sv.po] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
+ ERROR [sv.po] >> msgid: synonym for --dirstat=files,param1,param2...
+ ERROR [sv.po] >> msgstr: synonym för --dirstat=filer,param1,param2...
+ ERROR [sv.po]
  ERROR [sv.po] mismatched patterns: refs/{heads,tags}/-prefix
  ERROR [sv.po] >> msgid: The destination you provided is not a full refname (i.e.,
  ERROR [sv.po] starting with "refs/"). We tried to guess what you meant by:

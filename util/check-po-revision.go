@@ -165,3 +165,30 @@ func revisionFields(form typoForm) []typoField {
 	}
 	return fields
 }
+
+var remoteHeadLeafRE = regexp.MustCompile(`%(?:[1-9][0-9]*\$)?s/(?i:(head))\b`)
+
+func remoteHeadLeafFields(form typoForm) []typoField {
+	if !strings.Contains(form.source, "/HEAD") {
+		return nil
+	}
+	a, b := remoteHeadLeafRE.FindAllStringSubmatchIndex(form.source, -1), remoteHeadLeafRE.FindAllStringSubmatchIndex(form.target, -1)
+	if len(a) != 1 || len(b) != 1 {
+		return nil
+	}
+	x, y := a[0], b[0]
+	for _, v := range []struct {
+		text string
+		m    []int
+	}{{form.source, x}, {form.target, y}} {
+		open, _ := utf8.DecodeLastRuneInString(v.text[:v.m[0]])
+		close, _ := utf8.DecodeRuneInString(v.text[v.m[1]:])
+		if !commandQuotePair(open, close) {
+			return nil
+		}
+	}
+	if form.source[x[2]:x[3]] != "HEAD" {
+		return nil
+	}
+	return []typoField{{rule: "remote HEAD", source: &typoSpan{x[2], x[3]}, target: &typoSpan{y[2], y[3]}}}
+}

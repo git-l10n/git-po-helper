@@ -31,12 +31,14 @@ func fixedPathExamples(text string, source bool, locale string) ([]typoExample, 
 		rest := text[m[1]:]
 		next, _ := utf8.DecodeRuneInString(rest)
 		if !source && (rest == "" || unicode.IsSpace(next)) {
-			const filename = ".gitattributes"
-			if strings.HasPrefix(path, filename) && dict.LiteralSuffixes[locale][path[len(filename):]] {
-				path = filename
+			for _, filename := range []string{".gitattributes", ".git/shallow"} {
+				if strings.HasPrefix(path, filename) && dict.LiteralSuffixes[locale][path[len(filename):]] {
+					path = filename
+					break
+				}
 			}
 		}
-		if source && path != ".gitattributes" && path != ".git/objects/info/alternates" && path != ".git/" {
+		if source && path != ".gitattributes" && path != ".git/objects/info/alternates" && path != ".git/" && path != ".git/shallow" {
 			continue
 		}
 		end := strings.TrimPrefix(text[m[1]:], ".")

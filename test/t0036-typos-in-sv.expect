@@ -35,6 +35,10 @@
  WARNING [sv.po] >> msgid: --name-only, --name-status, --check and -s are mutually exclusive
  WARNING [sv.po] >> msgstr: --name-only, --name-status, -check och -s är ömsesidigt uteslutande
  WARNING [sv.po]
+ WARNING [sv.po] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
+ WARNING [sv.po] >> msgid: synonym for --dirstat=files,param1,param2...
+ WARNING [sv.po] >> msgstr: synonym för --dirstat=filer,param1,param2...
+ WARNING [sv.po]
  WARNING [sv.po] mismatched patterns: git fetch-pack, git fetch-patch
  WARNING [sv.po] >> msgid: git fetch-pack: fetch failed.
  WARNING [sv.po] >> msgstr: git fetch-patch: hämtning misslyckades.
