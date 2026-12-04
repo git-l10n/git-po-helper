@@ -26,6 +26,7 @@ func TestFunctionFields(t *testing.T) {
 	}{
 		{"parse_one_signature() returned unknown hash algo", "échec de parse_one_signature", "()", ""},
 		{"failed in parse_one_signature()", "échec de parse_one_signature(", "()", "("},
+		{"failed in parse_one_signature()", "échec de parse_one_signature (", "()", "("},
 		{"failed in parse_one_signature()", "échec de parse_one_signature(arg)", "", ""},
 		{"parse_one_signature() failed", "échec de parse_une_signature()", "parse_one_signature", "parse_une_signature"},
 		{"failed utime() on %s", "échec de utimes() sur %s", "utime", "utimes"},

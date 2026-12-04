@@ -33,12 +33,19 @@ func functionExamples(text string, sourceNames map[string]bool) ([]typoExample, 
 			parens = "()"
 		} else if !sourceNames[name] {
 			continue
-		} else if text[open:] == "(" {
-			parens = "("
 		} else if open < len(text) && text[open] == '(' {
-			// The original name survives, but this could be a call with
-			// arguments. Avoid attributing a missing pair to this token.
-			continue
+			line := strings.SplitN(text[open:], "\n", 2)[0]
+			close := strings.IndexByte(line, ')')
+			switch {
+			case close >= 0 && strings.Trim(line[1:close], " \t") == "":
+				parens = line[:close+1]
+			case text[open:] == "(" || open == end && close < 0:
+				parens = "("
+			case open == end && close > 1 && functionWordRE.FindString(line[1:close]) == line[1:close]:
+				parens = line[:close+1]
+			default:
+				continue
+			}
 		}
 		examples = append(examples, typoExample{kind: "function", tokens: []string{name, parens},
 			anchors: []string{name, parens}})
@@ -78,11 +85,14 @@ func functionFields(form typoForm) []typoField {
 			continue
 		}
 		s, d := &calls[i], &translated[pair.target]
-		if d.parens.start == d.parens.end && !literalFunctionCall(form.source, *s) {
+		parens := form.target[d.parens.start:d.parens.end]
+		emptyCall := strings.HasPrefix(parens, "(") && strings.HasSuffix(parens, ")") &&
+			strings.Trim(parens[1:len(parens)-1], " \t") == ""
+		if !emptyCall && !(parens == "(" && d.parens.end == len(form.target)) && !literalFunctionCall(form.source, *s) {
 			continue
 		}
 		fields = append(fields, typoField{rule: "function-name", source: &s.name, target: &d.name})
-		field := typoField{rule: "function-parens", source: &s.parens}
+		field := typoField{rule: "function-parens", source: &s.parens, equivalent: emptyCall}
 		if d.parens.start == d.parens.end {
 			field.missing = true
 		} else {

@@ -9,6 +9,7 @@ func TestAuditedLiteralRegressions(t *testing.T) {
 	const pipe = "git log --pretty=short | git shortlog [<options>]"
 	const merge = "git merge-base [-a | --all] <commit> <commit>..."
 	const revision = "git range-diff [<options>] <old-tip>...<new-tip>"
+	const call = "parse_one_signature() returned unknown hash algo"
 	for _, tc := range []struct{ locale, src, dst, finding string }{
 		{"sv", revision, "git range-diff [<flaggor>] <gammal-bas>..<ny-ända>", "revision range separator"},
 		{"sv", revision, "git range-diff [<flaggor>] <gammal-bas>...<ny-ända>", ""},
@@ -18,6 +19,9 @@ func TestAuditedLiteralRegressions(t *testing.T) {
 		{"zh_TW", pipe, "git log --pretty=short|git shortlog [<選項>]", ""},
 		{"zh_TW", merge, "git merge-base [-a | --all] <提交>...", "required command operand"},
 		{"zh_TW", merge, "git merge-base [-a | --all] <提交> <提交>…", ""},
+		{"zh_TW", call, "parse_one_signature( 回傳了未知的雜湊演算法", "function-parens"},
+		{"zh_TW", call, "parse_one_signature(x) 回傳了未知的雜湊演算法", "function-parens"},
+		{"zh_TW", call, "parse_one_signature ( ) 回傳了未知的雜湊演算法", ""},
 	} {
 		msgs, ok := checkTyposInPoEntry(tc.locale, tc.src, tc.dst)
 		if ok != (tc.finding == "") || !ok && !strings.Contains(strings.Join(msgs, "\n"), tc.finding) {

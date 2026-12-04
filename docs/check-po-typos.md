@@ -39,7 +39,7 @@ enough evidence. The following checks run through both `check-po` and
 | Dynamic configuration keys | Fixed segments and the identity of the printf argument in keys such as `remote.%s.followRemoteHEAD`. | Use positional arguments when rearranging an example while preserving which argument fills the subsection. |
 | Refspecs | The colon in paired mappings such as `git push %s HEAD:%s`. | Reorder intact examples and localize dynamic destination names. |
 | Standalone Git command synopses | The separator in the two-tip `git range-diff` form, the pipe between two identifiable Git commands, and the leading required operand in a repeated pair such as `<commit> <commit>...`. | Localize operand names and bracketed options, adjust whitespace around a pipe, or use a typographic ellipsis for operand repetition. The three dots *between* revision endpoints are literal. |
-| Function calls | The identifier in a paired call and empty parentheses when the source shows a standalone call, a backticked call, or a diagnostic such as `parse_one_signature() returned`. | Insert horizontal whitespace before the parentheses or refer to a function by name in explanatory prose. |
+| Function calls | The identifier in a paired call and empty parentheses when the source shows a standalone call, a backticked call, or a diagnostic such as `parse_one_signature() returned`. | Insert horizontal whitespace before or inside the empty parentheses or refer to a function by name in explanatory prose. |
 
 The evaluation uses Git **v2.56.0** (commit
 `a018953688f1b10bddf91bff8747068f5f4746a4`), its tracked translations
@@ -55,8 +55,9 @@ offline rule because two Bulgarian mutations produce overlapping findings.
 A follow-up check against v2.56.0 found a Swedish usage line that
 translated `<old-tip>...<new-tip>` as `<gammal-bas>..<ny-ända>`. The
 range separator is now checked. Regression cases also cover a pipe
-changed to `&&` or omitted and a required operand lost from the
-`git merge-base` synopsis. The synopsis rules require a complete,
+changed to `&&` or omitted, a required operand lost from the
+`git merge-base` synopsis, and an unclosed `parse_one_signature(` before
+translated diagnostic text. The synopsis rules require a complete,
 recognizable command form. Shell operators embedded in prose or nested
 expressions require separate evidence.
 
