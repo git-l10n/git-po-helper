@@ -59,7 +59,7 @@ func FindKeepWordRanges(text string) [][]int {
 	return matches
 }
 
-var nextListOption = regexp.MustCompile(`^[[:space:]]+--(\[[a-z-]+\])?[a-zA-Z0-9]`)
+var nextListOption = regexp.MustCompile("^[[:space:]]+['\"`]?" + `--(\[[a-z-]+\])?[a-zA-Z0-9]`)
 
 func keepWord(text string, start, end int) string {
 	key := text[start:end]

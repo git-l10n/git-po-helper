@@ -18,6 +18,13 @@ func TestOptionListPunctuation(t *testing.T) {
 	if msgs, ok := checkTyposInPoEntry("zh_TW", source, target); !ok {
 		t.Fatalf("localized list separator: %v", msgs)
 	}
+	bg := "множество стойности не може да се заменят с една.\n    За да променѝте „%s“, ползвайте  --value=РЕГУЛЯРЕН_ИЗРАЗ, „--append“ или „--all“."
+	if msgs, ok := checkTyposInPoEntry("bg", source, bg); !ok {
+		t.Fatalf("quoted option after localized metavar: %v", msgs)
+	}
+	if _, ok := checkTyposInPoEntry("bg", source, strings.Replace(bg, "--append", "--apend", 1)); ok {
+		t.Fatal("missed misspelled quoted option")
+	}
 	for _, tc := range []struct{ source, target string }{
 		{source, strings.Replace(target, "--append", "--apend", 1)},
 		{"use --mode=a,b, --all", "使用 --mode=ab、--all"},
