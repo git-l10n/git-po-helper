@@ -52,6 +52,10 @@ func commandEnds(prefix, tail string) bool {
 	// A quoted argument may start here too. Only a delimiter that
 	// closes the quote around the whole command proves it ended.
 	close, _ := utf8.DecodeRuneInString(strings.TrimLeft(end, "\u00a0\u202f"))
+	return commandQuotePair(open, close)
+}
+
+func commandQuotePair(open, close rune) bool {
 	switch open {
 	case '\'', '"', '`', '”', '’':
 		return close == open
