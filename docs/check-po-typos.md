@@ -15,17 +15,40 @@ can still tell readers to substitute their own remote name. A metavar
 such as `<branch>` can be translated while retaining the syntax required
 by the surrounding expression and the locale's conventions.
 
-## What the checker does today
+## Default checks
 
 The pattern check applies to PO files whose project name is Git. It
 skips the header, obsolete entries, and empty translations. For normal
 plural entries it compares the first translation with `msgid` and
-subsequent translations with `msgid_plural`. The checker compares
-**sets** of extracted tokens after normalization, so it accepts changes
-in order and can miss a change in the number of occurrences or a swap
-of arguments between two command examples in the same message.
+subsequent translations with `msgid_plural`. The checker pairs source
+and translated examples and compares the fields for which a rule has
+enough evidence. The following checks run through both `check-po` and
+`check-commits` under the selected report mode.
 
-| Category | Current coverage and limits |
+| Context | Compared fields | Accepted variation |
+| --- | --- | --- |
+| Inline configuration and `git config` commands | The key and its literal value in supported assignments and command forms, including `checkout.defaultRemote=origin` and `git config pull.ff only`. | Reorder intact examples or translate the surrounding mention of an origin. |
+| Long options | The value of `--show-current-patch`, `--recurse-submodules`, and supported blob filters. | Translate a limit metavar according to locale conventions. A fixed limit such as `10` retains its value. |
+| Pathspecs | Root selector `:/` in a restore example and the magic keyword in `pathspec magic 'prefix'`. | Translate ordinary prose containing “prefix” and change quotation style. |
+| Git paths and transports | Known filenames and fixed path components, including `.gitattributes` and `.git/objects/info/alternates`, and transport schemes such as `git://`. | Translate a directory metavar, example host or repository name. |
+| Interactive rebase help | Short aliases and instruction names in the table, including `p, pick`. | Translate operands and descriptions or move whole rows. |
+| Environment and shell variables | Documented names and simple expansion boundaries. | `$name` and `${name}` may be equivalent on their own. Removing braces from `${name}suffix` changes the expanded name. |
+
+The seven other rule families have offline tests and individual qualification
+reports. They cover dynamic configuration keys, command paths and actions,
+short options and separators, refs and revisions, refspecs, Git format
+atoms, and function calls. Their review records identify unresolved
+attribution or interpretation. The [integrated evaluation](../test/typo-eval/reviews/combined.md)
+gives the release decisions and links to all fifteen reports.
+
+### Underlying token checks
+
+The original matcher compares sets of normalized tokens and also runs on
+fields that a contextual rule cannot confidently claim. Its standalone
+coverage is summarized below. A token-set match can miss an argument swap
+or a change in occurrence count.
+
+| Category | Token coverage and limits |
 | --- | --- |
 | Git configuration keys | Dotted sequences of ASCII letters, such as `color.ui`, `pull.ff`, and `checkout.defaultRemote`. The comparison is case-sensitive. Candidates with fewer than six letters are ignored to avoid abbreviations such as `p.e.`. Values after `=` or a space are not tied to the key. Subsections containing punctuation, numbers, or placeholders can be matched only in fragments. |
 | Shell variables | `$PATH`, `$branch`, and forms such as `${branch}`. The two spellings are normalized to the same token. The check does not parse shell expansions or enforce where each variable appears. |
@@ -46,7 +69,7 @@ The rules and comparison are implemented in
 [`dict/smudge.go`](../dict/smudge.go), and
 [`util/check-po-typos.go`](../util/check-po-typos.go).
 
-## Gaps observed in the Git template
+## Gaps recorded before the refactor
 
 The examples below come from Git's translation template, `po/git.pot`, which
 contained 6,552 non-header source entries when inspected. The source
@@ -55,8 +78,8 @@ before selecting the examples. To verify each mutation, a temporary
 Git-project `fr.po` contained the original `msgid` and a copy as
 `msgstr` with only the indicated literal changed. The check was run as
 `git-po-helper --pot-file=no check-po --no-check-filter --report-typos=error <path-to-fr.po>`.
-These probes document coverage for the selected cases, rather than
-measuring error rates across the full catalog.
+The table records the original checker's results. The default checks
+above and the linked evaluation describe which gaps have since closed.
 
 | Source example | Mutation and result | Candidate rule |
 | --- | --- | --- |
@@ -89,13 +112,12 @@ measuring error rates across the full catalog.
   locale exceptions local, and leave placeholder positions and types to
   format validation when that is the relevant check.
 
-## Proposed refactor: compare literals in context
+## Comparing literals in context
 
 A successful translation can change every word around a command and move
 the command to another sentence. It should still give the reader the same
-command to run. The proposed checker would derive expectations from each
-source entry and compare the relationships between literals in the
-translation. The design below is a proposal for implementation.
+command to run. The rule families derive expectations from each source
+entry and compare the relationships between literals in the translation.
 
 ### Derive expectations from the source
 
@@ -118,8 +140,9 @@ translation. The design below is a proposal for implementation.
    `git appliquer --show-current-patch=diff`.
 4. Pair exact examples first, consuming each match once. For the
    remaining examples, compare those sharing an anchor and report a
-   substitution only when the pairing is unambiguous. Otherwise report
-   the missing required literal and retain the source excerpt. Compare
+   substitution only when the pairing is unambiguous. Report a missing
+   field when its absence is established. Ambiguous counterparts retain
+   the token checks on both sides. Compare
    occurrence counts within copyable commands. In running prose,
    repetition alone is weak evidence because translators can paraphrase.
 
@@ -130,7 +153,7 @@ examples passes. Pairing by line number would reject that valid edit.
 
 ### Rules and their boundaries
 
-| Context | Checks to add | Legitimate variation to exercise |
+| Context | Rule design | Legitimate variation to exercise |
 | --- | --- | --- |
 | Commands and usage | Recognize Git command paths and actions, short and long options, option arguments, and the standalone `--` separator. Give a command-specific rule ownership of structured values such as `blob:limit=<n>`. | Translate metavars, surrounding instructions, and usage labels. Recognize short flags inside command syntax; ordinary hyphenated prose supplies little evidence. |
 | Configuration | Parse inline assignments and command forms including `git -c key=value` and `git config set key value`. Retain fixed key segments, embedded placeholders, and literal values as related fields. | In `remote.%s.followRemoteHEAD`, preserve the format slot. In a command followed by a shell comment, translate the comment. Scope example names such as `origin` to the assignment. |
@@ -139,23 +162,24 @@ examples passes. Pairing by line number would reject that valid edit.
 | Mini-languages and format fields | Give rebase todo instructions and Git format atoms their own small grammars. Preserve the opcode or atom, delimiters and fixed arguments. Consult PO format flags and leave printf compatibility to the existing format check. | Translate the explanation in `p, pick <commit> = use commit`, metavar names, and prose surrounding format fields. Permit valid positional printf reordering. |
 | Whole-message meaning | Flag for human review a changed quantity, polarity, or association between a command and its explanation when syntax alone cannot establish equivalence. Start with annotated examples before enabling such rules. | Localized numbers, idioms, plural forms, and moved clauses require language-specific evidence. A changed word or word order alone cannot establish a mistranslation. |
 
-Use narrow recognition rules with explicit precedence. A config-command
-rule owns its assignment, a format rule can validate a placeholder
-inside that assignment, and the generic dotted-word rule skips the
-already claimed span. Quote marks provide boundaries when paired with
+Each rule claims the source and translated byte ranges of the fields it
+actually compared. A proven omission claims only the source field.
+The underlying matcher tracks normalized words back to the original
+UTF-8 bytes on each side. A legacy finding is suppressed when the
+compared fields explain the same error at every relevant occurrence.
+Uncertain mappings retain the legacy finding for review. Quote marks provide boundaries when paired with
 an identifiable literal. For a bare blob filter followed by a colon,
 retain the existing prose boundary. Apply locale equivalences only to
 the typed slot they describe: Bulgarian `БРОЙ` can fill a source limit
 metavar, while a literal limit of `10` must still compare as `10`.
 
-### Implementation and rollout
+### Rollout and regression checks
 
-- Keep PO traversal and reporting in `util/check-po-typos.go`. Extract
-  the rule evaluation into a function taking the source, translation,
-  locale and relevant PO flags and returning findings. Keep recognizers
-  and locale equivalences with the existing dictionary rules. Return a
-  rule ID, original spans, expected and observed literals, and the
-  enclosing command or key. A diagnostic could then say
+- PO traversal and reporting use `util/check-po-typos.go`. Field rules
+  evaluate the source, translation, locale and relevant PO flags. The
+  grammar recognizers live in `util/` and language-specific equivalences
+  live in `dict/`. Findings identify the rule, original spans, and the
+  expected and observed literals. For example, a diagnostic can say
   `checkout.defaultRemote: expected value "origin", found "origine"`.
 - First wrap the existing set comparison and capture its diagnostics as
   a baseline. Introduce assignment and command rules for the verified
@@ -174,8 +198,8 @@ metavar, while a literal limit of `10` must still compare as `10`.
   separately. Measure missed mutations on a labeled fixture set;
   unchanged English strings alone cannot measure false alarms on
   translations. Preserve each confirmed regression as a test case.
-- Enable deterministic rules through the existing report modes after
-  reviewing their corpus differences. Keep ambiguous or semantic
-  findings in an explicitly requested review mode until evidence
-  supports a stronger default. Track coverage by rule and locale so
-  a gain on one catalog cannot hide regressions on another.
+- Enable each qualified family in a separate commit. Reverting that
+  commit restores its previous default. Offline candidates have their
+  own build tags and reproduction commands in the qualification reports.
+  The [semantic labels](../test/typo-eval/semantic/README.md) are
+  evaluated separately and have no effect on the CLI.
