@@ -1,6 +1,6 @@
 # Function calls
 
-Keep this rule behind the `typo_function` build tag. Removing the
+The initial candidate used the `typo_function` build tag. Removing the
 parentheses from `parse_one_signature()` in a controlled translation
 produces a precise diagnostic. Three Bulgarian messages use quoted
 function names in explanatory prose, and their classification is pending.
@@ -43,6 +43,22 @@ lists template alignment and untranslated entries. Earlier enabled rules
 already changed the fixed ca, ga, pt_PT, tr and zh_TW catalogs relative
 to the pinned baseline.
 
+## Revised candidate
+
+Compare a uniquely paired bare name against call syntax when the source
+puts the call in backticks, presents the call on its own, or starts a
+diagnostic with the call followed by `returned` or `failed`. A prose
+reference to a function can use the name alone. An ambiguous pairing or
+a call with arguments leaves the original checks in charge.
+
+The three injected delimiter removals produce three field-specific
+warnings. The three identifier mutations are detected and all nine valid
+fields pass, including Irish spacing. The three Bulgarian descriptions
+of `parse_pack_objects` and `utime` fall outside the evidenced delimiter
+contexts. They produce no new warning and retain their pending labels.
+All 22 fixed and three reference catalogs have the same output and exit
+code as the default at the candidate revision.
+
 ## Reproduction
 
 Prepare the [frozen snapshot and pinned baseline](inline-config.md#reproduction).
@@ -62,3 +78,13 @@ python3 test/typo-eval/replay.py "$work/snapshot" "$work/function-results" \
 With Go 1.27.4 on darwin/amd64, Git 2.56.1.743.g86e79b2795 and
 msgfmt 1.0, the 25 catalog checks took 13.13 s for the pinned baseline,
 14.48 s for the previous default and 16.73 s for the corrected candidate.
+
+To repeat the revised run, use the same snapshot, set `work/baseline`
+to an untagged build of `d44a640` from the
+[remaining-field baseline](remaining-baseline.md), and repeat the above commands
+with a fresh worktree and output directory. Set the revision before
+creating the worktree:
+
+```sh
+candidate=$(git log --reverse --format=%H -S'func TestFunctionProseFallback(' -- util/check-po-function_test.go | head -1)
+```

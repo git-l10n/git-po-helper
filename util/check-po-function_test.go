@@ -18,7 +18,7 @@ func TestFunctionFields(t *testing.T) {
 		{"failed utime() on %s", "theip ar utime () ar %s", "", ""},
 		{"failed utime() on %s", "theip ar utime (arg) ar %s", "", ""},
 		{"uname() and utime()", "utime() puis uname()", "", ""},
-		{"uname() and utime()", "utime() puis uname", "()", ""},
+		{"`uname()` and `utime()`", "utime() puis uname", "()", ""},
 		{"uname() and utime()", "other() puis another()", "", ""},
 		{"parse_one_signature() failed", "parse_one_signature_extra", "", ""},
 		{"use the function (if available)", "utiliser la fonction", "", ""},
@@ -31,6 +31,21 @@ func TestFunctionFields(t *testing.T) {
 		}
 		if len(got) != 1 || got[0].expected != tc.expected || got[0].observed != tc.observed {
 			t.Errorf("%q -> %q: %+v", tc.src, tc.dst, got)
+		}
+	}
+}
+
+func TestFunctionProseFallback(t *testing.T) {
+	for _, tc := range []struct{ src, dst string }{
+		{"confusion beyond insanity in parse_pack_objects()", "фатална грешка във функцията „parse_pack_objects“"},
+		{"failed utime() on %s", "неуспешно задаване чрез „utime“ на „%s“"},
+		{"failed utime() on '%s'", "неуспешно задаване чрез „utime“ на „%s“"},
+		{"parse_one_signature() is the function to inspect", "voir la fonction parse_one_signature"},
+		{"consult parse_one_signature() for details", "voir parse_one_signature"},
+	} {
+		form := typoForm{source: tc.src, target: tc.dst}
+		if fields := functionFields(form); len(fields) != 0 {
+			t.Errorf("%q: claimed prose fields %+v", tc.src, fields)
 		}
 	}
 }

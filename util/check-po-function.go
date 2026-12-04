@@ -54,6 +54,21 @@ func functionExamples(text string, sourceNames map[string]bool) ([]typoExample, 
 	return examples, calls
 }
 
+// A bare name can be an idiomatic reference to the function in prose.
+// Require a literal code span, standalone call, or a diagnostic in which
+// the call itself reports a result before claiming missing parentheses.
+func literalFunctionCall(text string, call functionCall) bool {
+	before, after := text[:call.name.start], text[call.parens.end:]
+	if strings.HasSuffix(before, "`") && strings.HasPrefix(after, "`") {
+		return true
+	}
+	if strings.TrimSpace(before) != "" {
+		return false
+	}
+	words := strings.Fields(after)
+	return len(words) == 0 || words[0] == "returned" || words[0] == "failed"
+}
+
 func functionFields(form typoForm) []typoField {
 	src, calls := functionExamples(form.source, nil)
 	if len(src) == 0 {
@@ -70,6 +85,9 @@ func functionFields(form typoForm) []typoField {
 			continue
 		}
 		s, d := &calls[i], &translated[pair.target]
+		if d.parens.start == d.parens.end && !literalFunctionCall(form.source, *s) {
+			continue
+		}
 		fields = append(fields, typoField{rule: "function-name", source: &s.name, target: &d.name})
 		field := typoField{rule: "function-parens", source: &s.parens}
 		if d.parens.start == d.parens.end {
