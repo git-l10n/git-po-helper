@@ -291,9 +291,9 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 		reportCheck("Obsolete #~ entries", ok, log.InfoLevel, errs...)
 	}
 
-	// Policy check: git check-attr filter must be a supported driver name (see checkPoFilterFormat).
+	// Apply the Git filter attribute policy to stored location comments.
 	if !flag.NoCheckFilter() {
-		errs, filterOk := checkPoFilterFormat(fileRev, "")
+		errs, filterOk, warnings := checkPoFilterFormat(fileRev, "")
 		filterReportLevel := log.InfoLevel
 
 		ok = filterOk
@@ -310,9 +310,7 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 		}
 		reportCheck("PO filter (.gitattributes)", ok, filterReportLevel, errs...)
 
-		if filterContentWarns := checkPoFilterContent(fileRev, ""); len(filterContentWarns) > 0 {
-			ReportSection("PO filter clean output", true, log.WarnLevel, prompt, filterContentWarns...)
-		}
+		ReportSection("PO filter attribute advice", true, log.WarnLevel, prompt, warnings...)
 	}
 
 	// Check possible typos in a .po file (Git project only).

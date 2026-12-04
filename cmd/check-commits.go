@@ -39,7 +39,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		"way to report file-location issues (none, warn, error)")
 	v.cmd.Flags().Bool("no-check-filter",
 		false,
-		"skip PO .gitattributes filter check and msgcat format comparison")
+		"skip PO filter attribute and Git location comment checks")
 	_ = viper.BindPFlag("check-commits--no-gpg", v.cmd.Flags().Lookup("no-gpg"))
 	_ = viper.BindPFlag("check-commits--force", v.cmd.Flags().Lookup("force"))
 	_ = viper.BindPFlag("check-commits--report-typos", v.cmd.Flags().Lookup("report-typos"))

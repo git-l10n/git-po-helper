@@ -46,23 +46,9 @@ test_expect_success "mismatched shell variables" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 2 translated messages.
 	ℹ️ PO filter (.gitattributes)
-	 INFO [zh_CN.po] No Git `filter` attribute is set for *.po files on this path.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] The filter attribute describes how Git should normalize #: location comments on each
-	 INFO [zh_CN.po] PO entry when you commit. Those comments change often as source files move; committing
-	 INFO [zh_CN.po] their churn produces noisy diffs and inflates the repository.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Setting filter=gettext-no-location or filter=gettext-no-line-number in .gitattributes
-	 INFO [zh_CN.po] tells git-po-helper which location style you intend, so it can flag bad #: lines in
-	 INFO [zh_CN.po] the PO (for example references that still include line numbers).
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Please configure the filter for XX.po, for example:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] .gitattributes: *.po filter=gettext-no-location
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] See:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] https://lore.kernel.org/git/20220504124121.12683-1-worldhello.net@gmail.com/
+	 INFO [zh_CN.po] entry 1@L160 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
+	⚠️ PO filter attribute advice
+	 WARNING [zh_CN.po] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po] mismatched patterns: $command, $res
 	 WARNING [zh_CN.po] >> msgid: exit code $res from $command is < 0 or >= 128
@@ -106,23 +92,9 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 1 translated message.
 	ℹ️ PO filter (.gitattributes)
-	 INFO [zh_CN.po] No Git `filter` attribute is set for *.po files on this path.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] The filter attribute describes how Git should normalize #: location comments on each
-	 INFO [zh_CN.po] PO entry when you commit. Those comments change often as source files move; committing
-	 INFO [zh_CN.po] their churn produces noisy diffs and inflates the repository.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Setting filter=gettext-no-location or filter=gettext-no-line-number in .gitattributes
-	 INFO [zh_CN.po] tells git-po-helper which location style you intend, so it can flag bad #: lines in
-	 INFO [zh_CN.po] the PO (for example references that still include line numbers).
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Please configure the filter for XX.po, for example:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] .gitattributes: *.po filter=gettext-no-location
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] See:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] https://lore.kernel.org/git/20220504124121.12683-1-worldhello.net@gmail.com/
+	 INFO [zh_CN.po] entry 1@L160 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
+	⚠️ PO filter attribute advice
+	 WARNING [zh_CN.po] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 	❌ msgid/msgstr pattern check
 	 ERROR [zh_CN.po] mismatched patterns: $command, $res
 	 ERROR [zh_CN.po] >> msgid: exit code %d from %s is < 0 or >= 128
@@ -187,23 +159,9 @@ test_expect_success "check typos of mismatched constant strings" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 9 translated messages.
 	ℹ️ PO filter (.gitattributes)
-	 INFO [zh_CN.po] No Git `filter` attribute is set for *.po files on this path.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] The filter attribute describes how Git should normalize #: location comments on each
-	 INFO [zh_CN.po] PO entry when you commit. Those comments change often as source files move; committing
-	 INFO [zh_CN.po] their churn produces noisy diffs and inflates the repository.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Setting filter=gettext-no-location or filter=gettext-no-line-number in .gitattributes
-	 INFO [zh_CN.po] tells git-po-helper which location style you intend, so it can flag bad #: lines in
-	 INFO [zh_CN.po] the PO (for example references that still include line numbers).
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Please configure the filter for XX.po, for example:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] .gitattributes: *.po filter=gettext-no-location
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] See:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] https://lore.kernel.org/git/20220504124121.12683-1-worldhello.net@gmail.com/
+	 INFO [zh_CN.po] entry 1@L160 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
+	⚠️ PO filter attribute advice
+	 WARNING [zh_CN.po] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po] mismatched patterns: log.graphColors, log.graphColorss
 	 WARNING [zh_CN.po] >> msgid: ignore invalid color %.*s in log.graphColors
@@ -274,23 +232,9 @@ test_expect_success "check typos of mismatched options" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 3 translated messages.
 	ℹ️ PO filter (.gitattributes)
-	 INFO [zh_CN.po] No Git `filter` attribute is set for *.po files on this path.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] The filter attribute describes how Git should normalize #: location comments on each
-	 INFO [zh_CN.po] PO entry when you commit. Those comments change often as source files move; committing
-	 INFO [zh_CN.po] their churn produces noisy diffs and inflates the repository.
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Setting filter=gettext-no-location or filter=gettext-no-line-number in .gitattributes
-	 INFO [zh_CN.po] tells git-po-helper which location style you intend, so it can flag bad #: lines in
-	 INFO [zh_CN.po] the PO (for example references that still include line numbers).
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] Please configure the filter for XX.po, for example:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] .gitattributes: *.po filter=gettext-no-location
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] See:
-	 INFO [zh_CN.po]
-	 INFO [zh_CN.po] https://lore.kernel.org/git/20220504124121.12683-1-worldhello.net@gmail.com/
+	 INFO [zh_CN.po] entry 1@L160 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
+	⚠️ PO filter attribute advice
+	 WARNING [zh_CN.po] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po] mismatched patterns: --3way
 	 WARNING [zh_CN.po] >> msgid: --reject and --3way cannot be used together.
@@ -329,11 +273,11 @@ test_expect_success "report initial letter case mismatches by severity" '
 	msgstr "Kunde inte lägga till ytterligare attribut"
 	EOF
 
-	git -C workdir $HELPER check-po $POT_NO --report-typos=error po/sv.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_NO --no-check-filter --report-typos=error po/sv.po >out 2>&1 &&
 	! grep "initial letter case mismatch" out &&
-	git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case=false --report-typos=error po/sv.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case=false --report-typos=error po/sv.po >out 2>&1 &&
 	! grep "initial letter case mismatch" out &&
-	git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case --report-typos=none po/sv.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=none po/sv.po >out 2>&1 &&
 	! grep "msgid/msgstr pattern check" out &&
 
 	cat >expect <<-\EOF &&
@@ -342,12 +286,12 @@ test_expect_success "report initial letter case mismatches by severity" '
 	 WARNING [sv.po] >> msgstr: Kunde inte lägga till ytterligare attribut
 	 WARNING [sv.po]
 	EOF
-	git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case --report-typos=warn po/sv.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=warn po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	grep "^ WARNING " actual >diagnostics &&
 	test_cmp expect diagnostics &&
 
-	test_must_fail git -C workdir $HELPER check-po $POT_NO --check-initial-letter-case --report-typos=error po/sv.po >out 2>&1 &&
+	test_must_fail git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=error po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	grep "^ ERROR " actual >diagnostics &&
 	sed "s/^ WARNING / ERROR /" expect >expect-error &&

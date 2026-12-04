@@ -15,12 +15,6 @@ func TestPoFilterStyleSubstrings(t *testing.T) {
 	if !poFilterIsNoLineNumberStyle("my-gettext-no-line-number-filter") {
 		t.Fatal("expected substring match for no-line-number")
 	}
-	if !poFilterIsNoLocationStyle("wrap-no-location-extra") {
-		t.Fatal("expected substring match for no-location")
-	}
-	if poFilterIsNoLocationStyle("gettext-no-line-number") {
-		t.Fatal("standard no-line-number driver name must not match no-location substring")
-	}
 	if poFilterIsNoLineNumberStyle("gettext-no-location") {
 		t.Fatal("standard no-location driver name must not match no-line-number substring")
 	}
@@ -130,7 +124,7 @@ msgstr "Hi"
 	// gettext-no-location disallows any #: line in the PO (injected filter; no .gitattributes).
 	fr := &FileRevision{File: repoPo, Revision: ""}
 	defer fr.Cleanup()
-	errs, ok := checkPoFilterFormat(fr, "gettext-no-location")
+	errs, ok, _ := checkPoFilterFormat(fr, "gettext-no-location")
 	if ok || len(errs) == 0 {
 		t.Fatalf("expected failure for #: under gettext-no-location, ok=%v errs=%v", ok, errs)
 	}
@@ -176,7 +170,7 @@ msgstr ""
 
 	fr := &FileRevision{File: outside, Revision: ""}
 	defer fr.Cleanup()
-	errs, ok := checkPoFilterFormat(fr, "")
+	errs, ok, _ := checkPoFilterFormat(fr, "")
 	if ok || len(errs) == 0 {
 		t.Fatalf("expected failure when path outside repo without repo-relative File, ok=%v errs=%v", ok, errs)
 	}
@@ -216,7 +210,7 @@ func TestCheckPoFilterFormat_invalidRepoAttrPath(t *testing.T) {
 
 	fr := &FileRevision{File: filepath.Join("..", filepath.Base(escapePo)), Revision: ""}
 	defer fr.Cleanup()
-	_, ok := checkPoFilterFormat(fr, "")
+	_, ok, _ := checkPoFilterFormat(fr, "")
 	if ok {
 		t.Fatal("expected failure for attr path escaping repo")
 	}
@@ -302,7 +296,7 @@ msgstr "Hi"
 
 	frOld := &FileRevision{File: "po/test.po", Revision: commitWithFilter}
 	defer frOld.Cleanup()
-	errs, ok := checkPoFilterFormat(frOld, "")
+	errs, ok, _ := checkPoFilterFormat(frOld, "")
 	if ok || len(errs) == 0 {
 		t.Fatalf("expected failure (#: under gettext-no-location at old rev), ok=%v errs=%v", ok, errs)
 	}
@@ -312,125 +306,74 @@ msgstr "Hi"
 
 	frNew := &FileRevision{File: "po/test.po", Revision: commitNoAttr}
 	defer frNew.Cleanup()
-	errs, ok = checkPoFilterFormat(frNew, "")
+	errs, ok, warnings := checkPoFilterFormat(frNew, "")
 	if ok || len(errs) == 0 {
 		t.Fatalf("expected failure (no filter policy) at new rev, ok=%v errs=%v", ok, errs)
 	}
-	if !strings.Contains(strings.Join(errs, "\n"), "No Git `filter` attribute") {
+	if !strings.Contains(strings.Join(warnings, "\n"), "No Git `filter` attribute") {
 		t.Fatalf("expected missing-filter message for rev without .gitattributes: %v", errs)
 	}
 }
-
-func TestCheckPoFilterContent_normalizedMatchesNoWarn(t *testing.T) {
-	poBody := `msgid ""
-msgstr ""
-"Project-Id-Version: Git\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-
-msgid "Hello"
-msgstr "Hi"
-`
-	repoPo := preparePoFilterTestRepo(t, poBody)
-
-	fr := &FileRevision{File: repoPo, Revision: ""}
-	defer fr.Cleanup()
-	if warns := checkPoFilterContent(fr, ""); len(warns) != 0 {
-		t.Fatalf("expected no filter clean warnings, got: %q", strings.Join(warns, "\n"))
-	}
-}
-
-func TestCheckPoFilterContent_mismatchProducesWarn(t *testing.T) {
-	// checkPoFilterContent is skipped when GitHubActionEvent() is non-empty (e.g. make gh-ut sets
-	// GITHUB_ACTIONS=true, or a developer exports GITHUB_EVENT_NAME). Force a local-like env here.
-	// Go 1.16 has no testing.T.Setenv; restore GITHUB_* with LookupEnv and t.Cleanup.
-	prevGA, hadGA := os.LookupEnv("GITHUB_ACTIONS")
-	prevGEN, hadGEN := os.LookupEnv("GITHUB_EVENT_NAME")
-	t.Cleanup(func() {
-		if !hadGA {
-			_ = os.Unsetenv("GITHUB_ACTIONS")
-		} else {
-			_ = os.Setenv("GITHUB_ACTIONS", prevGA)
+func TestCheckPoFilterFormatUsesIndex(t *testing.T) {
+	const header = "msgid \"\"\nmsgstr \"\"\n\n"
+	const body = "msgid \"Hello\"\nmsgstr \"Hi\"\n"
+	const location = "#: main.c:42\n"
+	path := preparePoFilterTestRepo(t, header+body)
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
 		}
-		if !hadGEN {
-			_ = os.Unsetenv("GITHUB_EVENT_NAME")
-		} else {
-			_ = os.Setenv("GITHUB_EVENT_NAME", prevGEN)
+	}
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Env = gitTestEnv()
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, output)
 		}
-	})
-	_ = os.Unsetenv("GITHUB_ACTIONS")
-	_ = os.Unsetenv("GITHUB_EVENT_NAME")
-	oldEv := viper.GetString("github-action-event")
-	viper.Set("github-action-event", "")
-	t.Cleanup(func() { viper.Set("github-action-event", oldEv) })
-
-	poBody := `msgid ""
-msgstr ""
-"Project-Id-Version: Git\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-
-#: main.c:42
-msgid "Hello"
-msgstr "Hi"
-`
-	repoPo := preparePoFilterTestRepo(t, poBody)
-
-	fr := &FileRevision{File: repoPo, Revision: ""}
-	defer fr.Cleanup()
-	warns := checkPoFilterContent(fr, "")
-	joined := strings.Join(warns, "\n")
-	if len(warns) == 0 || !strings.Contains(joined, "does not match") {
-		t.Fatalf("expected mismatch warning, got len=%d: %s", len(warns), joined)
 	}
-}
-
-func TestCheckPoFilterContent_skipsInGitHubActionsEnv(t *testing.T) {
-	// Go 1.16 has no testing.T.Setenv; restore GITHUB_ACTIONS with defer.
-	oldGA := os.Getenv("GITHUB_ACTIONS")
-	defer func() {
-		if oldGA == "" {
-			_ = os.Unsetenv("GITHUB_ACTIONS")
-		} else {
-			_ = os.Setenv("GITHUB_ACTIONS", oldGA)
+	fr := &FileRevision{File: path}
+	write(path, header+location+body)
+	write(".gitattributes", "po/*.po filter=gettext-no-line-number\n")
+	for _, ci := range []string{"", "true"} {
+		setTestEnv(t, "GITHUB_ACTIONS", ci)
+		setTestEnv(t, "GITHUB_EVENT_NAME", "")
+		runGit("config", "filter.gettext-no-location.clean", "touch clean-ran")
+		if errs, ok, warnings := checkPoFilterFormat(fr, ""); !ok || len(warnings) != 0 {
+			t.Fatalf("clean index must pass with CI=%q: %v, %v", ci, errs, warnings)
 		}
-	}()
-	if err := os.Setenv("GITHUB_ACTIONS", "true"); err != nil {
-		t.Fatal(err)
+		if _, err := os.Stat("clean-ran"); !os.IsNotExist(err) {
+			t.Fatalf("clean driver ran or marker could not be checked: %v", err)
+		}
 	}
-
-	poBody := `msgid ""
-msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
-
-#: x.c:1
-msgid "Hello"
-msgstr "Hi"
-`
-	repoPo := preparePoFilterTestRepo(t, poBody)
-
-	fr := &FileRevision{File: repoPo, Revision: ""}
-	defer fr.Cleanup()
-	if w := checkPoFilterContent(fr, ""); len(w) != 0 {
-		t.Fatalf("expected skip in GITHUB_ACTIONS, got: %q", strings.Join(w, "\n"))
+	runGit("config", "--unset", "filter.gettext-no-location.clean")
+	write(path, header+"#: main.c\n"+body)
+	runGit("add", "--", "po/test.po")
+	write(path, header+body)
+	if errs, ok, _ := checkPoFilterFormat(fr, ""); ok || !strings.Contains(strings.Join(errs, "\n"), "location comment not allowed") {
+		t.Fatalf("staged no-location policy must reject staged comment: %v", errs)
 	}
-}
-
-func TestCheckPoFilterContent_skipsWithGithubActionEventViper(t *testing.T) {
-	viper.Set("github-action-event", "push")
-	defer viper.Set("github-action-event", "")
-
-	poBody := `msgid ""
-msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
-
-#: x.c:1
-msgid "Hello"
-msgstr "Hi"
-`
-	repoPo := preparePoFilterTestRepo(t, poBody)
-
-	fr := &FileRevision{File: repoPo, Revision: ""}
-	defer fr.Cleanup()
-	if w := checkPoFilterContent(fr, ""); len(w) != 0 {
-		t.Fatalf("expected skip with github-action-event, got: %q", strings.Join(w, "\n"))
+	runGit("add", "--", ".gitattributes")
+	if errs, ok, _ := checkPoFilterFormat(fr, ""); !ok {
+		t.Fatalf("staged no-line-number policy must accept file-only comment: %v", errs)
+	}
+	write(path, header+location+body)
+	runGit("add", "--", "po/test.po")
+	if errs, ok, _ := checkPoFilterFormat(fr, ""); ok {
+		t.Fatalf("staged line number must fail: %v", errs)
+	}
+	runGit("rm", "--cached", "--", ".gitattributes", "po/test.po")
+	if errs, ok, warnings := checkPoFilterFormat(fr, ""); !ok || len(warnings) != 2 {
+		t.Fatalf("missing filter and index entry should warn: %v, %v", errs, warnings)
+	}
+	runGit("add", "--", "po/test.po")
+	if errs, ok, warnings := checkPoFilterFormat(fr, ""); ok || len(warnings) != 1 {
+		t.Fatalf("missing staged filter must still enforce default policy: %v, %v", errs, warnings)
+	}
+	write(path, header+body)
+	runGit("add", "--", "po/test.po")
+	if errs, ok, warnings := checkPoFilterFormat(fr, ""); !ok || len(warnings) != 1 {
+		t.Fatalf("missing filter alone must not fail: %v, %v", errs, warnings)
 	}
 }

@@ -35,7 +35,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 		"way to report file-location issues (none, warn, error)")
 	v.cmd.Flags().Bool("no-check-filter",
 		false,
-		"skip PO .gitattributes filter check and msgcat format comparison")
+		"skip PO filter attribute and Git location comment checks")
 	_ = viper.BindPFlag("check-po--core", v.cmd.Flags().Lookup("core"))
 	_ = viper.BindPFlag("check-po--report-typos", v.cmd.Flags().Lookup("report-typos"))
 	_ = viper.BindPFlag("check-po--check-initial-letter-case", v.cmd.Flags().Lookup("check-initial-letter-case"))

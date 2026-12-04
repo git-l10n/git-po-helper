@@ -1,25 +1,9 @@
 ℹ️ Syntax check with msgfmt
  INFO [ko.po] 3608 translated messages.
 ℹ️ PO filter (.gitattributes)
- INFO [ko.po] No Git `filter` attribute is set for *.po files on this path.
- INFO [ko.po]
- INFO [ko.po] The filter attribute describes how Git should normalize #: location comments on each
- INFO [ko.po] PO entry when you commit. Those comments change often as source files move; committing
- INFO [ko.po] their churn produces noisy diffs and inflates the repository.
- INFO [ko.po]
- INFO [ko.po] Setting filter=gettext-no-location or filter=gettext-no-line-number in .gitattributes
- INFO [ko.po] tells git-po-helper which location style you intend, so it can flag bad #: lines in
- INFO [ko.po] the PO (for example references that still include line numbers).
- INFO [ko.po]
- INFO [ko.po] Please configure the filter for XX.po, for example:
- INFO [ko.po]
- INFO [ko.po] .gitattributes: *.po filter=gettext-no-location
- INFO [ko.po]
- INFO [ko.po] See:
- INFO [ko.po]
- INFO [ko.po] https://lore.kernel.org/git/20220504124121.12683-1-worldhello.net@gmail.com/
- INFO [ko.po]
  INFO [ko.po] entry 1@L81 (msgid "%shint: %.*s%s\\n"): location comment not allowed with gettext-no-location (use --no-location): "#: advice.c:92"
+⚠️ PO filter attribute advice
+ WARNING [ko.po] No Git `filter` attribute is set for po/ko.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 ❌ msgid/msgstr pattern check
  ERROR [ko.po] mismatched patterns: refs/heads
  ERROR [ko.po] >> msgid: HEAD not found below refs/heads!

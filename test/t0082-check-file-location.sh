@@ -19,14 +19,16 @@ test_expect_success "setup" '
 test_expect_success "zh_CN.po: has file-locations (--report-file-location=error)" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		--report-file-locations=error po/zh_CN.po >out 2>&1 &&
-	test_grep "inflates the repository" out &&
+	test_grep "No Git .*filter.* attribute" out &&
+	test_grep "location comment not allowed" out &&
 	test_grep "mismatched patterns" out
 '
 
 test_expect_success "zh_CN.po: has file-locations (no --report-file-location option)" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
-	test_grep "inflates the repository" out &&
+	test_grep "No Git .*filter.* attribute" out &&
+	test_grep "location comment not allowed" out &&
 	test_grep "mismatched patterns" out
 '
 
@@ -56,7 +58,8 @@ test_expect_success "zh_CN.po: remove locations" '
 		cd workdir &&
 		echo "po/*.po filter=gettext-no-line-number" >>.gitattributes &&
 		msgcat --add-location=file po/zh_CN.po -o po/zh_CN.poX &&
-		mv po/zh_CN.poX po/zh_CN.po
+		mv po/zh_CN.poX po/zh_CN.po &&
+		git add .gitattributes po/zh_CN.po
 	) &&
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
@@ -69,7 +72,8 @@ test_expect_success "zh_CN.po: remove both files and locations" '
 		cd workdir &&
 		echo "po/*.po filter=gettext-no-location" >.gitattributes &&
 		msgcat --no-location po/zh_CN.po -o po/zh_CN.poX &&
-		mv po/zh_CN.poX po/zh_CN.po
+		mv po/zh_CN.poX po/zh_CN.po &&
+		git add .gitattributes po/zh_CN.po
 	) &&
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		po/zh_CN.po >out 2>&1 &&

@@ -85,6 +85,19 @@ Additional prerequisites needed by `git-po-helper`:
 * gpg, which is used to verify commit with gpg signature.
 
 
+### PO filter and location checks
+
+`check-po` reads the filter attribute and PO location comments from the Git
+index. Stage the PO and any intended `.gitattributes` changes before checking
+them. `check-commits` reads both from each checked commit. The same policy
+applies locally and in GitHub Actions.
+
+`gettext-no-location` requires PO entries without `#:` location comments.
+`gettext-no-line-number` allows file references without line numbers. A
+missing filter produces a warning and uses the `gettext-no-location` policy.
+`--no-check-filter` skips this check. The checker reads the stored PO bytes
+directly.
+
 ## Build and install git-po-helper
 
 Compile `git-po-helper` using the following commands:
