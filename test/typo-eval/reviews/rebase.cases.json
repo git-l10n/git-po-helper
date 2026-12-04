@@ -1,0 +1,416 @@
+[
+  {
+    "id": "bg-pick-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "pick/action",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "p, pick",
+    "target_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pik\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation."
+  },
+  {
+    "id": "bg-pick-error",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "pick/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "p, pik",
+    "target_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pik\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "replacement": "\\nКоманди:\\n p, pik ПОДАВАНЕ   — прилагане на подаването\\n r, reword ПОДАВАНЕ — прилагане на подаването, но промяна на съобщението му\\n e, edit ПОДАВАНЕ   — прилагане на подаването и спиране при него за още промѐни\\n s, squash ПОДАВАНЕ — вкарване на подаването в предходното му\\n f, fixup [-C|-c] ПОДАВАНЕ\\n                    — вкарване на подаването в предходното му, без смяна на\\n                      съобщението.  С „-C“ се използва само съобщението на\\n                      настоящото, а с „-c“ освен това се отваря редакторът\\n x, exec ПОДАВАНЕ   — изпълнение на команда към обвивката: останалата част на\\n                      реда\\n b, break           — спиране (може да продължите пребазирането с командата\\n                      „git rebase --continue“)\\n d, drop ПОДАВАНЕ   — прескачане на подаването\\n l, label ЕТИКЕТ    — задаване на етикет на указаното от HEAD\\n t, reset ЕТИКЕТ    — зануляване на HEAD към ЕТИКЕТа\\n m, merge [-C ПОДАВАНЕ|-c ПОДАВАНЕ] ЕТИКЕТ [# ЕДИН_РЕД]\\n                    — създаване на подаване със сливане със съобщението от\\n                      първоначалното подаване (или съобщението от ЕДИН_РЕД,\\n                      ако не е зададено подаване със сливане.  С опцията\\n                      „-c ПОДАВАНЕ“, може да смените съобщението\\nu, update-ref УКАЗАТЕЛ\\n                    — проследяване на заместител на УКАЗАТЕЛя, който трябва\\n                      да се обнови до това положение в новите подавания.\\n                      УКАЗАТЕЛят се обновява в края на пребазирането\\n\\n\\nМоже да променяте последователността на редовете — те се изпълняват\\nпоследователно отгоре-надолу.\\n"
+  },
+  {
+    "id": "bg-r-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-alias",
+    "field": "reword/alias",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "r, reword",
+    "target_diagnostics": [
+      "rebase-alias: expected \"r\", found \"z\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation."
+  },
+  {
+    "id": "bg-r-error",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-alias",
+    "field": "reword/alias",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "z, reword",
+    "target_diagnostics": [
+      "rebase-alias: expected \"r\", found \"z\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "replacement": "\\nКоманди:\\n p, pick ПОДАВАНЕ   — прилагане на подаването\\n z, reword ПОДАВАНЕ — прилагане на подаването, но промяна на съобщението му\\n e, edit ПОДАВАНЕ   — прилагане на подаването и спиране при него за още промѐни\\n s, squash ПОДАВАНЕ — вкарване на подаването в предходното му\\n f, fixup [-C|-c] ПОДАВАНЕ\\n                    — вкарване на подаването в предходното му, без смяна на\\n                      съобщението.  С „-C“ се използва само съобщението на\\n                      настоящото, а с „-c“ освен това се отваря редакторът\\n x, exec ПОДАВАНЕ   — изпълнение на команда към обвивката: останалата част на\\n                      реда\\n b, break           — спиране (може да продължите пребазирането с командата\\n                      „git rebase --continue“)\\n d, drop ПОДАВАНЕ   — прескачане на подаването\\n l, label ЕТИКЕТ    — задаване на етикет на указаното от HEAD\\n t, reset ЕТИКЕТ    — зануляване на HEAD към ЕТИКЕТа\\n m, merge [-C ПОДАВАНЕ|-c ПОДАВАНЕ] ЕТИКЕТ [# ЕДИН_РЕД]\\n                    — създаване на подаване със сливане със съобщението от\\n                      първоначалното подаване (или съобщението от ЕДИН_РЕД,\\n                      ако не е зададено подаване със сливане.  С опцията\\n                      „-c ПОДАВАНЕ“, може да смените съобщението\\nu, update-ref УКАЗАТЕЛ\\n                    — проследяване на заместител на УКАЗАТЕЛя, който трябва\\n                      да се обнови до това положение в новите подавания.\\n                      УКАЗАТЕЛят се обновява в края на пребазирането\\n\\n\\nМоже да променяте последователността на редовете — те се изпълняват\\nпоследователно отгоре-надолу.\\n"
+  },
+  {
+    "id": "fr-pick-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "pick/action",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "p, pick",
+    "target_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pik\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation."
+  },
+  {
+    "id": "fr-pick-error",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "pick/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "p, pik",
+    "target_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pik\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "replacement": "\\nCommandes :\\n p, pik <commit> = utiliser le commit\\n r, reword <commit> = utiliser le commit, mais reformuler son message\\n e, edit <commit> = utiliser le commit, mais s'arrêter pour le modifier\\n s, squash <commit> = utiliser le commit, mais le fusionner avec le précédent\\n f, fixup [-C | -c] <commit> = comme \\\"squash\\\", mais en ne gardant que le message\\n                    du commit précédent, à moins que -C ne soit utilisé, auquel cas, conserver\\n                    ne conserver que le message de ce commit ; -c est identique à -C mais ouvre\\n                    un éditeur\\n x, exec <commit> = lancer la commande (reste de la ligne) dans un shell\\n b, break = s'arrêter ici (on peut continuer ensuite avec 'git rebase --continue')\\n d, drop <commit> = supprimer le commit\\n l, label <label> = étiqueter la HEAD courante avec un nom\\n t, reset <label> = réinitialiser HEAD à label\\n m, merge [-C <commit> | -c <commit>] <label> [# <uniligne>]\\n         créer un commit de fusion utilisant le message de fusion original\\n         (ou l'uniligne, si aucun commit de fusion n'a été spécifié).\\n         Utilisez -c <commit> pour reformuler le message de validation.\\n u, update-ref <réf> = suivre un espace réservé pour la <réf> à mettre à jour\\n                       à cette position dans les nouveaux commits. La <réf> est\\n                       mise à jour à la fin du rebasage\\n\\nVous pouvez réordonner ces lignes ; elles sont exécutées de haut en bas.\\n"
+  },
+  {
+    "id": "fr-r-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-alias",
+    "field": "reword/alias",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "r, reword",
+    "target_diagnostics": [
+      "rebase-alias: expected \"r\", found \"z\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation."
+  },
+  {
+    "id": "fr-r-error",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-alias",
+    "field": "reword/alias",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "z, reword",
+    "target_diagnostics": [
+      "rebase-alias: expected \"r\", found \"z\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "replacement": "\\nCommandes :\\n p, pick <commit> = utiliser le commit\\n z, reword <commit> = utiliser le commit, mais reformuler son message\\n e, edit <commit> = utiliser le commit, mais s'arrêter pour le modifier\\n s, squash <commit> = utiliser le commit, mais le fusionner avec le précédent\\n f, fixup [-C | -c] <commit> = comme \\\"squash\\\", mais en ne gardant que le message\\n                    du commit précédent, à moins que -C ne soit utilisé, auquel cas, conserver\\n                    ne conserver que le message de ce commit ; -c est identique à -C mais ouvre\\n                    un éditeur\\n x, exec <commit> = lancer la commande (reste de la ligne) dans un shell\\n b, break = s'arrêter ici (on peut continuer ensuite avec 'git rebase --continue')\\n d, drop <commit> = supprimer le commit\\n l, label <label> = étiqueter la HEAD courante avec un nom\\n t, reset <label> = réinitialiser HEAD à label\\n m, merge [-C <commit> | -c <commit>] <label> [# <uniligne>]\\n         créer un commit de fusion utilisant le message de fusion original\\n         (ou l'uniligne, si aucun commit de fusion n'a été spécifié).\\n         Utilisez -c <commit> pour reformuler le message de validation.\\n u, update-ref <réf> = suivre un espace réservé pour la <réf> à mettre à jour\\n                       à cette position dans les nouveaux commits. La <réf> est\\n                       mise à jour à la fin du rebasage\\n\\nVous pouvez réordonner ces lignes ; elles sont exécutées de haut en bas.\\n"
+  },
+  {
+    "id": "zh_CN-pick-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "pick/action",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "p, pick",
+    "target_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pik\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation."
+  },
+  {
+    "id": "zh_CN-pick-error",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "pick/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "p, pik",
+    "target_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pik\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "replacement": "\\n命令:\\np, pik <提交> = 使用提交\\nr, reword <提交> = 使用提交，但编辑提交说明\\ne, edit <提交> = 使用提交，但停止以便修订提交\\ns, squash <提交> = 使用提交，但挤压到前一个提交\\nf, fixup [-C | -c] <提交> = 类似于 \\\"squash\\\"，但只保留前一个提交\\n                   的提交说明，除非使用了 -C 参数，此情况下则只\\n                   保留本提交说明。使用 -c 和 -C 类似，但会打开\\n                   编辑器修改提交说明\\nx, exec <命令> = 使用 shell 运行命令（此行剩余部分）\\nb, break = 在此处停止（使用 'git rebase --continue' 继续变基）\\nd, drop <提交> = 删除提交\\nl, label <label> = 为当前 HEAD 打上标记\\nt, reset <label> = 重置 HEAD 到该标记\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        创建一个合并提交，并使用原始的合并提交说明（如果没有指定\\n        原始提交，使用注释部分的 oneline 作为提交说明）。使用\\n        -c <提交> 可以编辑提交说明。\\nu, update-ref <引用> = 为引用 <ref> 设置一个占位符，以将该引用更新为此处的新提交。\\n                      此 <引用> 在变基结束后更新。\\n\\n可以对这些行重新排序，将从上至下执行。\\n"
+  },
+  {
+    "id": "zh_CN-r-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-alias",
+    "field": "reword/alias",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "r, reword",
+    "target_diagnostics": [
+      "rebase-alias: expected \"r\", found \"z\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation."
+  },
+  {
+    "id": "zh_CN-r-error",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-alias",
+    "field": "reword/alias",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "z, reword",
+    "target_diagnostics": [
+      "rebase-alias: expected \"r\", found \"z\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "replacement": "\\n命令:\\np, pick <提交> = 使用提交\\nz, reword <提交> = 使用提交，但编辑提交说明\\ne, edit <提交> = 使用提交，但停止以便修订提交\\ns, squash <提交> = 使用提交，但挤压到前一个提交\\nf, fixup [-C | -c] <提交> = 类似于 \\\"squash\\\"，但只保留前一个提交\\n                   的提交说明，除非使用了 -C 参数，此情况下则只\\n                   保留本提交说明。使用 -c 和 -C 类似，但会打开\\n                   编辑器修改提交说明\\nx, exec <命令> = 使用 shell 运行命令（此行剩余部分）\\nb, break = 在此处停止（使用 'git rebase --continue' 继续变基）\\nd, drop <提交> = 删除提交\\nl, label <label> = 为当前 HEAD 打上标记\\nt, reset <label> = 重置 HEAD 到该标记\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        创建一个合并提交，并使用原始的合并提交说明（如果没有指定\\n        原始提交，使用注释部分的 oneline 作为提交说明）。使用\\n        -c <提交> 可以编辑提交说明。\\nu, update-ref <引用> = 为引用 <ref> 设置一个占位符，以将该引用更新为此处的新提交。\\n                      此 <引用> 在变基结束后更新。\\n\\n可以对这些行重新排序，将从上至下执行。\\n"
+  },
+  {
+    "id": "ga-pick-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "pick/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "pioc",
+    "target_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"reword\", found \"athfhocal\"",
+      "rebase-action: expected \"edit\", found \"eagarthóire\"",
+      "rebase-action: expected \"break\", found \"briseadh\"",
+      "rebase-action: expected \"drop\", found \"titim\"",
+      "rebase-action: expected \"label\", found \"lipéad\"",
+      "rebase-action: expected \"reset\", found \"athshocraigh\"",
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ]
+  },
+  {
+    "id": "ga-reword-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "reword/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "r, athfhocal <commit>= bain úsáid as tiomantas, ach cuir an teachtaireacht tiomanta in eagar",
+    "target_diagnostics": [
+      "rebase-action: expected \"reword\", found \"athfhocal\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\"",
+      "rebase-action: expected \"edit\", found \"eagarthóire\"",
+      "rebase-action: expected \"break\", found \"briseadh\"",
+      "rebase-action: expected \"drop\", found \"titim\"",
+      "rebase-action: expected \"label\", found \"lipéad\"",
+      "rebase-action: expected \"reset\", found \"athshocraigh\"",
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ]
+  },
+  {
+    "id": "ga-edit-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "edit/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "eagarthóire",
+    "target_diagnostics": [
+      "rebase-action: expected \"edit\", found \"eagarthóire\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\"",
+      "rebase-action: expected \"reword\", found \"athfhocal\"",
+      "rebase-action: expected \"break\", found \"briseadh\"",
+      "rebase-action: expected \"drop\", found \"titim\"",
+      "rebase-action: expected \"label\", found \"lipéad\"",
+      "rebase-action: expected \"reset\", found \"athshocraigh\"",
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ]
+  },
+  {
+    "id": "ga-break-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "break/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "briseadh",
+    "target_diagnostics": [
+      "rebase-action: expected \"break\", found \"briseadh\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\"",
+      "rebase-action: expected \"reword\", found \"athfhocal\"",
+      "rebase-action: expected \"edit\", found \"eagarthóire\"",
+      "rebase-action: expected \"drop\", found \"titim\"",
+      "rebase-action: expected \"label\", found \"lipéad\"",
+      "rebase-action: expected \"reset\", found \"athshocraigh\"",
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ]
+  },
+  {
+    "id": "ga-drop-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "drop/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "titim",
+    "target_diagnostics": [
+      "rebase-action: expected \"drop\", found \"titim\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\"",
+      "rebase-action: expected \"reword\", found \"athfhocal\"",
+      "rebase-action: expected \"edit\", found \"eagarthóire\"",
+      "rebase-action: expected \"break\", found \"briseadh\"",
+      "rebase-action: expected \"label\", found \"lipéad\"",
+      "rebase-action: expected \"reset\", found \"athshocraigh\"",
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ]
+  },
+  {
+    "id": "ga-label-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "label/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "l, lipéad <label>= lipéad CEAD reatha le hainm",
+    "target_diagnostics": [
+      "rebase-action: expected \"label\", found \"lipéad\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\"",
+      "rebase-action: expected \"reword\", found \"athfhocal\"",
+      "rebase-action: expected \"edit\", found \"eagarthóire\"",
+      "rebase-action: expected \"break\", found \"briseadh\"",
+      "rebase-action: expected \"drop\", found \"titim\"",
+      "rebase-action: expected \"reset\", found \"athshocraigh\"",
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ]
+  },
+  {
+    "id": "ga-reset-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "reset/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "t, athshocraigh <label>= athshocraigh HEAD go lipéad",
+    "target_diagnostics": [
+      "rebase-action: expected \"reset\", found \"athshocraigh\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\"",
+      "rebase-action: expected \"reword\", found \"athfhocal\"",
+      "rebase-action: expected \"edit\", found \"eagarthóire\"",
+      "rebase-action: expected \"break\", found \"briseadh\"",
+      "rebase-action: expected \"drop\", found \"titim\"",
+      "rebase-action: expected \"label\", found \"lipéad\"",
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ]
+  },
+  {
+    "id": "ga-merge-error",
+    "catalog": "fixed",
+    "locale": "ga",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n        create a merge commit using the original merge commit's\\n        message (or the oneline, if no original merge commit was\\n        specified); use -c <commit> to reword the commit message\\nu, update-ref <ref> = track a placeholder for the <ref> to be updated\\n                      to this position in the new commits. The <ref> is\\n                      updated at the end of the rebase\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-action",
+    "field": "merge/action",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "<oneline>m, cumaisc [-C <commit>| -c<commit>] <label>[#]",
+    "target_diagnostics": [
+      "rebase-action: expected \"merge\", found \"cumaisc\""
+    ],
+    "rationale": "The instruction table assigns a fixed alias and command name to this operation.",
+    "other_diagnostics": [
+      "rebase-action: expected \"pick\", found \"pioc\"",
+      "rebase-action: expected \"reword\", found \"athfhocal\"",
+      "rebase-action: expected \"edit\", found \"eagarthóire\"",
+      "rebase-action: expected \"break\", found \"briseadh\"",
+      "rebase-action: expected \"drop\", found \"titim\"",
+      "rebase-action: expected \"label\", found \"lipéad\"",
+      "rebase-action: expected \"reset\", found \"athshocraigh\""
+    ]
+  },
+  {
+    "id": "pt_PT-merge-alias",
+    "catalog": "fixed",
+    "locale": "pt_PT",
+    "msgid": "\\nCommands:\\np, pick <commit> = use commit\\nr, reword <commit> = use commit, but edit the commit message\\ne, edit <commit> = use commit, but stop for amending\\ns, squash <commit> = use commit, but meld into previous commit\\nf, fixup [-C | -c] <commit> = like \\\"squash\\\" but keep only the previous\\n                   commit's log message, unless -C is used, in which case\\n                   keep only this commit's message; -c is same as -C but\\n                   opens the editor\\nx, exec <command> = run command (the rest of the line) using shell\\nb, break = stop here (continue rebase later with 'git rebase --continue')\\nd, drop <commit> = remove commit\\nl, label <label> = label current HEAD with a name\\nt, reset <label> = reset HEAD to a label\\nm, merge [-C <commit> | -c <commit>] <label> [# <oneline>]\\n.       create a merge commit using the original merge commit's\\n.       message (or the oneline, if no original merge commit was\\n.       specified); use -c <commit> to reword the commit message\\n\\nThese lines can be re-ordered; they are executed from top to bottom.\\n",
+    "plural_index": 0,
+    "rule": "rebase-alias",
+    "field": "merge/alias",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "n, merge",
+    "target_diagnostics": [
+      "rebase-alias: expected \"m\", found \"n\""
+    ],
+    "rationale": "The rebase instruction merge uses the alias m."
+  }
+]

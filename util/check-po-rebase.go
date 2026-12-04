@@ -1,16 +1,9 @@
-//go:build typo_rebase
-// +build typo_rebase
-
 package util
 
 import (
 	"regexp"
 	"strings"
 )
-
-func init() {
-	activeTypoFieldRules = append(activeTypoFieldRules, rebaseFields)
-}
 
 var rebaseActions = map[string]string{
 	"p": "pick", "r": "reword", "e": "edit", "s": "squash", "f": "fixup",

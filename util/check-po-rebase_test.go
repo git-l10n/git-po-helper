@@ -1,9 +1,13 @@
-//go:build typo_rebase
-// +build typo_rebase
-
 package util
 
 import "testing"
+
+func TestRebaseInPo(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("ga", "p, pick <commit> = use commit", "p, pioc <commit>= úsáid tiomantas")
+	if len(msgs) != 4 || msgs[0] != `rebase-action: expected "pick", found "pioc"` {
+		t.Fatalf("expected the translated rebase instruction: %q", msgs)
+	}
+}
 
 func TestRebaseFields(t *testing.T) {
 	const pick = "p, pick <commit> = use commit"
