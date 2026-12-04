@@ -30,7 +30,7 @@ enough evidence. The following checks run through both `check-po` and
 | Inline configuration and `git config` commands | The key and its literal value in supported assignments and command forms, including `checkout.defaultRemote=origin` and `git config pull.ff only`. | Reorder intact examples or translate the surrounding mention of an origin. |
 | Long options | The value of `--show-current-patch`, `--recurse-submodules`, and supported blob filters. | Translate a limit metavar according to locale conventions. A fixed limit such as `10` retains its value. |
 | Pathspecs | Root selector `:/` in a restore example and the magic keyword in `pathspec magic 'prefix'`. | Translate ordinary prose containing “prefix” and change quotation style. |
-| Git paths and transports | Known filenames and fixed path components, including `.gitattributes` and `.git/objects/info/alternates`, and transport schemes such as `git://`. | Translate a directory metavar, example host or repository name. |
+| Git paths and transports | Known filenames and fixed path components, including `.gitattributes`, `.git/shallow` and `.git/objects/info/alternates`, and transport schemes such as `git://`. | Translate a directory metavar, example host or repository name. |
 | Interactive rebase help | Short aliases and instruction names in the table, including `p, pick`. | Translate operands and descriptions or move whole rows. |
 | Environment and shell variables | Documented names and simple expansion boundaries. | `$name` and `${name}` may be equivalent on their own. Removing braces from `${name}suffix` changes the expanded name. |
 | Git commands and actions | Command words in usage lines and identifiable examples, including `add` in `git worktree add --orphan`. | Reorder intact commands, translate surrounding prose and use localized quotation marks. |
@@ -38,7 +38,7 @@ enough evidence. The following checks run through both `check-po` and
 | Refs and revisions | Fixed namespaces, pseudorefs and supported revision operators, including the type in `HEAD^{tree}` and the parent in `HEAD^`. | Translate a remote-name metavar and the word “tree” in prose. |
 | Dynamic configuration keys | Fixed segments and the identity of the printf argument in keys such as `remote.%s.followRemoteHEAD`. | Use positional arguments when rearranging an example while preserving which argument fills the subsection. |
 | Refspecs | The colon in paired mappings such as `git push %s HEAD:%s`. | Reorder intact examples and localize dynamic destination names. |
-| Standalone Git command synopses | The separator in the two-tip `git range-diff` form, the pipe between two identifiable Git commands, and the leading required operand in a repeated pair such as `<commit> <commit>...`. | Localize operand names and bracketed options, adjust whitespace around a pipe, or use a typographic ellipsis for operand repetition. The three dots *between* revision endpoints are literal. |
+| Standalone Git command synopses | The separator in the two-tip `git range-diff` form, the pipe between two identifiable Git commands, and the leading required operand in a repeated pair such as `<commit> <commit>...`. | Localize operand names within bracketed groups, adjust whitespace around a pipe, or use a typographic ellipsis for operand repetition. The three dots *between* revision endpoints are literal. |
 | Function calls | The identifier in a paired call and empty parentheses when the source shows a standalone call, a backticked call, or a diagnostic such as `parse_one_signature() returned`. | Insert horizontal whitespace before or inside the empty parentheses or refer to a function by name in explanatory prose. |
 
 The evaluation uses Git **v2.56.0** (commit
@@ -66,6 +66,19 @@ comma after the same option and continue the sentence. The checker uses
 the source clause and the unique option occurrence on each side to
 identify the punctuation. Quoted values and commas within an option
 remain subject to literal comparison.
+
+A standalone command synopsis also preserves bracketed long option names,
+including optional negation. The checker accepts reordered groups and an
+explicit positive/negative alternative. Where two sides share an option,
+joining its separate metavar to its name changes the command. For
+`bisect`, `sparse-checkout` and `history --update-refs`, fixed alternatives
+are compared within their group and metavariables may be translated.
+The action in `git refs exists` or `git bisect start` and the uppercase
+leaf in a quoted `%s/HEAD` reference are literal. A localized sentence
+ending in an unquoted option metavar may add a full stop.
+
+The [active-catalog audit](../test/typo-eval/reviews/active-catalogs-v2.56.0.md#remediation-plan)
+records the release cases, comparison controls and replay results.
 
 ### Underlying token checks
 

@@ -1,6 +1,7 @@
 package util
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -28,6 +29,39 @@ func TestActiveCatalogControls(t *testing.T) {
 		msgs, ok := checkTyposInPoEntry(tc.lang, tc.src, tc.dst)
 		if ok != (tc.finding == "") || !ok && !strings.Contains(strings.Join(msgs, "\n"), tc.finding) {
 			t.Errorf("%q -> %q: %v", tc.src, tc.dst, msgs)
+		}
+	}
+}
+
+// Replay the release translations through the default entry point. Require
+// the field diagnosis before the msgid/msgstr excerpts; an unrelated warning
+// elsewhere in the same message must not turn a missed field into a pass.
+func TestActiveReleaseFields(t *testing.T) {
+	data, err := os.ReadFile("../test/typo-eval/reviews/active-catalogs-v2.56.0.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")[1:]
+	if len(rows) != 37 {
+		t.Fatalf("expected 37 audited entries, got %d", len(rows))
+	}
+	for _, row := range rows {
+		cols := strings.Split(row, "\t")
+		if len(cols) != 6 {
+			t.Fatalf("invalid ledger row: %q", row)
+		}
+		msgs, ok := checkTyposInPoEntry(cols[0], cols[1], cols[4])
+		got := false
+		for _, msg := range msgs {
+			if strings.HasPrefix(msg, ">> msgid:") {
+				break
+			}
+			if strings.HasPrefix(msg, cols[5]) {
+				got = true
+			}
+		}
+		if ok || !got {
+			t.Errorf("%s %q: wanted %q; got %v", cols[0], cols[2], cols[5], msgs)
 		}
 	}
 }
