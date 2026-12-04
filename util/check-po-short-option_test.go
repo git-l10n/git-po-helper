@@ -1,6 +1,9 @@
 package util
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestShortOptions(t *testing.T) {
 	for _, tc := range []struct{ src, dst, want, got string }{
@@ -51,5 +54,16 @@ func TestShortOptionKeepsSwedishFormatWarning(t *testing.T) {
 	got := evaluateTypoForm(form, false, shortOptionFields)
 	if len(got) != 1 || got[0].rule != "keep-word" || got[0].word() != "--format=<...>..." || got[0].reviewOverlap {
 		t.Fatalf("expected independent legacy format warning, got %+v", got)
+	}
+}
+
+func TestDefaultShortOptionCheck(t *testing.T) {
+	const source = "Run git cat-file -e"
+	if msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行 git cat-file -e"); !ok {
+		t.Fatalf("valid translation: %v", msgs)
+	}
+	msgs, ok := checkTyposInPoEntry("zh_TW", source, "執行 git cat-file -z")
+	if ok || !strings.Contains(strings.Join(msgs, "\n"), `git short option or separator: expected "-e", found "-z"`) {
+		t.Fatalf("missed flag substitution: %v", msgs)
 	}
 }

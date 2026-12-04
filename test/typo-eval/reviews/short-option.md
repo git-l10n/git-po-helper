@@ -1,7 +1,8 @@
 # Short options and the argument separator
 
-The `typo_short_option` build tag selects the offline candidate. The
-first review and the subsequent historical fixture replay are recorded below.
+The default checker compares short options and the argument separator in
+paired Git commands. The qualification runs below used the historical
+`typo_short_option` build tag.
 
 ## Labeled fields
 
@@ -74,6 +75,26 @@ all 25 catalogs the only changes relative to the untagged checker were
 the six reviewed diagnostics in ga, id, and uk. Other sections and exit
 codes matched in every run.
 
+## Default enablement
+
+On all 25 catalogs, the untagged build reproduced the reviewed candidate's
+complete output and exit codes. Its 12 previously missed fields are listed
+below by annotation ID. Each now produces the expected field diagnostic.
+All six reference originals remained TN.
+
+| Fields | IDs |
+| --- | --- |
+| Substituted short flag | `bg-flag-mutant`, `fr-flag-mutant`, `zh_CN-flag-mutant` |
+| Changed optional separator | `bg-separator-mutant`, `fr-separator-mutant`, `zh_CN-separator-mutant`, `id-optional-separator` |
+| Malformed separator | `ga-separator`, `id-separator`, `uk-separator` |
+| Changed deletion flag optionality | `id-delete`, `id-force-delete` |
+
+The untagged zh_TW CLI accepts `Run git cat-file -e` (exit 0) and reports
+the `-z` substitution (exit 255). Both historical Swedish integration
+tests pass with the new default: the master fixture adds the missing
+`-S` finding, and the older fixture retains its independent malformed
+`--format` diagnostic.
+
 ## Reproduction
 
 Prepare the frozen snapshot and pinned baseline binary with the
@@ -94,4 +115,21 @@ python3 test/typo-eval/replay.py "$work/snapshot" "$work/short-results" \
   --cases test/typo-eval/reviews/short-option.cases.json
 (cd "$work/short-src" && go build -tags typo_short_option -o git-po-helper . &&
  cd test && sh t0036-typos-in-sv.sh -v)
+```
+
+For default enablement, reuse the pinned baseline, snapshot and tagged
+candidate from the post-command-path replay above:
+
+```sh
+promoted=$(git log -1 --format=%H --diff-filter=D -- util/check-po-short-option-candidate.go)
+git worktree add --detach "$work/promotion-src" "$promoted"
+(cd "$work/promotion-src" && go build -o "$work/promoted" .)
+python3 test/typo-eval/replay.py "$work/snapshot" "$work/promotion-results" \
+  --baseline "$work/baseline" --candidate "$work/promoted" \
+  --candidate-revision "$promoted" --family short_option "$work/short-candidate" \
+  --cases test/typo-eval/reviews/short-option.cases.json
+diff -r "$work/promotion-results/candidate" "$work/promotion-results/short_option"
+python3 test/typo-eval/remaining.py "$work/promoted" "$work/snapshot" \
+  "$work/promotion-controls" >"$work/promotion-fields.tsv"
+(cd "$work/promotion-src" && make test)
 ```
