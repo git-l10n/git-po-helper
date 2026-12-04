@@ -12,6 +12,10 @@ import (
 var commandPathRE = regexp.MustCompile(`\bgit\b(?:[ \t]+([\pL\pN_][\pL\pM\pN_-]*))?`)
 var commandActionRE = regexp.MustCompile(`^[ \t]+([\pL\pN_][\pL\pM\pN_-]*)`)
 
+// A flag or a usage metavariable can follow the command directly or
+// follow a subcommand, as in "git refs exists <ref>".
+var commandArgumentRE = regexp.MustCompile(`^[ \t]+(?:[\pL\pN_-]+[ \t]+)?(?:--?[a-zA-Z]|--(?:[ \t]|$)|\[[^][\r\n]+\]|<[\pL\pN_][\pL\pM\pN_.-]*>)`)
+
 // These worktree actions are documented in the usage lines of the template.
 var worktreeActions = map[string]bool{
 	"add": true, "list": true, "lock": true, "move": true, "prune": true,
@@ -58,6 +62,20 @@ func commandEnds(prefix, tail string) bool {
 	return false
 }
 
+func commandContext(prefix, tail string, hasAction, translatedUsage bool) bool {
+	line := prefix[strings.LastIndexByte(prefix, '\n')+1:]
+	open, _ := utf8.DecodeLastRuneInString(strings.TrimRight(line, " \t\u00a0\u202f"))
+	if strings.ContainsRune("'\"`「『«»“„‘‚", open) || hasAction || commandArgumentRE.MatchString(tail) {
+		return true
+	}
+	// A command on a line by itself or after a shell prompt is also
+	// unambiguous. A line beginning "git diff header lacks ..." is prose.
+	lead := strings.TrimSpace(line)
+	end := strings.TrimLeft(tail, " \t")
+	// A translated usage line may use bare localized metavariables.
+	return lead == "$" || (lead == "" && (translatedUsage || end == "" || end[0] == '\n'))
+}
+
 func commandPaths(text string, source bool) ([]typoExample, []commandPath) {
 	var examples []typoExample
 	var paths []commandPath
@@ -69,7 +87,7 @@ func commandPaths(text string, source bool) ([]typoExample, []commandPath) {
 			}
 		}
 		if m[2] < 0 {
-			if !source && commandEnds(text[:m[0]], text[m[1]:]) {
+			if !source && commandContext(text[:m[0]], text[m[1]:], false, false) && commandEnds(text[:m[0]], text[m[1]:]) {
 				examples = append(examples, typoExample{kind: "git command"})
 				paths = append(paths, commandPath{})
 			}
@@ -91,6 +109,10 @@ func commandPaths(text string, source bool) ([]typoExample, []commandPath) {
 					p.action = typoSpan{m[3] + a[2], m[3] + a[3]}
 				}
 			}
+		}
+		knownAction := p.action.end > 0 && worktreeActions[text[p.action.start:p.action.end]]
+		if !commandContext(text[:m[0]], tail, knownAction, !source) {
+			continue
 		}
 		examples = append(examples, ex)
 		paths = append(paths, p)

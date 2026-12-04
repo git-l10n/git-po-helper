@@ -21,6 +21,14 @@ func TestCommandPaths(t *testing.T) {
 		{"see /git am", "voir /git x", "", ""},
 		{"git unknown", "git inconnu", "", ""},
 		{"git worktree is useful", "git worktree reste utile", "", ""},
+		{"'%s' already exists and is not a valid git repo", "'%s' existe déjà et n'est pas un dépôt git valide", "", ""},
+		{"Expected git repo version <= %d, found %d", "期望 git 仓库版本 <= %d，却得到 %d", "", ""},
+		{"Expected git repo version [", "期望 git 仓库版本 [", "", ""},
+		{"git diff header lacks filename information", "phần đầu diff cho git thiếu thông tin tên tập tin", "", ""},
+		{"git write-tree failed to write a tree", "git write-tree가 트리를 쓰는데 실패했습니다", "", ""},
+		{"git pull [<options>]", "git push [ОПЦИЯ…]", "pull", "push"},
+		{"git refs exists <ref>", "git ref exists УКАЗАТЕЛ", "refs", "ref"},
+		{"a valid git repo\n  git stash import <commit>", "un dépôt git valide\n  git bisect import ПОДАВАНЕ", "stash", "bisect"},
 	} {
 		form := typoForm{source: tc.src, target: tc.dst}
 		got := compareTypoFields(form, commandPathFields(form), nil)
