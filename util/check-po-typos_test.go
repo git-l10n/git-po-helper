@@ -139,3 +139,91 @@ func TestCheckTyposInPoEntry_ShortConfigLikeNoReport(t *testing.T) {
 		t.Errorf("expected no typo messages for p.e.; got %v", msgs)
 	}
 }
+
+func TestCheckTyposInPoEntry_BulgarianOptionValues(t *testing.T) {
+	for _, test := range []struct {
+		name, msgID, msgStr, mismatch string
+	}{
+		{
+			name:   "identical filter option",
+			msgID:  "--drop-filtered only supports --filter=blob:limit=<n> for now",
+			msgStr: "--drop-filtered only supports --filter=blob:limit=<n> for now",
+		},
+		{
+			name:   "translated filter placeholder",
+			msgID:  "use --filter=blob:limit=<n>",
+			msgStr: "използвайте „--filter=blob:limit=<брой>“",
+		},
+		{
+			name:   "unbracketed filter placeholder",
+			msgID:  "--drop-filtered only supports --filter=blob:limit=<n> for now",
+			msgStr: "засега опцията „--drop-filtered“ поддържа само „--filter=blob:limit=БРОЙ“",
+		},
+		{
+			name:     "misspelled filter value",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте „--filter=blob:limt=БРОЙ“",
+			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limt=БРОЙ",
+		},
+		{
+			name:     "unexpected ASCII suffix inside quotes",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте „--filter=blob:limit=БРОЙ:unexpected“",
+			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=<...>:unexpected",
+		},
+		{
+			name:     "unexpected Cyrillic suffix inside quotes",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте „--filter=blob:limit=БРОЙ:грешка“",
+			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=<...>:грешка",
+		},
+		{
+			name:   "colon before prose after a bare filter",
+			msgID:  "--filter=blob:limit=<n>:limit blob size",
+			msgStr: "--filter=blob:limit=БРОЙ: ограничаване на размера",
+		},
+		{
+			name:     "source requires a literal filter limit",
+			msgID:    "use --filter=blob:limit=10",
+			msgStr:   "използвайте „--filter=blob:limit=БРОЙ“",
+			mismatch: "mismatched patterns: --filter=blob:limit=10, --filter=blob:limit=БРОЙ",
+		},
+		{
+			name:     "extra filter assignment",
+			msgID:    "use --filter=blob:limit=<n>",
+			msgStr:   "използвайте --filter=blob:limit=БРОЙ=1",
+			mismatch: "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=<...>=1",
+		},
+		{
+			name:   "colon before prose",
+			msgID:  "--color=always:show colors",
+			msgStr: "--color=always: показване на цветове",
+		},
+		{
+			name:   "unbracketed Bulgarian placeholder",
+			msgID:  "use --source=<branch>",
+			msgStr: "използвайте „--source=КЛОН“",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			msgs, ok := checkTyposInPoEntry("bg", test.msgID, test.msgStr)
+			if test.mismatch == "" {
+				if !ok || len(msgs) != 0 {
+					t.Fatalf("unexpected diagnostics: %q, ok=%t", msgs, ok)
+				}
+			} else if len(msgs) == 0 || msgs[0] != test.mismatch {
+				t.Fatalf("got %q, want %q", msgs, test.mismatch)
+			}
+		})
+	}
+}
+
+func TestCheckTyposInPoEntry_FilterPlaceholderIsLocaleSpecific(t *testing.T) {
+	msgs, _ := checkTyposInPoEntry("fr",
+		"use --filter=blob:limit=<n>",
+		"utiliser --filter=blob:limit=БРОЙ")
+	want := "mismatched patterns: --filter=blob:limit=<...>, --filter=blob:limit=БРОЙ"
+	if len(msgs) == 0 || msgs[0] != want {
+		t.Fatalf("got %q, want %q", msgs, want)
+	}
+}

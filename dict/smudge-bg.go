@@ -1,8 +1,27 @@
 package dict
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
+
+const blobLimitOption = "--filter=blob:limit="
+
+var bgFilterPlaceholder = regexp.MustCompile(`^[a-zA-Z0-9_-]*\p{Cyrillic}[\p{Cyrillic}a-zA-Z0-9_-]*`)
+
+func smudgeBgKeepWord(word string, hasSource func(string) bool) string {
+	if !strings.HasPrefix(word, blobLimitOption) || !hasSource(blobLimitOption+"<...>") {
+		return word
+	}
+	value := word[len(blobLimitOption):]
+	if end := bgFilterPlaceholder.FindStringIndex(value); end != nil {
+		return blobLimitOption + "<...>" + value[end[1]:]
+	}
+	return word
+}
 
 func init() {
+	keepWordSmudges["bg"] = smudgeBgKeepWord
 	SmudgeMaps["bg"] = []SmudgeMap{
 		/*
 		 * In bg translations, additional "git" command name is added before
@@ -144,9 +163,13 @@ func init() {
 		 * Use the pattern below, we can rewrite "--source=КЛОН" in msgstr to:
 		 *
 		 *     --source=<...>
+		 *
+		 * Require a Cyrillic letter so literal option values such as
+		 * --filter=blob:limit=<n> are left intact. Blob filter placeholders
+		 * are handled separately using the source message.
 		 */
 		{
-			Pattern: regexp.MustCompile(`(--[a-zA-Z0-9-]+)=([a-zA-Z0-9-]*[^a-zA-Z0-9<>\[\]()%\s"',*-]+[^<>\[\]()%\s"',*]*)`),
+			Pattern: regexp.MustCompile(`(--[a-zA-Z0-9-]+)=[a-zA-Z0-9-]*\p{Cyrillic}[^<>\[\]()%\s"',*]*`),
 			Replace: "$1=<...>",
 		},
 

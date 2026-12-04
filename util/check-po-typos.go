@@ -120,8 +120,7 @@ func findMismatchedVariables(locale, src, target string) []string {
 		mismatched []string
 	)
 
-	for _, m := range dict.KeepWordsPattern.FindAllStringSubmatch(src, -1) {
-		key := m[1]
+	for _, key := range dict.FindKeepWords(src) {
 		if dict.IsShortGitConfigLike(key) {
 			continue
 		}
@@ -130,8 +129,11 @@ func findMismatchedVariables(locale, src, target string) []string {
 		}
 		srcMap[key] = false
 	}
-	for _, m := range dict.KeepWordsPattern.FindAllStringSubmatch(target, -1) {
-		key := m[1]
+	hasSource := func(word string) bool {
+		_, ok := srcMap[word]
+		return ok
+	}
+	for _, key := range dict.FindKeepWords(target) {
 		if dict.IsShortGitConfigLike(key) {
 			continue
 		}
@@ -151,6 +153,7 @@ func findMismatchedVariables(locale, src, target string) []string {
 		if strings.HasPrefix(key, "${") && strings.HasSuffix(key, "}") {
 			key = "$" + key[2:len(key)-1]
 		}
+		key = dict.SmudgeKeepWord(locale, key, hasSource)
 		targetMap[key] = false
 	}
 
