@@ -1,9 +1,24 @@
-//go:build typo_function
-// +build typo_function
-
 package util
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestDefaultFunctionCheck(t *testing.T) {
+	po := &GettextPO{Entries: []GettextEntry{{
+		MsgID:  "parse_one_signature() returned unknown hash algo",
+		MsgStr: []string{"échec de parse_one_signature ()"},
+	}}}
+	if msgs, ok := checkTyposInPo("fr", po); !ok {
+		t.Fatalf("valid function call: %v", msgs)
+	}
+	po.Entries[0].MsgStr[0] = "échec de parse_one_signature"
+	msgs, ok := checkTyposInPo("fr", po)
+	if ok || !strings.Contains(strings.Join(msgs, "\n"), `function-parens: expected "()", found ""`) {
+		t.Fatalf("missed missing parentheses: %v", msgs)
+	}
+}
 
 func TestFunctionFields(t *testing.T) {
 	for _, tc := range []struct {

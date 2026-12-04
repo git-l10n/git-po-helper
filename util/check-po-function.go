@@ -1,16 +1,9 @@
-//go:build typo_function
-// +build typo_function
-
 package util
 
 import (
 	"regexp"
 	"strings"
 )
-
-func init() {
-	activeTypoFieldRules = append(activeTypoFieldRules, functionFields)
-}
 
 var functionWordRE = regexp.MustCompile(`\b[A-Za-z_][A-Za-z0-9_]*\b`)
 

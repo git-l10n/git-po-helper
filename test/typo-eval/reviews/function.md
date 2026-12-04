@@ -88,3 +88,27 @@ creating the worktree:
 ```sh
 candidate=$(git log --reverse --format=%H -S'func TestFunctionProseFallback(' -- util/check-po-function_test.go | head -1)
 ```
+
+## Default enablement
+
+The untagged CLI and the revised candidate at `8af7ef0` detected the
+three injected missing parentheses and the three identifier mutations.
+All nine valid fields passed. The three Bulgarian prose cases produced
+no new diagnostics and retain their pending classification. The two
+builds returned identical logs and exit codes for all 22 fixed and
+three reference catalogs.
+
+To repeat this comparison, reuse the revised tagged binary and the
+remaining-field baseline from the previous section.
+
+```sh
+promoted=$(git log --reverse --format=%H -S'func TestDefaultFunctionCheck(' -- util/check-po-function_test.go | head -1)
+git worktree add --detach "$work/function-promoted-src" "$promoted"
+(cd "$work/function-promoted-src" && go build -o "$work/function-promoted" .)
+python3 test/typo-eval/replay.py "$work/snapshot" "$work/function-promotion" \
+  --baseline "$work/baseline" --candidate "$work/function-promoted" \
+  --candidate-revision "$promoted" --family function "$work/function" \
+  --cases test/typo-eval/reviews/function.cases.json
+diff -r "$work/function-promotion/candidate" "$work/function-promotion/function"
+(cd "$work/function-promoted-src" && make test)
+```
