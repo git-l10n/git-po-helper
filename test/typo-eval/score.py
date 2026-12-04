@@ -32,14 +32,44 @@ def isolate(binary, catalog, case, directory, env):
     return po, entry
 
 
-def score(case, entry, lines):
-    # A label enumerates exact signatures attributable to the nominated field
-    # and known independent diagnostics. Unknown signatures require review.
-    messages = []
+def diagnostic_messages(entry, lines):
+    # check-po logs every physical line of its msgid and msgstr excerpts
+    # with the same severity as the actual findings. Match the complete
+    # excerpt pair against the isolated entry before consuming any lines.
+    bodies = []
     for line in lines:
-        match = re.match(r"^\s*(?:ERROR|WARNING)\s+\[[^]]+\]\s+(.*)$", line)
-        if match and match[1].strip() and not match[1].startswith(">> "):
-            messages.append(match[1].strip())
+        match = re.match(r"^\s*(?:ERROR|WARNING)\s+\[[^]]+\]\s*(.*)$", line)
+        if match:
+            bodies.append(match[1].strip())
+    escapes = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+    excerpts = []
+    for i, target in enumerate(entry["msgstr"]):
+        source = entry.get("msgid_plural") if i else entry["msgid"]
+        if source is None:
+            continue
+        pair = []
+        for marker, value in ((">> msgid: ", source), (">> msgstr: ", target)):
+            decoded = re.sub(r'\\([nrt"\\])', lambda m: escapes[m[1]], value)
+            pair.extend(s.strip() for s in (marker + decoded).split("\n"))
+        excerpts.append(pair)
+    messages = []
+    i = 0
+    while i < len(bodies):
+        if bodies[i].startswith(">> "):
+            pair = next((p for p in excerpts if bodies[i:i + len(p)] == p), None)
+            if pair is None:
+                return messages, False
+            i += len(pair)
+        else:
+            if bodies[i]:
+                messages.append(bodies[i])
+            i += 1
+    return messages, True
+
+
+def score(case, entry, lines):
+    # Unknown diagnostics and unverified excerpts require review.
+    messages, verified = diagnostic_messages(entry, lines)
     target = set(case["target_diagnostics"])
     other = set(case.get("other_diagnostics", []))
     if target & other or not target:
@@ -52,7 +82,7 @@ def score(case, entry, lines):
         reason = "selected translation form is empty"
     elif case["truth"] == "uncertain":
         reason = "unresolved annotation"
-    elif set(messages) - target - other or (lines and not messages):
+    elif not verified or set(messages) - target - other or (lines and not messages):
         reason = "unclassified pattern diagnostic"
     elif messages and len(entry["msgstr"]) > 1:
         # Legacy output has no plural index. Be conservative even when the

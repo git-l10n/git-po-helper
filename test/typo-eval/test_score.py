@@ -38,6 +38,21 @@ class ScoreTests(unittest.TestCase):
                     self.assertEqual(result["outcome"], "pending")
                     self.assertEqual(result["reason"], "selected translation form is empty")
 
+    def test_multiline_excerpts_cannot_add_or_hide_a_diagnostic(self):
+        entry = dict(self.entry, msgid=r"options\nwrong remote",
+                     msgstr=[r"origine\n\n  wrong remote"])
+        def outcome(bodies):
+            lines = ["    ERROR [fr.po] " + body for body in bodies]
+            return score(self.case, entry, lines)["outcome"]
+
+        quoted = [">> msgid: options", "wrong remote", ">> msgstr: origine",
+                  "", "  wrong remote"]
+        other = self.case["other_diagnostics"]
+        self.assertEqual(outcome(other + quoted), "FN")
+        self.assertEqual(outcome(["wrong remote"] + quoted), "TP")
+        self.assertEqual(outcome(other + quoted + ["unknown finding"]), "pending")
+        self.assertEqual(outcome(other + quoted[:-1]), "pending")
+
     def test_matching_context_preserves_header_flags_and_plural_forms(self):
         wrong = dict(self.entry, msgctxt="", msgstr=["other", "others"])
         wanted = dict(self.entry, msgstr=["selected", "selected plural"], comments=["#, c-format"])
