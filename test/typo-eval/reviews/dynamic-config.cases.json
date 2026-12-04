@@ -1,0 +1,222 @@
+[
+  {
+    "id": "bg-remote-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "git config set/remote.%s.followRemoteHEAD/variable",
+    "error_type": "changed-variable",
+    "truth": "valid",
+    "field_literal": "git config set remote.%s.followRemoteHEAD",
+    "target_diagnostics": [
+      "dynamic config variable: expected \"followRemoteHEAD\", found \"followHEAD\"",
+      "mismatched patterns: s.followHEAD"
+    ],
+    "rationale": "The variable name selects which Git setting the command changes."
+  },
+  {
+    "id": "bg-remote-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "git config set/remote.%s.followRemoteHEAD/variable",
+    "error_type": "changed-variable",
+    "truth": "error",
+    "field_literal": "git config set remote.%s.followHEAD",
+    "target_diagnostics": [
+      "dynamic config variable: expected \"followRemoteHEAD\", found \"followHEAD\"",
+      "mismatched patterns: s.followHEAD"
+    ],
+    "rationale": "The variable name selects which Git setting the command changes.",
+    "replacement": "Изпълнете\\n\\n    git remote set-head %s %s\\n\\nза да следвате промяната или задайте друга стойност на някоя от\\nнастройките „remote.%s.followRemoteHEAD“ или „fetch.followRemoteHEAD“,\\nза да се обработва ситуацията по различен начин.\\n\\nИзпълнението на\\n\\n    git config set remote.%s.followHEAD warn-if-not-%s\\n\\nще изключи предупреждението, докато отдалеченият указател HEAD не\\nзапочне да сочи нещо друго."
+  },
+  {
+    "id": "bg-argument-valid",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Bad branch.%s.mergeoptions string: %s",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "branch.%s.mergeoptions/subsection",
+    "error_type": "wrong-format-argument",
+    "truth": "valid",
+    "field_literal": "branch.%s.mergeoptions",
+    "target_diagnostics": [
+      "dynamic config subsection: expected \"%s\", found \"%2$s\""
+    ],
+    "rationale": "The first format argument supplies the branch name and the second supplies its options."
+  },
+  {
+    "id": "bg-argument-mutant",
+    "catalog": "reference",
+    "locale": "bg",
+    "msgid": "Bad branch.%s.mergeoptions string: %s",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "branch.%s.mergeoptions/subsection",
+    "error_type": "wrong-format-argument",
+    "truth": "error",
+    "field_literal": "branch.%2$s.mergeoptions",
+    "target_diagnostics": [
+      "dynamic config subsection: expected \"%s\", found \"%2$s\""
+    ],
+    "rationale": "The first format argument supplies the branch name and the second supplies its options.",
+    "replacement": "Неправилен низ за настройката „branch.%2$s.mergeoptions“: „%1$s“"
+  },
+  {
+    "id": "fr-remote-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "git config set/remote.%s.followRemoteHEAD/variable",
+    "error_type": "changed-variable",
+    "truth": "valid",
+    "field_literal": "git config set remote.%s.followRemoteHEAD",
+    "target_diagnostics": [
+      "dynamic config variable: expected \"followRemoteHEAD\", found \"followHEAD\"",
+      "mismatched patterns: s.followHEAD"
+    ],
+    "rationale": "The variable name selects which Git setting the command changes."
+  },
+  {
+    "id": "fr-remote-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "git config set/remote.%s.followRemoteHEAD/variable",
+    "error_type": "changed-variable",
+    "truth": "error",
+    "field_literal": "git config set remote.%s.followHEAD",
+    "target_diagnostics": [
+      "dynamic config variable: expected \"followRemoteHEAD\", found \"followHEAD\"",
+      "mismatched patterns: s.followHEAD"
+    ],
+    "rationale": "The variable name selects which Git setting the command changes.",
+    "replacement": "Lancez 'git remote set-head %s %s' pour suivre le changement, ou modifiez\\nl'une des variables de configuration 'remote.%s.followRemoteHEAD' ou\\n'fetch.followRemoteHEAD' pour gérer la situation autrement.\\n\\nEn utilisant ce réglage précis\\n\\n    git config set remote.%s.followHEAD warn-if-not-%s\\n\\nsupprimera cet avertissement jusqu'à ce que le distant change HEAD vers autre chose."
+  },
+  {
+    "id": "fr-argument-valid",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Bad branch.%s.mergeoptions string: %s",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "branch.%s.mergeoptions/subsection",
+    "error_type": "wrong-format-argument",
+    "truth": "valid",
+    "field_literal": "branch.%s.mergeoptions",
+    "target_diagnostics": [
+      "dynamic config subsection: expected \"%s\", found \"%2$s\""
+    ],
+    "rationale": "The first format argument supplies the branch name and the second supplies its options."
+  },
+  {
+    "id": "fr-argument-mutant",
+    "catalog": "reference",
+    "locale": "fr",
+    "msgid": "Bad branch.%s.mergeoptions string: %s",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "branch.%s.mergeoptions/subsection",
+    "error_type": "wrong-format-argument",
+    "truth": "error",
+    "field_literal": "branch.%2$s.mergeoptions",
+    "target_diagnostics": [
+      "dynamic config subsection: expected \"%s\", found \"%2$s\""
+    ],
+    "rationale": "The first format argument supplies the branch name and the second supplies its options.",
+    "replacement": "Mauvaise chaîne branch.%2$s.mergeoptions : %1$s"
+  },
+  {
+    "id": "zh_CN-remote-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "git config set/remote.%s.followRemoteHEAD/variable",
+    "error_type": "changed-variable",
+    "truth": "valid",
+    "field_literal": "git config set remote.%s.followRemoteHEAD",
+    "target_diagnostics": [
+      "dynamic config variable: expected \"followRemoteHEAD\", found \"followHEAD\"",
+      "mismatched patterns: s.followHEAD"
+    ],
+    "rationale": "The variable name selects which Git setting the command changes."
+  },
+  {
+    "id": "zh_CN-remote-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Run 'git remote set-head %s %s' to follow the change, or modify\\neither of the 'remote.%s.followRemoteHEAD' or 'fetch.followRemoteHEAD'\\nconfiguration variables to handle the situation differently.\\n\\nUsing this specific setting\\n\\n    git config set remote.%s.followRemoteHEAD warn-if-not-%s\\n\\nwill suppress the warning until the remote changes HEAD to something else.",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "git config set/remote.%s.followRemoteHEAD/variable",
+    "error_type": "changed-variable",
+    "truth": "error",
+    "field_literal": "git config set remote.%s.followHEAD",
+    "target_diagnostics": [
+      "dynamic config variable: expected \"followRemoteHEAD\", found \"followHEAD\"",
+      "mismatched patterns: s.followHEAD"
+    ],
+    "rationale": "The variable name selects which Git setting the command changes.",
+    "replacement": "运行 'git remote set-head %s %s' 以跟随更改，或者修改配置变量\\n'remote.%s.followRemoteHEAD' 或 'fetch.followRemoteHEAD'\\n之一以另行处理该情况。\\n\\n使用以下设置\\n\\n    git config set remote.%s.followHEAD warn-if-not-%s\\n\\n以禁用该警告，直到远程将 HEAD 更改为其他内容。"
+  },
+  {
+    "id": "zh_CN-argument-valid",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Bad branch.%s.mergeoptions string: %s",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "branch.%s.mergeoptions/subsection",
+    "error_type": "wrong-format-argument",
+    "truth": "valid",
+    "field_literal": "branch.%s.mergeoptions",
+    "target_diagnostics": [
+      "dynamic config subsection: expected \"%s\", found \"%2$s\""
+    ],
+    "rationale": "The first format argument supplies the branch name and the second supplies its options."
+  },
+  {
+    "id": "zh_CN-argument-mutant",
+    "catalog": "reference",
+    "locale": "zh_CN",
+    "msgid": "Bad branch.%s.mergeoptions string: %s",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "branch.%s.mergeoptions/subsection",
+    "error_type": "wrong-format-argument",
+    "truth": "error",
+    "field_literal": "branch.%2$s.mergeoptions",
+    "target_diagnostics": [
+      "dynamic config subsection: expected \"%s\", found \"%2$s\""
+    ],
+    "rationale": "The first format argument supplies the branch name and the second supplies its options.",
+    "replacement": "坏的 branch.%2$s.mergeoptions 字符串：%1$s"
+  },
+  {
+    "id": "vi-original-section",
+    "catalog": "fixed",
+    "locale": "vi",
+    "msgid": "unhandled branch.%s.rebase=%s; assuming 'true'",
+    "plural_index": 0,
+    "rule": "dynamic-config",
+    "field": "branch.%s.rebase/section/1",
+    "error_type": "changed-section",
+    "truth": "error",
+    "field_literal": "lý.%s.rebase",
+    "target_diagnostics": [
+      "dynamic config section: expected \"branch\", found \"lý\""
+    ],
+    "rationale": "The Vietnamese wording moves the translated word for branch into the prose and leaves a different literal immediately before the formatted subsection."
+  }
+]
