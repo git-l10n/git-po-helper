@@ -30,20 +30,26 @@ func functionExamples(text string, sourceNames map[string]bool) ([]typoExample, 
 		}
 		name := text[start:end]
 		parens := ""
-		if strings.HasPrefix(text[end:], "()") {
+		open := end
+		if sourceNames[name] {
+			for open < len(text) && (text[open] == ' ' || text[open] == '\t') {
+				open++
+			}
+		}
+		if strings.HasPrefix(text[open:], "()") {
 			parens = "()"
 		} else if !sourceNames[name] {
 			continue
-		} else if text[end:] == "(" {
+		} else if text[open:] == "(" {
 			parens = "("
-		} else if end < len(text) && text[end] == '(' {
+		} else if open < len(text) && text[open] == '(' {
 			// The original name survives, but this could be a call with
 			// arguments. Avoid attributing a missing pair to this token.
 			continue
 		}
 		examples = append(examples, typoExample{kind: "function", tokens: []string{name, parens},
 			anchors: []string{name, parens}})
-		calls = append(calls, functionCall{typoSpan{start, end}, typoSpan{end, end + len(parens)}})
+		calls = append(calls, functionCall{typoSpan{start, end}, typoSpan{open, open + len(parens)}})
 	}
 	return examples, calls
 }

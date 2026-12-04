@@ -15,6 +15,8 @@ func TestFunctionFields(t *testing.T) {
 		{"parse_one_signature() failed", "échec de parse_une_signature()", "parse_one_signature", "parse_une_signature"},
 		{"failed utime() on %s", "échec de utimes() sur %s", "utime", "utimes"},
 		{"failed utime() on %s", "échec sur %1$s avec utime()", "", ""},
+		{"failed utime() on %s", "theip ar utime () ar %s", "", ""},
+		{"failed utime() on %s", "theip ar utime (arg) ar %s", "", ""},
 		{"uname() and utime()", "utime() puis uname()", "", ""},
 		{"uname() and utime()", "utime() puis uname", "()", ""},
 		{"uname() and utime()", "other() puis another()", "", ""},

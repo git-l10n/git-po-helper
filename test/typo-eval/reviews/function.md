@@ -1,0 +1,64 @@
+# Function calls
+
+Keep this rule behind the `typo_function` build tag. Removing the
+parentheses from `parse_one_signature()` in a controlled translation
+produces a precise diagnostic. Three Bulgarian messages use quoted
+function names in explanatory prose, and their classification is pending.
+
+## Isolated field results
+
+| [Labeled examples](function.cases.json) | Pinned baseline | Previous default | Candidate |
+| --- | --- | --- | --- |
+| Original bg, fr and zh_CN translations | 6 TN | 6 TN | 6 TN |
+| Remove `()` after `parse_one_signature` in the same translations | 3 FN | 3 FN | 3 TP |
+| Transpose two letters in `inotify_rm_watch()` | 3 TP | 3 TP | 3 TP |
+| Original ga translations with `utime ()` or `uname ()` | 3 TN | 3 TN | 3 TN |
+| Original bg translations with quoted bare function names | 3 pending | 3 pending | 3 pending |
+
+The scored denominator is 15 of 18. For the name mutations the isolated
+legacy mismatch identifies the two spellings of the same identifier.
+For the delimiter mutations the uniquely retained function name locates
+the missing pair. The initial candidate misreported the three Irish
+messages because it required the opening parenthesis to touch the name.
+The revised candidate accepts horizontal space before the pair when
+the name matches a source function.
+
+## Full catalog comparison
+
+| Input | Locales | Candidate versus previous default |
+| --- | --- | --- |
+| Fixed | bg | Three added diagnostics, exit 0 to 255. |
+| Fixed | af, ca, de, el, es, fr, ga, id, is, it, ko, pl, pt_BR, pt_PT, ru, sv, tr, uk, vi, zh_CN, zh_TW | Identical diagnostics and exit codes. |
+| Reference | bg | The same three added diagnostics, exit 0 to 255. |
+| Reference | fr, zh_CN | Identical diagnostics and exit codes. |
+
+The Bulgarian messages render `parse_pack_objects()` as “the function
+„parse_pack_objects“” and describe the two `utime()` failures using
+„utime“. The identified function survives. Whether the original call
+notation is required in these rewrites needs localization review.
+The same entries appear in both input sets and count only once in the
+field-level totals. No previous pattern diagnostic disappeared.
+The [coverage inventory](inline-config.md#unlabeled-catalog-comparison)
+lists template alignment and untranslated entries. Earlier enabled rules
+already changed the fixed ca, ga, pt_PT, tr and zh_TW catalogs relative
+to the pinned baseline.
+
+## Reproduction
+
+Prepare the [frozen snapshot and pinned baseline](inline-config.md#reproduction).
+Build both modes at the qualification commit containing this report.
+
+```sh
+candidate=$(git log --diff-filter=A -1 --format=%H -- test/typo-eval/reviews/function.md)
+git worktree add --detach "$work/function-src" "$candidate"
+(cd "$work/function-src" && go build -o "$work/default" . &&
+ go build -tags typo_function -o "$work/function" .)
+python3 test/typo-eval/replay.py "$work/snapshot" "$work/function-results" \
+  --baseline "$work/baseline" --candidate "$work/default" \
+  --candidate-revision "$candidate" --family function "$work/function" \
+  --cases test/typo-eval/reviews/function.cases.json
+```
+
+With Go 1.27.4 on darwin/amd64, Git 2.56.1.743.g86e79b2795 and
+msgfmt 1.0, the 25 catalog checks took 13.13 s for the pinned baseline,
+14.48 s for the previous default and 16.73 s for the corrected candidate.

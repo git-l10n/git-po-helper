@@ -1,0 +1,299 @@
+[
+  {
+    "id": "bg-parse_one_signature-original",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "parse_one_signature() returned unknown hash algo",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "valid",
+    "error_type": "missing-delimiter",
+    "field_literal": "parse_one_signature()",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The original translation retains the complete named call."
+  },
+  {
+    "id": "bg-parse_one_signature-changed",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "parse_one_signature() returned unknown hash algo",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "error",
+    "error_type": "missing-delimiter",
+    "field_literal": "parse_one_signature",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "Only the parentheses of this uniquely named call are removed.",
+    "replacement": "„parse_one_signature“ върна непознат алгоритъм за контролна сума"
+  },
+  {
+    "id": "bg-inotify_rm_watch-original",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "inotify_rm_watch() failed",
+    "plural_index": 0,
+    "rule": "function-name",
+    "field": "function identifier",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "inotify_rm_watch()",
+    "target_diagnostics": [
+      "function-name: expected \"inotify_rm_watch\", found \"inotify_rm_wahtc\""
+    ],
+    "rationale": "The original translation retains the complete named call."
+  },
+  {
+    "id": "bg-inotify_rm_watch-changed",
+    "locale": "bg",
+    "catalog": "reference",
+    "msgid": "inotify_rm_watch() failed",
+    "plural_index": 0,
+    "rule": "function-name",
+    "field": "function identifier",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "inotify_rm_wahtc()",
+    "target_diagnostics": [
+      "function-name: expected \"inotify_rm_watch\", found \"inotify_rm_wahtc\"",
+      "mismatched patterns: inotify_rm_wahtc, inotify_rm_watch"
+    ],
+    "rationale": "Only the letters in this function name are transposed.",
+    "replacement": "неуспешно изпълнение на „inotify_rm_wahtc()“"
+  },
+  {
+    "id": "fr-parse_one_signature-original",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "parse_one_signature() returned unknown hash algo",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "valid",
+    "error_type": "missing-delimiter",
+    "field_literal": "parse_one_signature()",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The original translation retains the complete named call."
+  },
+  {
+    "id": "fr-parse_one_signature-changed",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "parse_one_signature() returned unknown hash algo",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "error",
+    "error_type": "missing-delimiter",
+    "field_literal": "parse_one_signature",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "Only the parentheses of this uniquely named call are removed.",
+    "replacement": "parse_one_signature a renvoyé un algo d'empreinte inconnu"
+  },
+  {
+    "id": "fr-inotify_rm_watch-original",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "inotify_rm_watch() failed",
+    "plural_index": 0,
+    "rule": "function-name",
+    "field": "function identifier",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "inotify_rm_watch()",
+    "target_diagnostics": [
+      "function-name: expected \"inotify_rm_watch\", found \"inotify_rm_wahtc\""
+    ],
+    "rationale": "The original translation retains the complete named call."
+  },
+  {
+    "id": "fr-inotify_rm_watch-changed",
+    "locale": "fr",
+    "catalog": "reference",
+    "msgid": "inotify_rm_watch() failed",
+    "plural_index": 0,
+    "rule": "function-name",
+    "field": "function identifier",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "inotify_rm_wahtc()",
+    "target_diagnostics": [
+      "function-name: expected \"inotify_rm_watch\", found \"inotify_rm_wahtc\"",
+      "mismatched patterns: inotify_rm_wahtc, inotify_rm_watch"
+    ],
+    "rationale": "Only the letters in this function name are transposed.",
+    "replacement": "échec de inotify_rm_wahtc()"
+  },
+  {
+    "id": "zh_CN-parse_one_signature-original",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "parse_one_signature() returned unknown hash algo",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "valid",
+    "error_type": "missing-delimiter",
+    "field_literal": "parse_one_signature()",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The original translation retains the complete named call."
+  },
+  {
+    "id": "zh_CN-parse_one_signature-changed",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "parse_one_signature() returned unknown hash algo",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "error",
+    "error_type": "missing-delimiter",
+    "field_literal": "parse_one_signature",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "Only the parentheses of this uniquely named call are removed.",
+    "replacement": "parse_one_signature 返回了未知的哈希算法"
+  },
+  {
+    "id": "zh_CN-inotify_rm_watch-original",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "inotify_rm_watch() failed",
+    "plural_index": 0,
+    "rule": "function-name",
+    "field": "function identifier",
+    "truth": "valid",
+    "error_type": "changed-literal",
+    "field_literal": "inotify_rm_watch()",
+    "target_diagnostics": [
+      "function-name: expected \"inotify_rm_watch\", found \"inotify_rm_wahtc\""
+    ],
+    "rationale": "The original translation retains the complete named call."
+  },
+  {
+    "id": "zh_CN-inotify_rm_watch-changed",
+    "locale": "zh_CN",
+    "catalog": "reference",
+    "msgid": "inotify_rm_watch() failed",
+    "plural_index": 0,
+    "rule": "function-name",
+    "field": "function identifier",
+    "truth": "error",
+    "error_type": "changed-literal",
+    "field_literal": "inotify_rm_wahtc()",
+    "target_diagnostics": [
+      "function-name: expected \"inotify_rm_watch\", found \"inotify_rm_wahtc\"",
+      "mismatched patterns: inotify_rm_wahtc, inotify_rm_watch"
+    ],
+    "rationale": "Only the letters in this function name are transposed.",
+    "replacement": "inotify_rm_wahtc() 失败"
+  },
+  {
+    "id": "bg-fixed-parse_pack_objects-0",
+    "locale": "bg",
+    "catalog": "fixed",
+    "msgid": "confusion beyond insanity in parse_pack_objects()",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "uncertain",
+    "error_type": "missing-delimiter",
+    "field_literal": "parse_pack_objects",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The translation quotes the bare function name in an explanatory sentence; the intent to preserve call notation here requires adjudication."
+  },
+  {
+    "id": "bg-fixed-utime-1",
+    "locale": "bg",
+    "catalog": "fixed",
+    "msgid": "failed utime() on %s",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "uncertain",
+    "error_type": "missing-delimiter",
+    "field_literal": "utime",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The translation quotes the bare function name in an explanatory sentence; the intent to preserve call notation here requires adjudication."
+  },
+  {
+    "id": "bg-fixed-utime-2",
+    "locale": "bg",
+    "catalog": "fixed",
+    "msgid": "failed utime() on '%s'",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "uncertain",
+    "error_type": "missing-delimiter",
+    "field_literal": "utime",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The translation quotes the bare function name in an explanatory sentence; the intent to preserve call notation here requires adjudication."
+  },
+  {
+    "id": "ga-fixed-utime-1",
+    "locale": "ga",
+    "catalog": "fixed",
+    "msgid": "failed utime() on %s",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "valid",
+    "error_type": "missing-delimiter",
+    "field_literal": "utime",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The source call retains both parentheses with ordinary whitespace before the opening delimiter."
+  },
+  {
+    "id": "ga-fixed-utime-2",
+    "locale": "ga",
+    "catalog": "fixed",
+    "msgid": "failed utime() on '%s'",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "valid",
+    "error_type": "missing-delimiter",
+    "field_literal": "utime",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The source call retains both parentheses with ordinary whitespace before the opening delimiter."
+  },
+  {
+    "id": "ga-fixed-uname-3",
+    "locale": "ga",
+    "catalog": "fixed",
+    "msgid": "uname() failed with error '%s' (%d)\\n",
+    "plural_index": 0,
+    "rule": "function-parens",
+    "field": "call parentheses",
+    "truth": "valid",
+    "error_type": "missing-delimiter",
+    "field_literal": "uname",
+    "target_diagnostics": [
+      "function-parens: expected \"()\", found \"\""
+    ],
+    "rationale": "The source call retains both parentheses with ordinary whitespace before the opening delimiter."
+  }
+]
