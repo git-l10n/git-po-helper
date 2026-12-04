@@ -1,0 +1,147 @@
+//go:build typo_revision
+// +build typo_revision
+
+package util
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+func init() {
+	activeTypoFieldRules = append(activeTypoFieldRules, revisionFields)
+}
+
+// Limit revision operands to Git's named references. A translated type
+// inside ^{...} is still a candidate, even when it isn't a Git object type.
+var revisionRE = regexp.MustCompile(`([A-Z][A-Z0-9_]*)(\^\{[\pL\pM\pN_-]*\}|[~^][0-9]*)?`)
+var refPathRE = regexp.MustCompile(`refs/([\pL\pM\pN_-]+)(?:/(?:<[^<>/\s]+>|%s|[\pL\pM\pN_-]+))*/?`)
+
+func knownRevision(name string) bool {
+	switch name {
+	case "HEAD", "ORIG_HEAD", "MERGE_HEAD", "FETCH_HEAD", "CHERRY_PICK_HEAD",
+		"REVERT_HEAD", "REBASE_HEAD", "BISECT_HEAD", "AUTO_MERGE":
+		return true
+	}
+	return false
+}
+
+func revisionBounded(text string, start, end int) bool {
+	if start > 0 {
+		r, _ := utf8.DecodeLastRuneInString(text[:start])
+		if !inlineBoundary(r) && r != '=' {
+			return false
+		}
+	}
+	tail := strings.TrimPrefix(text[end:], ".")
+	if tail == "" {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(tail)
+	return inlineBoundary(r) || strings.ContainsRune(":!?", r)
+}
+
+// Rows have the same roles on both sides. Empty spans denote an absent
+// revision operator or terminal HEAD component.
+type revisionExample struct {
+	match      typoExample
+	spans      [2]typoSpan
+	remoteOnly bool // Complete refs/remotes/<remote>, with no leaf.
+}
+
+func revisionExamples(text string, source bool) []revisionExample {
+	var rows []revisionExample
+	for _, m := range revisionRE.FindAllStringSubmatchIndex(text, -1) {
+		name := text[m[2]:m[3]]
+		if !knownRevision(name) && (source || m[4] < 0 && !strings.Contains(name, "_HEAD")) {
+			continue
+		}
+		if !revisionBounded(text, m[0], m[1]) {
+			continue
+		}
+		operator := text[m[3]:m[1]]
+		anchors := []string{name}
+		if operator != "" {
+			anchors = append(anchors, operator)
+		} else if strings.Contains(name, "_HEAD") {
+			anchors = append(anchors, "_HEAD")
+		}
+		rows = append(rows, revisionExample{
+			match: typoExample{kind: "revision", tokens: []string{name, operator}, anchors: anchors},
+			spans: [2]typoSpan{{m[2], m[3]}, {m[3], m[1]}},
+		})
+	}
+	for _, m := range refPathRE.FindAllStringSubmatchIndex(text, -1) {
+		if !revisionBounded(text, m[0], m[1]) {
+			continue
+		}
+		namespace := text[m[2]:m[3]]
+		tail := text[m[3]:m[1]]
+		// A remote's default branch has a fixed terminal HEAD. Other
+		// branch names and metavar spellings belong to the caller.
+		leaf := typoSpan{}
+		terminal := ""
+		next, _ := utf8.DecodeRuneInString(text[m[1]:])
+		remoteOnly := namespace == "remotes" && strings.Count(tail, "/") == 1 && len(tail) > 1 &&
+			(m[1] == len(text) || unicode.IsSpace(next) || unicode.Is(unicode.Pf, next) || strings.ContainsRune("'\"`", next))
+		if parts := strings.Split(tail, "/"); len(parts) == 3 && parts[1] != "" && parts[2] != "" {
+			if namespace == "remotes" && (!source || parts[2] == "HEAD") {
+				terminal = parts[2]
+				leaf = typoSpan{m[1] - len(terminal), m[1]}
+			}
+		}
+		rows = append(rows, revisionExample{
+			match:      typoExample{kind: "refs path", tokens: []string{namespace, tail}, anchors: []string{"refs/"}},
+			spans:      [2]typoSpan{{m[2], m[3]}, leaf},
+			remoteOnly: remoteOnly,
+		})
+	}
+	return rows
+}
+
+func revisionMatches(rows []revisionExample) []typoExample {
+	matches := make([]typoExample, len(rows))
+	for i := range rows {
+		matches[i] = rows[i].match
+	}
+	return matches
+}
+
+func revisionFields(form typoForm) []typoField {
+	before := revisionExamples(form.source, true)
+	if len(before) == 0 {
+		return nil
+	}
+	after := revisionExamples(form.target, false)
+	var fields []typoField
+	for i, p := range pairTypoExamples(revisionMatches(before), revisionMatches(after)) {
+		left := &before[i]
+		if p.target < 0 {
+			// A distinct named pseudoref is required even if its entire
+			// spelling disappeared. A bare HEAD may be part of prose.
+			if !p.ambiguous && left.match.kind == "revision" && strings.HasSuffix(left.match.tokens[0], "_HEAD") &&
+				!strings.Contains(form.target, left.match.tokens[0]) {
+				fields = append(fields, typoField{rule: "revision", source: &left.spans[0], missing: true})
+			}
+			continue
+		}
+		for j := range left.spans {
+			src, dst := &left.spans[j], &after[p.target].spans[j]
+			if src.end == src.start {
+				continue
+			}
+			field := typoField{rule: left.match.kind, source: src}
+			if dst.start < dst.end {
+				field.target = dst
+			} else if left.match.kind == "revision" || after[p.target].remoteOnly {
+				field.missing = true
+			} else {
+				continue
+			}
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
