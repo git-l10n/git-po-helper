@@ -61,11 +61,21 @@ seven in pt_PT, one in bg and one in sv. For example, where Portuguese
 replaces `git cherry-pick --skip` with `git am --skip`, the candidate
 reports the command change while the legacy check also reports the
 missing `git cherry-pick` token. In another entry `--skip` itself is
-also missing. The overlap must be resolved without losing that independent
-option error. The Swedish fixture flags a normalized `--format=<...>...`
+also missing. The original trial reported both command findings. The Swedish fixture flags a normalized `--format=<...>...`
 token during the comparison of command names. These additional records
-are outside the frozen field counts. The current default remains in use
-until the overlap attribution is resolved.
+are outside the frozen field counts. A second tagged replay resolved all nine overlaps. Eight legacy tokens
+covered the paired `git` prefix and the changed command name exactly:
+
+| Fixture | Command substitutions | Independent legacy findings retained |
+| --- | --- | --- |
+| pt_PT | `revert → cherry-pick`, `rev-list → status`, `cherry-pick → am`, `cherry-pick → reset`, `range-diff → merge`, `range-diff → mv`, `submodule → submodule--helper` | `--abort`, `s--abort`, `--not`, `--remotes`, `--skip`, `update_clone` |
+| bg | `revert → cherry-pick` | The paired command accounts for the entire legacy token. |
+| sv | Both commands are `git verify-tag`. | The malformed `--format=<format]` keeps its legacy diagnostic. |
+
+Comparing the two tagged binaries on these three historical catalogs
+showed no further changes. The Traditional Chinese standalone control
+reported `add → ajouter` inside `git worktree add --orphan` (exit 255)
+and accepted the valid command (exit 0).
 
 To inspect these historical results, build the tagged checker and run
 the repository integration suite with that checker.

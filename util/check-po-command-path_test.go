@@ -45,3 +45,30 @@ func TestCommandPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandPathLegacyFallback(t *testing.T) {
+	for _, tc := range []struct{ source, target, expected, observed, legacy string }{
+		{"run 'git cherry-pick --skip'", "run 'git am --skip'", "cherry-pick", "am", ""},
+		{"run 'git cherry-pick --skip'", "run 'git reset'", "cherry-pick", "reset", "--skip"},
+		{"run 'git revert --skip'", "run 'git cherry-pick --skip'", "revert", "cherry-pick", ""},
+		{"git verify-tag [-v | --verbose] [--format=<format>] <tag>...", "git verify-tag [-v | --verbose] [--format=<format] <tagg>...", "", "", "--format=<...>..."},
+	} {
+		form := typoForm{locale: "sv", source: tc.source, target: tc.target}
+		var expected, observed, legacy string
+		for _, f := range evaluateTypoForm(form, false, commandPathFields) {
+			switch f.rule {
+			case "git command":
+				expected += f.expected
+				observed += f.observed
+			case "keep-word":
+				legacy += f.word()
+			}
+			if f.reviewOverlap {
+				t.Errorf("%q: unresolved overlap for %q", tc.source, f.word())
+			}
+		}
+		if expected != tc.expected || observed != tc.observed || legacy != tc.legacy {
+			t.Errorf("%q: got command %q -> %q, legacy %q", tc.source, expected, observed, legacy)
+		}
+	}
+}

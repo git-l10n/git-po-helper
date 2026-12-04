@@ -14,6 +14,8 @@ type typoFieldRule func(typoForm) []typoField
 type typoField struct {
 	rule           string
 	source, target *typoSpan
+	// A rule may prove an enclosing legacy word differs only in this field.
+	sourceWord, targetWord *typoSpan
 	// Set only after pairing proves the source field has no counterpart.
 	// An unmatched or ambiguously parsed side alone is insufficient.
 	missing bool
@@ -94,15 +96,18 @@ func tokenCoverage(token *typoSpan, sourceSide bool, claims []typoField, text, o
 	type pair struct{ field, other *typoSpan }
 	var parts []pair
 	for _, claim := range claims {
-		field, other := claim.source, claim.target
+		field, other, word := claim.source, claim.target, claim.sourceWord
 		if !sourceSide {
-			field, other = other, field
+			field, other, word = other, field, claim.targetWord
 		}
 		if field == nil {
 			continue
 		}
 		if token == nil {
 			return false, true
+		}
+		if word.within(text) && *word == *token {
+			return true, true
 		}
 		if token.start < field.end && field.start < token.end {
 			parts = append(parts, pair{field, other})

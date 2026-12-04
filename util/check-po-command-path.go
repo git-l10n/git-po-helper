@@ -24,8 +24,8 @@ var worktreeActions = map[string]bool{
 }
 
 type commandPath struct {
-	name, action  typoSpan
-	endsAfterName bool
+	name, action, commandWord typoSpan
+	endsAfterName             bool
 }
 
 func commandWordEnd(tail string) bool {
@@ -131,7 +131,7 @@ func commandPaths(text string, source bool) ([]typoExample, []commandPath) {
 		if source && !gitCommandNames[name] || !commandWordEnd(tail) {
 			continue
 		}
-		p := commandPath{name: typoSpan{m[2], m[3]}}
+		p := commandPath{name: typoSpan{m[2], m[3]}, commandWord: typoSpan{m[0], m[3]}}
 		p.endsAfterName = commandEnds(text[:m[0]], tail)
 		ex := typoExample{kind: "git command", tokens: []string{name}, anchors: []string{name}}
 		if name == "worktree" {
@@ -187,14 +187,23 @@ func commandPathFields(form typoForm) []typoField {
 		}
 		a, b := &from[i], &to[pair.target]
 		if b.name.end == 0 {
-			fields = append(fields, typoField{rule: "git command", source: &a.name, missing: true})
+			fields = append(fields, typoField{rule: "git command", source: &a.name, sourceWord: &a.commandWord, missing: true})
 			continue
 		}
-		fields = append(fields, typoField{rule: "git command", source: &a.name, target: &b.name})
+		// The verified git prefix also explains an entire legacy word such
+		// as "git cherry-pick", even when "git am" has no legacy token.
+		// Equal command words need no claim over unrelated legacy findings.
+		if src[i].tokens[0] != dst[pair.target].tokens[0] {
+			fields = append(fields, typoField{rule: "git command", source: &a.name, target: &b.name,
+				sourceWord: &a.commandWord, targetWord: &b.commandWord})
+		}
 		if a.action.end == 0 || dst[pair.target].tokens[0] != "worktree" {
 			continue
 		}
 		if b.action.end != 0 {
+			if src[i].tokens[1] == dst[pair.target].tokens[1] {
+				continue
+			}
 			fields = append(fields, typoField{rule: "git worktree action", source: &a.action, target: &b.action})
 		} else if b.endsAfterName {
 			fields = append(fields, typoField{rule: "git worktree action", source: &a.action, missing: true})
