@@ -19,6 +19,8 @@ type typoField struct {
 	missing bool
 	// A translated metavar can be equivalent despite different spelling.
 	equivalent bool
+	// Equal raw directives can refer to different positional arguments.
+	bindingMismatch bool
 }
 
 func (s *typoSpan) within(text string) bool {
@@ -49,7 +51,7 @@ func compareTypoFields(form typoForm, fields []typoField, legacy []typoFinding) 
 		}
 		seen[key] = true
 		claims = append(claims, f)
-		if expected != observed && !(f.target != nil && f.equivalent) {
+		if f.bindingMismatch || expected != observed && !(f.target != nil && f.equivalent) {
 			findings = append(findings, typoFinding{rule: f.rule, expected: expected, observed: observed,
 				source: f.source, target: f.target})
 		}

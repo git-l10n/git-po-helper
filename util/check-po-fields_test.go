@@ -14,10 +14,10 @@ func testFieldSpan(text, literal string) *typoSpan {
 func TestTypoFieldOwnership(t *testing.T) {
 	form := typoForm{locale: "fr", source: "git config --local checkout.defaultRemote",
 		target: "git config --localx checkout.defaultRemotex"}
-	config := typoField{"config key", testFieldSpan(form.source, "checkout.defaultRemote"),
-		testFieldSpan(form.target, "checkout.defaultRemotex"), false, false}
-	option := typoField{"config option", testFieldSpan(form.source, "--local"),
-		testFieldSpan(form.target, "--localx"), false, false}
+	config := typoField{rule: "config key", source: testFieldSpan(form.source, "checkout.defaultRemote"),
+		target: testFieldSpan(form.target, "checkout.defaultRemotex")}
+	option := typoField{rule: "config option", source: testFieldSpan(form.source, "--local"),
+		target: testFieldSpan(form.target, "--localx")}
 	child := func(typoForm) []typoField { return []typoField{config} }
 	parent := func(typoForm) []typoField {
 		alsoCompared := config
@@ -57,7 +57,7 @@ func TestRepeatedMultibyteField(t *testing.T) {
 	form := typoForm{locale: "bg", source: "--mode=ok --mode=ok", target: "„--mode=ok“ и „--mode=bad“"}
 	src := testFieldSpan(form.source, "ok")
 	dst := testFieldSpan(form.target, "bad")
-	field := typoField{"mode value", src, dst, false, false}
+	field := typoField{rule: "mode value", source: src, target: dst}
 	got := evaluateTypoForm(form, false, func(typoForm) []typoField { return []typoField{field, field} })
 	if len(got) != 1 || got[0].expected != "ok" || got[0].observed != "bad" ||
 		*got[0].source != *src || *got[0].target != *dst {
@@ -77,14 +77,14 @@ func TestRepeatedMultibyteField(t *testing.T) {
 
 func TestUnrelatedCompoundTypo(t *testing.T) {
 	form := typoForm{source: "--mode=ok", target: "--mood=bad"}
-	field := typoField{"mode value", testFieldSpan(form.source, "ok"),
-		testFieldSpan(form.target, "bad"), false, false}
+	field := typoField{rule: "mode value", source: testFieldSpan(form.source, "ok"),
+		target: testFieldSpan(form.target, "bad")}
 	got := evaluateTypoForm(form, false, func(typoForm) []typoField { return []typoField{field} })
 	if len(got) != 3 || !got[1].reviewOverlap || !got[2].reviewOverlap {
 		t.Fatalf("a value claim also hid a changed option name: %+v", got)
 	}
-	option := typoField{"option", testFieldSpan(form.source, "--mode"),
-		testFieldSpan(form.target, "--mood"), false, false}
+	option := typoField{rule: "option", source: testFieldSpan(form.source, "--mode"),
+		target: testFieldSpan(form.target, "--mood")}
 	got = evaluateTypoForm(form, false, func(typoForm) []typoField { return []typoField{field, option} })
 	if len(got) != 2 || got[0].rule != field.rule || got[1].rule != option.rule {
 		t.Fatalf("both changed fields together explain the compound token: %+v", got)
@@ -102,8 +102,8 @@ func TestUnlocatableFieldOverlap(t *testing.T) {
 	form := typoForm{source: "--good", target: "--baXd"}
 	target := originalText(form.target).replace("X", "")
 	legacy := findMismatchedVariables("fr", originalText(form.source), target)
-	field := typoField{"option", testFieldSpan(form.source, "--good"),
-		testFieldSpan(form.target, "--baXd"), false, false}
+	field := typoField{rule: "option", source: testFieldSpan(form.source, "--good"),
+		target: testFieldSpan(form.target, "--baXd")}
 	got := compareTypoFields(form, []typoField{field}, legacy)
 	if len(got) != 2 || got[1].observed != "--bad" || got[1].target != nil || !got[1].reviewOverlap {
 		t.Fatalf("lost unmappable legacy error: %+v", got)

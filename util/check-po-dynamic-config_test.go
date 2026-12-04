@@ -1,0 +1,45 @@
+package util
+
+import "testing"
+
+func TestDynamicConfigKeys(t *testing.T) {
+	const key = "remote.%s.followRemoteHEAD"
+	for _, tc := range []struct {
+		source, target string
+		want           int
+	}{
+		{key, "distant.%s.followRemoteHEAD", 1},
+		{key, "remote.%s.followDifferentHEAD", 1},
+		{key, "remote.origin.followRemoteHEAD", 1},
+		{key, "remote..followRemoteHEAD", 1},
+		{"branch.%s.merge and " + key, key + " 和 branch.%s.merge", 0},
+		{"branch.%s.merge and branch.%s.rebase", "branch.%s.a 和 branch.%s.b", 0},
+		{"%s follows the remote", "le distant suit %s", 0},
+		{"https://host/" + key, "https://host/remote.%s.example", 0},
+	} {
+		form := typoForm{source: tc.source, target: tc.target}
+		got := compareTypoFields(form, dynamicConfigFields(form), nil)
+		if len(got) != tc.want {
+			t.Errorf("%q -> %q: got %+v, want %d", tc.source, tc.target, got, tc.want)
+		}
+	}
+}
+
+func TestDynamicConfigFormatArgument(t *testing.T) {
+	for _, tc := range []struct {
+		source, target string
+		want           int
+	}{
+		{"remote.%1$s.followRemoteHEAD for %2$s", "remote.%2$s.followRemoteHEAD for %1$s", 1},
+		{"remote.%s.followRemoteHEAD for %s", "%2$s «remote.%1$s.followRemoteHEAD»", 0},
+		{"remote.%s.followRemoteHEAD for %s", "%s «remote.%s.followRemoteHEAD»", 1},
+		{"%% %d remote.%s.followRemoteHEAD", "remote.%2$s.followRemoteHEAD %1$d %%", 0},
+		{"%*s remote.%s.followRemoteHEAD", "remote.%3$s.followRemoteHEAD %2$*1$s", 0},
+	} {
+		form := typoForm{source: tc.source, target: tc.target, entry: &GettextEntry{Comments: []string{"#, fuzzy, c-format"}}}
+		got := compareTypoFields(form, dynamicConfigFields(form), nil)
+		if len(got) != tc.want {
+			t.Errorf("%q -> %q: got %+v, want %d", tc.source, tc.target, got, tc.want)
+		}
+	}
+}
