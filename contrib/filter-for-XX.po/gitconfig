@@ -1,4 +1,4 @@
-[filter "gettext-no-reference"]
-	clean = msgcat --no-location -
 [filter "gettext-no-location"]
+	clean = msgcat --no-location -
+[filter "gettext-no-line-number"]
 	clean = msgcat --add-location=file -
