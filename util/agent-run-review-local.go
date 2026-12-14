@@ -236,6 +236,7 @@ func loadReviewDoneFromDisk(donePath string, entryCount int) (*ReviewResult, err
 		return nil, err
 	}
 	review.TotalEntries = entryCount
+	review.Precheck = nil
 	log.Debugf("loaded review from %s: total_entries=%d, issues=%d", donePath, review.TotalEntries, len(review.Issues))
 	// Persist total_entries so the batch file (after rename to review-result-N.json) is correct for merge.
 	if err := saveReviewJSON(review, donePath); err != nil {
@@ -277,11 +278,8 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 	if err != nil {
 		return result, err
 	}
-	result.reviewPrepared, result.reviewChecks = true, prep.checks()
-	if prep.context.checksOnly() {
-		return result, nil
-	}
-	if err := prep.finish(); err != nil {
+	precheck, checksOnly, err := prep.beginPrecheck(result)
+	if err != nil || checksOnly {
 		return result, err
 	}
 	ps.InputPO = prep.selectedInput()
@@ -299,7 +297,7 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 		// Existing merged results can be reported without running another batch.
 		if resultExists {
 			log.Infof("%s exists; running merge and summary", ps.ResultJSON)
-			return runMergeAndSummary(target, startTime, result)
+			return runMergeAndSummary(ps, precheck, startTime, result)
 		}
 
 		// Step 1: else if review-done.json exists → step 6 (Rename result).
@@ -335,7 +333,7 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 		if done {
 			// Step 4: no todo (no entries left) → step 8. Do NOT cleanup (AGENTS.md: keep for inspection/resumption).
 			log.Infof("no more entries in %s; running merge and summary (step 8)", ps.PendingPO)
-			return runMergeAndSummary(target, startTime, result)
+			return runMergeAndSummary(ps, precheck, startTime, result)
 		}
 		log.Infof("prepared batch %d (%d entries, %d remaining)", batchNum, num, entryCount-num)
 		// review-todo.json now exists; next iteration executes step 5.
@@ -378,12 +376,8 @@ func runReviewOneTodo(cfg *config.AgentConfig, selectedAgent config.AgentEntry, 
 
 // runMergeAndSummary merges all review-result-*.json and returns the report.
 // Corresponds to AGENTS.md Task 4 step 8.
-func runMergeAndSummary(target *CompareTarget, startTime time.Time, result *AgentRunResult) (*AgentRunResult, error) {
-	pathName := ""
-	if target != nil {
-		pathName = target.NewFile
-	}
-	reportResult, err := GetReviewReport(pathName)
+func runMergeAndSummary(ps ReviewPathSet, precheck *ReviewPrecheck, startTime time.Time, result *AgentRunResult) (*AgentRunResult, error) {
+	reportResult, err := getReviewReport(ps, precheck)
 	if err != nil {
 		return result, err
 	}

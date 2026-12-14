@@ -308,6 +308,14 @@ and reports readable statistics.
 For manual review, extract the input to the standard review path.
 Once result files are ready, run the report against their directory.
 
+`compare` extracts the catalog and provenance. The `agent-run review`
+workflow checks the catalog against the worktree's `po/git.pot` and
+saves the findings in `review-result.json` under `precheck`. The report
+shows these findings when their SHA-256 digest matches the original
+review input bytes. Reviews with only new obsolete entries save a
+result with zero entries and no agent issues. A manually imported
+result without saved checks reports that no checks are available.
+
 ```shell
 git-po-helper compare --commit <commit> po/XX.po -o po/review-input.json
 git-po-helper agent-run review --report po

@@ -82,14 +82,13 @@ type ReviewContext struct {
 	OldSourceDigest    string         `json:"old_source_digest,omitempty"`
 	NewSourceDigest    string         `json:"new_source_digest,omitempty"`
 	InputDigest        string         `json:"input_digest"`
-	Checks             *ReviewChecks  `json:"checks,omitempty"`
 }
 
-func (context *ReviewContext) hasObsoleteRisk() bool {
-	if context == nil || context.Checks == nil {
+func (checks *ReviewChecks) hasObsoleteRisk() bool {
+	if checks == nil {
 		return false
 	}
-	for _, risk := range context.Checks.Risks {
+	for _, risk := range checks.Risks {
 		if risk.Reason == ReviewRiskObsolete {
 			return true
 		}
@@ -97,13 +96,10 @@ func (context *ReviewContext) hasObsoleteRisk() bool {
 	return false
 }
 
-// Use the saved digest so changes to the input cannot hide a checks-only review.
-func (context *ReviewContext) checksOnly() bool {
-	if !context.hasObsoleteRisk() {
-		return false
-	}
+// Use the saved digest so changes to the input cannot hide an empty catalog.
+func (context *ReviewContext) hasEmptyCatalog() bool {
 	emptyDigest, _ := reviewCatalogDigest(&GettextJSON{Entries: []GettextEntry{}})
-	return context.InputDigest == emptyDigest
+	return context != nil && context.InputDigest == emptyDigest
 }
 
 func validReviewSourceDigest(digest string) bool {

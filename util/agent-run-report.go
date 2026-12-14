@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -238,6 +239,10 @@ func loadReviewJSONFromFile(jsonFile string) (*ReviewResult, error) {
 // and saves to ps.ResultJSON. Returns merged result when aggregation was performed,
 // or (nil, nil) when no aggregation needed (no batch files or result JSON is newer).
 func AggregateReviewBatches(ps ReviewPathSet) error {
+	return aggregateReviewBatches(ps, nil)
+}
+
+func aggregateReviewBatches(ps ReviewPathSet, precheck *ReviewPrecheck) error {
 	resultJSONFile := ps.ResultJSON
 	resultPath, err := filepath.Abs(resultJSONFile)
 	if err != nil {
@@ -323,6 +328,14 @@ func AggregateReviewBatches(ps ReviewPathSet) error {
 		}
 	}
 	merged.TotalEntries = totalEntries
+	if precheck == nil {
+		precheck = savedReviewPrecheck(ps)
+		if precheck != nil && !precheck.matchesInput(ps.InputPO) {
+			log.Warnf("Review precheck unavailable: input digest does not match %q", ps.InputPO)
+			precheck = nil
+		}
+	}
+	merged.Precheck = precheck
 
 	if err := saveReviewJSON(merged, resultJSONFile); err != nil {
 		return fmt.Errorf("failed to save aggregated review to %s: %w", resultJSONFile, err)
@@ -355,32 +368,47 @@ func ApplyReviewFromResultJSON(ps ReviewPathSet) (bool, error) {
 // Input/output may be gettext JSON or PO (.json preferred when both exist).
 // Returns *ReviewResult with Score, CriticalCount, MajorCount, MinorCount, ReportFile, AppliedFile set.
 func GetReviewReport(pathName string) (*ReviewResult, error) {
-	ps := GetReviewPathSet(pathName)
+	return getReviewReport(GetReviewPathSet(pathName), nil)
+}
+
+func checkReviewOutputPaths(ps ReviewPathSet) error {
+	if info, err := os.Stat(ps.InputPO); err == nil {
+		for _, dest := range []string{ps.ResultJSON, ps.OutputPO} {
+			if destInfo, err := os.Stat(dest); err == nil && os.SameFile(info, destInfo) {
+				return fmt.Errorf("review report output %q conflicts with %q", dest, ps.InputPO)
+			}
+		}
+	}
+	return nil
+}
+
+func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck) (*ReviewResult, error) {
 	context, contextErr := loadReviewInputContext(ps.InputPO)
 	if errors.Is(contextErr, errInvalidReviewInputJSON) {
 		return nil, reviewArtifactError(ps, contextErr)
 	}
-	if context.checksOnly() {
-		if contextErr != nil {
-			return nil, reviewArtifactError(ps, contextErr)
-		}
-		return &ReviewResult{Context: context}, nil
-	}
-
-	if info, err := os.Stat(ps.InputPO); err == nil {
-		for _, dest := range []string{ps.ResultJSON, ps.OutputPO} {
-			if destInfo, err := os.Stat(dest); err == nil && os.SameFile(info, destInfo) {
-				return nil, fmt.Errorf("review report output %q conflicts with %q", dest, ps.InputPO)
+	if context.hasEmptyCatalog() {
+		saved, err := loadReviewJSONFromFile(ps.ResultJSON)
+		if err == nil && saved.Precheck != nil && saved.Precheck.hasObsoleteRisk() {
+			if contextErr != nil {
+				return nil, reviewArtifactError(ps, contextErr)
+			}
+			if saved.Precheck.matchesInput(ps.InputPO) {
+				saved.Context = context
+				saved.SetReviewPaths(ps.ResultJSON, "")
+				return saved, nil
 			}
 		}
 	}
-	if err := AggregateReviewBatches(ps); err != nil {
+
+	if err := checkReviewOutputPaths(ps); err != nil {
 		return nil, err
 	}
-
-	// Apply review result to ps.OutputPO (.json or .po)
-	if _, err := ApplyReviewFromResultJSON(ps); err != nil {
-		return nil, fmt.Errorf("failed to apply review to %s: %w", ps.OutputPO, err)
+	if precheck != nil && !precheck.matchesInput(ps.InputPO) {
+		return nil, reviewArtifactError(ps, fmt.Errorf("review precheck input digest does not match %q", ps.InputPO))
+	}
+	if err := aggregateReviewBatches(ps, precheck); err != nil {
+		return nil, err
 	}
 
 	// Load review result from ps.ResultJSON
@@ -391,6 +419,29 @@ func GetReviewReport(pathName string) (*ReviewResult, error) {
 	review, err := loadReviewJSONFromFile(jsonFile)
 	if err != nil {
 		return nil, err
+	}
+	if precheck != nil && !reflect.DeepEqual(review.Precheck, precheck) {
+		review.Precheck = precheck
+		if err := saveReviewJSON(review, jsonFile); err != nil {
+			return nil, err
+		}
+	}
+	if review.Precheck != nil && !review.Precheck.matchesInput(ps.InputPO) {
+		log.Warnf("Review precheck unavailable: input digest does not match %q", ps.InputPO)
+		review.Precheck = nil
+	}
+	if contextErr == nil {
+		review.Context = context
+	} else if context != nil || !errors.Is(contextErr, os.ErrNotExist) {
+		log.Warnf("Review context unavailable (%s): %v", ps.InputPO, contextErr)
+	}
+	if review.Context.hasEmptyCatalog() && review.checks().hasObsoleteRisk() {
+		review.SetReviewPaths(jsonFile, "")
+		return review, nil
+	}
+
+	if _, err := ApplyReviewFromResultJSON(ps); err != nil {
+		return nil, fmt.Errorf("failed to apply review to %s: %w", ps.OutputPO, err)
 	}
 
 	// Set source for lazy init of TotalEntries/Score/counts (default ps.InputPO)
@@ -407,11 +458,6 @@ func GetReviewReport(pathName string) (*ReviewResult, error) {
 		appliedFile = ps.OutputPO
 	}
 	review.SetReviewPaths(jsonFile, appliedFile)
-	if contextErr == nil {
-		review.Context = context
-	} else if context != nil || !errors.Is(contextErr, os.ErrNotExist) {
-		log.Warnf("Review context unavailable (%s): %v", ps.InputPO, contextErr)
-	}
 	return review, nil
 }
 
@@ -421,10 +467,7 @@ func PrintReviewReportResult(r *ReviewResult) {
 	if r == nil {
 		return
 	}
-	var checks *ReviewChecks
-	if r.Context != nil {
-		checks = r.Context.Checks
-	}
+	checks := r.checks()
 	var nonAuthoritative, obsolete []ReviewRisk
 	if checks != nil {
 		for _, risk := range checks.Risks {
@@ -448,7 +491,7 @@ func PrintReviewReportResult(r *ReviewResult) {
 			printMarkdownReviewBullet("Critical (obsolete entries)", fmt.Sprint(len(obsolete)))
 		}
 	}
-	if r.Context.checksOnly() {
+	if r.Context.hasEmptyCatalog() && checks.hasObsoleteRisk() {
 		fmt.Println("🔍 Review Report")
 		fmt.Println()
 		printReviewContext(r.Context)

@@ -90,6 +90,8 @@ test_expect_success "both report commands use copied artifacts outside Git" '
 	) &&
 	assert_saved_context offline-current &&
 	assert_saved_context offline-legacy &&
+	grep -F "authoritative list" offline-current &&
+	grep -F "authoritative list" offline-legacy &&
 	report_statistics offline-current >offline-stats &&
 	report_statistics offline-legacy >legacy-stats &&
 	test_cmp expected-stats offline-stats &&
@@ -109,6 +111,7 @@ test_expect_success "digest mismatch hides provenance and preserves review effec
 	grep -F "Review context: unavailable" mismatch &&
 	! grep -E "Review (file|range):|Base commit:|Head commit:" mismatch &&
 	grep -F "review input digest does not match" warning &&
+	grep -F "Review precheck unavailable: input digest does not match" warning &&
 	report_statistics mismatch >mismatch-stats &&
 	test_cmp expected-stats mismatch-stats &&
 	grep -F "\"Dokument\"" offline/artifacts/review-output.json
@@ -125,6 +128,8 @@ test_expect_success "historical review uses the working tree POT and saves its r
 		--range original-base..reviewed-head po/de.po >with-pot &&
 	grep -F "Issues (Non-authoritative entries)" with-pot &&
 	grep -F "msgstr: \"Datei\"" with-pot &&
+	grep -F "\"precheck\":" review-repo/po/review-result.json &&
+	! grep -F "\"checks\":" review-repo/po/review-input.json &&
 	rm review-repo/po/git.pot &&
 	git -C review-repo $HELPER agent-run review --report po >saved-pot &&
 	grep -Fx "  - Critical (non-authoritative entries): 1" saved-pot &&
@@ -178,6 +183,8 @@ test_expect_success "local orchestration reports checks alongside the agent scor
 		git $HELPER agent-run review --agent local --use-local-orchestration \
 			--range original-base..reviewed-head po/de.po >live &&
 		test_path_is_file local-agent-called &&
+		grep -F "\"precheck\":" po/review-result.json &&
+		! grep -F "\"precheck\":" po/review-result-1.json &&
 		grep -F "Review score: 100/100" live &&
 		grep -F "authoritative list" live
 	)
@@ -211,7 +218,9 @@ test_expect_success "reviewing only obsolete additions saves a report without ru
 			grep -F "P0: new obsolete entry" live &&
 			grep -F "\"entries\": []" po/review-input.json &&
 			test_path_is_missing agent-called &&
-			test_path_is_missing po/review-result.json &&
+			grep -F "\"precheck\":" po/review-result.json &&
+			grep -F "\"total_entries\": 0" po/review-result.json &&
+			grep -F "\"issues\": []" po/review-result.json &&
 			test_path_is_missing po/review-output.json &&
 			git $HELPER agent-run review --report po >current &&
 			git $HELPER agent-run report po >legacy &&

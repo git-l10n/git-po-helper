@@ -131,9 +131,9 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 	if err != nil {
 		return result, err
 	}
-	result.reviewPrepared, result.reviewChecks = true, prep.checks()
-	if prep.context.checksOnly() {
-		return result, nil
+	precheck, checksOnly, err := prep.beginPrecheck(result)
+	if err != nil || checksOnly {
+		return result, err
 	}
 
 	poFileRel := target.NewFile
@@ -174,7 +174,7 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 		return result, fmt.Errorf("review JSON not generated at %s\nHint: The agent must write the review result to this file", ps.ResultJSON)
 	}
 
-	reportResult, err := GetReviewReport(target.NewFile)
+	reportResult, err := getReviewReport(ps, precheck)
 	if err != nil {
 		return result, fmt.Errorf("failed to read review JSON: %w", err)
 	}

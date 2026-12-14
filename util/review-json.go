@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -274,8 +275,20 @@ func saveReviewJSON(review *ReviewResult, jsonFile string) error {
 	// Add newline at end of file
 	jsonData = append(jsonData, '\n')
 
-	// Write JSON to file
-	if err := os.WriteFile(jsonFile, jsonData, 0644); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(jsonFile), "."+filepath.Base(jsonFile)+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(jsonData)
+	closeErr := tmp.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err := os.Rename(tmp.Name(), jsonFile); err != nil {
 		return fmt.Errorf("failed to write JSON file %s: %w", jsonFile, err)
 	}
 

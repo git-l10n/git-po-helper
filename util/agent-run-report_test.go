@@ -7,11 +7,53 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 )
+
+func TestAggregateReviewBatchesPreservesMatchingPrecheck(t *testing.T) {
+	for _, tc := range []struct {
+		name, suffix string
+	}{
+		{"matching input", ""},
+		{"changed input bytes", "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target, paths := lifecycleFixture(t)
+			if err := PrepareReviewInputWithContext(target, paths.InputPO); err != nil {
+				t.Fatal(err)
+			}
+			input, err := os.ReadFile(paths.InputPO)
+			if err != nil {
+				t.Fatal(err)
+			}
+			precheck := &ReviewPrecheck{InputDigest: reviewDigest(input), ReviewChecks: ReviewChecks{Warning: "persisted warning"}}
+			if err := saveReviewJSON(&ReviewResult{Precheck: precheck}, paths.ResultJSON); err != nil {
+				t.Fatal(err)
+			}
+			writeLifecycleFile(t, paths.InputPO, string(input)+tc.suffix)
+			writeLifecycleFile(t, paths.ReviewResultJSONPath(1), `{"total_entries":1,"issues":[]}`)
+			past := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(paths.ResultJSON, past, past); err != nil {
+				t.Fatal(err)
+			}
+			report, err := GetReviewReport(paths.BaseDir)
+			if err != nil || report.Context == nil {
+				t.Fatalf("report = %+v, %v", report, err)
+			}
+			if (report.Precheck != nil) != (tc.suffix == "") {
+				t.Fatalf("unexpected report precheck: %+v", report.Precheck)
+			}
+			saved, err := loadReviewJSONFromFile(paths.ResultJSON)
+			if err != nil || (saved.Precheck != nil) != (tc.suffix == "") {
+				t.Fatalf("unexpected aggregated result: %+v, %v", saved, err)
+			}
+		})
+	}
+}
 
 func TestGetReviewReportContext(t *testing.T) {
 	for _, name := range []string{"bound", "ordinary PO", "ordinary JSON", "digest mismatch"} {
@@ -90,27 +132,31 @@ func TestReviewReportChecks(t *testing.T) {
 			MsgIDPlural: `lines\n`, MsgStr: []string{"", `translated\t\"lines\"`},
 		}},
 	}
-	for _, name := range []string{"saved", "ordinary"} {
+	for _, name := range []string{"saved", "ordinary", "legacy inline ignored"} {
 		t.Run(name, func(t *testing.T) {
 			target, paths := lifecycleFixture(t)
-			writeLifecycleFile(t, paths.ResultJSON, `{"issues":[{"msgid":"File","score":1,"suggest_msgstr":"Reviewed"}]}`)
-			if name == "saved" {
-				_, context, err := prepareReviewSourceContext(target)
-				if err != nil {
+			if name == "ordinary" {
+				if err := PrepareReviewData("", target.OldFile, "", target.NewFile, paths.InputPO, false, true, false); err != nil {
 					t.Fatal(err)
 				}
-				context.Checks = checks
-				catalog, err := LoadFileToGettextJSON([]byte(reviewNewTranslation), "input.po")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := writeReviewInputDocument(paths.InputPO, catalog, context); err != nil {
-					t.Fatal(err)
-				}
-			} else if err := PrepareReviewData("", target.OldFile, "", target.NewFile, paths.InputPO, false, true, false); err != nil {
+			} else if err := PrepareReviewInputWithContext(target, paths.InputPO); err != nil {
 				t.Fatal(err)
 			}
-			before, _ := os.ReadFile(paths.InputPO)
+			before, err := os.ReadFile(paths.InputPO)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := &ReviewResult{Issues: []ReviewIssue{{MsgID: "File", Score: 1, SuggestMsgstr: []string{"Reviewed"}}}}
+			if name == "saved" {
+				result.Precheck = &ReviewPrecheck{InputDigest: reviewDigest(before), ReviewChecks: *checks}
+			} else if name == "legacy inline ignored" {
+				before = bytes.Replace(before, []byte(`"input_digest":`),
+					[]byte(`"checks":{"warning":"obsolete inline warning","risks":[{"reason":"obsolete","msgid":"Old finding"}]},"input_digest":`), 1)
+				writeLifecycleFile(t, paths.InputPO, string(before))
+			}
+			if err := saveReviewJSON(result, paths.ResultJSON); err != nil {
+				t.Fatal(err)
+			}
 			report, err := GetReviewReport(paths.BaseDir)
 			if err != nil {
 				t.Fatal(err)
@@ -124,6 +170,12 @@ func TestReviewReportChecks(t *testing.T) {
 					`msgstr[1]: "translated\t\"lines\""`)
 			} else {
 				want = append(want, "no saved check results")
+				if strings.Contains(output, "obsolete inline warning") || strings.Contains(output, "Old finding") {
+					t.Fatalf("report used removed inline checks: %s", output)
+				}
+			}
+			if name == "legacy inline ignored" && report.Context == nil {
+				t.Fatal("report discarded provenance with the removed checks field")
 			}
 			for _, item := range want {
 				if !strings.Contains(output, item) {

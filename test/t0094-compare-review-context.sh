@@ -43,12 +43,16 @@ test_expect_success "compare can omit context and generic gettext commands keep 
 '
 
 test_expect_success "compare includes context in JSON on stdout and at custom paths" '
+	echo "msgid \"Unrelated source\"" >po/git.pot &&
+	echo "msgstr \"\"" >>po/git.pot &&
 	git $HELPER compare --json --commit HEAD >stdout.json &&
 	grep -F "\"context\": {" stdout.json &&
 	git $HELPER compare --with-context --commit HEAD -o - >explicit.json &&
 	test_cmp stdout.json explicit.json &&
 	git $HELPER compare --with-context --commit HEAD -o custom.json &&
 	test_cmp stdout.json custom.json &&
+	! grep -F "\"checks\":" stdout.json explicit.json custom.json po/review-input.json &&
+	rm po/git.pot &&
 	git $HELPER compare --with-context --since HEAD po/de.po >empty-context.json &&
 	grep -F "\"entries\": []" empty-context.json &&
 	grep -F "\"input_digest\":" empty-context.json

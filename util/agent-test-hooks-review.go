@@ -21,10 +21,11 @@ type ReviewPostResult struct {
 type agentTestHooksReview struct{}
 
 type reviewRunSnapshot struct {
-	baseDir string
-	input   []byte
-	context *ReviewContext
-	err     error
+	baseDir  string
+	input    []byte
+	context  *ReviewContext
+	precheck *ReviewPrecheck
+	err      error
 }
 
 func captureReviewRun(ps ReviewPathSet, result *ReviewResult) *reviewRunSnapshot {
@@ -40,6 +41,9 @@ func captureReviewRun(ps ReviewPathSet, result *ReviewResult) *reviewRunSnapshot
 			snapshot.err = fmt.Errorf("missing embedded context in %q", ps.InputPO)
 		} else {
 			snapshot.input, snapshot.err = snapshot.context.readBoundInput(ps.InputPO)
+			if result.Precheck != nil && result.Precheck.InputDigest == reviewDigest(snapshot.input) {
+				snapshot.precheck = result.Precheck
+			}
 		}
 	}
 	return snapshot
@@ -135,6 +139,7 @@ func (agentTestHooksReview) PostProcess(results []TestRunResult, cfg *config.Age
 		return nil, fmt.Errorf("validate restored review input: %w", err)
 	}
 	aggregated.Context = first.context
+	aggregated.Precheck = first.precheck
 	aggregated.SetReviewSource(ps.InputPO)
 	aggregatedScore, err := aggregated.GetScore()
 	if err != nil {

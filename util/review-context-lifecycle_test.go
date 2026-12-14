@@ -49,9 +49,13 @@ func TestReviewPreparationPreservesChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checks := first.checks(); checks == nil || checks.Warning != "" ||
-		len(checks.Risks) != 1 || checks.Risks[0].MsgID != "File" {
-		t.Fatalf("expected the repository template to flag File: %+v", checks)
+	precheck, checksOnly, err := first.beginPrecheck(&AgentRunResult{})
+	if err != nil || checksOnly || precheck == nil || precheck.Warning != "" ||
+		len(precheck.Risks) != 1 || precheck.Risks[0].MsgID != "File" {
+		t.Fatalf("expected the repository template to flag File: %+v, %v", precheck, err)
+	}
+	if err := saveReviewJSON(&ReviewResult{Precheck: precheck}, paths.ResultJSON); err != nil {
+		t.Fatal(err)
 	}
 	writeLifecycleFile(t, potPath, "msgid \"File\"\nmsgstr \"\"\n")
 	retry, err := prepareReview(target, paths)
@@ -65,9 +69,10 @@ func TestReviewPreparationPreservesChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if checks := resumed.checks(); checks == nil || checks.Warning != "" ||
+	checks, _, err := resumed.beginPrecheck(&AgentRunResult{})
+	if err != nil || checks == nil || checks.Warning != "" ||
 		len(checks.Risks) != 1 || checks.Risks[0].MsgID != "File" {
-		t.Fatalf("expected original checks after recovery and binding: %+v", checks)
+		t.Fatalf("expected original checks after recovery and binding: %+v, %v", checks, err)
 	}
 }
 

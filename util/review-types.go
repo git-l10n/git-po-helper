@@ -137,9 +137,10 @@ func unmarshalStringOrStringSlice(raw json.RawMessage, field string) ([]string, 
 // TotalEntries/Score/CriticalCount/MajorCount/MinorCount are initialized on first Get* call via GetPoStats and CalculateReviewScore/CountReviewIssueScores.
 // SetReviewSource sets the PO file used for TotalEntries (default ps.InputPO); SetReviewPaths sets ReportFile/AppliedFile.
 type ReviewResult struct {
-	TotalEntries int            `json:"total_entries"` // set from JSON; overwritten by init from GetPoStats(sourceFile)
-	Issues       []ReviewIssue  `json:"issues"`
-	Context      *ReviewContext `json:"-"`
+	TotalEntries int             `json:"total_entries"` // set from JSON; overwritten by init from GetPoStats(sourceFile)
+	Issues       []ReviewIssue   `json:"issues"`
+	Precheck     *ReviewPrecheck `json:"precheck,omitempty"`
+	Context      *ReviewContext  `json:"-"`
 
 	score         int
 	criticalCount int

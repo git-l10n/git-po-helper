@@ -120,6 +120,11 @@ func TestAggregateReviewTestRuns(t *testing.T) {
 				}
 				writeReviewSnapshotFixture(t, paths.InputPO, data, context)
 				review := &ReviewResult{Issues: []ReviewIssue{{MsgID: "hello", Score: score, SuggestMsgstr: []string{"salut"}}}}
+				inputBytes, err := os.ReadFile(paths.InputPO)
+				if err != nil {
+					t.Fatal(err)
+				}
+				review.Precheck = &ReviewPrecheck{InputDigest: reviewDigest(inputBytes), ReviewChecks: ReviewChecks{Warning: "saved checks"}}
 				review.SetReviewSource(paths.InputPO)
 				result := AgentRunResult{ReviewResult: review, Error: runErr}
 				ctx := &AgentRunContext{Target: &CompareTarget{NewFile: dir}, Result: &result}
@@ -206,7 +211,8 @@ func TestAggregateReviewTestRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(report.Issues) != 1 || report.Issues[0].Score != score ||
-				report.Context == nil || report.Context.InputDigest != aggregate.Context.InputDigest {
+				report.Context == nil || report.Context.InputDigest != aggregate.Context.InputDigest ||
+				!report.Precheck.matchesInput(paths.InputPO) || report.Precheck.Warning != "saved checks" {
 				t.Fatalf("unexpected reread report: %+v", report)
 			}
 		})

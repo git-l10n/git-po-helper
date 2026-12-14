@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-
-	"github.com/git-l10n/git-po-helper/repository"
 )
 
 type reviewPreparation struct {
@@ -101,27 +99,15 @@ func (prep *reviewPreparation) prepare(hasInput, hasOther bool) error {
 }
 
 func (prep *reviewPreparation) extractCatalog() (*GettextJSON, error) {
-	pot := filepath.Join(PoDir, GitPot)
-	if repository.Opened() {
-		pot = filepath.Join(repository.WorkDir(), pot)
-	}
 	oldCatalog, newCatalog, err := LoadCompareCatalogs(prep.target)
 	if err != nil {
 		return nil, err
 	}
-	prep.context.Checks = checkReviewCatalogs(oldCatalog, newCatalog, pot)
 	catalog := extractReviewCatalog(oldCatalog, newCatalog, false)
 	if err := prep.checkSources(); err != nil {
 		return nil, err
 	}
 	return catalog, nil
-}
-
-func (prep *reviewPreparation) checks() *ReviewChecks {
-	if prep.context == nil {
-		return nil
-	}
-	return prep.context.Checks
 }
 
 func (prep *reviewPreparation) selectedInput() string {
