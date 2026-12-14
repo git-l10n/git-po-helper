@@ -48,6 +48,7 @@ func reviewArtifactError(paths ReviewPathSet, err error) error {
 func (context *ReviewContext) sameSources(other *ReviewContext) bool {
 	return context.OldFile == other.OldFile && context.NewFile == other.NewFile &&
 		context.BaseCommit == other.BaseCommit && context.HeadCommit == other.HeadCommit &&
+		context.WorktreeHeadCommit == other.WorktreeHeadCommit &&
 		(context.NewRevision == "") == (other.NewRevision == "") &&
 		context.OldSourceDigest == other.OldSourceDigest && context.NewSourceDigest == other.NewSourceDigest
 }
@@ -92,22 +93,28 @@ func (prep *reviewPreparation) prepare(hasInput, hasOther bool) error {
 		return saved.ValidateInput(prep.paths.InputPO)
 	}
 
+	catalog, err := prep.extractCatalog()
+	if err != nil {
+		return err
+	}
+	return writeReviewInputDocument(prep.paths.InputPO, catalog, current)
+}
+
+func (prep *reviewPreparation) extractCatalog() (*GettextJSON, error) {
 	pot := filepath.Join(PoDir, GitPot)
 	if repository.Opened() {
 		pot = filepath.Join(repository.WorkDir(), pot)
 	}
-	current.Checks, err = CheckReviewEntries(fixed, pot)
+	oldCatalog, newCatalog, err := LoadCompareCatalogs(prep.target)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	catalog, err := extractReviewCatalog(fixed.OldCommit, fixed.OldFile, fixed.NewCommit, fixed.NewFile, false)
-	if err != nil {
-		return err
-	}
+	prep.context.Checks = checkReviewCatalogs(oldCatalog, newCatalog, pot)
+	catalog := extractReviewCatalog(oldCatalog, newCatalog, false)
 	if err := prep.checkSources(); err != nil {
-		return err
+		return nil, err
 	}
-	return writeReviewInputDocument(prep.paths.InputPO, catalog, current)
+	return catalog, nil
 }
 
 func (prep *reviewPreparation) checks() *ReviewChecks {

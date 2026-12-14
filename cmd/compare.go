@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +26,8 @@ type compareCommand struct {
 		Output          string
 		NoHeader        bool
 		JSON            bool
+		WithContext     bool
+		WithoutContext  bool
 	}
 }
 
@@ -55,15 +56,19 @@ If no po/XX.po argument is given, the PO file is selected from changed files
 Modes:
 - --commit <commit>: compare parent of commit with the specified commit
 - --since <commit>: compare since commit with current working tree
+- -r ..<commit>: compare the current working tree with the specified commit
 - no --commit/--since: compare HEAD with current working tree (local changes)
 
 Exactly one of --range, --commit and --since may be specified.
 Ordinary comparison output is empty when there are no new or changed entries.
 
-When -o resolves to ` + util.DefaultReviewBase + util.ReviewInputJSONSuffix + `,
-compare writes JSON with the review context for the selected PO file.
-This default does not apply with
---stat, --assert-*, --msgid, or --no-header.`,
+JSON output includes review context by default. Use --with-context
+to select JSON output explicitly, including on stdout, and use
+--without-context to omit the context. These flags are mutually exclusive.
+JSON with context cannot be written to a .po file.
+The standard review input path (` + util.DefaultReviewBase + util.ReviewInputJSONSuffix + `)
+also selects JSON. Context is unavailable with --stat, --assert-*,
+--msgid, and --no-header.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
 		},
@@ -73,7 +78,7 @@ This default does not apply with
 	v.cmd.Flags().BoolVar(&v.O.AssertChanges, "assert-changes", false, "fail (exit 1) if there are no new or changed entries")
 	v.cmd.Flags().BoolVar(&v.O.MsgIDOnly, "msgid", false, "only compare msgid; same msgid is unchanged (ignore msgstr, fuzzy)")
 	v.cmd.Flags().StringVarP(&v.O.Range, "range", "r", "",
-		"revision range: a..b (a and b), a.. (a and working tree), or a (a~ and a)")
+		"revision range: a..b (a and b), a.. (a and working tree), ..b (working tree and b), or a (a~ and a)")
 	v.cmd.Flags().StringVar(&v.O.Commit, "commit", "",
 		"equivalent to -r <commit>^..<commit>")
 	v.cmd.Flags().StringVar(&v.O.Since, "since", "",
@@ -82,6 +87,8 @@ This default does not apply with
 		"write output to file (use - for stdout); empty output overwrites file")
 	v.cmd.Flags().BoolVar(&v.O.NoHeader, "no-header", false, "omit header from output (empty header in PO)")
 	v.cmd.Flags().BoolVar(&v.O.JSON, "json", false, "output JSON instead of PO when there are new or changed entries")
+	v.cmd.Flags().BoolVar(&v.O.WithContext, "with-context", false, "output JSON with review context, even when there are no changes")
+	v.cmd.Flags().BoolVar(&v.O.WithoutContext, "without-context", false, "omit review context from JSON output")
 
 	_ = viper.BindPFlag("compare--range", v.cmd.Flags().Lookup("range"))
 	_ = viper.BindPFlag("compare--commit", v.cmd.Flags().Lookup("commit"))
@@ -92,9 +99,8 @@ This default does not apply with
 }
 
 func (v compareCommand) Execute(args []string) error {
-	target, err := util.ResolveRevisionsAndFiles(v.O.Range, v.O.Commit, v.O.Since, args)
-	if err != nil {
-		return NewStandardErrorF("%v", err)
+	if v.O.WithContext && v.O.WithoutContext {
+		return NewErrorWithUsage("--with-context and --without-context are mutually exclusive")
 	}
 
 	// --assert-no-changes and --assert-changes are mutually exclusive with each other and with --stat
@@ -104,7 +110,19 @@ func (v compareCommand) Execute(args []string) error {
 	if v.O.Stat && (v.O.AssertNoChanges || v.O.AssertChanges) {
 		return NewErrorWithUsageF("--stat cannot be used with --assert-no-changes or --assert-changes")
 	}
+	contextSupported := !v.O.Stat && !v.O.AssertNoChanges && !v.O.AssertChanges && !v.O.MsgIDOnly && !v.O.NoHeader
+	if v.O.WithContext && !contextSupported {
+		return NewErrorWithUsage("--with-context cannot be used with --stat, --assert-*, --msgid, or --no-header")
+	}
+	if contextSupported && !v.O.WithoutContext && (v.O.WithContext || v.O.JSON) &&
+		strings.EqualFold(filepath.Ext(v.O.Output), ".po") {
+		return NewErrorWithUsage("JSON with context cannot be written to a .po file")
+	}
 
+	target, err := util.ResolveRevisionsAndFiles(v.O.Range, v.O.Commit, v.O.Since, args)
+	if err != nil {
+		return NewStandardErrorF("%v", err)
+	}
 	if err := resolveCompareSourcePaths(target, len(args) == 0); err != nil {
 		return NewStandardErrorF("%v", err)
 	}
@@ -117,17 +135,25 @@ func (v compareCommand) Execute(args []string) error {
 			return NewStandardErrorF("cannot resolve compare output: %v", err)
 		}
 	}
-	if filepath.IsAbs(v.O.Output) && !v.O.AssertNoChanges && !v.O.AssertChanges && !v.O.MsgIDOnly && !v.O.NoHeader {
+	var standardReviewOutput bool
+	if filepath.IsAbs(v.O.Output) && contextSupported {
 		defaultInput, err := filepath.Abs(util.DefaultReviewBase + util.ReviewInputJSONSuffix)
 		if err != nil {
 			return NewStandardErrorF("cannot resolve default review input: %v", err)
 		}
-		if v.O.Output == defaultInput {
-			if err := util.PrepareReviewInputWithContext(target, v.O.Output); err != nil {
-				return NewStandardErrorF("failed to prepare review input with context: %v", err)
-			}
-			return nil
+		standardReviewOutput = v.O.Output == defaultInput
+	}
+	v.O.JSON = v.O.JSON || v.O.WithContext || standardReviewOutput
+	if v.O.JSON && contextSupported && !v.O.WithoutContext {
+		if standardReviewOutput {
+			err = util.PrepareReviewInputWithContext(target, v.O.Output)
+		} else {
+			err = util.WriteCompareJSONWithContext(target, v.O.Output, v.O.WithContext)
 		}
+		if err != nil {
+			return NewStandardErrorF("failed to prepare review input with context: %v", err)
+		}
+		return nil
 	}
 	return v.executeNew(target.OldCommit, target.OldFile, target.NewCommit, target.NewFile)
 }
@@ -210,66 +236,8 @@ func (v compareCommand) executeNew(oldCommit, oldFile, newCommit, newFile string
 }
 
 func (v compareCommand) executeStat(oldCommit, oldFile, newCommit, newFile string) error {
-	var err error
-	if oldCommit != "" {
-		oldFile, err = util.GetRepoRelPath(oldFile)
-		if err != nil {
-			return NewStandardErrorF("%v", err)
-		}
-	}
-	if newCommit != "" {
-		newFile, err = util.GetRepoRelPath(newFile)
-		if err != nil {
-			return NewStandardErrorF("%v", err)
-		}
-	}
-	oldRev := util.FileRevision{Revision: oldCommit, File: oldFile}
-	defer oldRev.Cleanup()
-	oldPath, err := oldRev.GetFile()
-	if err != nil {
-		if errors.Is(err, util.ErrFileNotInRevision) {
-			tmp, err := os.CreateTemp("", "compare-stat-old-*.po")
-			if err != nil {
-				return NewStandardErrorF("failed to create empty old file: %v", err)
-			}
-			tmp.Close()
-			defer os.Remove(tmp.Name())
-			oldPath = tmp.Name()
-		} else {
-			return NewStandardErrorF("failed to checkout %s@%s: %v", oldFile, oldCommit, err)
-		}
-	}
-	newRev := util.FileRevision{Revision: newCommit, File: newFile}
-	defer newRev.Cleanup()
-	newPath, err := newRev.GetFile()
-	if err != nil {
-		if errors.Is(err, util.ErrFileNotInRevision) {
-			tmp, err := os.CreateTemp("", "compare-stat-new-*.po")
-			if err != nil {
-				return NewStandardErrorF("failed to create empty new file: %v", err)
-			}
-			tmp.Close()
-			defer os.Remove(tmp.Name())
-			newPath = tmp.Name()
-		} else {
-			return NewStandardErrorF("failed to checkout %s@%s: %v", newFile, newCommit, err)
-		}
-	}
-
-	srcData, err := os.ReadFile(oldPath)
-	if err != nil {
-		return NewStandardErrorF("failed to read old file: %v", err)
-	}
-	destData, err := os.ReadFile(newPath)
-	if err != nil {
-		return NewStandardErrorF("failed to read new file: %v", err)
-	}
-
-	oldJ, err := util.LoadFileToGettextJSON(srcData, oldFile)
-	if err != nil {
-		return NewStandardErrorF("%v", err)
-	}
-	newJ, err := util.LoadFileToGettextJSON(destData, newFile)
+	target := &util.CompareTarget{OldCommit: oldCommit, OldFile: oldFile, NewCommit: newCommit, NewFile: newFile}
+	oldJ, newJ, err := util.LoadCompareCatalogs(target)
 	if err != nil {
 		return NewStandardErrorF("%v", err)
 	}

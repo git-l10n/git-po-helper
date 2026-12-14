@@ -76,6 +76,7 @@ type ReviewContext struct {
 	NewRevision        string         `json:"new_revision"`
 	BaseCommit         string         `json:"base_commit,omitempty"`
 	HeadCommit         string         `json:"head_commit,omitempty"`
+	WorktreeHeadCommit string         `json:"worktree_head_commit,omitempty"`
 	UncommittedChanges *bool          `json:"uncommitted_changes,omitempty"`
 	Commits            []ReviewCommit `json:"commits"`
 	OldSourceDigest    string         `json:"old_source_digest,omitempty"`
@@ -123,6 +124,19 @@ func (context *ReviewContext) validate() error {
 }
 
 func (context *ReviewContext) validateSources() error {
+	for _, commit := range context.Commits {
+		if !reviewCommitPattern.MatchString(commit.Hash) {
+			return fmt.Errorf("invalid review commit hash %q", commit.Hash)
+		}
+	}
+	if context.WorktreeHeadCommit != "" {
+		if !reviewCommitPattern.MatchString(context.WorktreeHeadCommit) || !reviewCommitPattern.MatchString(context.HeadCommit) ||
+			context.OldRevision != "" || context.BaseCommit != "" || context.NewRevision == "" ||
+			context.UncommittedChanges == nil || !validReviewSourceDigest(context.OldSourceDigest) || context.NewSourceDigest != "" {
+			return fmt.Errorf("worktree-to-commit review context requires a worktree digest and HEAD and a destination revision")
+		}
+		return nil
+	}
 	if context.BaseCommit == "" && context.HeadCommit == "" {
 		if context.OldRevision != "" || context.NewRevision != "" || len(context.Commits) != 0 || context.UncommittedChanges != nil {
 			return fmt.Errorf("two-file review context includes Git metadata")
@@ -135,11 +149,6 @@ func (context *ReviewContext) validateSources() error {
 
 	if !reviewCommitPattern.MatchString(context.BaseCommit) || !reviewCommitPattern.MatchString(context.HeadCommit) || context.OldRevision == "" {
 		return fmt.Errorf("review context requires full base and head commit IDs and an old revision")
-	}
-	for _, commit := range context.Commits {
-		if !reviewCommitPattern.MatchString(commit.Hash) {
-			return fmt.Errorf("invalid review commit hash %q", commit.Hash)
-		}
 	}
 	if context.NewRevision == "" {
 		if context.UncommittedChanges == nil || context.OldSourceDigest != "" || !validReviewSourceDigest(context.NewSourceDigest) {

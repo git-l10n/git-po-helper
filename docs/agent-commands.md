@@ -285,12 +285,18 @@ the origin of individual translations.
 | `--commit c`, `-r c`, or a range from the first parent to `c` | Compares `c` with its first parent and lists only `c` if the target file changed. For a merge, commits from the other parents are excluded from this list. |
 | `-r a..b` | Compares the two commits and lists target-file commits reachable from `b` and excluded from `a`. If `a` is not an ancestor of `b`, the list covers the `b` side of the comparison. |
 | `--since a` or `-r a..` | Compares `a` with the worktree and lists target-file commits from `a` to the HEAD recorded at review time. |
+| `compare -r ..b` | Compares the worktree with `b` and lists target-file commits reachable from `b` and excluded from the recorded worktree HEAD. |
 | Two file arguments | Compares the two worktree files, displays both paths and zero commits, and omits Git endpoints and worktree status. |
 
 For worktree comparisons, `Uncommitted changes` is `yes` if the target
 file's actual contents or existence differ from the recorded HEAD. For
 example, staging an edit and then restoring the worktree file to HEAD
 produces `no`. Changes to other files do not affect this field.
+For `compare -r ..b`, the left side records `old_source_digest` and
+`worktree_head_commit`, and the right side records `new_revision` and
+`head_commit`. If the worktree file is missing and the committed file
+exists, comparison treats the worktree catalog as empty and records
+its source digest as `missing`.
 
 A report verifies the digest over the gettext fields before showing
 the saved context. To report outside Git, copy the input and the result
@@ -306,6 +312,12 @@ Once result files are ready, run the report against their directory.
 git-po-helper compare --commit <commit> po/XX.po -o po/review-input.json
 git-po-helper agent-run review --report po
 ```
+
+Ordinary `compare` still defaults to PO output. With `--json`, JSON output
+includes review context by default, including on stdout. Use `--with-context`
+to select JSON explicitly and write a context document even when there are
+no changed entries. JSON with context requires an output path without a
+`.po` extension. Use `--json --without-context` for plain gettext JSON.
 
 **Resume or start a new review**
 

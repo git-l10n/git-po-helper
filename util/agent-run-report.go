@@ -601,13 +601,17 @@ func printReviewContext(context *ReviewContext) {
 		printMarkdownReviewBullet("Review context", "unavailable")
 		return
 	}
-	if context.BaseCommit == "" || context.OldFile != context.NewFile {
+	if context.HeadCommit == "" || context.OldFile != context.NewFile {
 		printMarkdownReviewBullet("Old file", context.OldFile)
 		printMarkdownReviewBullet("New file", context.NewFile)
 	} else {
 		printMarkdownReviewBullet("Review file", context.NewFile)
 	}
-	if context.BaseCommit != "" {
+	if context.WorktreeHeadCommit != "" {
+		printMarkdownReviewBullet("Review range", "WORKTREE.."+context.NewRevision)
+		printMarkdownReviewBullet("Worktree HEAD", formatReviewCommit(context.WorktreeHeadCommit, ""))
+		printMarkdownReviewBullet("Head commit", formatReviewCommit(context.HeadCommit, context.NewRevision))
+	} else if context.BaseCommit != "" {
 		headRevision := context.NewRevision
 		if headRevision == "" {
 			headRevision = "WORKTREE"

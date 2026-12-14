@@ -29,15 +29,14 @@ type ReviewRisk struct {
 
 // CheckReviewEntries checks the exact comparison target against a worktree POT.
 func CheckReviewEntries(target *CompareTarget, potPath string) (*ReviewChecks, error) {
-	oldJ, err := loadReviewCatalog(target.OldCommit, target.OldFile)
+	oldJ, newJ, err := LoadCompareCatalogs(target)
 	if err != nil {
-		return nil, fmt.Errorf("load original review catalog: %w", err)
+		return nil, err
 	}
-	newJ, err := loadReviewCatalog(target.NewCommit, target.NewFile)
-	if err != nil {
-		return nil, fmt.Errorf("load new review catalog: %w", err)
-	}
+	return checkReviewCatalogs(oldJ, newJ, potPath), nil
+}
 
+func checkReviewCatalogs(oldJ, newJ *GettextJSON, potPath string) *ReviewChecks {
 	checks := &ReviewChecks{}
 	keys, err := reviewPOTKeys(potPath)
 	if err != nil {
@@ -61,7 +60,7 @@ func CheckReviewEntries(target *CompareTarget, potPath string) (*ReviewChecks, e
 			checks.addRisk(ReviewRiskObsolete, entry)
 		}
 	}
-	return checks, nil
+	return checks
 }
 
 func (checks *ReviewChecks) addRisk(reason string, entry GettextEntry) {

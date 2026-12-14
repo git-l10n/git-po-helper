@@ -8,9 +8,8 @@ import (
 	"github.com/git-l10n/git-po-helper/repository"
 )
 
-// gitReviewContext freezes the Git endpoints for a review and returns a copy
-// of the comparison target that uses those endpoints. A worktree target
-// keeps NewCommit empty while its context records the HEAD used for metadata.
+// gitReviewContext freezes the Git endpoints and records the HEAD used
+// to describe the working file when one endpoint is in the worktree.
 func gitReviewContext(target *CompareTarget) (*CompareTarget, *ReviewContext, error) {
 	if err := repository.RequireOpened(); err != nil {
 		return nil, nil, fmt.Errorf("review context requires a repository: %w", err)
@@ -23,6 +22,9 @@ func gitReviewContext(target *CompareTarget) (*CompareTarget, *ReviewContext, er
 	newFile, err := GetRepoRelPath(target.NewFile)
 	if err != nil {
 		return nil, nil, err
+	}
+	if target.OldCommit == "" {
+		return worktreeToCommitReviewContext(target, oldFile, newFile)
 	}
 	base, err := resolveReviewCommit(target.OldCommit)
 	if err != nil {
@@ -50,18 +52,54 @@ func gitReviewContext(target *CompareTarget) (*CompareTarget, *ReviewContext, er
 		BaseCommit: base, HeadCommit: head, Commits: commits,
 	}
 	if target.NewCommit == "" {
-		context.NewSourceDigest, err = readReviewSourceDigest(fixed.NewFile)
+		context.NewSourceDigest, context.UncommittedChanges, err = reviewWorktreeSource(fixed.NewFile, newFile, head)
 		if err != nil {
 			return nil, nil, err
 		}
-		headDigest, err := reviewRevisionSourceDigest(head, newFile)
-		if err != nil {
-			return nil, nil, err
-		}
-		changed := context.NewSourceDigest != headDigest
-		context.UncommittedChanges = &changed
 	}
 	return &fixed, context, nil
+}
+
+func worktreeToCommitReviewContext(target *CompareTarget, oldFile, newFile string) (*CompareTarget, *ReviewContext, error) {
+	head, err := resolveReviewCommit(target.NewCommit)
+	if err != nil {
+		return nil, nil, err
+	}
+	worktreeHead := head
+	if target.NewCommit != "HEAD" {
+		worktreeHead, err = resolveReviewCommit("HEAD")
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	digest, changed, err := reviewWorktreeSource(target.OldFile, oldFile, worktreeHead)
+	if err != nil {
+		return nil, nil, err
+	}
+	commits, err := reviewCommits(worktreeHead, head, newFile, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	fixed := *target
+	fixed.NewCommit = head
+	return &fixed, &ReviewContext{
+		OldFile: oldFile, NewFile: newFile, NewRevision: target.NewCommit,
+		WorktreeHeadCommit: worktreeHead, HeadCommit: head, Commits: commits,
+		OldSourceDigest: digest, UncommittedChanges: changed,
+	}, nil
+}
+
+func reviewWorktreeSource(path, repoPath, head string) (string, *bool, error) {
+	digest, err := readReviewSourceDigest(path)
+	if err != nil {
+		return "", nil, err
+	}
+	headDigest, err := reviewRevisionSourceDigest(head, repoPath)
+	if err != nil {
+		return "", nil, err
+	}
+	changed := digest != headDigest
+	return digest, &changed, nil
 }
 
 func reviewRevisionSourceDigest(revision, file string) (string, error) {

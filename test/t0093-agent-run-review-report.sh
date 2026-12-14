@@ -148,7 +148,7 @@ test_expect_success "legacy review artifacts are reopened without backfilling ch
 	cp -R review-repo legacy-repo &&
 	(
 		cd legacy-repo &&
-		git $HELPER compare --json --range original-base..reviewed-head po/de.po -o catalog.json &&
+		git $HELPER compare --json --without-context --range original-base..reviewed-head po/de.po -o catalog.json &&
 		mv catalog.json po/review-input.json &&
 		git $HELPER agent-run review --report po >current &&
 		git $HELPER agent-run report po >legacy &&

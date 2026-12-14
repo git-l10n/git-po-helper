@@ -7,15 +7,16 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/git-l10n/git-po-helper/repository"
 	log "github.com/sirupsen/logrus"
 )
 
 func PrepareReviewData(oldCommit, oldFile, newCommit, newFile, outputFile string, noHeader, useJSON, msgidOnly bool) error {
-	out, err := extractReviewCatalog(oldCommit, oldFile, newCommit, newFile, msgidOnly)
+	target := &CompareTarget{OldCommit: oldCommit, OldFile: oldFile, NewCommit: newCommit, NewFile: newFile}
+	oldCatalog, newCatalog, err := LoadCompareCatalogs(target)
 	if err != nil {
 		return err
 	}
+	out := extractReviewCatalog(oldCatalog, newCatalog, msgidOnly)
 	if len(out.Entries) == 0 {
 		return WriteFile(outputFile, nil)
 	}
@@ -36,41 +37,57 @@ func PrepareReviewData(oldCommit, oldFile, newCommit, newFile, outputFile string
 	return WriteFile(outputFile, poData)
 }
 
-func extractReviewCatalog(oldCommit, oldFile, newCommit, newFile string, msgidOnly bool) (*GettextJSON, error) {
-	oldJ, err := loadReviewCatalog(oldCommit, oldFile)
-	if err != nil {
-		return nil, fmt.Errorf("load original review catalog: %w", err)
+// LoadCompareCatalogs loads both endpoints. A Git revision may lack the
+// catalog. A missing worktree path is accepted only if the other endpoint
+// contains its committed catalog.
+func LoadCompareCatalogs(target *CompareTarget) (*GettextJSON, *GettextJSON, error) {
+	oldJ, oldErr := loadReviewCatalog(target.OldCommit, target.OldFile)
+	newJ, newErr := loadReviewCatalog(target.NewCommit, target.NewFile)
+	if oldErr != nil {
+		if !errors.Is(oldErr, ErrFileNotInRevision) &&
+			!(target.OldCommit == "" && target.NewCommit != "" && newErr == nil && missingCompareFile(target.OldFile, oldErr)) {
+			return nil, nil, fmt.Errorf("load original review catalog: %w", oldErr)
+		}
+		oldJ = &GettextJSON{}
 	}
-	newJ, err := loadReviewCatalog(newCommit, newFile)
-	if err != nil {
-		return nil, fmt.Errorf("load new review catalog: %w", err)
+	if newErr != nil {
+		if !errors.Is(newErr, ErrFileNotInRevision) &&
+			!(target.NewCommit == "" && target.OldCommit != "" && oldErr == nil && missingCompareFile(target.NewFile, newErr)) {
+			return nil, nil, fmt.Errorf("load new review catalog: %w", newErr)
+		}
+		newJ = &GettextJSON{}
 	}
+	return oldJ, newJ, nil
+}
+
+func missingCompareFile(path string, err error) bool {
+	if !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	_, err = os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
+}
+
+func extractReviewCatalog(oldJ, newJ *GettextJSON, msgidOnly bool) *GettextJSON {
 	_, entries := CompareGettextEntries(oldJ, newJ, msgidOnly)
 	if len(entries) == 0 {
-		return &GettextJSON{Entries: []GettextEntry{}}, nil
+		return &GettextJSON{Entries: []GettextEntry{}}
 	}
-	return &GettextJSON{HeaderComment: newJ.HeaderComment, HeaderMeta: newJ.HeaderMeta, Entries: entries}, nil
+	return &GettextJSON{HeaderComment: newJ.HeaderComment, HeaderMeta: newJ.HeaderMeta, Entries: entries}
 }
 
 func loadReviewCatalog(commit, file string) (*GettextJSON, error) {
-	if commit != "" {
-		repository.AssertRepositoryNotNil()
-		if filepath.IsAbs(file) {
-			relative, err := filepath.Rel(repository.WorkDir(), file)
-			if err != nil {
-				return nil, fmt.Errorf("convert review catalog path to relative: %w", err)
-			}
-			file = relative
+	if commit != "" && filepath.IsAbs(file) {
+		relative, err := GetRepoRelPath(file)
+		if err != nil {
+			return nil, err
 		}
+		file = relative
 	}
 	file = filepath.ToSlash(file)
 	source := FileRevision{Revision: commit, File: file}
 	defer source.Cleanup()
 	path, err := source.GetFile()
-	if errors.Is(err, ErrFileNotInRevision) {
-		log.Infof("file %s not found in commit %s, using empty catalog", file, commit)
-		return &GettextJSON{}, nil
-	}
 	if err != nil {
 		return nil, err
 	}

@@ -224,10 +224,14 @@ func GetChangedPoFilesRange(rev1, rev2 string) ([]string, error) {
 	if rev1 != "" && rev2 != "" {
 		cmd = exec.Command("git", "diff-tree", "-r", "--name-only", rev1, rev2, "--", PoDir)
 		log.Debugf("getting changed po files: git diff-tree -r --name-only %s %s -- %s", rev1, rev2, PoDir)
-	} else if rev1 != "" && rev2 == "" {
-		// Since mode: compare since commit with working tree
-		cmd = exec.Command("git", "diff", "-r", "--name-only", rev1, "--", PoDir)
-		log.Debugf("getting changed po files: git diff -r --name-only %s -- %s", rev1, PoDir)
+	} else if rev1 != "" || rev2 != "" {
+		// The changed paths are the same in either comparison direction.
+		revision := rev1
+		if revision == "" {
+			revision = rev2
+		}
+		cmd = exec.Command("git", "diff", "-r", "--name-only", revision, "--", PoDir)
+		log.Debugf("getting changed po files: git diff -r --name-only %s -- %s", revision, PoDir)
 	} else {
 		// Default mode: compare HEAD with working tree
 		return nil, fmt.Errorf("rev1 is nil for GetChangedPoFilesRange")
