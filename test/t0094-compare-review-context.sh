@@ -21,8 +21,11 @@ test_expect_success "manual compare saves provenance for the report" '
 	sed s/Alt/Datei/ po/de.po >updated.po &&
 	mv updated.po po/de.po &&
 	git commit -am "Update translation" &&
-	git $HELPER compare --json --commit HEAD po/de.po \
-		--review-context=po/review-context.json -o po/review-input.json &&
+	git $HELPER compare --json --commit HEAD -o ./po/review-input.json &&
+	test_path_is_file po/review-context.json &&
+	rm po/review-input.json po/review-context.json &&
+	git $HELPER compare --json --commit HEAD -o "$PWD/po/review-input.json" &&
+	test_path_is_file po/review-context.json &&
 	echo "{\"issues\":[{\"msgid\":\"File\",\"score\":1,\"suggest_msgstr\":\"Dokument\"}]}" >po/review-result-1.json &&
 	git $HELPER agent-run review --report po >report &&
 	grep -F "Review range: HEAD^..HEAD" report &&
@@ -64,6 +67,17 @@ test_expect_success "report uses the recorded name and format of a custom input"
 test_expect_success "batch aggregation excludes custom input and context files" '
 	report_custom_input batch-names review-result-input.json &&
 	grep -F "Dokument" batch-names/review-output.po
+'
+
+test_expect_success "ordinary compare modes still work with the default review output path" '
+	rm po/review-input.json po/review-context.json &&
+	git $HELPER compare --stat --commit HEAD -o po/review-input.json >stat &&
+	grep -F "1 changed" stat &&
+	git $HELPER compare --msgid --assert-no-changes --commit HEAD -o po/review-input.json &&
+	test_must_be_empty po/review-input.json &&
+	git $HELPER compare --no-header --assert-changes --commit HEAD -o po/review-input.json &&
+	grep -F "Datei" po/review-input.json &&
+	test_path_is_missing po/review-context.json
 '
 
 test_done
