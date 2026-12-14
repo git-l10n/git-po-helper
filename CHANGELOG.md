@@ -2,6 +2,27 @@
 
 Changes of git-po-helper.
 
+## 0.11.0 (2026-12-14)
+
+### Translation review
+
+* `compare` includes comparison sources and an input digest in JSON
+  output, including on stdout. Use `--without-context` for plain gettext
+  JSON or PO output. Automated reviews now use a self-contained
+  `review-input.json`. Existing PO and plain JSON inputs remain readable.
+* Save review prechecks in `review-result.json`, including obsolete-entry
+  risks when there are no entries to send to an agent. Reports can show
+  saved checks offline after verifying the review input digest.
+* `agent-run review --report` can fill in missing prechecks for imported
+  results and retry checks skipped because `po/git.pot` was missing.
+  Local orchestration uses the same reporting path when reusing results.
+
+### Translation checks
+
+* Check location comments in the entire staged PO, including the first
+  entry of a headerless catalog. Apply the same default location policy
+  to every commit checked by `check-commits`.
+
 ## 0.10.0 (2026-12-04)
 
 ### Translation checks
