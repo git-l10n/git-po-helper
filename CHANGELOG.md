@@ -2,6 +2,16 @@
 
 Changes of git-po-helper.
 
+## 0.11.2 (2026-12-14)
+
+### Release binaries
+
+* Add a statically linked Linux arm64 binary and its SHA-256 checksum
+  alongside the Linux amd64 and macOS arm64 downloads.
+* Run the full release test suite once on Linux amd64 and cross-compile
+  both arm64 binaries on the same Ubuntu runner. Regular CI continues
+  to test on macOS.
+
 ## 0.11.1 (2026-12-14)
 
 ### Release binaries
