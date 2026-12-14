@@ -77,7 +77,7 @@ jobs:
           BUILD_VERSION="${BUILD_VERSION//-/.}"
           export BUILD_VERSION
           # Expand the version in the recipe shell, keeping tag data out of Make.
-          make test VERSION="\$\${BUILD_VERSION}"
+          make test RELEASE=1 VERSION="\$\${BUILD_VERSION}"
           if [[ "$TARGET" == linux-* ]]; then
             file git-po-helper | grep -F 'statically linked'
           elif [[ "$TARGET" == darwin-* ]]; then

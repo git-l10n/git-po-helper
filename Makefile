@@ -21,23 +21,11 @@ ifeq ($(shell uname), Darwin)
     CC := clang
 endif
 
-## Exhaustive lists of our source files, either dynamically generated,
-## or hardcoded.
-SOURCES_CMD = ( \
-        git ls-files \
-                '*.go' \
-                ':!test' \
-                ':!contrib' \
-                2>/dev/null || \
-        $(FIND) . \
-                \( -name .git -type d -prune \) \
-                -o \( -name test -type d -prune \) \
-                -o \( -name contrib -type d -prune \) \
-                -o \( -name '*.go' -type f -print \) \
-                | sed -e 's|^\./||' \
-        )
-FOUND_SOURCE_FILES := $(shell $(SOURCES_CMD))
-FOUND_SOURCE_FILES += $(wildcard config/prompts/*.txt)
+# Include untracked Go files and support builds outside a Git checkout.
+FOUND_SOURCE_FILES := $(shell find . \
+    \( -name .git -o -name node_modules -o -path ./test -o -path ./contrib \) -prune \
+    -o -type f -name '*.go' -print | sed 's|^\./||' | LC_ALL=C sort)
+FOUND_SOURCE_FILES += go.mod go.sum $(wildcard config/prompts/*.txt config/prompts/*.md)
 
 # Returns a list of all non-vendored (local packages)
 LOCAL_PACKAGES = $(shell go list ./... | grep -v -e '^$(PKG)/vendor/')
@@ -53,7 +41,7 @@ help: ## Show available targets
 	@echo "Available targets:"
 	@awk -F ':.*## ' '/^[a-zA-Z0-9_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' Makefile
 
-build: $(TARGET) ## Build git-po-helper
+build: $(TARGET) ## Build git-po-helper (RELEASE=1 strips debug info and trims paths)
 all: build ## Alias for build
 
 VERSION-FILE: FORCE
@@ -64,12 +52,28 @@ ifneq ($(strip $(filter-out help,$(MAKECMDGOALS))),)
 -include VERSION-FILE
 endif
 
-# Define LDFLAGS after include of REPO-VERSION-FILE
-LDFLAGS := -ldflags "-X $(PKG)/version.Version=$(VERSION)"
+# Define linker flags after loading VERSION-FILE.
+LDFLAGS := -X $(PKG)/version.Version=$(VERSION)
+ifeq ($(RELEASE),1)
+    GOBUILD += -trimpath
+    LDFLAGS += -s -w
+endif
 
-git-po-helper: $(FOUND_SOURCE_FILES) data/iso-3166.go data/iso-639.go | VERSION-FILE
-	$(call message,Building $@)
-	$(GOBUILD) $(LDFLAGS) -o $@
+# Compare flags directly: a mode switch can share the binary's timestamp.
+# Only call go build for newer inputs or changes to flags or the file list.
+git-po-helper: $(FOUND_SOURCE_FILES) data/iso-3166.go data/iso-639.go FORCE | VERSION-FILE
+	@set -e; tmp="BUILD-FLAGS.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
+	{ \
+		printf '%s\n' "$(GOBUILD)" "$(LDFLAGS)" "$$MACOSX_DEPLOYMENT_TARGET"; \
+		go env -json GOVERSION GOOS GOARCH GOAMD64 GOARM64 CGO_ENABLED GOFLAGS; \
+		printf '%s\n' '$(subst ','\'',$(FOUND_SOURCE_FILES))'; \
+	} >"$$tmp"; \
+	if test -f "$@" && test -z "$(if $(filter-out FORCE,$?),newer)" && cmp -s "$$tmp" BUILD-FLAGS; then \
+		exit 0; \
+	fi; \
+	echo "### Building $@"; \
+	$(GOBUILD) -ldflags "$(LDFLAGS)" -o $@; \
+	cmp -s "$$tmp" BUILD-FLAGS || mv -f "$$tmp" BUILD-FLAGS
 
 data/iso-3166.go: data/iso-3166.csv data/iso-3166.t
 	$(call message,Generate code for iso-3166 and iso-639)
@@ -117,7 +121,7 @@ github-test: $(TARGET) lint gh-ut gh-it ## Run lint and both GitHub Actions test
 clean: ## Remove build artifacts
 	$(call message,Cleaning $(TARGET))
 	@rm -f $(TARGET)
-	@rm -f VERSION-FILE
+	@rm -f VERSION-FILE BUILD-FLAGS
 
 .PHONY: test clean
 .PHONY: go-gen

@@ -1,8 +1,9 @@
 # Target file
 git-po-helper
 
-# Generated version file
+# Generated build metadata
 VERSION-FILE
+BUILD-FLAGS
 
 # Node.js dependencies (for husky)
 node_modules/
