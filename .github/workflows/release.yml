@@ -71,12 +71,18 @@ jobs:
         run: |
           test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
           ASSET="git-po-helper-$TARGET"
+          if [[ "$TARGET" == linux-* ]]; then
+            export CGO_ENABLED=0
+          fi
           # Use dotted suffixes like VERSION-GEN for version comparisons.
           BUILD_VERSION="${RELEASE_TAG#v}"
           BUILD_VERSION="${BUILD_VERSION//-/.}"
           export BUILD_VERSION
           # Expand the version in the recipe shell, keeping tag data out of Make.
           make test VERSION="\$\${BUILD_VERSION}"
+          if [[ "$TARGET" == linux-* ]]; then
+            file git-po-helper | grep -F 'statically linked'
+          fi
           mkdir release-assets
           install -m 0755 git-po-helper "release-assets/$ASSET"
           cd release-assets

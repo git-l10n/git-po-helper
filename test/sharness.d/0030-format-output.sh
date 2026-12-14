@@ -18,8 +18,6 @@ make_user_friendly_and_stable_output () {
 		-e "s/$ZERO_OID/<ZERO-OID>/g" \
 		-e "s/commit [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*\([: ]\)/commit <OID>\1/g" \
 		-e "s/$OID_REGEX/<OID>/g" \
-		-e "s/illegal byte sequence/<iconv failure message>.../" \
-		-e "s/invalid or incomplete multibyte or wide character/<iconv failure message>.../" \
 		-e 's/bad iso-8859-6 characters in: "[^"]*"/bad iso-8859-6 characters in: "<bad encoding chars>"/' \
 		-e 's/bad UTF-8 characters in: "[^"]*"/bad UTF-8 characters in: "<bad encoding chars>"/' \
 		-e "/^[.]\{78,80\}$/s/.*/------------------------------------------------------------------------------/" \

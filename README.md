@@ -81,8 +81,12 @@ Additional prerequisites needed by `git-po-helper`:
 
 * git
 * gettext
-* iconv, which is used to check commit log encoding.
 * gpg, which is used to verify commit with gpg signature.
+
+On Linux, `make build` disables cgo by default to produce a statically
+linked binary. External tools such as Git and gettext are still needed.
+Commit encoding checks use Go's `golang.org/x/text/encoding` package.
+The integration tests use the `iconv` command to generate GBK fixtures.
 
 
 ### PO filter and location checks

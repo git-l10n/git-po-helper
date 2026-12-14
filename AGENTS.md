@@ -20,7 +20,7 @@ established contribution conventions.
   Structured logging
 - **Other Dependencies**:
   - `github.com/gorilla/i18n` - Internationalization support
-  - `github.com/qiniu/iconv` - Character encoding conversion
+  - `golang.org/x/text/encoding` - Commit encoding validation
   - `github.com/mattn/go-isatty` - Terminal detection
   - `github.com/jiangxin/goconfig` - Configuration handling
 
@@ -52,7 +52,7 @@ installed:
 - **Go**: Version 1.16 or higher
 - **git**: Git version control system
 - **gettext**: For processing .po files
-- **iconv**: For checking commit log encoding
+- **iconv**: Only for generating GBK fixtures in integration tests
 - **gpg**: For verifying GPG-signed commits
 
 ### Build Commands

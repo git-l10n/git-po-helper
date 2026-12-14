@@ -12,8 +12,10 @@ import (
 
 	"github.com/git-l10n/git-po-helper/flag"
 	"github.com/mattn/go-runewidth"
-	"github.com/qiniu/iconv"
 	log "github.com/sirupsen/logrus"
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/htmlindex"
+	"golang.org/x/text/encoding/ianaindex"
 )
 
 // commitMsgRunewidth applies the Git 72-column rule using non-East-Asian cell
@@ -430,72 +432,70 @@ func sameEncoding(enc1, enc2 string) bool {
 	return enc1 == enc2
 }
 
-func (v *commitLog) checkEncoding() bool {
-	var (
-		err      error
-		out      = make([]byte, 1024)
-		useIconv = true
-		cd       iconv.Iconv
-		errs     []string
-		warns    []string
-	)
-
-	defer func() {
-		const title = "Commit log encoding"
-		if len(warns) > 0 {
-			ReportSection(title, true, log.WarnLevel, "", warns...)
-		}
-		if len(errs) > 0 {
-			ReportSection(title, false, log.InfoLevel, "", errs...)
-		}
-	}()
-
-	if sameEncoding(defaultEncoding, v.Encoding()) {
-		useIconv = false
-	} else {
-		cd, err = iconv.Open(defaultEncoding, v.Encoding())
-		if err != nil {
-			errs = append(errs, fmt.Sprintf("iconv.Open failed: %s", err))
-			return false
-		}
-		defer cd.Close()
+// commitEncodingValidator returns nil for unsupported encoding names.
+func commitEncodingValidator(name string) func(string) bool {
+	if sameEncoding(defaultEncoding, name) {
+		return utf8.ValidString
 	}
-
-	doEncodingCheck := func(list ...string) {
-		var (
-			err error
-		)
-		for _, line := range list {
-			if useIconv {
-				lineWidth := len(line)
-				nLeft := lineWidth
-				for nLeft > 0 {
-					_, nLeft, err = cd.Do([]byte(line[lineWidth-nLeft:]), nLeft, out)
-					if err != nil {
-						errs = append(errs,
-							fmt.Sprintf(`commit %s: bad %s characters in: "%s"`,
-								v.CommitID(), v.Encoding(), line),
-							fmt.Sprintf("\t%s", err),
-						)
-						break
-					}
-				}
-			} else {
-				if !utf8.ValidString(line) {
-					errs = append(errs,
-						fmt.Sprintf(`commit %s: bad UTF-8 characters in: "%s"`,
-							v.CommitID(), line))
+	switch strings.ToLower(name) {
+	case "ascii", "us-ascii":
+		return func(s string) bool {
+			for i := 0; i < len(s); i++ {
+				if s[i] >= utf8.RuneSelf {
+					return false
 				}
 			}
+			return true
 		}
 	}
 
-	// Check author, committer
-	doEncodingCheck(v.Meta["author"].(string), v.Meta["committer"].(string))
+	enc, err := ianaindex.IANA.Encoding(name)
+	if err != nil || enc == nil {
+		// Also recognize common aliases such as CP1252 and GB2312.
+		enc, err = htmlindex.Get(name)
+		if err != nil || enc == encoding.Replacement {
+			return nil
+		}
+	}
+	decoder := enc.NewDecoder()
+	return func(line string) bool {
+		decoded, err := decoder.String(line)
+		if err != nil {
+			return false
+		}
+		// Decoders silently replace malformed bytes with U+FFFD. Only
+		// round-trip ambiguous lines so valid noncanonical bytes pass.
+		if strings.ContainsRune(decoded, utf8.RuneError) {
+			original, err := enc.NewEncoder().String(decoded)
+			return err == nil && original == line
+		}
+		return true
+	}
+}
 
-	// Check commit log
-	doEncodingCheck(v.Msg...)
-
+func (v *commitLog) checkEncoding() bool {
+	name := v.Encoding()
+	valid := commitEncodingValidator(name)
+	var errs []string
+	if valid == nil {
+		errs = append(errs, fmt.Sprintf("commit %s: unsupported encoding %q", v.CommitID(), name))
+	} else {
+		if sameEncoding(defaultEncoding, name) {
+			name = "UTF-8"
+		}
+		check := func(line string) {
+			if !valid(line) {
+				errs = append(errs, fmt.Sprintf(`commit %s: bad %s characters in: "%s"`,
+					v.CommitID(), name, line))
+			}
+		}
+		check(v.Meta["author"].(string))
+		check(v.Meta["committer"].(string))
+		for _, line := range v.Msg {
+			check(line)
+		}
+	}
+	ReportSection("Commit log encoding", len(errs) == 0, log.InfoLevel, "", errs...)
 	return len(errs) == 0
 }
 

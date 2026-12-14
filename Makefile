@@ -1,5 +1,9 @@
 PKG := github.com/git-l10n/git-po-helper
 TARGET := git-po-helper
+ifeq ($(shell go env GOOS),linux)
+    export CGO_ENABLED ?= 0
+endif
+
 VENDOR_EXISTS=$(shell test -d vendor && echo 1 || echo 0)
 ifeq ($(VENDOR_EXISTS), 1)
     GOBUILD := GO111MODULE=on go build -mod=vendor

@@ -762,7 +762,6 @@ test_expect_success "utf-8 characters in commit log with wrong encoding" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit log encoding
 	 ERROR commit <OID>: bad iso-8859-6 characters in: "<bad encoding chars>"
-	 ERROR     <iconv failure message>...
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -825,7 +824,6 @@ test_expect_success "gbk characters in commit log with wrong encoding" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit log encoding
 	 ERROR commit <OID>: bad iso-8859-6 characters in: "<bad encoding chars>"
-	 ERROR     <iconv failure message>...
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
