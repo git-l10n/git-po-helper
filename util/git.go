@@ -24,13 +24,14 @@ var ErrOutsideWorktree = errors.New("path is outside repository worktree")
 var ErrFileNotInRevision = errors.New("file does not exist in revision")
 
 // FileRevision identifies a path at a revision for materialization via GetFile.
-// IsTipCommit is metadata for callers (e.g. check-commits PO policy); GetFile does not use it.
 type FileRevision struct {
 	Revision string
 	File     string
 	tmpfile  string
 	// cached is true after git show successfully wrote tmpfile for non-empty Revision.
-	cached      bool
+	cached bool
+
+	// Deprecated: PO format checks apply the same policy to every revision.
 	IsTipCommit bool
 }
 

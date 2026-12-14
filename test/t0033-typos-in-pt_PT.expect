@@ -2,10 +2,8 @@
  INFO [pt_PT.po] 2876 translated messages, 1320 fuzzy translations, 842 untranslated messages.
 ❌ Obsolete #~ entries
  ERROR [pt_PT.po] you have 225 obsolete entries, please remove them
-ℹ️ PO filter (.gitattributes)
- INFO [pt_PT.po] entry 1@L147 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:376"
-⚠️ PO filter attribute advice
- WARNING [pt_PT.po] No Git `filter` attribute is set for po/pt_PT.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
+ℹ️ PO filter (.gitattributes, index)
+ INFO [pt_PT.po] location comment contains line number (use file-only or remove): entry 1@L147 (msgid "Huh (%s)?"): "add-interactive.c:376"
 ⚠️ msgid/msgstr pattern check
  WARNING [pt_PT.po] mismatched patterns: --add-file, --fixup, --remote, --squash
  WARNING [pt_PT.po] >> msgid: Options --add-file and --remote cannot be used together

@@ -1,9 +1,7 @@
 ℹ️ Syntax check with msgfmt
  INFO [zh_CN.po] 2 translated messages, 5102 untranslated messages.
-ℹ️ PO filter (.gitattributes)
- INFO [zh_CN.po] entry 1@L156 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:376"
-⚠️ PO filter attribute advice
- WARNING [zh_CN.po] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
+ℹ️ PO filter (.gitattributes, index)
+ INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
 ⚠️ Incomplete translations found
  WARNING [zh_CN.po] 5102 untranslated string(s) in your PO file
  WARNING [zh_CN.po]

@@ -128,14 +128,12 @@ func checkCommitNotL10nChanges(commit string, notL10nChanges, l10nChanges []stri
 }
 
 // checkCommitL10nFile checks one path under po/ (TEAMS or *.po) at the given commit.
-// isTipCommit is true when this commit is the newest in the checked rev-list that touched fileName.
 // ok is false when PO checks fail; errs holds checkout or TEAMS parse errors.
-func checkCommitL10nFile(commit, fileName string, isTipCommit bool) (ok bool, errs []string) {
+func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	ok = true
 	tmpFile := &FileRevision{
-		Revision:    commit,
-		File:        fileName,
-		IsTipCommit: isTipCommit,
+		Revision: commit,
+		File:     fileName,
 	}
 	defer tmpFile.Cleanup()
 	filePath, err := tmpFile.GetFile()
@@ -391,11 +389,6 @@ func checkCommits(commits ...string) bool {
 		nr        = len(commits)
 		tipCommit = commits[0]
 		poMaps    = make(map[string]bool)
-		// fileTipCommitInRange maps each path touched in the rev-list to the newest commit
-		// in that list that modified it. git rev-list yields commits[0] as the range tip
-		// (newest); we walk i=0,1,… so the first time we see a path is its latest modifier
-		// within the checked commits—useful to treat tip vs older snapshots differently.
-		fileTipCommitInRange = make(map[string]string)
 	)
 
 	for i := 0; i < nr; i++ {
@@ -415,12 +408,6 @@ func checkCommits(commits ...string) bool {
 			break
 		}
 		for _, change := range changes {
-			// First occurrence of this path while walking from tip toward older commits:
-			// record that commit as the path's "latest in range" (same as tipCommit for paths
-			// only touched on the newest commit in the slice).
-			if _, seen := fileTipCommitInRange[change]; !seen {
-				fileTipCommitInRange[change] = commit
-			}
 			if !strings.HasPrefix(change, PoDir+"/") && change != ".github/workflows/l10n.yml" {
 				notL10nChanges = append(notL10nChanges, change)
 			} else if change == "po/TEAMS" {
@@ -460,10 +447,7 @@ func checkCommits(commits ...string) bool {
 				return ok, brk
 			}
 			for _, fileName := range l10nChanges {
-				// fileTipCommitInRange[fileName] == commit iff this iteration is the newest commit
-				// in the checked range that modified fileName (see loop over changes above).
-				isTipCommit := fileTipCommitInRange[fileName] == commit
-				fileOk, fe := checkCommitL10nFile(commit, fileName, isTipCommit)
+				fileOk, fe := checkCommitL10nFile(commit, fileName)
 				errs = append(errs, fe...)
 				if !fileOk {
 					ok = false

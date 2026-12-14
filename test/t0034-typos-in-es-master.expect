@@ -2,10 +2,8 @@
  INFO [es.po] 5210 translated messages.
 ❌ Obsolete #~ entries
  ERROR [es.po] you have 125 obsolete entries, please remove them
-ℹ️ PO filter (.gitattributes)
- INFO [es.po] entry 1@L23 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:380"
-⚠️ PO filter attribute advice
- WARNING [es.po] No Git `filter` attribute is set for po/es.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
+ℹ️ PO filter (.gitattributes, index)
+ INFO [es.po] location comment contains line number (use file-only or remove): entry 1@L23 (msgid "Huh (%s)?"): "add-interactive.c:380"
 ❌ msgid/msgstr pattern check
  ERROR [es.po] usage option: expected "--format", found ""
  ERROR [es.po] >> msgid: git branch [<options>] [-r | -a] [--format]

@@ -69,99 +69,52 @@ func TestCheckPoFileWithPrompt_MetaNewlines(t *testing.T) {
 		t.Fatalf("write temp po: %v", err)
 	}
 
-	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath, IsTipCommit: true})
+	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
 	if ok {
 		t.Error("CheckPoFileWithPrompt expected to fail for meta with literal \\n, got ok")
 	}
 }
 
-func TestCheckPoLocationCommentsNoLineNumbers(t *testing.T) {
+func TestClassifyPoLocations(t *testing.T) {
 	tests := []struct {
-		name    string
-		entries []GettextEntry
-		wantErr bool
-		wantMsg string
+		name     string
+		comments [][]string
+		filter   string
+		problem  string
 	}{
-		{
-			name: "no location comments",
-			entries: []GettextEntry{
-				{MsgID: "Hello", MsgStr: []string{"你好"}, Comments: []string{"#. extracted comment"}},
-			},
-			wantErr: true,
-			wantMsg: "location comment not found",
-		},
-		{
-			name: "file-only location (no line number)",
-			entries: []GettextEntry{
-				{MsgID: "Hello", MsgStr: []string{"你好"}, Comments: []string{"#: path/to/file.c"}},
-			},
-			wantErr: false,
-		},
-		{
-			name: "location with line number",
-			entries: []GettextEntry{
-				{MsgID: "Hello", MsgStr: []string{"你好"}, Comments: []string{"#: path/to/file.c:116"}},
-			},
-			wantErr: true,
-			wantMsg: "file.c:116",
-		},
-		{
-			name: "location with line and column",
-			entries: []GettextEntry{
-				{MsgID: "World", MsgStr: []string{"世界"}, Comments: []string{"#: foo.c:123,5"}},
-			},
-			wantErr: true,
-			wantMsg: "foo.c:123,5",
-		},
-		{
-			name: "multiple refs one has line number",
-			entries: []GettextEntry{
-				{MsgID: "X", MsgStr: []string{"X"}, Comments: []string{"#: a.c b.c:50"}},
-			},
-			wantErr: true,
-			wantMsg: "b.c:50",
-		},
+		{"no entries", nil, "gettext-no-location", ""},
+		{"absent", [][]string{nil, {"#. extracted"}}, "gettext-no-location", ""},
+		{"file only", [][]string{{"#: a.c b.c"}, {"#: c.c"}}, "gettext-no-line-number", ""},
+		{"numbered", [][]string{{"#: a.c:42"}, {"#: b.c:116,5"}}, "", "contains line number"},
+		{"mixed entries", [][]string{nil, {"#: a.c"}}, "", "mixed location formats"},
+		{"mixed reversed", [][]string{{"#: a.c"}, nil}, "", "mixed location formats"},
+		{"missing and numbered", [][]string{nil, {"#: a.c:42"}}, "", "mixed location formats"},
+		{"mixed references", [][]string{{"#: a.c b.c:50"}}, "", "mixed location formats"},
+		{"mixed comment lines", [][]string{{"#: a.c", "#: b.c:50"}}, "", "mixed location formats"},
+		{"all three", [][]string{nil, {"#: a.c b.c:50"}}, "", "mixed location formats"},
+		{"empty", [][]string{{"#:   "}}, "", "empty location comment"},
+		{"isolated filename", [][]string{{"#: \u2068a:42 b.c\u2069"}}, "gettext-no-line-number", ""},
+		{"isolated filename with line", [][]string{{"#: \u2068a b.c\u2069:42"}}, "", "contains line number"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			po := &GettextPO{
-				HeaderEntry: GettextEntry{MsgStr: []string{"Content-Type: text/plain; charset=UTF-8\n"}},
-				Entries:     tt.entries,
+				HeaderEntry: GettextEntry{Comments: []string{"#: header.c:1"}},
+				Entries: []GettextEntry{
+					{MsgID: "obsolete", Obsolete: true, Comments: []string{"#: old.c:42"}},
+				},
 			}
-			errs, ok := checkPoLocationCommentsNoLineNumbers(po)
-			if ok == tt.wantErr {
-				t.Errorf("checkPoLocationCommentsNoLineNumbers() ok = %v, want %v", ok, !tt.wantErr)
+			for _, comments := range tt.comments {
+				po.Entries = append(po.Entries, GettextEntry{
+					MsgID: "active", Fuzzy: true, Comments: comments, EntryLocation: 12,
+				})
 			}
-			if tt.wantErr && tt.wantMsg != "" {
-				if len(errs) == 0 || !strings.Contains(errs[0], tt.wantMsg) {
-					t.Errorf("checkPoLocationCommentsNoLineNumbers() errs = %v, want containing %q", errs, tt.wantMsg)
-				}
+			filter, diagnostic := classifyPoLocations(po)
+			if filter != tt.filter || (tt.problem == "" && diagnostic != "") ||
+				(tt.problem != "" && (!strings.Contains(diagnostic, tt.problem) || !strings.Contains(diagnostic, "@L12"))) {
+				t.Errorf("classifyPoLocations() = %q, %q, want filter %q and diagnostic %q", filter, diagnostic, tt.filter, tt.problem)
 			}
 		})
-	}
-}
-
-func TestCheckPoFileWithPrompt_LocationCommentsNoLineNumbers(t *testing.T) {
-	tmpDir := t.TempDir()
-	poPath := filepath.Join(tmpDir, "zh_CN.po")
-	poContent := `msgid ""
-msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
-
-#: path/to/file.c:116
-msgid "Hello"
-msgstr "你好"
-`
-	if err := os.WriteFile(poPath, []byte(poContent), 0644); err != nil {
-		t.Fatalf("write temp po: %v", err)
-	}
-
-	viper.Set("check-po--report-file-locations", "error")
-	defer viper.Set("check-po--report-file-locations", "")
-
-	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath, IsTipCommit: true})
-	if ok {
-		t.Error("CheckPoFileWithPrompt expected to fail for location comment with line number, got ok")
 	}
 }
 
@@ -284,7 +237,7 @@ msgstr "文件"
 	viper.Set("check-po--report-file-locations", "none")
 	defer viper.Set("check-po--report-file-locations", "")
 
-	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath, IsTipCommit: true})
+	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
 	if ok {
 		t.Error("CheckPoFileWithPrompt expected to fail for msgctxt (Git min 0.14 < 0.15), got ok")
 	}
@@ -310,7 +263,7 @@ msgstr "文件"
 	viper.Set("check-po--report-file-locations", "none")
 	defer viper.Set("check-po--report-file-locations", "")
 
-	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath, IsTipCommit: true})
+	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
 	if !ok {
 		t.Error("CheckPoFileWithPrompt expected ok when project has no MinGettextVersion (compatibility skipped), got !ok")
 	}

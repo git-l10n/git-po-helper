@@ -24,8 +24,73 @@ func checkPoMetaEscapeChars(po *GettextPO) ([]string, bool) {
 	return errs, len(errs) == 0
 }
 
-// locationLineNumPattern matches a reference that contains a line number (e.g. file.c:116 or file.c:116,5).
-var locationLineNumPattern = regexp.MustCompile(`:\d+`)
+// GNU gettext encloses filenames containing whitespace in Unicode isolates.
+var locationReferencePattern = regexp.MustCompile("\u2068[^\u2069]*\u2069\\S*|\\S+")
+var locationLineNumPattern = regexp.MustCompile(`:\d+(?:,\d+)?$`)
+
+// classifyPoLocations returns the filter required by a uniform PO or a
+// diagnostic describing the first example of each conflicting format.
+func classifyPoLocations(po *GettextPO) (string, string) {
+	var absent, fileOnly, numbered, empty string
+	for i, entry := range po.Entries {
+		if entry.Obsolete {
+			continue
+		}
+		msgid := entry.MsgID
+		if len(msgid) > 30 {
+			msgid = msgid[:27] + "..."
+		}
+		description := entryDescWithLine(i+1, msgid, entry.EntryLocation)
+		hasLocation := false
+		for _, comment := range entry.Comments {
+			comment = strings.TrimSpace(comment)
+			if !strings.HasPrefix(comment, "#:") {
+				continue
+			}
+			hasLocation = true
+			refs := locationReferencePattern.FindAllString(comment[2:], -1)
+			if len(refs) == 0 && empty == "" {
+				empty = description
+			}
+			for _, ref := range refs {
+				if locationLineNumPattern.MatchString(ref) {
+					if numbered == "" {
+						numbered = fmt.Sprintf("%s: %q", description, ref)
+					}
+				} else if fileOnly == "" {
+					fileOnly = fmt.Sprintf("%s: %q", description, ref)
+				}
+			}
+		}
+		if !hasLocation && absent == "" {
+			absent = description
+		}
+	}
+
+	if empty != "" {
+		return "", "empty location comment at " + empty
+	}
+	var formats []string
+	if absent != "" {
+		formats = append(formats, "no location comment at "+absent)
+	}
+	if fileOnly != "" {
+		formats = append(formats, "file-only location at "+fileOnly)
+	}
+	if numbered != "" {
+		formats = append(formats, "location with line number at "+numbered)
+	}
+	if len(formats) > 1 {
+		return "", "mixed location formats: " + strings.Join(formats, "; ")
+	}
+	if numbered != "" {
+		return "", "location comment contains line number (use file-only or remove): " + numbered
+	}
+	if fileOnly != "" {
+		return "gettext-no-line-number", ""
+	}
+	return "gettext-no-location", ""
+}
 
 // entryDescWithLine returns a short description for an entry (index, msgid, optional line from parsing).
 // Format: "entry <N>@L<line> (msgid %q)" when line > 0, else "entry <N> (msgid %q)" so the line number is easy to spot and grep.
@@ -34,70 +99,6 @@ func entryDescWithLine(entryIndex int, msgid string, startLineNo int) string {
 		return fmt.Sprintf("entry %d@L%d (msgid %q)", entryIndex, startLineNo, msgid)
 	}
 	return fmt.Sprintf("entry %d (msgid %q)", entryIndex, msgid)
-}
-
-// checkPoLocationCommentsNoLineNumbers scans each entry's comments for location comments (#:)
-// and reports any that contain line numbers. Per Git l10n convention, location comments should
-// not include line numbers (use --add-location=file or --no-location).
-func checkPoLocationCommentsNoLineNumbers(po *GettextPO) ([]string, bool) {
-	var errs []string
-
-	for i, e := range po.Entries {
-		msgid := e.MsgID
-		if msgid == "" {
-			continue
-		}
-		if e.Obsolete {
-			continue
-		}
-		if len(msgid) > 30 {
-			msgid = msgid[:27] + "..."
-		}
-		hasLocationComments := false
-		entryDesc := entryDescWithLine(i+1, msgid, e.EntryLocation)
-		for _, c := range e.Comments {
-			trimmed := strings.TrimSpace(c)
-			if !strings.HasPrefix(trimmed, "#:") {
-				continue
-			}
-			hasLocationComments = true
-			content := strings.TrimPrefix(trimmed, "#:")
-			content = strings.TrimSpace(content)
-			for _, ref := range strings.Fields(content) {
-				if locationLineNumPattern.MatchString(ref) {
-					errs = append(errs, fmt.Sprintf("%s: location comment contains line number (use file-only or remove): %q", entryDesc, ref))
-					return errs, false
-				}
-			}
-		}
-		if !hasLocationComments {
-			errs = append(errs, fmt.Sprintf("%s: location comment not found (mixed --no-location and --add-location=file)", entryDesc))
-			return errs, false
-		}
-	}
-
-	return errs, true
-}
-
-// checkPoLocationCommentsAbsent reports an error if any entry has #: location comments.
-// Use when .gitattributes sets filter=gettext-no-location (PO must not carry file references).
-func checkPoLocationCommentsAbsent(po *GettextPO) ([]string, bool) {
-	var errs []string
-	for i, e := range po.Entries {
-		msgid := e.MsgID
-		if len(msgid) > 30 {
-			msgid = msgid[:27] + "..."
-		}
-		entryDesc := entryDescWithLine(i+1, msgid, e.EntryLocation)
-		for _, c := range e.Comments {
-			trimmed := strings.TrimSpace(c)
-			if strings.HasPrefix(trimmed, "#:") {
-				errs = append(errs, fmt.Sprintf("%s: location comment not allowed with gettext-no-location (use --no-location): %q", entryDesc, trimmed))
-				return errs, false
-			}
-		}
-	}
-	return errs, true
 }
 
 // gettextVersionAtLeast returns true if minVersion >= required (e.g. "0.15" >= "0.15").
@@ -199,7 +200,7 @@ func checkPoNoObsoleteEntries(po *GettextPO) ([]string, bool) {
 // CheckPoFile checks syntax of "po/xx.po".
 // When compareWithPot is true, also checks incomplete translations against the POT template.
 func CheckPoFile(locale, poFile string, compareWithPot bool) bool {
-	fr := &FileRevision{Revision: "", File: poFile, IsTipCommit: true}
+	fr := &FileRevision{File: poFile}
 	return CheckPoFileWithPrompt(locale, compareWithPot, "", fr)
 }
 
@@ -210,10 +211,8 @@ func CheckPoFile(locale, poFile string, compareWithPot bool) bool {
 // before this function when using a non-empty Revision so git show materializes once; passing
 // the same *FileRevision avoids a second git show. When Revision is empty, File is the worktree
 // path to the .po file. When Revision is non-empty, File must be repo-relative (e.g. "po/zh_CN.po")
-// for git check-attr; attributes use git check-attr --source=Revision. IsTipCommit controls
-// whether PO filter (.gitattributes) failures fail the check or are reported as warnings when
-// not at tip. The receiver is cleaned up on return (Cleanup); callers may still defer Cleanup
-// on the same pointer for earlier cleanup after other uses.
+// for git check-attr; attributes use git check-attr --source=Revision.
+// The receiver is cleaned up on return (Cleanup).
 func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) bool {
 	var (
 		ret  = true
@@ -291,26 +290,22 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 		reportCheck("Obsolete #~ entries", ok, log.InfoLevel, errs...)
 	}
 
-	// Apply the Git filter attribute policy to stored location comments.
 	if !flag.NoCheckFilter() {
-		errs, filterOk, warnings := checkPoFilterFormat(fileRev, "")
-		filterReportLevel := log.InfoLevel
-
-		ok = filterOk
-
-		if flag.ReportFileLocations() == flag.ReportIssueNone {
-			filterReportLevel = log.InfoLevel
+		title := "PO filter (.gitattributes, index)"
+		if fileRev.Revision != "" {
+			title = "PO filter (.gitattributes, commit)"
+		}
+		errs := checkPoFilterFormat(fileRev, po)
+		level := log.InfoLevel
+		ok = len(errs) == 0
+		switch flag.ReportFileLocations() {
+		case flag.ReportIssueNone:
 			ok = true
-		} else if flag.ReportFileLocations() == flag.ReportIssueWarn {
-			filterReportLevel = log.WarnLevel
-			ok = true
-		} else if !fileRev.IsTipCommit {
-			filterReportLevel = log.WarnLevel
+		case flag.ReportIssueWarn:
+			level = log.WarnLevel
 			ok = true
 		}
-		reportCheck("PO filter (.gitattributes)", ok, filterReportLevel, errs...)
-
-		ReportSection("PO filter attribute advice", true, log.WarnLevel, prompt, warnings...)
+		reportCheck(title, ok, level, errs...)
 	}
 
 	// Check possible typos in a .po file (Git project only).

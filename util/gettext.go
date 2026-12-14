@@ -836,7 +836,7 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 	lines := strings.Split(string(data), "\n")
 	var entries []*GettextEntry
 	st := &poParseState{
-		inHeader:           !strict || startsWithPoHeader(lines),
+		inHeader:           startsWithPoHeader(lines),
 		hasSeenHeaderBlock: false,
 		headerLines:        nil,
 		currentPluralIndex: -1,
@@ -943,12 +943,14 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 				st.msgstrValue.Reset()
 				continue
 			}
+			// The first entry's comments can follow the header without a blank line.
 			if strings.HasPrefix(trimmed, "msgid ") ||
-				strings.HasPrefix(trimmed, "msgctxt ") || (strict && st.hasSeenHeaderBlock) {
+				strings.HasPrefix(trimmed, "msgctxt ") ||
+				(st.hasSeenHeaderBlock && (strict || strings.HasPrefix(trimmed, "#"))) {
 				st.inHeader = false
 				st.msgidValue.Reset()
 				st.msgstrValue.Reset()
-				// Fall through to entry parsing with this msgid line
+				// Fall through to entry parsing with this line.
 			} else {
 				st.headerLines = append(st.headerLines, line)
 				continue

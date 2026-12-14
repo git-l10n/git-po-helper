@@ -87,26 +87,28 @@ Additional prerequisites needed by `git-po-helper`:
 
 ### PO filter and location checks
 
-`check-po` reads the filter attribute and PO location comments from the Git
-index. Stage the PO and any intended `.gitattributes` changes before checking
-them. `check-commits` reads both from each checked commit. The same policy
-applies locally and in GitHub Actions.
+`check-po` checks syntax, translations and POT coverage in the working-tree
+PO. For the location check it reads the stage-0 PO blob and the effective
+Git filter attribute from the index. Stage the PO and any intended
+`.gitattributes` changes before checking. A missing index entry fails the
+location check. The check reads stored bytes directly without running the
+clean driver.
 
-`gettext-no-location` requires PO entries without `#:` location comments.
-`gettext-no-line-number` allows file references without line numbers. A
-missing filter produces a warning and uses the `gettext-no-location` policy.
-The checker reads the stored PO bytes directly.
+`check-commits` reads both the PO and its attribute from each checked
+commit. The same policy applies locally and in GitHub Actions.
+
+Every active translation entry must use the same location format.
+`gettext-no-location` requires no `#:` comments, and
+`gettext-no-line-number` requires file-only references on every active
+entry. Empty comments, line numbers and mixed formats fail the check.
+The effective filter must match exactly. Missing or unknown filters fail.
 
 | Option | Effect |
 | --- | --- |
-| `--report-file-locations=error` (default) | Location violations can fail the check. |
+| `--report-file-locations=error` (default) | Fail on location violations, including in earlier checked commits. |
 | `--report-file-locations=warn` | Report location violations as warnings and continue. |
 | `--report-file-locations=none` | Check locations, report violations at INFO level and continue. |
-| `--no-check-filter` | Skip the filter attribute and location checks and their advice when focusing on translation content. |
-
-Missing-filter warnings are independent of the reporting level. With
-`check-commits`, the default error mode reports location violations in
-non-tip commits as warnings.
+| `--no-check-filter` | Skip the filter and location checks. |
 
 ## Build and install git-po-helper
 

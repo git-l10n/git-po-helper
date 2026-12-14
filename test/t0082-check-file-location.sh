@@ -19,33 +19,30 @@ test_expect_success "setup" '
 test_expect_success "zh_CN.po: has file-locations (--report-file-location=error)" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		--report-file-locations=error po/zh_CN.po >out 2>&1 &&
-	test_grep "No Git .*filter.* attribute" out &&
-	test_grep "location comment not allowed" out &&
+	test_grep "location comment contains line number" out &&
 	test_grep "mismatched patterns" out
 '
 
 test_expect_success "staged location violations fail by default" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
-	test_grep "No Git .*filter.* attribute" out &&
-	test_grep "ERROR .*location comment not allowed" out
+	test_grep "ERROR .*location comment contains line number" out
 '
 
 test_expect_success "staged location violations warn or log at INFO without failing" '
 	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		--report-file-locations=warn po/zh_CN.po >out 2>&1 &&
-	test_grep "WARNING .*location comment not allowed" out &&
+	test_grep "WARNING .*location comment contains line number" out &&
 	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		--report-file-locations=none po/zh_CN.po >out 2>&1 &&
-	test_grep "INFO .*location comment not allowed" out &&
-	test_grep "WARNING .*No Git .*filter.* attribute" out
+	test_grep "INFO .*location comment contains line number" out
 '
 
 test_expect_success "--no-check-filter skips the violation and missing-filter advice" '
 	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		--no-check-filter po/zh_CN.po >out 2>&1 &&
 	test_grep ! "PO filter" out &&
-	test_grep ! "No Git .*filter.* attribute" out
+	test_grep ! "location comment contains line number" out
 '
 
 cat >expect <<-\EOF
@@ -97,12 +94,81 @@ test_expect_success "zh_CN.po: remove both files and locations" '
 	test_cmp expect actual
 '
 
-test_expect_success "missing filter alone warns and passes" '
+test_expect_success "missing filter fails for a PO without locations" '
 	git -C workdir rm --cached -- .gitattributes &&
-	git -C workdir $HELPER check-po --report-typos=none $POT_NO \
+	test_must_fail git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
-	test_grep "WARNING .*No Git .*filter.* attribute" out &&
-	test_grep ! "location comment not allowed" out
+	test_grep "ERROR .*Git filter mismatch.*gettext-no-location.*unspecified" out
+'
+
+test_expect_success "clean filter normalizes the index while typos use the working tree" '
+	git init clean-repo &&
+	(
+		cd clean-repo &&
+		mkdir po &&
+		echo "*.po filter=gettext-no-location" >po/.gitattributes &&
+		git config filter.gettext-no-location.clean "msgcat --no-location -" &&
+		git config filter.gettext-no-location.required true &&
+		cat >po/zh_CN.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		#: main.c:42
+		msgid "exit code $res from $command is < 0 or >= 128"
+		msgstr "exit code $res from $command is < 0 or >= 128"
+		EOF
+		git add po/.gitattributes po/zh_CN.po &&
+		git show :po/zh_CN.po >staged &&
+		test_grep ! "^#:" staged &&
+		test_grep "^#: main.c:42" po/zh_CN.po &&
+		sed "s/^msgstr .*exit code.*/msgstr \"incorrect translation\"/" \
+			po/zh_CN.po >changed &&
+		mv changed po/zh_CN.po &&
+		echo "*.po filter=gettext-no-line-number" >po/.gitattributes &&
+		test_must_fail git $HELPER check-po --report-typos=error $POT_NO \
+			po/zh_CN.po >out 2>&1 &&
+		test_grep "ERROR .*mismatched patterns" out &&
+		test_grep ! "PO filter" out &&
+		git rm -f --cached -- po/zh_CN.po &&
+		test_must_fail git $HELPER check-po --report-typos=error $POT_NO \
+			po/zh_CN.po >out 2>&1 &&
+		test_grep "ERROR .*No stage-0 index entry" out &&
+		test_grep "ERROR .*mismatched patterns" out
+	)
+'
+
+test_expect_success "check-po detects the first location in a headerless index blob" '
+	git init headerless-repo &&
+	(
+		cd headerless-repo &&
+		mkdir po &&
+		echo "*.po filter=gettext-no-location" >po/.gitattributes &&
+		git config filter.gettext-no-location.clean cat &&
+		cat >expected-index <<-\EOF &&
+		#: main.c:42
+		msgid "Hello"
+		msgstr "Ni hao"
+		EOF
+		cp expected-index po/zh_CN.po &&
+		git add po/.gitattributes po/zh_CN.po &&
+		git show :po/zh_CN.po >staged &&
+		test_cmp expected-index staged &&
+		cat >po/zh_CN.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "Hello"
+		msgstr "Ni hao"
+		EOF
+		git $HELPER check-po --no-check-filter $POT_NO po/zh_CN.po >out 2>&1 &&
+		test_must_fail git $HELPER check-po $POT_NO po/zh_CN.po >out 2>&1 &&
+		test_grep "PO filter (.gitattributes, index)" out &&
+		test_grep "ERROR .*location comment contains line number.*main.c:42" out
+	)
 '
 
 test_done

@@ -3,7 +3,6 @@ package util
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -11,49 +10,27 @@ import (
 	"github.com/git-l10n/git-po-helper/repository"
 )
 
-// poFilterIsNoLineNumberStyle reports whether a filter driver name should follow the
-// gettext-no-line-number policy (file-only #: refs).
-// Matching is by substring so custom driver names like "acme-gettext-no-line-number" still work.
-func poFilterIsNoLineNumberStyle(filterName string) bool {
-	return strings.Contains(strings.ToLower(filterName), "no-line-number")
-}
-
-// getGitFilterAttribute returns the effective driver and whether it was missing.
-func getGitFilterAttribute(relPath, attrSourceCommit, injectedFilter string) (string, bool, error) {
-	attrSourceCommit = strings.TrimSpace(attrSourceCommit)
-	filterValue := strings.TrimSpace(injectedFilter)
-	if filterValue == "" {
-		var checkAttrArgs []string
-		if repository.IsBare() {
-			checkAttrArgs = []string{"check-attr"}
-		} else {
-			workDir := repository.WorkDir()
-			checkAttrArgs = []string{"-C", workDir, "check-attr"}
-		}
-		if attrSourceCommit != "" {
-			checkAttrArgs = append(checkAttrArgs, "--source="+attrSourceCommit)
-		} else {
-			checkAttrArgs = append(checkAttrArgs, "--cached")
-		}
-		checkAttrArgs = append(checkAttrArgs, "-z", "filter", "--", relPath)
-		cmd := exec.Command("git", checkAttrArgs...)
-		cmd.Stderr = nil
-		out, err := cmd.Output()
-		if err != nil {
-			return "", false, fmt.Errorf("git check-attr failed for %s: %w", relPath, err)
-		}
-		parts := strings.Split(string(out), "\x00")
-		if len(parts) != 4 || parts[0] != relPath || parts[1] != "filter" {
-			return "", false, fmt.Errorf("unexpected git check-attr output: %q", out)
-		}
-		filterValue = strings.TrimSpace(parts[2])
+// getGitFilterAttribute reads the effective attribute from the index or commit.
+func getGitFilterAttribute(relPath, revision string) (string, error) {
+	args := []string{"check-attr"}
+	if !repository.IsBare() {
+		args = append([]string{"-C", repository.WorkDir()}, args...)
 	}
-	switch filterValue {
-	case "", "unspecified", "unset", "set":
-		return "gettext-no-location", true, nil
-	default:
-		return filterValue, false, nil
+	if revision == "" {
+		args = append(args, "--cached")
+	} else {
+		args = append(args, "--source="+revision)
 	}
+	args = append(args, "-z", "filter", "--", relPath)
+	out, err := exec.Command("git", args...).Output()
+	if err != nil {
+		return "", fmt.Errorf("git check-attr failed for %s: %w", relPath, err)
+	}
+	parts := strings.Split(string(out), "\x00")
+	if len(parts) != 4 || parts[0] != relPath || parts[1] != "filter" || parts[3] != "" {
+		return "", fmt.Errorf("unexpected git check-attr output: %q", out)
+	}
+	return parts[2], nil
 }
 
 // poFilterAttrRelPath resolves a commit path or an absolute working-tree path
@@ -81,65 +58,52 @@ func poFilterAttrRelPath(revision, file, contentPath string) (displayPath, relPa
 	return displayPath, relPath, nil
 }
 
-// checkPoFilterFormat checks location comments in the index or the selected
-// commit. Warnings about missing attributes or unstaged files are separate
-// from policy violations.
-func checkPoFilterFormat(fr *FileRevision, filterAttribute string) (errs []string, ok bool, warnings []string) {
-	if fr == nil {
-		return []string{"internal error: nil FileRevision for filter check"}, false, nil
-	}
+// checkPoFilterFormat checks the stored PO against the attribute from the same
+// Git snapshot. Commit callers supply the PO they have already parsed.
+func checkPoFilterFormat(fr *FileRevision, po *GettextPO) []string {
 	if !repository.Opened() {
-		return []string{"Not in a git repository. Skipping filter attribute check for file locations."}, true, nil
+		return []string{"cannot check PO location format: not in a Git repository"}
 	}
 
 	path := fr.File
-	if strings.TrimSpace(fr.Revision) == "" {
+	if fr.Revision == "" {
 		var err error
 		path, err = filepath.Abs(path)
 		if err != nil {
-			return []string{err.Error()}, false, nil
+			return []string{err.Error()}
 		}
 	}
 	displayPath, relPath, err := poFilterAttrRelPath(fr.Revision, fr.File, path)
 	if err != nil {
-		return []string{err.Error()}, false, nil
+		return []string{err.Error()}
 	}
 
-	effectiveFilter, missing, err := getGitFilterAttribute(relPath, fr.Revision, filterAttribute)
-	if err != nil {
-		return []string{err.Error()}, false, nil
-	}
-	if missing {
-		warnings = append(warnings, fmt.Sprintf("No Git `filter` attribute is set for %s. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.", displayPath))
+	if fr.Revision == "" {
+		data, err := readIndexedPo(relPath)
+		if err != nil {
+			return []string{fmt.Sprintf("cannot read Git index content for %s: %v", displayPath, err)}
+		}
+		if data == nil {
+			return []string{fmt.Sprintf("No stage-0 index entry for %s. Stage the file or resolve the conflict before checking its location comments.", displayPath)}
+		}
+		po, err = ParsePoEntries(data)
+		if err != nil {
+			return []string{fmt.Sprintf("cannot parse Git index content for %s: %v", displayPath, err)}
+		}
 	}
 
-	var poData []byte
-	if strings.TrimSpace(fr.Revision) == "" {
-		poData, err = readIndexedPo(relPath)
-		if err == nil && poData == nil {
-			warnings = append(warnings, fmt.Sprintf("No stage-0 index entry for %s. Run git add before checking its location comments.", displayPath))
-			return nil, true, warnings
-		}
-	} else {
-		var contentPath string
-		contentPath, err = fr.GetFile()
-		if err == nil {
-			poData, err = os.ReadFile(contentPath)
-		}
+	expected, diagnostic := classifyPoLocations(po)
+	if diagnostic != "" {
+		return []string{diagnostic}
 	}
+	actual, err := getGitFilterAttribute(relPath, fr.Revision)
 	if err != nil {
-		return []string{fmt.Sprintf("cannot read Git content for %s: %s", displayPath, err)}, false, warnings
+		return []string{err.Error()}
 	}
-	po, err := ParsePoEntries(poData)
-	if err != nil {
-		return []string{fmt.Sprintf("cannot parse Git content for %s: %s", displayPath, err)}, false, warnings
+	if actual != expected {
+		return []string{fmt.Sprintf("Git filter mismatch for %s: expected %q, found %q. Configure the matching filter in .gitattributes.", displayPath, expected, actual)}
 	}
-	if poFilterIsNoLineNumberStyle(effectiveFilter) {
-		errs, ok = checkPoLocationCommentsNoLineNumbers(po)
-	} else {
-		errs, ok = checkPoLocationCommentsAbsent(po)
-	}
-	return errs, ok, warnings
+	return nil
 }
 
 // readIndexedPo returns nil when the path has no resolved index entry.

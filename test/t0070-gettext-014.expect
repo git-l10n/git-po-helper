@@ -5,8 +5,6 @@
  ERROR [fr.po] entry 4@L34 (msgid "unable to resolve %s"): #~| msgid (obsolete previous) not supported by gettext below 0.16
 ❌ Obsolete #~ entries
  ERROR [fr.po] you have 3 obsolete entries, please remove them
-ℹ️ PO filter (.gitattributes)
- INFO [fr.po] entry 1@L92 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:376"
-⚠️ PO filter attribute advice
- WARNING [fr.po] No Git `filter` attribute is set for po/fr.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
+ℹ️ PO filter (.gitattributes, index)
+ INFO [fr.po] location comment contains line number (use file-only or remove): entry 1@L92 (msgid "Huh (%s)?"): "add-interactive.c:376"
 ERROR: check-po command failed

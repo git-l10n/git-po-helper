@@ -55,14 +55,12 @@ test_expect_success "create po/zh_CN with typos" '
 
 test_expect_success "check-commits show typos" '
 	git -C workdir $HELPER \
-		check-commits $POT_NO v1.. >out 2>&1 &&
+		check-commits $POT_NO --no-check-filter v1.. >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po@rev] 2 translated messages.
-	⚠️ PO filter attribute advice
-	 WARNING [zh_CN.po@rev] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po@rev] mismatched patterns: $command, $res
 	 WARNING [zh_CN.po@rev] >> msgid: exit code $res from $command is < 0 or >= 128
@@ -82,14 +80,12 @@ test_expect_success "check-commits show typos" '
 
 test_expect_success "check-commits show typos (--typos=error)" '
 	test_must_fail git -C workdir $HELPER \
-		check-commits $POT_NO --report-typos=error v1.. >out 2>&1 &&
+		check-commits $POT_NO --no-check-filter --report-typos=error v1.. >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po@rev] 2 translated messages.
-	⚠️ PO filter attribute advice
-	 WARNING [zh_CN.po@rev] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 	❌ msgid/msgstr pattern check
 	 ERROR [zh_CN.po@rev] mismatched patterns: $command, $res
 	 ERROR [zh_CN.po@rev] >> msgid: exit code $res from $command is < 0 or >= 128
@@ -120,7 +116,7 @@ test_expect_success "update po/TEAMS" '
 
 test_expect_success "check-commits show typos and TEAMS file" '
 	test_must_fail git -C workdir $HELPER \
-		check-commits $POT_NO v1.. >out 2>&1 &&
+		check-commits $POT_NO --no-check-filter v1.. >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
@@ -131,8 +127,6 @@ test_expect_success "check-commits show typos and TEAMS file" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po@rev] 2 translated messages.
-	⚠️ PO filter attribute advice
-	 WARNING [zh_CN.po@rev] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po@rev] mismatched patterns: $command, $res
 	 WARNING [zh_CN.po@rev] >> msgid: exit code $res from $command is < 0 or >= 128

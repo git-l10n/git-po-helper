@@ -135,7 +135,7 @@ func Core() bool {
 }
 
 // NoCheckFilter returns true when --no-check-filter is set (check-po / check-commits),
-// skipping PO .gitattributes filter, filter clean-output comparison, and related checks.
+// skipping the PO location format and Git filter attribute checks.
 func NoCheckFilter() bool {
 	return viper.GetBool("check--no-check-filter") ||
 		viper.GetBool("check-po--no-check-filter") ||

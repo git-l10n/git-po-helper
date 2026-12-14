@@ -1,9 +1,7 @@
 ℹ️ Syntax check with msgfmt
  INFO [zh_CN.po] 5282 translated messages.
-⚠️ PO filter (.gitattributes)
- WARNING [zh_CN.po] entry 1@L160 (msgid "Huh (%s)?"): location comment not allowed with gettext-no-location (use --no-location): "#: add-interactive.c:382"
-⚠️ PO filter attribute advice
- WARNING [zh_CN.po] No Git `filter` attribute is set for po/zh_CN.po. Configure gettext-no-location or gettext-no-line-number in .gitattributes. Using gettext-no-location.
+⚠️ PO filter (.gitattributes, index)
+ WARNING [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 ⚠️ msgid/msgstr pattern check
  WARNING [zh_CN.po] pathspec: expected "prefix", found ""
  WARNING [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
