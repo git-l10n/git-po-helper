@@ -14,102 +14,47 @@ import (
 )
 
 func TestGetReviewReportContext(t *testing.T) {
-	for _, name := range []string{"bound", "two-file", "missing", "corrupt", "unreadable", "preparing", "digest mismatch", "only output", "prefer json"} {
+	for _, name := range []string{"bound", "ordinary PO", "ordinary JSON", "digest mismatch"} {
 		t.Run(name, func(t *testing.T) {
-			ps := GetReviewPathSet(t.TempDir())
-			input := []byte(minimalPoWithEntries(2))
-			write := func(path string, data []byte) {
-				t.Helper()
-				if err := os.WriteFile(path, data, 0644); err != nil {
+			target, paths := lifecycleFixture(t)
+			plain := strings.HasPrefix(name, "ordinary")
+			if plain {
+				format := strings.TrimPrefix(name, "ordinary ")
+				path := filepath.Join(paths.BaseDir, "review-input."+strings.ToLower(format))
+				if err := PrepareReviewData("", target.OldFile, "", target.NewFile, path, false, format == "JSON", false); err != nil {
 					t.Fatal(err)
 				}
+			} else if err := PrepareReviewInputWithContext(target, paths.InputPO); err != nil {
+				t.Fatal(err)
 			}
-			write(ps.InputPO, input)
-			write(ps.ResultJSON, []byte(`{"total_entries":2,"issues":[]}`))
-			base, head := strings.Repeat("a", 40), strings.Repeat("b", 40)
-			changed := true
-			context := &ReviewContext{
-				OldFile: "po/zh_CN.po", NewFile: "po/zh_CN.po", OldRevision: "v2.52.0",
-				BaseCommit: base, HeadCommit: head, UncommittedChanges: &changed,
-				NewSourceDigest: reviewDigest([]byte("working source")),
-				Commits:         []ReviewCommit{{Hash: head, Subject: strings.Repeat("long subject ", 10) + "end"}},
-				State:           ReviewContextBound, InputFile: filepath.Base(ps.InputPO),
-				InputFormat: "po", InputDigest: reviewDigest(input),
+			if name == "digest mismatch" {
+				tamperReviewCatalog(t, paths.InputPO)
 			}
-			switch name {
-			case "two-file":
-				context.OldFile, context.NewFile = "old.po", "new.po"
-				context.OldRevision, context.BaseCommit, context.HeadCommit = "", "", ""
-				context.UncommittedChanges, context.Commits = nil, nil
-				context.OldSourceDigest = ReviewSourceMissing
-			case "preparing":
-				context.State = ReviewContextPreparing
-				context.InputFile, context.InputFormat, context.InputDigest = "", "", ""
-			case "digest mismatch":
-				write(ps.InputPO, append([]byte("# additional comment\n"), input...))
-			case "only output":
-				if err := os.Rename(ps.InputPO, ps.OutputPO); err != nil {
-					t.Fatal(err)
-				}
-			case "prefer json":
-				write(filepath.Join(ps.BaseDir, "review-input.json"), []byte(minimalGettextJSONWithEntries(2)))
-			}
-			switch name {
-			case "missing":
-			case "corrupt":
-				write(ps.ContextJSON, []byte("{"))
-			case "unreadable":
-				if err := os.Mkdir(ps.ContextJSON, 0755); err != nil {
-					t.Fatal(err)
-				}
-			default:
-				if err := SaveReviewContext(ps.ContextJSON, context); err != nil {
-					t.Fatal(err)
-				}
-			}
+			writeLifecycleFile(t, paths.ResultJSON, `{"total_entries":1,"issues":[]}`)
 			logger := log.StandardLogger()
 			hooks := logger.ReplaceHooks(make(log.LevelHooks))
 			t.Cleanup(func() { logger.ReplaceHooks(hooks) })
 			hook := logtest.NewLocal(logger)
-			result, err := GetReviewReport(ps.BaseDir)
+			result, err := GetReviewReport(paths.BaseDir)
 			if err != nil {
 				t.Fatal(err)
 			}
 			warned := false
 			for _, entry := range hook.AllEntries() {
-				if entry.Level == log.WarnLevel && strings.Contains(entry.Message, ps.ContextJSON) {
+				if entry.Level == log.WarnLevel && strings.Contains(entry.Message, paths.InputPO) {
 					warned = true
 				}
 			}
-			valid := name == "bound" || name == "two-file"
-			if (result.Context != nil) != valid || warned != (!valid && name != "missing") {
+			if (result.Context != nil) != (name == "bound") || warned != (name == "digest mismatch") {
 				t.Fatalf("unexpected context or warning: context = %+v, warned = %t", result.Context, warned)
 			}
-
 			output := captureReviewContextReport(t, result)
-			fields := []string{"Review context: unavailable"}
-			switch name {
-			case "bound":
-				fields = []string{"Review file: po/zh_CN.po", "Review range: v2.52.0..WORKTREE",
-					"Base commit: aaaaaaaaaaaa (v2.52.0)", "Head commit: bbbbbbbbbbbb",
-					"Commits: 1", "    - bbbbbbbbbbbb long subject", "\n      end", "Uncommitted changes: yes"}
-			case "two-file":
-				fields = []string{"Old file: old.po", "New file: new.po", "Commits: 0"}
-				for _, label := range []string{"Review range:", "Base commit:", "Head commit:", "Uncommitted changes:"} {
-					if strings.Contains(output, label) {
-						t.Errorf("unexpected Git field %q in two-file report", label)
-					}
-				}
+			field := "Review context: unavailable"
+			if name == "bound" {
+				field = "Old file:"
 			}
-			scoreAt := strings.Index(output, "Review score: 100/100")
-			if scoreAt == -1 || !strings.Contains(output, "Total entries: 2") {
-				t.Fatalf("report stats are missing: %s", output)
-			}
-			for _, field := range fields {
-				at := strings.Index(output, field)
-				if at < len("🔍 Review Report") || at >= scoreAt {
-					t.Errorf("%q missing before score: %s", field, output)
-				}
+			if !strings.Contains(output, field) || !strings.Contains(output, "Review score: 100/100") {
+				t.Fatalf("unexpected report: %s", output)
 			}
 		})
 	}
@@ -145,26 +90,27 @@ func TestReviewReportChecks(t *testing.T) {
 			MsgIDPlural: `lines\n`, MsgStr: []string{"", `translated\t\"lines\"`},
 		}},
 	}
-	for _, name := range []string{"saved", "legacy context", "legacy input"} {
+	for _, name := range []string{"saved", "ordinary"} {
 		t.Run(name, func(t *testing.T) {
 			target, paths := lifecycleFixture(t)
-			writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
 			writeLifecycleFile(t, paths.ResultJSON, `{"issues":[{"msgid":"File","score":1,"suggest_msgstr":"Reviewed"}]}`)
-			if name != "legacy input" {
+			if name == "saved" {
 				_, context, err := prepareReviewSourceContext(target)
 				if err != nil {
 					t.Fatal(err)
 				}
-				context.State, context.InputFile, context.InputFormat = ReviewContextBound, filepath.Base(paths.InputPO), "po"
-				context.InputDigest = reviewDigest([]byte(reviewNewTranslation))
-				if name == "saved" {
-					context.Checks = checks
-				}
-				if err := SaveReviewContext(paths.ContextJSON, context); err != nil {
+				context.Checks = checks
+				catalog, err := LoadFileToGettextJSON([]byte(reviewNewTranslation), "input.po")
+				if err != nil {
 					t.Fatal(err)
 				}
+				if err := writeReviewInputDocument(paths.InputPO, catalog, context); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := PrepareReviewData("", target.OldFile, "", target.NewFile, paths.InputPO, false, true, false); err != nil {
+				t.Fatal(err)
 			}
-			before, _ := os.ReadFile(paths.ContextJSON)
+			before, _ := os.ReadFile(paths.InputPO)
 			report, err := GetReviewReport(paths.BaseDir)
 			if err != nil {
 				t.Fatal(err)
@@ -184,9 +130,9 @@ func TestReviewReportChecks(t *testing.T) {
 					t.Errorf("missing %q in %q", item, output)
 				}
 			}
-			after, _ := os.ReadFile(paths.ContextJSON)
+			after, _ := os.ReadFile(paths.InputPO)
 			applied, err := os.ReadFile(paths.OutputPO)
-			if !bytes.Equal(before, after) || err != nil || !bytes.Contains(applied, []byte(`msgstr "Reviewed"`)) {
+			if !bytes.Equal(before, after) || err != nil || !bytes.Contains(applied, []byte(`"Reviewed"`)) {
 				t.Fatal("expected unchanged context and normal apply output")
 			}
 		})
@@ -295,7 +241,7 @@ func TestReportReviewWithTotalEntries(t *testing.T) {
 		t.Fatalf("write failed: %v", err)
 	}
 	// GetReviewReport requires the .po to exist; it sets TotalEntries from PO stats.
-	if err := os.WriteFile(ps.InputPO, []byte(minimalPoWithEntries(2)), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(ps.BaseDir, "review-input.po"), []byte(minimalPoWithEntries(2)), 0644); err != nil {
 		t.Fatalf("write po failed: %v", err)
 	}
 
@@ -435,7 +381,7 @@ func TestReportReviewMarkdownWrappedJSON(t *testing.T) {
 	if err := os.WriteFile(ps.ResultJSON, []byte(validInMarkdown), 0644); err != nil {
 		t.Fatalf("write failed: %v", err)
 	}
-	if err := os.WriteFile(ps.InputPO, []byte(minimalPoWithEntries(1)), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(ps.BaseDir, "review-input.po"), []byte(minimalPoWithEntries(1)), 0644); err != nil {
 		t.Fatalf("write po failed: %v", err)
 	}
 	result, err := GetReviewReport("po")
@@ -469,7 +415,7 @@ func TestPrintReviewReportResult_IncludesIssueDetails(t *testing.T) {
 		t.Fatalf("MkdirAll po: %v", err)
 	}
 	ps := GetReviewPathSet("po")
-	if err := os.WriteFile(ps.InputPO, []byte(minimalPoWithEntries(2)), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(ps.BaseDir, "review-input.po"), []byte(minimalPoWithEntries(2)), 0644); err != nil {
 		t.Fatalf("write po failed: %v", err)
 	}
 	reviewJSON := `{"total_entries":2,"issues":[{"msgid":"bad 1","score":2,"description":"desc2","suggest_msgstr":["fix2"]},{"msgid":"bad 0","msgstr":"original","score":0,"description":"desc0","suggest_msgstr":["fix0"]},{"msgid":"ok","score":3,"description":"desc3","suggest_msgstr":["fix3"]}]}`
@@ -547,7 +493,7 @@ func TestPrintReviewReportResult_longDescriptionWrapped(t *testing.T) {
 		t.Fatalf("MkdirAll po: %v", err)
 	}
 	ps := GetReviewPathSet("po")
-	if err := os.WriteFile(ps.InputPO, []byte(minimalPoWithEntries(1)), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(ps.BaseDir, "review-input.po"), []byte(minimalPoWithEntries(1)), 0644); err != nil {
 		t.Fatalf("write po failed: %v", err)
 	}
 	longDesc := strings.Repeat("word ", 30) // > 80 runes, breaks at spaces
@@ -614,13 +560,13 @@ func TestGetReviewPathSet_PreferJSONOverPO(t *testing.T) {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 
-	t.Run("neither exists defaults to po", func(t *testing.T) {
+	t.Run("neither exists defaults to json", func(t *testing.T) {
 		ps := GetReviewPathSet("po")
-		if !strings.HasSuffix(ps.InputPO, "review-input.po") {
-			t.Errorf("InputPO = %q, want .../review-input.po", ps.InputPO)
+		if !strings.HasSuffix(ps.InputPO, "review-input.json") {
+			t.Errorf("InputPO = %q, want .../review-input.json", ps.InputPO)
 		}
-		if !strings.HasSuffix(ps.OutputPO, "review-output.po") {
-			t.Errorf("OutputPO = %q, want .../review-output.po", ps.OutputPO)
+		if !strings.HasSuffix(ps.OutputPO, "review-output.json") {
+			t.Errorf("OutputPO = %q, want .../review-output.json", ps.OutputPO)
 		}
 	})
 

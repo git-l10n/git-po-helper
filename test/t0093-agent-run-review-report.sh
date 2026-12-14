@@ -31,7 +31,6 @@ test_expect_success "generate review artifacts with a mock agent" '
 		#!/bin/sh
 		set -e
 		dir=${1%/*}
-		cp "$1" "$dir/review-input.po"
 		cat >"$dir/review-result.json" <<-JSON
 		{"total_entries":1,"issues":[{"msgid":"File","score":1,"description":"Prefer Dokument","suggest_msgstr":"Dokument"}]}
 		JSON
@@ -46,7 +45,7 @@ test_expect_success "generate review artifacts with a mock agent" '
 		git $HELPER agent-run review --agent mock \
 			--range original-base..reviewed-head po/de.po >../immediate &&
 		grep -F "Review file: po/de.po" ../immediate &&
-		grep -F "msgstr \"Dokument\"" po/review-output.po
+		grep -F "\"Dokument\"" po/review-output.json
 	)
 '
 
@@ -86,7 +85,7 @@ test_expect_success "both report commands use copied artifacts outside Git" '
 		export GIT_CEILING_DIRECTORIES &&
 		cd offline &&
 		test_must_fail git rev-parse --git-dir &&
-		git $HELPER agent-run review --report artifacts --review-context=artifacts/review-context.json >../offline-current &&
+		git $HELPER agent-run review --report artifacts >../offline-current &&
 		git $HELPER agent-run report artifacts >../offline-legacy
 	) &&
 	assert_saved_context offline-current &&
@@ -98,20 +97,21 @@ test_expect_success "both report commands use copied artifacts outside Git" '
 '
 
 test_expect_success "digest mismatch hides provenance and preserves review effects" '
-	echo "# Changed input bytes" >>offline/artifacts/review-input.po &&
-	rm offline/artifacts/review-output.po &&
+	sed s/Datei/Geaendert/ offline/artifacts/review-input.json >changed-input &&
+	mv changed-input offline/artifacts/review-input.json &&
+	rm offline/artifacts/review-output.json &&
 	(
 		GIT_CEILING_DIRECTORIES="$PWD" &&
 		export GIT_CEILING_DIRECTORIES &&
 		cd offline &&
-		git $HELPER agent-run review --report artifacts --review-context=artifacts/review-context.json >../mismatch 2>../warning
+		git $HELPER agent-run review --report artifacts >../mismatch 2>../warning
 	) &&
 	grep -F "Review context: unavailable" mismatch &&
 	! grep -E "Review (file|range):|Base commit:|Head commit:" mismatch &&
-	grep -F "review-context.json" warning &&
+	grep -F "review input digest does not match" warning &&
 	report_statistics mismatch >mismatch-stats &&
 	test_cmp expected-stats mismatch-stats &&
-	grep -F "msgstr \"Dokument\"" offline/artifacts/review-output.po
+	grep -F "\"Dokument\"" offline/artifacts/review-output.json
 '
 
 test_expect_success "historical review uses the working tree POT and saves its risks" '
@@ -120,8 +120,7 @@ test_expect_success "historical review uses the working tree POT and saves its r
 	msgid "Something else"
 	msgstr ""
 	EOF
-	rm review-repo/po/review-context.json &&
-	rm review-repo/po/review-input.po review-repo/po/review-result.json review-repo/po/review-output.po &&
+	rm review-repo/po/review-input.json review-repo/po/review-result.json review-repo/po/review-output.json &&
 	git -C review-repo $HELPER agent-run review --agent mock \
 		--range original-base..reviewed-head po/de.po >with-pot &&
 	grep -F "Issues (Non-authoritative entries)" with-pot &&
@@ -149,14 +148,14 @@ test_expect_success "legacy review artifacts are reopened without backfilling ch
 	cp -R review-repo legacy-repo &&
 	(
 		cd legacy-repo &&
-		rm po/review-context.json &&
+		git $HELPER compare --json --range original-base..reviewed-head po/de.po -o catalog.json &&
+		mv catalog.json po/review-input.json &&
 		git $HELPER agent-run review --report po >current &&
 		git $HELPER agent-run report po >legacy &&
 		test_cmp current legacy &&
 		grep -F "no saved check results" current &&
 		grep -F "Review score: 33/100" current &&
-		grep -F "msgstr \"Dokument\"" po/review-output.po &&
-		test_path_is_missing po/review-context.json
+		grep -F "\"Dokument\"" po/review-output.json
 	)
 '
 
@@ -164,7 +163,7 @@ test_expect_success "local orchestration reports checks alongside the agent scor
 	cp -R review-repo local-repo &&
 	(
 		cd local-repo &&
-		rm po/review-context.json po/review-input.po po/review-result.json po/review-output.po &&
+		rm po/review-input.json po/review-result.json po/review-output.json &&
 		cat >mock-local <<-EOF &&
 		#!/bin/sh
 		touch local-agent-called
@@ -191,7 +190,7 @@ test_expect_success "reviewing only obsolete additions saves a report without ru
 	do
 		(
 			cd "obsolete-$mode" &&
-			rm po/review-context.json po/review-input.po po/review-result.json po/review-output.po &&
+			rm po/review-input.json po/review-result.json po/review-output.json &&
 			cat >>po/de.po <<-EOF &&
 
 			#~ msgid "Obsolete source"
@@ -210,10 +209,10 @@ test_expect_success "reviewing only obsolete additions saves a report without ru
 				--use-local-orchestration="$local_review" po/de.po >live 2>live-errors &&
 			grep -F "no entries reviewed" live &&
 			grep -F "P0: new obsolete entry" live &&
-			test_must_be_empty po/review-input.po &&
+			grep -F "\"entries\": []" po/review-input.json &&
 			test_path_is_missing agent-called &&
 			test_path_is_missing po/review-result.json &&
-			test_path_is_missing po/review-output.po &&
+			test_path_is_missing po/review-output.json &&
 			git $HELPER agent-run review --report po >current &&
 			git $HELPER agent-run report po >legacy &&
 			test_cmp current legacy &&
@@ -225,7 +224,8 @@ test_expect_success "reviewing only obsolete additions saves a report without ru
 			grep -Fx "     - \`msgid: \"Obsolete source\"\`" current &&
 			grep -Fx "     - \`msgstr: \"Obsolete translation\"\`" current &&
 			! grep -F "Review score" current &&
-			echo tampered >po/review-input.po &&
+			sed "s/\"entries\": \[\]/\"entries\": [{\"msgid\":\"Tampered\"}]/" po/review-input.json >tampered.json &&
+			mv tampered.json po/review-input.json &&
 			test_must_fail git $HELPER agent-run review --report po >bad 2>bad-errors &&
 			grep -F "review input digest does not match" bad-errors &&
 			test_must_be_empty bad &&
@@ -234,7 +234,7 @@ test_expect_success "reviewing only obsolete additions saves a report without ru
 			test_must_be_empty bad-legacy &&
 			test_must_fail git $HELPER agent-run review --agent mock po/de.po >bad-resume 2>bad-resume-errors &&
 			grep -F "review input digest does not match" bad-resume-errors &&
-			test_path_is_missing po/review-output.po &&
+			test_path_is_missing po/review-output.json &&
 			test_path_is_missing agent-called
 		) || return 1
 	done

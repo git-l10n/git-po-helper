@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/git-l10n/git-po-helper/repository"
 	"github.com/git-l10n/git-po-helper/util"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -25,7 +27,6 @@ type compareCommand struct {
 		Output          string
 		NoHeader        bool
 		JSON            bool
-		ReviewContext   string
 	}
 }
 
@@ -57,14 +58,11 @@ Modes:
 - no --commit/--since: compare HEAD with current working tree (local changes)
 
 Exactly one of --range, --commit and --since may be specified.
-Output is empty when there are no new or changed entries.
+Ordinary comparison output is empty when there are no new or changed entries.
 
-With --review-context <path>, -o must specify an output file and the PO
-file must be given. The context records the compared sources and is bound
-to the extracted input. Use --json to write JSON input.
 When -o resolves to ` + util.DefaultReviewBase + util.ReviewInputJSONSuffix + `,
-compare writes ` + util.DefaultReviewBase + util.ReviewContextJSONSuffix + `
-by default, using the selected PO file. This default does not apply with
+compare writes JSON with the review context for the selected PO file.
+This default does not apply with
 --stat, --assert-*, --msgid, or --no-header.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
@@ -84,8 +82,6 @@ by default, using the selected PO file. This default does not apply with
 		"write output to file (use - for stdout); empty output overwrites file")
 	v.cmd.Flags().BoolVar(&v.O.NoHeader, "no-header", false, "omit header from output (empty header in PO)")
 	v.cmd.Flags().BoolVar(&v.O.JSON, "json", false, "output JSON instead of PO when there are new or changed entries")
-	v.cmd.Flags().StringVar(&v.O.ReviewContext, "review-context", "",
-		"write review context to the specified file")
 
 	_ = viper.BindPFlag("compare--range", v.cmd.Flags().Lookup("range"))
 	_ = viper.BindPFlag("compare--commit", v.cmd.Flags().Lookup("commit"))
@@ -109,39 +105,63 @@ func (v compareCommand) Execute(args []string) error {
 		return NewErrorWithUsageF("--stat cannot be used with --assert-no-changes or --assert-changes")
 	}
 
-	if v.O.ReviewContext != "" {
-		return v.executeReviewContext(target, args)
+	if err := resolveCompareSourcePaths(target, len(args) == 0); err != nil {
+		return NewStandardErrorF("%v", err)
 	}
 	if v.O.Stat {
 		return v.executeStat(target.OldCommit, target.OldFile, target.NewCommit, target.NewFile)
 	}
-	if !v.O.AssertNoChanges && !v.O.AssertChanges && !v.O.MsgIDOnly && !v.O.NoHeader {
-		output, outputErr := filepath.Abs(v.O.Output)
-		defaultInput, defaultErr := filepath.Abs(util.DefaultReviewBase + util.ReviewInputJSONSuffix)
-		if outputErr == nil && defaultErr == nil && output == defaultInput {
-			return v.writeReviewContext(target, util.DefaultReviewBase+util.ReviewContextJSONSuffix)
+	if v.O.Output != "" && v.O.Output != "-" {
+		v.O.Output, err = filepath.Abs(v.O.Output)
+		if err != nil {
+			return NewStandardErrorF("cannot resolve compare output: %v", err)
+		}
+	}
+	if filepath.IsAbs(v.O.Output) && !v.O.AssertNoChanges && !v.O.AssertChanges && !v.O.MsgIDOnly && !v.O.NoHeader {
+		defaultInput, err := filepath.Abs(util.DefaultReviewBase + util.ReviewInputJSONSuffix)
+		if err != nil {
+			return NewStandardErrorF("cannot resolve default review input: %v", err)
+		}
+		if v.O.Output == defaultInput {
+			if err := util.PrepareReviewInputWithContext(target, v.O.Output); err != nil {
+				return NewStandardErrorF("failed to prepare review input with context: %v", err)
+			}
+			return nil
 		}
 	}
 	return v.executeNew(target.OldCommit, target.OldFile, target.NewCommit, target.NewFile)
 }
 
-func (v compareCommand) executeReviewContext(target *util.CompareTarget, args []string) error {
-	switch {
-	case v.O.Stat || v.O.AssertNoChanges || v.O.AssertChanges:
-		return NewErrorWithUsageF("--review-context cannot be used with --stat or --assert-*")
-	case v.O.MsgIDOnly || v.O.NoHeader:
-		return NewErrorWithUsageF("--review-context cannot be used with --msgid or --no-header")
-	case v.O.Output == "" || v.O.Output == "-":
-		return NewErrorWithUsageF("--review-context requires -o <file>")
-	case len(args) == 0:
-		return NewErrorWithUsageF("--review-context requires the PO file argument")
+func resolveCompareSourcePaths(target *util.CompareTarget, autoSelected bool) error {
+	// Git object paths in a bare repository have no corresponding worktree paths.
+	if repository.Opened() && repository.IsBare() && target.OldCommit != "" && target.NewCommit != "" {
+		return nil
 	}
-	return v.writeReviewContext(target, v.O.ReviewContext)
-}
-
-func (v compareCommand) writeReviewContext(target *util.CompareTarget, contextPath string) error {
-	if err := util.PrepareReviewInputWithContext(target, v.O.Output, contextPath, v.O.JSON); err != nil {
-		return NewStandardErrorF("failed to prepare review input with context: %v", err)
+	var worktree, physicalWorktree string
+	if autoSelected || target.OldCommit != "" || target.NewCommit != "" {
+		worktree = repository.WorkDir()
+		// On macOS the current directory can use /private/var while the
+		// repository was opened through /var. Keep Git paths relative to
+		// the spelling used by the repository.
+		physicalWorktree, _ = filepath.EvalSymlinks(worktree)
+	}
+	for _, file := range []*string{&target.OldFile, &target.NewFile} {
+		path := *file
+		if autoSelected {
+			// Git lists changed paths relative to the worktree root.
+			path = filepath.Join(worktree, path)
+		}
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return fmt.Errorf("cannot resolve compare source %q: %w", *file, err)
+		}
+		if physicalWorktree != "" && physicalWorktree != worktree {
+			relative, err := filepath.Rel(physicalWorktree, absolute)
+			if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				absolute = filepath.Join(worktree, relative)
+			}
+		}
+		*file = absolute
 	}
 	return nil
 }
@@ -190,6 +210,19 @@ func (v compareCommand) executeNew(oldCommit, oldFile, newCommit, newFile string
 }
 
 func (v compareCommand) executeStat(oldCommit, oldFile, newCommit, newFile string) error {
+	var err error
+	if oldCommit != "" {
+		oldFile, err = util.GetRepoRelPath(oldFile)
+		if err != nil {
+			return NewStandardErrorF("%v", err)
+		}
+	}
+	if newCommit != "" {
+		newFile, err = util.GetRepoRelPath(newFile)
+		if err != nil {
+			return NewStandardErrorF("%v", err)
+		}
+	}
 	oldRev := util.FileRevision{Revision: oldCommit, File: oldFile}
 	defer oldRev.Cleanup()
 	oldPath, err := oldRev.GetFile()

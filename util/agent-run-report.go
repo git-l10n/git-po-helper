@@ -250,18 +250,14 @@ func AggregateReviewBatches(ps ReviewPathSet) error {
 	if err != nil {
 		return fmt.Errorf("glob %s: %w", pattern, err)
 	}
-	// Explicit input and context filenames can match the batch glob.
+	// The selected input can match the batch glob.
 	inputPath, err := filepath.Abs(ps.InputPO)
-	if err != nil {
-		return err
-	}
-	contextPath, err := filepath.Abs(ps.ContextJSON)
 	if err != nil {
 		return err
 	}
 	var batchMatches []string
 	for _, m := range matches {
-		if m != inputPath && m != contextPath {
+		if m != inputPath {
 			batchMatches = append(batchMatches, m)
 		}
 	}
@@ -359,42 +355,22 @@ func ApplyReviewFromResultJSON(ps ReviewPathSet) (bool, error) {
 // Input/output may be gettext JSON or PO (.json preferred when both exist).
 // Returns *ReviewResult with Score, CriticalCount, MajorCount, MinorCount, ReportFile, AppliedFile set.
 func GetReviewReport(pathName string) (*ReviewResult, error) {
-	return getReviewReport(GetReviewPathSet(pathName), false)
-}
-
-// GetReviewReportWithContext reads the context from an explicit path.
-func GetReviewReportWithContext(pathName, contextPath string) (*ReviewResult, error) {
 	ps := GetReviewPathSet(pathName)
-	ps.ContextJSON = contextPath
-	return getReviewReport(ps, true)
-}
-
-func getReviewReport(ps ReviewPathSet, useBoundInput bool) (*ReviewResult, error) {
-	context, contextErr := LoadReviewContext(ps.ContextJSON)
-	if contextErr == nil {
-		input := ps.InputPO
-		if useBoundInput && context.State == ReviewContextBound {
-			input = filepath.Join(ps.BaseDir, context.InputFile)
+	context, contextErr := loadReviewInputContext(ps.InputPO)
+	if errors.Is(contextErr, errInvalidReviewInputJSON) {
+		return nil, reviewArtifactError(ps, contextErr)
+	}
+	if context.checksOnly() {
+		if contextErr != nil {
+			return nil, reviewArtifactError(ps, contextErr)
 		}
-		contextErr = context.ValidateInput(input)
-		if context.checksOnly() {
-			if contextErr != nil {
-				return nil, reviewArtifactError(ps, contextErr)
-			}
-			return &ReviewResult{Context: context}, nil
-		}
-		if contextErr == nil {
-			ps.InputPO = input
-			ps.OutputPO = resolveReviewL10nFile(ps.BaseDir, ps.BaseName+reviewOutputSuffix, "."+context.InputFormat)
-		}
+		return &ReviewResult{Context: context}, nil
 	}
 
-	for _, source := range []string{ps.InputPO, ps.ContextJSON} {
-		if info, err := os.Stat(source); err == nil {
-			for _, dest := range []string{ps.ResultJSON, ps.OutputPO} {
-				if destInfo, err := os.Stat(dest); err == nil && os.SameFile(info, destInfo) {
-					return nil, fmt.Errorf("review report output %q conflicts with %q", dest, source)
-				}
+	if info, err := os.Stat(ps.InputPO); err == nil {
+		for _, dest := range []string{ps.ResultJSON, ps.OutputPO} {
+			if destInfo, err := os.Stat(dest); err == nil && os.SameFile(info, destInfo) {
+				return nil, fmt.Errorf("review report output %q conflicts with %q", dest, ps.InputPO)
 			}
 		}
 	}
@@ -434,7 +410,7 @@ func getReviewReport(ps ReviewPathSet, useBoundInput bool) (*ReviewResult, error
 	if contextErr == nil {
 		review.Context = context
 	} else if context != nil || !errors.Is(contextErr, os.ErrNotExist) {
-		log.Warnf("Review context unavailable (%s): %v", ps.ContextJSON, contextErr)
+		log.Warnf("Review context unavailable (%s): %v", ps.InputPO, contextErr)
 	}
 	return review, nil
 }

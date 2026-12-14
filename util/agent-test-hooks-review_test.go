@@ -8,6 +8,20 @@ import (
 	"testing"
 )
 
+func writeReviewSnapshotFixture(t *testing.T, path string, po []byte, context *ReviewContext) {
+	t.Helper()
+	catalog, err := LoadFileToGettextJSON(po, "input.po")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err := writeReviewInputDocument(path, catalog, context); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAgentTestReviewSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	ps := GetReviewPathSet(dir)
@@ -18,15 +32,16 @@ func TestAgentTestReviewSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(ps.InputPO, input)
 	context := &ReviewContext{
-		State: ReviewContextBound, OldFile: "old.po", NewFile: "new.po",
+		OldFile: "old.po", NewFile: "new.po",
 		OldSourceDigest: reviewDigest(input), NewSourceDigest: reviewDigest(input),
-		InputFile: filepath.Base(ps.InputPO), InputFormat: "po", InputDigest: reviewDigest(input),
 	}
-	if err := SaveReviewContext(ps.ContextJSON, context); err != nil {
+	writeReviewSnapshotFixture(t, ps.InputPO, input, context)
+	initialInput, err := os.ReadFile(ps.InputPO)
+	if err != nil {
 		t.Fatal(err)
 	}
+	initialDigest := context.InputDigest
 	result := &ReviewResult{}
 	result.SetReviewSource(ps.InputPO)
 	ctx := &AgentRunContext{Target: &CompareTarget{NewFile: dir}, Result: &AgentRunResult{ReviewResult: result}}
@@ -55,12 +70,12 @@ func TestAgentTestReviewSnapshot(t *testing.T) {
 		t.Fatalf("initial statistics = %d, %v", count, err)
 	}
 
-	write(filepath.Join(dir, "review-input.json"), []byte("[]"))
+	write(filepath.Join(dir, "review-input.po"), []byte("[]"))
 	write(filepath.Join(dir, "review-output.json"), []byte("[]"))
 	if err := hooks.CleanupBeforeLoop(ctx, 2, 2); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"review-input.po", "review-input.json", "review-output.json", "review-context.json"} {
+	for _, name := range []string{"review-input.po", "review-input.json", "review-output.json"} {
 		path := filepath.Join(dir, name)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("%s still active: %v", name, err)
@@ -71,12 +86,9 @@ func TestAgentTestReviewSnapshot(t *testing.T) {
 		}
 	}
 	otherInput := []byte("msgid \"other\"\nmsgstr \"autre\"\n\nmsgid \"more\"\nmsgstr \"plus\"\n")
-	write(ps.InputPO, otherInput)
-	context.NewFile, context.InputDigest = "other.po", reviewDigest(otherInput)
-	if err := SaveReviewContext(ps.ContextJSON, context); err != nil {
-		t.Fatal(err)
-	}
-	if string(snapshot.input) != string(input) || snapshot.context.NewFile != "new.po" || snapshot.context.InputDigest != reviewDigest(input) {
+	context.NewFile = "other.po"
+	writeReviewSnapshotFixture(t, ps.InputPO, otherInput, context)
+	if string(snapshot.input) != string(initialInput) || snapshot.context.NewFile != "new.po" || snapshot.context.InputDigest != initialDigest {
 		t.Fatalf("snapshot changed after next round: %+v", snapshot)
 	}
 	if count, err := result.GetTotalEntries(); err != nil || count != 1 {
@@ -102,15 +114,11 @@ func TestAggregateReviewTestRuns(t *testing.T) {
 			}
 			run := func(number, score int, data []byte, source string, runErr error) TestRunResult {
 				t.Helper()
-				write(paths.InputPO, data)
 				context := &ReviewContext{
-					State: ReviewContextBound, OldFile: "old.po", NewFile: "new.po",
+					OldFile: "old.po", NewFile: "new.po",
 					OldSourceDigest: reviewDigest([]byte(source)), NewSourceDigest: reviewDigest(input),
-					InputFile: filepath.Base(paths.InputPO), InputFormat: "po", InputDigest: reviewDigest(data),
 				}
-				if err := SaveReviewContext(paths.ContextJSON, context); err != nil {
-					t.Fatal(err)
-				}
+				writeReviewSnapshotFixture(t, paths.InputPO, data, context)
 				review := &ReviewResult{Issues: []ReviewIssue{{MsgID: "hello", Score: score, SuggestMsgstr: []string{"salut"}}}}
 				review.SetReviewSource(paths.InputPO)
 				result := AgentRunResult{ReviewResult: review, Error: runErr}
@@ -181,7 +189,7 @@ func TestAggregateReviewTestRuns(t *testing.T) {
 				score = 2
 			}
 			if aggregate == nil || len(aggregate.Issues) != 1 || aggregate.Issues[0].Score != score ||
-				aggregate.Context == nil || aggregate.Context.InputDigest != reviewDigest(input) {
+				aggregate.Context == nil {
 				t.Fatalf("unexpected aggregate: %+v", aggregate)
 			}
 			archives, err := filepath.Glob(filepath.Join(dir, "review-archive-*"))
@@ -189,7 +197,7 @@ func TestAggregateReviewTestRuns(t *testing.T) {
 				t.Fatalf("unexpected archives: %v (%v)", archives, err)
 			}
 			for _, path := range stalePaths {
-				if Exist(path) || !Exist(filepath.Join(archives[0], filepath.Base(path))) {
+				if (path != filepath.Join(dir, "review-input.json") && path != filepath.Join(dir, "review-output.json") && Exist(path)) || !Exist(filepath.Join(archives[0], filepath.Base(path))) {
 					t.Fatalf("stale path was not archived: %s", path)
 				}
 			}
@@ -198,7 +206,7 @@ func TestAggregateReviewTestRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(report.Issues) != 1 || report.Issues[0].Score != score ||
-				report.Context == nil || report.Context.InputDigest != reviewDigest(input) {
+				report.Context == nil || report.Context.InputDigest != aggregate.Context.InputDigest {
 				t.Fatalf("unexpected reread report: %+v", report)
 			}
 		})

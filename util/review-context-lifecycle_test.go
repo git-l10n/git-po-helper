@@ -1,8 +1,6 @@
 package util
 
 import (
-	"bytes"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,7 +58,6 @@ func TestReviewPreparationPreservesChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
 	if err := retry.finish(); err != nil {
 		t.Fatal(err)
 	}
@@ -74,86 +71,28 @@ func TestReviewPreparationPreservesChecks(t *testing.T) {
 	}
 }
 
-func TestReviewPreparationStates(t *testing.T) {
-	for _, tc := range []struct {
-		name, state, input, want string
-		other, mismatch          bool
-	}{
-		{name: "new", want: ReviewContextPreparing},
-		{name: "legacy", input: reviewNewTranslation, other: true},
-		{name: "legacy orphan", other: true, want: "error"},
-		{name: "orphan preparing", state: ReviewContextPreparing, mismatch: true, want: ReviewContextPreparing},
-		{name: "recover without other artifacts", state: ReviewContextPreparing, input: reviewNewTranslation, want: ReviewContextBound},
-		{name: "recover with other artifacts", state: ReviewContextPreparing, input: reviewNewTranslation, other: true, want: ReviewContextBound},
-		{name: "preparing wrong input", state: ReviewContextPreparing, input: reviewOldTranslation, want: "error"},
-		{name: "preparing wrong source", state: ReviewContextPreparing, input: reviewNewTranslation, mismatch: true, want: "error"},
-		{name: "preparing orphan batch", state: ReviewContextPreparing, other: true, want: "error"},
-		{name: "bound orphan batch", state: ReviewContextBound, other: true, want: "error"},
-		{name: "orphan bound", state: ReviewContextBound, want: ReviewContextPreparing},
-		{name: "bound resume", state: ReviewContextBound, input: reviewNewTranslation, other: true, want: ReviewContextBound},
-		{name: "bound wrong source", state: ReviewContextBound, input: reviewNewTranslation, mismatch: true, want: "error"},
-		{name: "bound wrong input", state: ReviewContextBound, input: reviewOldTranslation, want: "error"},
-		{name: "damaged context", state: "invalid", input: reviewNewTranslation, want: "error"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+func TestReviewPreparationResumesOrdinaryInputs(t *testing.T) {
+	for _, format := range []string{"po", "json"} {
+		t.Run(format, func(t *testing.T) {
 			target, paths := lifecycleFixture(t)
-			_, sidecar, err := prepareReviewSourceContext(target)
+			input := filepath.Join(paths.BaseDir, "review-input."+format)
+			if err := PrepareReviewData("", target.OldFile, "", target.NewFile, input, false, format == "json", false); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(input)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.mismatch {
-				sidecar.NewFile = "different.po"
+			prep, err := prepareReview(target, GetReviewPathSet(paths.BaseDir))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if tc.state == ReviewContextBound {
-				sidecar.State, sidecar.InputFile, sidecar.InputFormat = tc.state, filepath.Base(paths.InputPO), "po"
-				sidecar.InputDigest = reviewDigest([]byte(reviewNewTranslation))
+			if prep.context != nil || prep.selectedInput() != input || prep.finish() != nil {
+				t.Fatalf("ordinary review preparation: %+v", prep)
 			}
-			switch tc.state {
-			case ReviewContextPreparing, ReviewContextBound:
-				if err := SaveReviewContext(paths.ContextJSON, sidecar); err != nil {
-					t.Fatal(err)
-				}
-			case "invalid":
-				writeLifecycleFile(t, paths.ContextJSON, "{")
-			}
-			if tc.input != "" {
-				writeLifecycleFile(t, paths.InputPO, tc.input)
-			}
-			batch := paths.ReviewResultJSONPath(3)
-			if tc.other {
-				writeLifecycleFile(t, batch, "original batch")
-			}
-			before, _ := os.ReadFile(paths.ContextJSON)
-
-			prep, err := prepareReview(target, paths)
-			after, _ := os.ReadFile(paths.ContextJSON)
-			switch tc.want {
-			case "error":
-				if err == nil || !strings.Contains(err.Error(), "archive") || !bytes.Equal(before, after) {
-					t.Fatalf("expected archived-artifact diagnostic and untouched context, got %v", err)
-				}
-			case "":
-				if err != nil || prep.context != nil || after != nil || prep.finish() != nil {
-					t.Fatalf("legacy preparation: %+v, %v", prep, err)
-				}
-			default:
-				if err != nil || prep.context.State != tc.want || prep.context.NewFile != target.NewFile {
-					t.Fatalf("preparation: %+v, %v", prep, err)
-				}
-				if tc.state != "" && tc.input != "" && prep.checks() != nil {
-					t.Fatal("resuming an older review added a check snapshot")
-				}
-				if tc.state == ReviewContextBound && tc.input != "" && !bytes.Equal(before, after) {
-					t.Fatal("bound context was rewritten")
-				}
-			}
-			for path, want := range map[string]string{paths.InputPO: tc.input, batch: "original batch"} {
-				if (path == batch && !tc.other) || want == "" {
-					continue
-				}
-				if got, err := os.ReadFile(path); err != nil || string(got) != want {
-					t.Fatalf("artifact %s was changed: %q, %v", path, got, err)
-				}
+			after, err := os.ReadFile(input)
+			if err != nil || string(after) != string(before) {
+				t.Fatalf("ordinary input was changed: %v", err)
 			}
 		})
 	}
@@ -163,7 +102,7 @@ func TestReviewPreparationUnusableLegacyInput(t *testing.T) {
 	for _, name := range []string{"dangling PO", "dangling JSON", "directory"} {
 		t.Run(name, func(t *testing.T) {
 			target, paths := lifecycleFixture(t)
-			input := paths.InputPO
+			input := filepath.Join(paths.BaseDir, "review-input.po")
 			if name == "dangling JSON" {
 				input = filepath.Join(paths.BaseDir, "review-input.json")
 			}
@@ -187,9 +126,7 @@ func TestReviewPreparationUnusableLegacyInput(t *testing.T) {
 					t.Fatalf("artifact %s changed: %q, %v", path, got, err)
 				}
 			}
-			if _, err := os.Lstat(paths.ContextJSON); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("expected no context, got %v", err)
-			}
+
 			if name == "directory" {
 				if info, err := os.Stat(input); err != nil || !info.IsDir() {
 					t.Fatalf("input directory changed: %v, %v", info, err)
@@ -220,30 +157,19 @@ func TestReviewPreparationFinish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := prep.finish(); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("expected missing input after preparing, got %v", err)
-	}
-	prep, err = prepareReview(target, paths)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
 	writeLifecycleFile(t, target.OldFile, reviewNewTranslation)
 	if err := prep.finish(); err == nil || !strings.Contains(err.Error(), "changed") {
 		t.Fatalf("expected source mismatch, got %v", err)
 	}
-	saved, err := LoadReviewContext(paths.ContextJSON)
-	if err != nil || saved.State != ReviewContextPreparing {
-		t.Fatalf("failed verification changed sidecar: %+v, %v", saved, err)
-	}
+
 	writeLifecycleFile(t, target.OldFile, reviewOldTranslation)
 	if err := prep.finish(); err != nil {
 		t.Fatal(err)
 	}
-	if prep.context.State != ReviewContextBound || prep.context.InputDigest != reviewDigest([]byte(reviewNewTranslation)) {
+	if prep.context.ValidateInput(paths.InputPO) != nil {
 		t.Fatalf("unexpected input binding: %+v", prep.context)
 	}
-	writeLifecycleFile(t, paths.InputPO, "# comment changed\n"+reviewNewTranslation)
+	tamperReviewCatalog(t, paths.InputPO)
 	if err := prep.finish(); err == nil || !strings.Contains(err.Error(), "digest") {
 		t.Fatalf("expected modified bound input to fail, got %v", err)
 	}

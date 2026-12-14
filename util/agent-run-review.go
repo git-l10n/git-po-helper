@@ -142,6 +142,7 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 	}
 	agentsMdPath := filepath.ToSlash(filepath.Join(filepath.Dir(filepath.Clean(poFileRel)), "AGENTS.md"))
 	prompt := buildReviewUseAgentMdPrompt(prep.target)
+	prompt += fmt.Sprintf(" Use the existing review input %q and keep it intact. Preserve the existing batch and result formats.", prep.selectedInput())
 	agentCmd, outputFormat, err := BuildAgentCommand(selectedAgent, PlaceholderVars{"prompt": prompt, "source": poFileRel, "agents_md": agentsMdPath})
 	if err != nil {
 		return result, fmt.Errorf("failed to build agent command: %w", err)

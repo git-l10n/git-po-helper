@@ -219,7 +219,7 @@ git-po-helper agent-run review [--report <dir>] [--use-local-orchestration] [--a
 ```
 
 **Options:**
-- `--use-local-orchestration`: Use local orchestration: extracts to `po/review-input.po` (or `.json`), splits into batches via `po/review-todo.json`, agent reviews each batch and writes `po/review-done.json` (renamed to `po/review-result-<N>.json`), merged to `po/review-result.json`
+- `--use-local-orchestration`: Use local orchestration: extracts to `po/review-input.json`, splits into batches via `po/review-todo.json`, agent reviews each batch and writes `po/review-done.json` (renamed to `po/review-result-<N>.json`), merged to `po/review-result.json`
 - `--agent <agent-name>`: Specify which agent to use (required if multiple agents are configured)
 - `--report <dir>`: Print review report from `<dir>` (same behavior as legacy `agent-run report <dir>`)
 - `-r`, `--range <range>`: Revision range: `a..b` (compare a with b), `a..` (compare a with working tree), or `a` (compare a~ with a)
@@ -252,7 +252,7 @@ git-po-helper agent-run review po/zh_CN.po po/zh_TW.po
 # Use a specific agent
 git-po-helper agent-run review --agent claude po/zh_CN.po
 
-# Use default prompt orchestration (agent extracts and reviews the input)
+# Use default prompt orchestration (agent reviews the prepared input)
 git-po-helper agent-run review po/zh_CN.po
 
 # Print review report from po/
@@ -264,16 +264,16 @@ git-po-helper agent-run review --report po/
 2. Resolves target PO file(s) from arguments or auto-selects from changed files
 3. Selects an agent (auto-selects if only one, or uses `--agent` flag)
 4. Records the comparison sources and resolves Git endpoints to fixed commit IDs
-5. In local orchestration, generates and binds the input before batching. In
-   default prompt orchestration, passes the fixed revisions to the agent and
-   verifies that the generated input contains the expected entries before
-   binding it and applying suggestions.
+5. Writes the bound review input before batching or invoking the agent.
+   In prompt orchestration, passes the fixed revisions and the prepared
+   input path to the agent, then verifies the input before applying suggestions.
 6. Prints the review context, score, and issue statistics from the review artifacts
 
 **Review context**
 
-The tool stores the source information in `review-context.json` alongside
-the original `review-input.po` or `review-input.json` and the review results.
+New reviews store the source information in the top-level `context` field
+of `review-input.json`. The file also contains `schema_version` and the usual
+gettext fields `header_comment`, `header_meta`, and `entries`.
 The immediate report and both report commands show the saved file paths,
 range, endpoints, file-related commits, and worktree status where applicable.
 The commit list describes changes to the file as a whole. It does not track
@@ -292,44 +292,32 @@ file's actual contents or existence differ from the recorded HEAD. For
 example, staging an edit and then restoring the worktree file to HEAD
 produces `no`. Changes to other files do not affect this field.
 
-A report shows the context only when the selected input's name, format,
-and SHA-256 digest match the saved binding. To read the same report after
-switching branches or outside Git, copy the entire artifact set, including
-`review-context.json`, the original input with its filename and bytes
-intact, and the result files. For example, run
-`git-po-helper agent-run review --report artifacts --review-context=artifacts/review-context.json`.
-Historical reports without a context file show `Review context: unavailable`.
-An invalid context, an unfinished binding, or a missing or mismatched input
-also produces a warning. Readable scores and issue statistics remain available.
+A report verifies the digest over the gettext fields before showing
+the saved context. To report outside Git, copy the input and the result
+files and run `git-po-helper agent-run review --report artifacts`.
+Reports also read PO and ordinary gettext JSON inputs. When the input
+has no embedded context, the report shows `Review context: unavailable`
+and reports readable statistics.
 
-For the manual review workflow in `po/AGENTS.md`, save the comparison
-context when extracting the input. Once the result files are ready, run
-the report against their directory.
+For manual review, extract the input to the standard review path.
+Once result files are ready, run the report against their directory.
 
 ```shell
-git-po-helper compare --json --commit <commit> po/XX.po \
-    --review-context=po/review-context.json -o po/review-input.json
+git-po-helper compare --commit <commit> po/XX.po -o po/review-input.json
 git-po-helper agent-run review --report po
 ```
 
-`review --report` reads `po/review-context.json` by default. Use
-`--review-context=<file>` to read another context file. The report looks
-for the recorded input filename in the directory specified by `--report`.
-
 **Resume or start a new review**
 
-The tool writes a `preparing` context before generating the input and
-changes it to `bound` after verification. After an interruption, repeat
-the same review request. If the input already exists, recovery from
-`preparing` requires matching sources and input entries. If only the
-context file exists, the tool can replace it and retry. A matching
-`bound` review resumes with its original context, and a historical input
-without context can resume without acquiring a saved attribution.
+The tool publishes the input and context together. After an interruption,
+repeat the same request. A matching review resumes with its original
+context, and a historical input without context can resume without
+acquiring saved attribution.
 
 If the request, sources, or bound input do not match, or other artifacts
 remain without a usable input, the tool can stop and ask you to archive
 the artifacts. To start fresh, move the whole review set out of the active
-directory, including both input and output formats, the context, pending,
+directory, including both input and output formats, pending,
 todo, done and batch files, and the result and numbered batch results.
 Keep the translation files in place.
 

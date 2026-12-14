@@ -87,7 +87,7 @@ func TestGitReviewContext(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := &ReviewContext{State: ReviewContextPreparing, OldFile: "xx.po", NewFile: "xx.po", OldRevision: tc.oldRevision, NewRevision: tc.newRevision, BaseCommit: tc.base, HeadCommit: tc.head, Commits: tc.commits}
+			want := &ReviewContext{OldFile: "xx.po", NewFile: "xx.po", OldRevision: tc.oldRevision, NewRevision: tc.newRevision, BaseCommit: tc.base, HeadCommit: tc.head, Commits: tc.commits}
 			if tc.newRevision == "" {
 				changed := false
 				want.UncommittedChanges = &changed
@@ -156,7 +156,7 @@ func TestGitReviewContext(t *testing.T) {
 			context.NewSourceDigest != digest {
 			t.Fatalf("unexpected working file context: %+v", context)
 		}
-		if err := context.validate(); err != nil {
+		if err := context.validateSources(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -197,7 +197,7 @@ func TestTwoFileReviewSourceContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := context.validate(); err != nil {
+	if err := context.validateSources(); err != nil {
 		t.Fatal(err)
 	}
 	if fixed == target || *fixed != *target ||

@@ -45,7 +45,7 @@ func (w *workflowReview) InitContext(cfg *config.AgentConfig) *AgentRunContext {
 }
 
 func (w *workflowReview) PreCheck(ctx *AgentRunContext) error {
-	// Review has no programmatic pre-check; agent/orchestration prepares review-input.po.
+	// Review orchestration prepares the input before invoking the agent.
 	return nil
 }
 

@@ -1,7 +1,6 @@
 package util
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,23 +19,19 @@ func localReviewConfig(script string) *config.AgentConfig {
 	}
 }
 
-func TestLocalReviewRecoversPreparingJSON(t *testing.T) {
+func TestLocalReviewResumesEmbeddedJSON(t *testing.T) {
 	target, paths := lifecycleFixture(t)
 	if _, err := prepareReview(target, paths); err != nil {
 		t.Fatal(err)
 	}
-	jsonInput := filepath.Join(paths.BaseDir, "review-input.json")
-	if err := PrepareReviewData("", target.OldFile, "", target.NewFile, jsonInput, true, true, false); err != nil {
-		t.Fatal(err)
-	}
 	cfg := localReviewConfig(`set -e
-grep -q '"input_format": "json"' "${1%/*}/review-context.json"
+grep -q '"schema_version": 1' "${1%/*}/review-input.json"
 printf '%s' '{"issues":[]}' > "$1"`)
 	result, err := RunAgentReviewLocalOrchestration(cfg, "mock", target, 1)
 	if err != nil || result.ReviewResult == nil || result.ReviewResult.Context == nil {
 		t.Fatalf("JSON review: %+v, %v", result, err)
 	}
-	if result.ReviewResult.Context.InputFile != filepath.Base(jsonInput) || !Exist(paths.ReviewResultJSONPath(1)) {
+	if result.ReviewResult.Context.ValidateInput(paths.InputPO) != nil || !Exist(paths.ReviewResultJSONPath(1)) {
 		t.Fatalf("expected JSON binding and batch, got %+v", result.ReviewResult)
 	}
 }
@@ -44,8 +39,10 @@ printf '%s' '{"issues":[]}' > "$1"`)
 func TestLocalReviewBindsAndResumes(t *testing.T) {
 	target, paths := lifecycleFixture(t)
 	cfg := localReviewConfig(`set -e
-test -s "${1%/*}/review-context.json"
-grep -q '"state": "bound"' "${1%/*}/review-context.json"
+test -s "${1%/*}/review-input.json"
+grep -q '"input_digest": "sha256:' "${1%/*}/review-input.json"
+grep -q '"entries":' "${1%/*}/review-todo.json"
+! grep -Eq '"schema_version"|"context"' "${1%/*}/review-todo.json"
 printf '%s' '{"issues":[]}' > "$1"`)
 	result, err := RunAgentReviewLocalOrchestration(cfg, "mock", target, 1)
 	if err != nil || result.ReviewResult == nil || result.ReviewResult.Context == nil {
@@ -54,7 +51,7 @@ printf '%s' '{"issues":[]}' > "$1"`)
 	if result.ReviewResult.Context.NewFile != target.NewFile || !Exist(paths.ReviewResultJSONPath(1)) {
 		t.Fatalf("expected bound report and a completed batch: %+v", result.ReviewResult)
 	}
-	context, err := os.ReadFile(paths.ContextJSON)
+	context, err := os.ReadFile(paths.InputPO)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +59,7 @@ printf '%s' '{"issues":[]}' > "$1"`)
 	if err != nil || result.ReviewResult == nil || result.ReviewResult.Context == nil {
 		t.Fatalf("resume: %+v, %v", result, err)
 	}
-	if got, err := os.ReadFile(paths.ContextJSON); err != nil || string(got) != string(context) {
+	if got, err := os.ReadFile(paths.InputPO); err != nil || string(got) != string(context) {
 		t.Fatalf("resume rewrote context: %q, %v", got, err)
 	}
 	batch := paths.ReviewResultJSONPath(1)
@@ -70,7 +67,7 @@ printf '%s' '{"issues":[]}' > "$1"`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeLifecycleFile(t, paths.InputPO, reviewOldTranslation)
+	tamperReviewCatalog(t, paths.InputPO)
 	if _, err := RunAgentReviewLocalOrchestration(cfg, "mock", target, 1); err == nil || !strings.Contains(err.Error(), "archive") {
 		t.Fatalf("accepted tampered input: %v", err)
 	}
@@ -139,7 +136,7 @@ func TestLocalReviewPreparationFailureAndLegacyResume(t *testing.T) {
 			case "orphan batch":
 				writeLifecycleFile(t, batch, "preserve")
 			case "legacy":
-				writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
+				writeLifecycleFile(t, filepath.Join(paths.BaseDir, "review-input.po"), reviewNewTranslation)
 				writeLifecycleFile(t, paths.ResultJSON, `{"issues":[]}`)
 			}
 			result, err := RunAgentReviewLocalOrchestration(localReviewConfig("exit 77"), "mock", target, 1)
@@ -150,13 +147,8 @@ func TestLocalReviewPreparationFailureAndLegacyResume(t *testing.T) {
 			} else if err == nil || result.AgentExecuted {
 				t.Fatalf("expected preparation failure before agent: %+v, %v", result, err)
 			}
-			context, err := LoadReviewContext(paths.ContextJSON)
-			if name == "missing source" {
-				if err != nil || context.State != ReviewContextPreparing || Exist(paths.InputPO) {
-					t.Fatalf("failed preparation state: %+v, %v", context, err)
-				}
-			} else if !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("expected no context, got %+v, %v", context, err)
+			if name != "legacy" && Exist(paths.InputPO) {
+				t.Fatal("failed preparation wrote a review input")
 			}
 			if name == "orphan batch" {
 				if got, err := os.ReadFile(batch); err != nil || string(got) != "preserve" {

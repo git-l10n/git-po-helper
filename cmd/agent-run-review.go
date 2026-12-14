@@ -9,7 +9,6 @@ import (
 )
 
 func newAgentRunReviewCmd(opts *agentRunOptions) *cobra.Command {
-	var reviewContext string
 	cmd := &cobra.Command{
 		Use:   "review XX.po",
 		Short: "Review translations in a po/XX.po file using an agent",
@@ -33,7 +32,7 @@ Review modes:
 Exactly one of --range, --commit and --since may be specified.
 
 When --report is used, it cannot be combined with --since, --range,
---output, or --commit. Use --review-context to choose the context file.`,
+--output, or --commit.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSpace(opts.Report) != "" {
 				if strings.TrimSpace(opts.Since) != "" ||
@@ -45,7 +44,7 @@ When --report is used, it cannot be combined with --since, --range,
 				if len(args) != 0 {
 					return NewErrorWithUsage("review command with --report does not accept positional arguments")
 				}
-				result, err := util.GetReviewReportWithContext(opts.Report, reviewContext)
+				result, err := util.GetReviewReport(opts.Report)
 				if err != nil {
 					return NewStandardErrorF("%v", err)
 				}
@@ -53,9 +52,6 @@ When --report is used, it cannot be combined with --since, --range,
 				return nil
 			}
 
-			if cmd.Flags().Changed("review-context") {
-				return NewErrorWithUsage("--review-context requires --report")
-			}
 			if len(args) != 1 {
 				return NewErrorWithUsage("review command expects exactly one argument: XX.po")
 			}
@@ -77,8 +73,6 @@ When --report is used, it cannot be combined with --since, --range,
 		"base path for review output files (default: "+util.DefaultReviewBase+"); .po/.json are appended")
 	cmd.Flags().StringVar(&opts.Report, "report", "",
 		"print review report from the specified directory")
-	cmd.Flags().StringVar(&reviewContext, "review-context", util.DefaultReviewBase+util.ReviewContextJSONSuffix,
-		"read review context from the specified file with --report")
 	cmd.Flags().IntVar(&opts.BatchSize, "batch-size", 100,
 		"min entries per batch when splitting review (default: 100)")
 	cmd.Flags().StringVarP(&opts.Range, "range", "r", "",

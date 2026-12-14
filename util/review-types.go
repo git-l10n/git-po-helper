@@ -320,9 +320,8 @@ var (
 )
 
 const (
-	// ReviewInputJSONSuffix and ReviewContextJSONSuffix are appended to the review base path.
-	ReviewInputJSONSuffix   = reviewInputSuffix + ".json"
-	ReviewContextJSONSuffix = "-context.json"
+	// ReviewInputJSONSuffix is appended to the review base path.
+	ReviewInputJSONSuffix = reviewInputSuffix + ".json"
 
 	reviewInputSuffix       = "-input"
 	reviewInputPOSuffix     = reviewInputSuffix + ".po"
@@ -335,15 +334,14 @@ const (
 // ReviewPathSet holds paths for Task 4 review workflow (AGENTS.md).
 // Naming: review-input(.json|.po), review-pending.po, review-result.json,
 // review-output(.json|.po), review-todo.json, review-done.json, review-batch.txt,
-// review-result-<N>.json, review-context.json. For input/output, .json is preferred when both exist.
+// review-result-<N>.json. For input/output, .json is preferred when both exist.
 type ReviewPathSet struct {
-	BaseDir     string // directory containing all review files (e.g. "po")
-	BaseName    string // base name prefix (e.g. "review")
-	InputPO     string // po/review-input.json or .po (extracted entries, immutable)
-	PendingPO   string // po/review-pending.po (remaining entries to review)
-	ResultJSON  string // po/review-result.json
-	ContextJSON string // po/review-context.json
-	OutputPO    string // po/review-output.json or .po
+	BaseDir    string // directory containing all review files (e.g. "po")
+	BaseName   string // base name prefix (e.g. "review")
+	InputPO    string // po/review-input.json or .po (extracted entries, immutable)
+	PendingPO  string // po/review-pending.po (remaining entries to review)
+	ResultJSON string // po/review-result.json
+	OutputPO   string // po/review-output.json or .po
 }
 
 // resolveReviewL10nFile picks stem.json if present, else stem.po if present,
@@ -374,7 +372,7 @@ func IsReviewJSONPath(path string) bool {
 // If pathName names a file (or does not exist yet), BaseDir is its parent directory.
 // If pathName is empty, BaseDir is PoDir when that directory exists, otherwise ".".
 // review-input / review-output: prefer .json when that file exists, else .po.
-// When neither exists, input defaults to .po (local orchestration); new output
+// When neither exists, input defaults to .json; new output
 // matches the resolved input extension (.json if input is .json).
 func GetReviewPathSet(pathName string) ReviewPathSet {
 	var baseDir string
@@ -397,19 +395,18 @@ func GetReviewPathSet(pathName string) ReviewPathSet {
 
 func getReviewPathSetInDir(baseDir string) ReviewPathSet {
 	baseName := ReviewDefaultBase
-	inputPath := resolveReviewL10nFile(baseDir, baseName+reviewInputSuffix, ".po")
+	inputPath := resolveReviewL10nFile(baseDir, baseName+reviewInputSuffix, ".json")
 	outputDefaultExt := ".po"
 	if IsReviewJSONPath(inputPath) {
 		outputDefaultExt = ".json"
 	}
 	return ReviewPathSet{
-		BaseDir:     baseDir,
-		BaseName:    baseName,
-		InputPO:     inputPath,
-		PendingPO:   filepath.Join(baseDir, baseName+"-pending.po"),
-		ResultJSON:  filepath.Join(baseDir, baseName+"-result.json"),
-		ContextJSON: filepath.Join(baseDir, baseName+ReviewContextJSONSuffix),
-		OutputPO:    resolveReviewL10nFile(baseDir, baseName+reviewOutputSuffix, outputDefaultExt),
+		BaseDir:    baseDir,
+		BaseName:   baseName,
+		InputPO:    inputPath,
+		PendingPO:  filepath.Join(baseDir, baseName+"-pending.po"),
+		ResultJSON: filepath.Join(baseDir, baseName+"-result.json"),
+		OutputPO:   resolveReviewL10nFile(baseDir, baseName+reviewOutputSuffix, outputDefaultExt),
 	}
 }
 

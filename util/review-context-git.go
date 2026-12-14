@@ -45,7 +45,7 @@ func gitReviewContext(target *CompareTarget) (*CompareTarget, *ReviewContext, er
 		return nil, nil, err
 	}
 	context := &ReviewContext{
-		State: ReviewContextPreparing, OldFile: oldFile, NewFile: newFile,
+		OldFile: oldFile, NewFile: newFile,
 		OldRevision: target.OldCommit, NewRevision: target.NewCommit,
 		BaseCommit: base, HeadCommit: head, Commits: commits,
 	}

@@ -3,7 +3,6 @@ package util
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/git-l10n/git-po-helper/config"
@@ -35,9 +34,13 @@ func captureReviewRun(ps ReviewPathSet, result *ReviewResult) *reviewRunSnapshot
 		snapshot.err = err
 		return snapshot
 	}
-	snapshot.context, snapshot.err = LoadReviewContext(ps.ContextJSON)
+	snapshot.context, snapshot.err = loadReviewInputContext(ps.InputPO)
 	if snapshot.err == nil {
-		snapshot.input, snapshot.err = snapshot.context.readBoundInput(ps.InputPO)
+		if snapshot.context == nil {
+			snapshot.err = fmt.Errorf("missing embedded context in %q", ps.InputPO)
+		} else {
+			snapshot.input, snapshot.err = snapshot.context.readBoundInput(ps.InputPO)
+		}
 	}
 	return snapshot
 }
@@ -123,16 +126,13 @@ func (agentTestHooksReview) PostProcess(results []TestRunResult, cfg *config.Age
 	if err := archiveReviewTestArtifacts(ps); err != nil {
 		return nil, fmt.Errorf("archive current review artifacts: %w", err)
 	}
-	inputPath := filepath.Join(baseDir, first.context.InputFile)
+	inputPath := getReviewPathSetInDir(baseDir).InputPO
 	if err := os.WriteFile(inputPath, first.input, 0644); err != nil {
 		return nil, fmt.Errorf("restore successful review input: %w", err)
 	}
 	ps = getReviewPathSetInDir(baseDir)
 	if err := first.context.ValidateInput(ps.InputPO); err != nil {
 		return nil, fmt.Errorf("validate restored review input: %w", err)
-	}
-	if err := SaveReviewContext(ps.ContextJSON, first.context); err != nil {
-		return nil, fmt.Errorf("restore successful review context: %w", err)
 	}
 	aggregated.Context = first.context
 	aggregated.SetReviewSource(ps.InputPO)

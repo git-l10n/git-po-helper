@@ -21,20 +21,20 @@ func promptReviewConfig(script string) *config.AgentConfig {
 
 const writePromptReview = `set -e
 dir=$(dirname "$1")
-cp "$1" "$dir/review-input.po"
 printf '%s' '{"issues":[]}' > "$dir/review-result.json"`
 
 func TestPromptReviewBinding(t *testing.T) {
 	for _, tc := range []struct {
-		name, script, state string
-		fail                bool
+		name, script string
+		fail         bool
 	}{
-		{"success", writePromptReview, ReviewContextBound, false},
+		{"success", writePromptReview, false},
 		{"wrong input", writePromptReview + `
-cp "${1%/*}/old.po" "${1%/*}/review-input.po"`, ReviewContextPreparing, true},
+sed 's/"New"/"changed"/' "$dir/review-input.json" > "$dir/changed.json"
+mv "$dir/changed.json" "$dir/review-input.json"`, true},
 		{"source changed", writePromptReview + `
-cp "${1%/*}/old.po" "$1"`, ReviewContextPreparing, true},
-		{"interrupted", writePromptReview + "\nexit 77", ReviewContextPreparing, true},
+cp "${1%/*}/old.po" "$1"`, true},
+		{"interrupted", writePromptReview + "\nexit 77", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			target, paths := lifecycleFixture(t)
@@ -42,8 +42,14 @@ cp "${1%/*}/old.po" "$1"`, ReviewContextPreparing, true},
 			if (err != nil) != tc.fail || !result.AgentExecuted || (result.ReviewResult == nil) != tc.fail {
 				t.Fatalf("review: %+v, %v", result, err)
 			}
-			context, err := LoadReviewContext(paths.ContextJSON)
-			if err != nil || context.State != tc.state {
+			context, err := loadReviewInputContext(paths.InputPO)
+			if tc.name == "wrong input" {
+				if err == nil || !strings.Contains(err.Error(), "digest") {
+					t.Fatalf("expected digest failure, got %v", err)
+				}
+				return
+			}
+			if err != nil || context == nil {
 				t.Fatalf("context: %+v, %v", context, err)
 			}
 			if tc.name == "interrupted" {
@@ -60,7 +66,7 @@ func TestPromptReviewRetainsExistingContext(t *testing.T) {
 	for _, legacy := range []bool{false, true} {
 		target, paths := lifecycleFixture(t)
 		if legacy {
-			writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
+			writeLifecycleFile(t, filepath.Join(paths.BaseDir, "review-input.po"), reviewNewTranslation)
 		}
 		result, err := RunAgentReviewPromptOrchestration(promptReviewConfig(writePromptReview), "mock", target)
 		if err != nil || (result.ReviewResult.Context == nil) != legacy {
@@ -69,54 +75,19 @@ func TestPromptReviewRetainsExistingContext(t *testing.T) {
 		if legacy {
 			continue
 		}
-		context, err := os.ReadFile(paths.ContextJSON)
+		context, err := os.ReadFile(paths.InputPO)
 		if err != nil {
 			t.Fatal(err)
 		}
 		script := `set -e
-printf '\n# modified after binding\n' >> "${1%/*}/review-input.po"`
+sed 's/"New"/"changed"/' "${1%/*}/review-input.json" > "${1%/*}/changed.json"
+mv "${1%/*}/changed.json" "${1%/*}/review-input.json"`
 		result, err = RunAgentReviewPromptOrchestration(promptReviewConfig(script), "mock", target)
 		if err == nil || !result.AgentExecuted || result.ReviewResult != nil {
 			t.Fatalf("accepted changed input: %+v, %v", result, err)
 		}
-		if got, err := os.ReadFile(paths.ContextJSON); err != nil || string(got) != string(context) {
+		if got, err := os.ReadFile(paths.InputPO); err != nil || string(got) != strings.ReplaceAll(string(context), `"New"`, `"changed"`) {
 			t.Fatalf("rewrote bound context: %q, %v", got, err)
-		}
-	}
-}
-
-func TestPromptReviewRejectsContextAddedToLegacyInput(t *testing.T) {
-	target, paths := lifecycleFixture(t)
-	writeLifecycleFile(t, paths.InputPO, reviewNewTranslation)
-	_, context, err := prepareReviewSourceContext(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	context.State = ReviewContextBound
-	context.InputFile = filepath.Base(paths.InputPO)
-	context.InputFormat = "po"
-	context.InputDigest = reviewDigest([]byte(reviewNewTranslation))
-	stagedContext := filepath.Join(paths.BaseDir, "agent-context.json")
-	if err := SaveReviewContext(stagedContext, context); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(stagedContext)
-	if err != nil {
-		t.Fatal(err)
-	}
-	script := writePromptReview + `
-cp "$dir/agent-context.json" "$dir/review-context.json"`
-	result, err := RunAgentReviewPromptOrchestration(promptReviewConfig(script), "mock", target)
-	if err == nil || !strings.Contains(err.Error(), "unexpected review context") ||
-		!strings.Contains(err.Error(), "archive") || !result.AgentExecuted || result.ReviewResult != nil {
-		t.Fatalf("accepted unexpected context: %+v, %v", result, err)
-	}
-	for path, want := range map[string]string{
-		paths.ContextJSON: string(data), paths.InputPO: reviewNewTranslation, paths.ResultJSON: `{"issues":[]}`,
-	} {
-		got, err := os.ReadFile(path)
-		if err != nil || string(got) != want {
-			t.Errorf("changed artifact %s: %q, %v", path, got, err)
 		}
 	}
 }

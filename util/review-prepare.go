@@ -12,26 +12,12 @@ import (
 )
 
 func PrepareReviewData(oldCommit, oldFile, newCommit, newFile, outputFile string, noHeader, useJSON, msgidOnly bool) error {
-	oldJ, err := loadReviewCatalog(oldCommit, oldFile)
+	out, err := extractReviewCatalog(oldCommit, oldFile, newCommit, newFile, msgidOnly)
 	if err != nil {
-		return fmt.Errorf("load original review catalog: %w", err)
+		return err
 	}
-	newJ, err := loadReviewCatalog(newCommit, newFile)
-	if err != nil {
-		return fmt.Errorf("load new review catalog: %w", err)
-	}
-
-	log.Debugf("extracting differences to review-pending")
-	_, reviewEntries := CompareGettextEntries(oldJ, newJ, msgidOnly)
-
-	if len(reviewEntries) == 0 {
+	if len(out.Entries) == 0 {
 		return WriteFile(outputFile, nil)
-	}
-
-	out := &GettextJSON{
-		HeaderComment: newJ.HeaderComment,
-		HeaderMeta:    newJ.HeaderMeta,
-		Entries:       reviewEntries,
 	}
 	if noHeader {
 		out.HeaderComment = ""
@@ -48,6 +34,22 @@ func PrepareReviewData(oldCommit, oldFile, newCommit, newFile, outputFile string
 	}
 	log.Infof("review data prepared: review-input=%s", outputFile)
 	return WriteFile(outputFile, poData)
+}
+
+func extractReviewCatalog(oldCommit, oldFile, newCommit, newFile string, msgidOnly bool) (*GettextJSON, error) {
+	oldJ, err := loadReviewCatalog(oldCommit, oldFile)
+	if err != nil {
+		return nil, fmt.Errorf("load original review catalog: %w", err)
+	}
+	newJ, err := loadReviewCatalog(newCommit, newFile)
+	if err != nil {
+		return nil, fmt.Errorf("load new review catalog: %w", err)
+	}
+	_, entries := CompareGettextEntries(oldJ, newJ, msgidOnly)
+	if len(entries) == 0 {
+		return &GettextJSON{Entries: []GettextEntry{}}, nil
+	}
+	return &GettextJSON{HeaderComment: newJ.HeaderComment, HeaderMeta: newJ.HeaderMeta, Entries: entries}, nil
 }
 
 func loadReviewCatalog(commit, file string) (*GettextJSON, error) {

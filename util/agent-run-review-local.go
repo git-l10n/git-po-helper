@@ -257,7 +257,7 @@ func loadReviewDoneFromDisk(donePath string, entryCount int) (*ReviewResult, err
 //
 // Step 2: Reject orphaned or mismatched artifacts.
 // Step 3: Extract and bind the input for a fresh review.
-// Step 4: Prepare one batch (review-todo.json) from review-pending.po (copy from review-input.po if needed).
+// Step 4: Prepare one batch (review-todo.json) from review-pending.po, initializing it from the input if needed.
 // Step 5: Run agent on review-todo.json, write review-done.json.
 // Step 6: Rename review-done.json to review-result-<N>.json.
 // Step 7: Loop back (handled by continue).
@@ -281,13 +281,6 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 	if prep.context.checksOnly() {
 		return result, nil
 	}
-	if prep.context != nil && prep.context.State == ReviewContextPreparing {
-		fixed := prep.target
-		log.Infof("extracting review entries to %s", ps.InputPO)
-		if err := PrepareReviewData(fixed.OldCommit, fixed.OldFile, fixed.NewCommit, fixed.NewFile, ps.InputPO, false, IsReviewJSONPath(ps.InputPO), false); err != nil {
-			return result, fmt.Errorf("failed to prepare review data: %w", err)
-		}
-	}
 	if err := prep.finish(); err != nil {
 		return result, err
 	}
@@ -303,7 +296,7 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 		doneExists := Exist(ps.ReviewDoneJSONPath())
 		todoExists := Exist(ps.ReviewTodoJSONPath())
 
-		// Step 1: review-input.po exists → else if review-result.json exists → step 8.
+		// Existing merged results can be reported without running another batch.
 		if resultExists {
 			log.Infof("%s exists; running merge and summary", ps.ResultJSON)
 			return runMergeAndSummary(target, startTime, result)

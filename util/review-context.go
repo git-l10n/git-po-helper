@@ -2,11 +2,10 @@ package util
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+	"reflect"
 	"regexp"
 )
 
@@ -50,18 +49,13 @@ func prepareReviewSourceContext(target *CompareTarget) (*CompareTarget, *ReviewC
 	}
 	fixed := *target
 	return &fixed, &ReviewContext{
-		State: ReviewContextPreparing, OldFile: target.OldFile, NewFile: target.NewFile,
+		OldFile: target.OldFile, NewFile: target.NewFile,
 		OldSourceDigest: oldDigest, NewSourceDigest: newDigest,
 	}, nil
 }
 
-const (
-	ReviewContextPreparing = "preparing"
-	ReviewContextBound     = "bound"
-
-	// ReviewSourceMissing distinguishes an absent file from an empty file.
-	ReviewSourceMissing = "missing"
-)
+// ReviewSourceMissing distinguishes an absent file from an empty file.
+const ReviewSourceMissing = "missing"
 
 var (
 	reviewCommitPattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
@@ -74,10 +68,8 @@ type ReviewCommit struct {
 	Subject string `json:"subject"`
 }
 
-// ReviewContext records the original sources and, when bound, the actual
-// input used by a review. It is stored separately from Agent results.
+// ReviewContext records the original sources and catalog digest in the review input.
 type ReviewContext struct {
-	State              string         `json:"state"`
 	OldFile            string         `json:"old_file"`
 	NewFile            string         `json:"new_file"`
 	OldRevision        string         `json:"old_revision,omitempty"`
@@ -88,9 +80,7 @@ type ReviewContext struct {
 	Commits            []ReviewCommit `json:"commits"`
 	OldSourceDigest    string         `json:"old_source_digest,omitempty"`
 	NewSourceDigest    string         `json:"new_source_digest,omitempty"`
-	InputFile          string         `json:"input_file,omitempty"`
-	InputFormat        string         `json:"input_format,omitempty"`
-	InputDigest        string         `json:"input_digest,omitempty"`
+	InputDigest        string         `json:"input_digest"`
 	Checks             *ReviewChecks  `json:"checks,omitempty"`
 }
 
@@ -108,8 +98,11 @@ func (context *ReviewContext) hasObsoleteRisk() bool {
 
 // Use the saved digest so changes to the input cannot hide a checks-only review.
 func (context *ReviewContext) checksOnly() bool {
-	return context.hasObsoleteRisk() && context.State == ReviewContextBound &&
-		context.InputDigest == reviewDigest(nil)
+	if !context.hasObsoleteRisk() {
+		return false
+	}
+	emptyDigest, _ := reviewCatalogDigest(&GettextJSON{Entries: []GettextEntry{}})
+	return context.InputDigest == emptyDigest
 }
 
 func validReviewSourceDigest(digest string) bool {
@@ -123,23 +116,8 @@ func (context *ReviewContext) validate() error {
 	if err := context.validateSources(); err != nil {
 		return err
 	}
-	switch context.State {
-	case ReviewContextPreparing:
-		if context.InputFile != "" || context.InputFormat != "" || context.InputDigest != "" {
-			return fmt.Errorf("preparing review context includes an input binding")
-		}
-	case ReviewContextBound:
-		if context.InputFormat != "po" && context.InputFormat != "json" {
-			return fmt.Errorf("invalid review input_format %q", context.InputFormat)
-		}
-		if name := context.InputFile; name == "" || name == "." || name == ".." || name != filepath.Base(name) || filepath.IsAbs(name) {
-			return fmt.Errorf("invalid review input_file %q", name)
-		}
-		if !reviewDigestPattern.MatchString(context.InputDigest) {
-			return fmt.Errorf("invalid review input_digest")
-		}
-	default:
-		return fmt.Errorf("invalid review context state %q", context.State)
+	if !reviewDigestPattern.MatchString(context.InputDigest) {
+		return fmt.Errorf("invalid review input_digest")
 	}
 	return nil
 }
@@ -183,18 +161,16 @@ func (context *ReviewContext) readBoundInput(path string) ([]byte, error) {
 	if err := context.validate(); err != nil {
 		return nil, err
 	}
-	if context.State != ReviewContextBound {
-		return nil, fmt.Errorf("review context state %q has no input binding", context.State)
-	}
-	if name := filepath.Base(path); name != context.InputFile {
-		return nil, fmt.Errorf("selected review input %q does not match bound input %q", name, context.InputFile)
-	}
 	data, err := readReviewInput(path)
 	if err != nil {
 		return nil, err
 	}
-	if reviewDigest(data) != context.InputDigest {
-		return nil, fmt.Errorf("review input digest does not match %q", path)
+	current, err := embeddedReviewContext(data, path)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(context, current) {
+		return nil, fmt.Errorf("review context changed in %q", path)
 	}
 	return data, nil
 }
@@ -212,57 +188,4 @@ func readReviewInput(path string) ([]byte, error) {
 		return nil, fmt.Errorf("read review input %q: %w", path, err)
 	}
 	return data, nil
-}
-
-// LoadReviewContext reads and validates a sidecar. A missing sidecar is
-// reported through an error matching os.ErrNotExist.
-func LoadReviewContext(path string) (*ReviewContext, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			if _, statErr := os.Lstat(path); !errors.Is(statErr, os.ErrNotExist) {
-				return nil, fmt.Errorf("access review context: %v", err)
-			}
-		}
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("review context %q is not a regular file", path)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read review context: %v", err)
-	}
-	var context ReviewContext
-	if err := json.Unmarshal(data, &context); err != nil {
-		return nil, fmt.Errorf("decode review context %s: %w", path, err)
-	}
-	if err := context.validate(); err != nil {
-		return nil, fmt.Errorf("validate review context %s: %w", path, err)
-	}
-	return &context, nil
-}
-
-// SaveReviewContext validates a sidecar and atomically replaces its contents.
-func SaveReviewContext(path string, context *ReviewContext) error {
-	if err := context.validate(); err != nil {
-		return fmt.Errorf("validate review context %s: %w", path, err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-
-	encoder := json.NewEncoder(tmp)
-	encoder.SetIndent("", "  ")
-	writeErr := encoder.Encode(context)
-	closeErr := tmp.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(tmp.Name(), path)
 }

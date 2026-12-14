@@ -65,7 +65,6 @@ func reviewTestCorePaths(ps ReviewPathSet) []string {
 		filepath.Join(ps.BaseDir, ps.BaseName+reviewOutputPOSuffix),
 		filepath.Join(ps.BaseDir, ps.BaseName+reviewOutputJSONSuffix),
 		ps.ResultJSON,
-		ps.ContextJSON,
 	}
 }
 
