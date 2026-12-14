@@ -1,0 +1,114 @@
+name: Release Linux and macOS binaries
+
+on:
+  push:
+    tags: ['v[0-9]**']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag starting with v and a digit (only vMAJOR.MINOR.PATCH publishes a release)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: Build and test ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64
+            runner: ubuntu-latest
+          - target: darwin-arm64
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      stable: ${{ steps.tag.outputs.stable }}
+    steps:
+      - name: Validate release tag
+        id: tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9] ]]; then
+            echo 'Expected a tag starting with v and a digit' >&2
+            exit 1
+          fi
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'stable=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'stable=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install test prerequisites
+        run: test/install-prereq.sh
+      - name: Install staticcheck
+        run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+      - name: Build and test binary
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
+          ASSET="git-po-helper-$TARGET"
+          # Use dotted suffixes like VERSION-GEN for version comparisons.
+          BUILD_VERSION="${RELEASE_TAG#v}"
+          BUILD_VERSION="${BUILD_VERSION//-/.}"
+          export BUILD_VERSION
+          # Expand the version in the recipe shell, keeping tag data out of Make.
+          make test VERSION="\$\${BUILD_VERSION}"
+          mkdir release-assets
+          install -m 0755 git-po-helper "release-assets/$ASSET"
+          cd release-assets
+          "./$ASSET" version
+          shasum -a 256 "$ASSET" >"$ASSET.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}-release-assets
+          path: release-assets/
+          if-no-files-found: error
+
+  publish:
+    name: Publish release assets
+    needs: build
+    if: needs.build.outputs.stable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Create the release and upload its assets.
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*-release-assets'
+          merge-multiple: true
+          path: release-assets
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release-assets
+          assets=(git-po-helper-linux-amd64 git-po-helper-darwin-arm64)
+          sha256sum --check --strict "${assets[@]/%/.sha256}"
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes -- \
+            "${assets[@]}" "${assets[@]/%/.sha256}"
