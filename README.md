@@ -83,8 +83,13 @@ Additional prerequisites needed by `git-po-helper`:
 * gettext
 * gpg, which is used to verify commit with gpg signature.
 
-On Linux, `make build` disables cgo by default to produce a statically
-linked binary. External tools such as Git and gettext are still needed.
+On Linux and macOS, `make build` disables cgo by default. Linux binaries
+are statically linked. macOS arm64 releases target macOS 13 Ventura and
+use system libraries. Go's internal linker selects the minimum macOS
+version supported by the toolchain. The release workflow checks the
+minimum version recorded in the binary.
+
+External tools such as Git and gettext are still needed.
 Commit encoding checks use Go's `golang.org/x/text/encoding` package.
 The integration tests use the `iconv` command to generate GBK fixtures.
 

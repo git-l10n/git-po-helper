@@ -68,12 +68,10 @@ jobs:
       - name: Build and test binary
         env:
           TARGET: ${{ matrix.target }}
+          CGO_ENABLED: '0'
         run: |
           test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
           ASSET="git-po-helper-$TARGET"
-          if [[ "$TARGET" == linux-* ]]; then
-            export CGO_ENABLED=0
-          fi
           # Use dotted suffixes like VERSION-GEN for version comparisons.
           BUILD_VERSION="${RELEASE_TAG#v}"
           BUILD_VERSION="${BUILD_VERSION//-/.}"
@@ -82,6 +80,12 @@ jobs:
           make test VERSION="\$\${BUILD_VERSION}"
           if [[ "$TARGET" == linux-* ]]; then
             file git-po-helper | grep -F 'statically linked'
+          elif [[ "$TARGET" == darwin-* ]]; then
+            # The Go internal linker ignores MACOSX_DEPLOYMENT_TARGET.
+            minos=$(otool -l git-po-helper | awk '$1 == "minos" {print $2}')
+            echo "Minimum macOS version: $minos"
+            test "$minos" = 13.0
+            otool -L git-po-helper
           fi
           mkdir release-assets
           install -m 0755 git-po-helper "release-assets/$ASSET"

@@ -1,7 +1,11 @@
 PKG := github.com/git-l10n/git-po-helper
 TARGET := git-po-helper
-ifeq ($(shell go env GOOS),linux)
-    export CGO_ENABLED ?= 0
+export CGO_ENABLED ?= 0
+
+ifeq ($(shell go env GOOS),darwin)
+    # The Go internal linker selects its own minimum. This is for clang
+    # when a caller explicitly enables cgo and external linking.
+    export MACOSX_DEPLOYMENT_TARGET ?= 13.0
 endif
 
 VENDOR_EXISTS=$(shell test -d vendor && echo 1 || echo 0)
