@@ -2,6 +2,23 @@
 
 Changes of git-po-helper.
 
+## 0.11.1 (2026-12-14)
+
+### Release binaries
+
+* The Linux amd64 binary is statically linked and no longer requires
+  glibc. The macOS arm64 binary now targets macOS 13 Ventura, down
+  from macOS 26 in 0.11.0. Both downloads include SHA-256 checksums.
+* `check-commits` now validates commit encodings with Go's `x/text`
+  decoders. Supported encoding names can differ from those recognized
+  by the system's `iconv` library.
+
+### Building from source
+
+* Use `make build RELEASE=1` for a smaller binary with debug information
+  and local build paths removed. The default build keeps debug
+  information. Switching modes no longer requires `make clean`.
+
 ## 0.11.0 (2026-12-14)
 
 ### Translation review
