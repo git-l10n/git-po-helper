@@ -24,21 +24,11 @@ env:
 
 jobs:
   build:
-    name: Build and test ${{ matrix.target }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-amd64
-            runner: ubuntu-latest
-          - target: darwin-arm64
-            runner: macos-latest
-    runs-on: ${{ matrix.runner }}
+    name: Test, build and publish release binaries
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: read
-    outputs:
-      stable: ${{ steps.tag.outputs.stable }}
+      contents: write # Create the release and upload its assets.
     steps:
       - name: Validate release tag
         id: tag
@@ -62,62 +52,65 @@ jobs:
           go-version: stable
           cache: false
       - name: Install test prerequisites
-        run: test/install-prereq.sh
+        run: |
+          test/install-prereq.sh
+          if ! command -v llvm-objdump >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y llvm
+          fi
       - name: Install staticcheck
         run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
-      - name: Build and test binary
+      - name: Test Linux amd64 and cross-compile ARM64 binaries
         env:
-          TARGET: ${{ matrix.target }}
           CGO_ENABLED: '0'
         run: |
-          test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
-          ASSET="git-po-helper-$TARGET"
+          test "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" = linux-amd64
           # Use dotted suffixes like VERSION-GEN for version comparisons.
           BUILD_VERSION="${RELEASE_TAG#v}"
           BUILD_VERSION="${BUILD_VERSION//-/.}"
           export BUILD_VERSION
           # Expand the version in the recipe shell, keeping tag data out of Make.
-          make test RELEASE=1 VERSION="\$\${BUILD_VERSION}"
-          if [[ "$TARGET" == linux-* ]]; then
-            file git-po-helper | grep -F 'statically linked'
-          elif [[ "$TARGET" == darwin-* ]]; then
-            # The Go internal linker ignores MACOSX_DEPLOYMENT_TARGET.
-            minos=$(otool -l git-po-helper | awk '$1 == "minos" {print $2}')
-            echo "Minimum macOS version: $minos"
-            test "$minos" = 13.0
-            otool -L git-po-helper
-          fi
+          flags=(RELEASE=1 VERSION="\$\${BUILD_VERSION}")
           mkdir release-assets
-          install -m 0755 git-po-helper "release-assets/$ASSET"
+          make test "${flags[@]}"
+          ./git-po-helper version
+          mv git-po-helper release-assets/git-po-helper-linux-amd64
+
+          for os in linux darwin; do
+            GOOS="$os" GOARCH=arm64 make build "${flags[@]}"
+            mv git-po-helper "release-assets/git-po-helper-$os-arm64"
+          done
+      - name: Verify release binaries and generate checksums
+        run: |
           cd release-assets
-          "./$ASSET" version
-          shasum -a 256 "$ASSET" >"$ASSET.sha256"
+          for target in linux-amd64 linux-arm64 darwin-arm64; do
+            asset="git-po-helper-$target"
+            metadata=$(go version -m "$asset")
+            grep -F "GOOS=${target%-*}" <<<"$metadata"
+            grep -F "GOARCH=${target#*-}" <<<"$metadata"
+            grep -F 'CGO_ENABLED=0' <<<"$metadata"
+            if [[ "$target" == linux-* ]]; then
+              file "$asset" | grep -F 'statically linked'
+            else
+              minos=$(llvm-objdump --macho --private-headers "$asset" | awk '$1 == "minos" {print $2}')
+              echo "Minimum macOS version: $minos"
+              test "$minos" = 13.0
+            fi
+            sha256sum "$asset" >"$asset.sha256"
+          done
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.target }}-release-assets
+          name: release-assets
           path: release-assets/
           if-no-files-found: error
-
-  publish:
-    name: Publish release assets
-    needs: build
-    if: needs.build.outputs.stable == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write # Create the release and upload its assets.
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: '*-release-assets'
-          merge-multiple: true
-          path: release-assets
       - name: Publish GitHub Release
+        if: steps.tag.outputs.stable == 'true'
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd release-assets
-          assets=(git-po-helper-linux-amd64 git-po-helper-darwin-arm64)
+          assets=(git-po-helper-linux-amd64 git-po-helper-linux-arm64 git-po-helper-darwin-arm64)
           sha256sum --check --strict "${assets[@]/%/.sha256}"
           gh release create "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes -- \
