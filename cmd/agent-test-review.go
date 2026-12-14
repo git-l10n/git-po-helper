@@ -42,7 +42,7 @@ With two file arguments, compare worktree files (revisions not allowed).`,
 	cmd.Flags().BoolVar(&opts.UseLocalOrchestration, "use-local-orchestration", false,
 		"use local orchestration: agent only reviews batch JSON files")
 	cmd.Flags().StringVarP(&opts.Output, "output", "o", "",
-		"base path for review output files (default: po/review); .po/.json are appended")
+		"base path for review output files (default: "+util.DefaultReviewBase+"); .po/.json are appended")
 	cmd.Flags().IntVar(&opts.BatchSize, "batch-size", 100,
 		"min entries per batch when splitting review (default: 100)")
 	cmd.Flags().StringVarP(&opts.Range, "range", "r", "",

@@ -60,10 +60,10 @@ func cleanReviewOutputFilesForTest(ps ReviewPathSet) {
 
 func reviewTestCorePaths(ps ReviewPathSet) []string {
 	return []string{
-		filepath.Join(ps.BaseDir, ps.BaseName+"-input.po"),
-		filepath.Join(ps.BaseDir, ps.BaseName+"-input.json"),
-		filepath.Join(ps.BaseDir, ps.BaseName+"-output.po"),
-		filepath.Join(ps.BaseDir, ps.BaseName+"-output.json"),
+		filepath.Join(ps.BaseDir, ps.BaseName+reviewInputPOSuffix),
+		filepath.Join(ps.BaseDir, ps.BaseName+ReviewInputJSONSuffix),
+		filepath.Join(ps.BaseDir, ps.BaseName+reviewOutputPOSuffix),
+		filepath.Join(ps.BaseDir, ps.BaseName+reviewOutputJSONSuffix),
 		ps.ResultJSON,
 		ps.ContextJSON,
 	}
@@ -86,7 +86,7 @@ func reviewTestBatchPaths(ps ReviewPathSet) ([]string, error) {
 	var paths []string
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasPrefix(name, ps.BaseName+"-result-") && strings.HasSuffix(name, ".json") {
+		if strings.HasPrefix(name, ps.BaseName+reviewBatchResultPrefix) && strings.HasSuffix(name, ".json") {
 			paths = append(paths, filepath.Join(ps.BaseDir, name))
 		}
 	}

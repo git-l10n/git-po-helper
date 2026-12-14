@@ -18,7 +18,7 @@ import (
 
 // DefaultReviewBase is the default base for review paths (po/review).
 // Used by agent-run report when no path is given.
-var DefaultReviewBase = filepath.Join(PoDir, "review")
+var DefaultReviewBase = filepath.Join(PoDir, ReviewDefaultBase)
 
 // ReportLabelWidth is the column width for left-aligned labels in report output
 // (agent-run Report, agent-test summary, review stats). Used with "  " prefix for alignment.
@@ -385,7 +385,7 @@ func getReviewReport(ps ReviewPathSet, useBoundInput bool) (*ReviewResult, error
 		}
 		if contextErr == nil {
 			ps.InputPO = input
-			ps.OutputPO = resolveReviewL10nFile(ps.BaseDir, ps.BaseName+"-output", "."+context.InputFormat)
+			ps.OutputPO = resolveReviewL10nFile(ps.BaseDir, ps.BaseName+reviewOutputSuffix, "."+context.InputFormat)
 		}
 	}
 

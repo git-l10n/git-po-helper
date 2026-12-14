@@ -27,13 +27,13 @@ func inspectReviewArtifacts(paths ReviewPathSet) (hasInput, hasOther bool, err e
 	if err != nil {
 		return false, false, err
 	}
-	batchPrefix := paths.BaseName + "-result-"
+	batchPrefix := paths.BaseName + reviewBatchResultPrefix
 	for _, entry := range entries {
 		name := entry.Name()
 		switch name {
-		case paths.BaseName + "-input.po", paths.BaseName + "-input.json":
+		case paths.BaseName + reviewInputPOSuffix, paths.BaseName + ReviewInputJSONSuffix:
 			hasInput = true
-		case paths.BaseName + "-output.po", paths.BaseName + "-output.json",
+		case paths.BaseName + reviewOutputPOSuffix, paths.BaseName + reviewOutputJSONSuffix,
 			filepath.Base(paths.PendingPO), filepath.Base(paths.ResultJSON),
 			filepath.Base(paths.ReviewTodoJSONPath()), filepath.Base(paths.ReviewDoneJSONPath()),
 			filepath.Base(paths.ReviewBatchTxtPath()):
@@ -176,7 +176,7 @@ func (prep *reviewPreparation) selectedInput() string {
 	if prep.input != "" {
 		return prep.input
 	}
-	return resolveReviewL10nFile(prep.paths.BaseDir, prep.paths.BaseName+"-input", ".po")
+	return resolveReviewL10nFile(prep.paths.BaseDir, prep.paths.BaseName+reviewInputSuffix, ".po")
 }
 
 func (prep *reviewPreparation) checkSources() error {

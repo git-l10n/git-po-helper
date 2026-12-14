@@ -74,10 +74,10 @@ When --report is used, it cannot be combined with --since, --range,
 	cmd.Flags().BoolVar(&opts.UseLocalOrchestration, "use-local-orchestration", false,
 		"use local orchestration: agent only reviews batch JSON files")
 	cmd.Flags().StringVarP(&opts.Output, "output", "o", "",
-		"base path for review output files (default: po/review); .po/.json are appended")
+		"base path for review output files (default: "+util.DefaultReviewBase+"); .po/.json are appended")
 	cmd.Flags().StringVar(&opts.Report, "report", "",
 		"print review report from the specified directory")
-	cmd.Flags().StringVar(&reviewContext, "review-context", "po/review-context.json",
+	cmd.Flags().StringVar(&reviewContext, "review-context", util.DefaultReviewBase+util.ReviewContextJSONSuffix,
 		"read review context from the specified file with --report")
 	cmd.Flags().IntVar(&opts.BatchSize, "batch-size", 100,
 		"min entries per batch when splitting review (default: 100)")

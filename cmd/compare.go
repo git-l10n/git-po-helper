@@ -62,7 +62,8 @@ Output is empty when there are no new or changed entries.
 With --review-context <path>, -o must specify an output file and the PO
 file must be given. The context records the compared sources and is bound
 to the extracted input. Use --json to write JSON input.
-When -o resolves to po/review-input.json, compare writes po/review-context.json
+When -o resolves to ` + util.DefaultReviewBase + util.ReviewInputJSONSuffix + `,
+compare writes ` + util.DefaultReviewBase + util.ReviewContextJSONSuffix + `
 by default, using the selected PO file. This default does not apply with
 --stat, --assert-*, --msgid, or --no-header.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -116,9 +117,9 @@ func (v compareCommand) Execute(args []string) error {
 	}
 	if !v.O.AssertNoChanges && !v.O.AssertChanges && !v.O.MsgIDOnly && !v.O.NoHeader {
 		output, outputErr := filepath.Abs(v.O.Output)
-		defaultInput, defaultErr := filepath.Abs(util.DefaultReviewBase + "-input.json")
+		defaultInput, defaultErr := filepath.Abs(util.DefaultReviewBase + util.ReviewInputJSONSuffix)
 		if outputErr == nil && defaultErr == nil && output == defaultInput {
-			return v.writeReviewContext(target, util.DefaultReviewBase+"-context.json")
+			return v.writeReviewContext(target, util.DefaultReviewBase+util.ReviewContextJSONSuffix)
 		}
 	}
 	return v.executeNew(target.OldCommit, target.OldFile, target.NewCommit, target.NewFile)

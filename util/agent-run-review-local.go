@@ -104,7 +104,7 @@ func reviewOneBatch(ps ReviewPathSet, minBatchSize int, bound bool) (batchNum, e
 		for _, entry := range entries {
 			name := entry.Name()
 			if name == filepath.Base(batchTxt) ||
-				(strings.HasPrefix(name, ps.BaseName+"-result-") && strings.HasSuffix(name, ".json")) {
+				(strings.HasPrefix(name, ps.BaseName+reviewBatchResultPrefix) && strings.HasSuffix(name, ".json")) {
 				return 0, 0, 0, false, reviewArtifactError(ps, fmt.Errorf("missing pending input %q with existing batch artifact %q", pendingPO, name))
 			}
 		}

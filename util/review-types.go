@@ -319,6 +319,19 @@ var (
 	ReviewDefaultBase = "review"
 )
 
+const (
+	// ReviewInputJSONSuffix and ReviewContextJSONSuffix are appended to the review base path.
+	ReviewInputJSONSuffix   = reviewInputSuffix + ".json"
+	ReviewContextJSONSuffix = "-context.json"
+
+	reviewInputSuffix       = "-input"
+	reviewInputPOSuffix     = reviewInputSuffix + ".po"
+	reviewOutputSuffix      = "-output"
+	reviewOutputPOSuffix    = reviewOutputSuffix + ".po"
+	reviewOutputJSONSuffix  = reviewOutputSuffix + ".json"
+	reviewBatchResultPrefix = "-result-"
+)
+
 // ReviewPathSet holds paths for Task 4 review workflow (AGENTS.md).
 // Naming: review-input(.json|.po), review-pending.po, review-result.json,
 // review-output(.json|.po), review-todo.json, review-done.json, review-batch.txt,
@@ -384,7 +397,7 @@ func GetReviewPathSet(pathName string) ReviewPathSet {
 
 func getReviewPathSetInDir(baseDir string) ReviewPathSet {
 	baseName := ReviewDefaultBase
-	inputPath := resolveReviewL10nFile(baseDir, baseName+"-input", ".po")
+	inputPath := resolveReviewL10nFile(baseDir, baseName+reviewInputSuffix, ".po")
 	outputDefaultExt := ".po"
 	if IsReviewJSONPath(inputPath) {
 		outputDefaultExt = ".json"
@@ -395,8 +408,8 @@ func getReviewPathSetInDir(baseDir string) ReviewPathSet {
 		InputPO:     inputPath,
 		PendingPO:   filepath.Join(baseDir, baseName+"-pending.po"),
 		ResultJSON:  filepath.Join(baseDir, baseName+"-result.json"),
-		ContextJSON: filepath.Join(baseDir, baseName+"-context.json"),
-		OutputPO:    resolveReviewL10nFile(baseDir, baseName+"-output", outputDefaultExt),
+		ContextJSON: filepath.Join(baseDir, baseName+ReviewContextJSONSuffix),
+		OutputPO:    resolveReviewL10nFile(baseDir, baseName+reviewOutputSuffix, outputDefaultExt),
 	}
 }
 
@@ -417,7 +430,7 @@ func (p ReviewPathSet) ReviewBatchTxtPath() string {
 
 // ReviewResultJSONPath returns po/review-result-<N>.json.
 func (p ReviewPathSet) ReviewResultJSONPath(n int) string {
-	return filepath.Join(p.BaseDir, p.BaseName+"-result-"+strconv.Itoa(n)+".json")
+	return filepath.Join(p.BaseDir, p.BaseName+reviewBatchResultPrefix+strconv.Itoa(n)+".json")
 }
 
 // CalculateReviewScore calculates a 0-100 score from a ReviewJSONResult.
