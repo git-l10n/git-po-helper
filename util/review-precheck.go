@@ -1,8 +1,14 @@
 package util
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strings"
 
 	"github.com/git-l10n/git-po-helper/repository"
 )
@@ -19,6 +25,131 @@ func (precheck *ReviewPrecheck) matchesInput(path string) bool {
 	}
 	data, err := readReviewInput(path)
 	return err == nil && precheck.InputDigest == reviewDigest(data)
+}
+
+func (precheck *ReviewPrecheck) needsPOT() bool {
+	if precheck == nil {
+		return false
+	}
+	if precheck.POTStatus != "" {
+		return precheck.POTStatus == reviewPOTMissing
+	}
+	// Older results only recorded the missing-file warning.
+	const prefix = "missing "
+	suffix := "; " + skippedPOTCheck
+	if !strings.HasPrefix(precheck.Warning, prefix) || !strings.HasSuffix(precheck.Warning, suffix) {
+		return false
+	}
+	path := strings.TrimSuffix(strings.TrimPrefix(precheck.Warning, prefix), suffix)
+	template := filepath.Join(PoDir, GitPot)
+	return path == template || strings.HasSuffix(path, string(filepath.Separator)+template)
+}
+
+func reviewArtifactWorktree(dir string) (string, error) {
+	vars, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
+	if err != nil {
+		return "", err
+	}
+	local := make(map[string]bool)
+	for _, name := range strings.Fields(string(vars)) {
+		local[name] = true
+	}
+	cmd := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel")
+	cmd.Env = []string{}
+	for _, entry := range os.Environ() {
+		name := strings.SplitN(entry, "=", 2)[0]
+		if !local[name] {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	root, err := cmd.Output()
+	return strings.TrimSuffix(string(root), "\n"), err
+}
+
+// backfillReviewPOT retries only the missing template check for an existing report.
+// The caller holds the review result directory lock.
+func backfillReviewPOT(paths ReviewPathSet, result *ReviewResult) error {
+	if result.Context == nil || !result.Precheck.needsPOT() {
+		return nil
+	}
+	data, err := result.Context.readBoundInput(paths.InputPO)
+	if err != nil || reviewDigest(data) != result.Precheck.InputDigest {
+		return nil
+	}
+
+	root, err := reviewArtifactWorktree(paths.BaseDir)
+	if err != nil {
+		return nil
+	}
+	pot := filepath.Join(root, PoDir, GitPot)
+	keys, err := reviewPOTKeys(pot)
+	if err != nil {
+		return nil
+	}
+	catalog, err := LoadFileToGettextJSON(data, paths.InputPO)
+	if err != nil {
+		return err
+	}
+
+	agentLock, err := lockPromptReview(paths.BaseDir, true)
+	if err != nil || agentLock == nil {
+		return err
+	}
+	defer agentLock.Close()
+
+	updated := *result.Precheck
+	updated.POTStatus = reviewPOTChecked
+	updated.Warning = ""
+	updated.Risks = nil
+	updated.addNonAuthoritativeRisks(catalog.Entries, keys)
+	for _, risk := range result.Precheck.Risks {
+		if risk.Reason != ReviewRiskNonAuthoritative {
+			updated.Risks = append(updated.Risks, risk)
+		}
+	}
+	if !updated.matchesInput(paths.InputPO) {
+		return nil
+	}
+	// Preserve the existing result fields and skip the update if the saved
+	// precheck changed while the template was being checked.
+	file, err := os.Open(paths.ResultJSON)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		return err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &document); err != nil {
+		return nil
+	}
+	var saved ReviewPrecheck
+	if err := json.Unmarshal(document["precheck"], &saved); err != nil || !reflect.DeepEqual(&saved, result.Precheck) {
+		return nil
+	}
+	document["precheck"], err = json.Marshal(&updated)
+	if err != nil {
+		return err
+	}
+	current, err := os.Stat(paths.ResultJSON)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, current) || !info.ModTime().Equal(current.ModTime()) || info.Size() != current.Size() {
+		return nil
+	}
+	// A precheck update leaves batch and translation freshness unchanged.
+	if err := saveReviewJSONDocument(document, paths.ResultJSON, info.ModTime()); err != nil {
+		return err
+	}
+	result.Precheck = &updated
+	return nil
 }
 
 func savedReviewPrecheck(paths ReviewPathSet) *ReviewPrecheck {
@@ -67,10 +198,15 @@ func (prep *reviewPreparation) beginPrecheck(result *AgentRunResult) (*ReviewPre
 	if !prep.context.hasEmptyCatalog() || !precheck.hasObsoleteRisk() {
 		return precheck, false, nil
 	}
+	lock, err := lockReviewResults(paths.BaseDir)
+	if err != nil {
+		return nil, false, err
+	}
+	defer lock.Close()
 	if !precheck.matchesInput(paths.InputPO) {
 		return nil, false, fmt.Errorf("review precheck input digest does not match %q", paths.InputPO)
 	}
-	err := saveReviewJSON(&ReviewResult{Issues: []ReviewIssue{}, Precheck: precheck}, paths.ResultJSON)
+	err = saveReviewJSON(&ReviewResult{Issues: []ReviewIssue{}, Precheck: precheck}, paths.ResultJSON)
 	return precheck, true, err
 }
 

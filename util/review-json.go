@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -265,9 +266,12 @@ func saveReviewJSON(review *ReviewResult, jsonFile string) error {
 	if review == nil {
 		return fmt.Errorf("review result is nil")
 	}
+	return saveReviewJSONDocument(review, jsonFile, time.Time{})
+}
 
+func saveReviewJSONDocument(document interface{}, jsonFile string, modTime time.Time) error {
 	// Marshal JSON with indentation for readability
-	jsonData, err := json.MarshalIndent(review, "", "  ")
+	jsonData, err := json.MarshalIndent(document, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal JSON: %w", err)
 	}
@@ -287,6 +291,11 @@ func saveReviewJSON(review *ReviewResult, jsonFile string) error {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if !modTime.IsZero() {
+		if err := os.Chtimes(tmp.Name(), modTime, modTime); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(tmp.Name(), jsonFile); err != nil {
 		return fmt.Errorf("failed to write JSON file %s: %w", jsonFile, err)

@@ -239,6 +239,11 @@ func loadReviewJSONFromFile(jsonFile string) (*ReviewResult, error) {
 // and saves to ps.ResultJSON. Returns merged result when aggregation was performed,
 // or (nil, nil) when no aggregation needed (no batch files or result JSON is newer).
 func AggregateReviewBatches(ps ReviewPathSet) error {
+	lock, err := lockReviewResults(ps.BaseDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	return aggregateReviewBatches(ps, nil)
 }
 
@@ -368,7 +373,12 @@ func ApplyReviewFromResultJSON(ps ReviewPathSet) (bool, error) {
 // Input/output may be gettext JSON or PO (.json preferred when both exist).
 // Returns *ReviewResult with Score, CriticalCount, MajorCount, MinorCount, ReportFile, AppliedFile set.
 func GetReviewReport(pathName string) (*ReviewResult, error) {
-	return getReviewReport(GetReviewPathSet(pathName), nil)
+	return getReviewReport(GetReviewPathSet(pathName), nil, false)
+}
+
+// GetReviewReportWithPOTBackfill retries a previously skipped template check.
+func GetReviewReportWithPOTBackfill(pathName string) (*ReviewResult, error) {
+	return getReviewReport(GetReviewPathSet(pathName), nil, true)
 }
 
 func checkReviewOutputPaths(ps ReviewPathSet) error {
@@ -382,10 +392,18 @@ func checkReviewOutputPaths(ps ReviewPathSet) error {
 	return nil
 }
 
-func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck) (*ReviewResult, error) {
+func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck, backfillPOT bool) (*ReviewResult, error) {
+	lock, err := lockReviewResults(ps.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Close()
 	context, contextErr := loadReviewInputContext(ps.InputPO)
 	if errors.Is(contextErr, errInvalidReviewInputJSON) {
 		return nil, reviewArtifactError(ps, contextErr)
+	}
+	if err := checkReviewOutputPaths(ps); err != nil {
+		return nil, err
 	}
 	if context.hasEmptyCatalog() {
 		saved, err := loadReviewJSONFromFile(ps.ResultJSON)
@@ -396,16 +414,24 @@ func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck) (*ReviewResult,
 			if saved.Precheck.matchesInput(ps.InputPO) {
 				saved.Context = context
 				saved.SetReviewPaths(ps.ResultJSON, "")
+				if backfillPOT {
+					if err := backfillReviewPOT(ps, saved); err != nil {
+						return nil, err
+					}
+				}
 				return saved, nil
 			}
 		}
 	}
 
-	if err := checkReviewOutputPaths(ps); err != nil {
-		return nil, err
-	}
 	if precheck != nil && !precheck.matchesInput(ps.InputPO) {
 		return nil, reviewArtifactError(ps, fmt.Errorf("review precheck input digest does not match %q", ps.InputPO))
+	}
+	if precheck.needsPOT() {
+		saved := savedReviewPrecheck(ps)
+		if saved.matchesInput(ps.InputPO) && saved.POTStatus == reviewPOTChecked {
+			precheck = saved
+		}
 	}
 	if err := aggregateReviewBatches(ps, precheck); err != nil {
 		return nil, err
@@ -434,6 +460,11 @@ func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck) (*ReviewResult,
 		review.Context = context
 	} else if context != nil || !errors.Is(contextErr, os.ErrNotExist) {
 		log.Warnf("Review context unavailable (%s): %v", ps.InputPO, contextErr)
+	}
+	if backfillPOT {
+		if err := backfillReviewPOT(ps, review); err != nil {
+			return nil, err
+		}
 	}
 	if review.Context.hasEmptyCatalog() && review.checks().hasObsoleteRisk() {
 		review.SetReviewPaths(jsonFile, "")

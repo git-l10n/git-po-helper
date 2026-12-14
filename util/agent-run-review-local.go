@@ -377,7 +377,7 @@ func runReviewOneTodo(cfg *config.AgentConfig, selectedAgent config.AgentEntry, 
 // runMergeAndSummary merges all review-result-*.json and returns the report.
 // Corresponds to AGENTS.md Task 4 step 8.
 func runMergeAndSummary(ps ReviewPathSet, precheck *ReviewPrecheck, startTime time.Time, result *AgentRunResult) (*AgentRunResult, error) {
-	reportResult, err := getReviewReport(ps, precheck)
+	reportResult, err := getReviewReport(ps, precheck, false)
 	if err != nil {
 		return result, err
 	}

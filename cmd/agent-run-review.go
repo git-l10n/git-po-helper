@@ -44,7 +44,7 @@ When --report is used, it cannot be combined with --since, --range,
 				if len(args) != 0 {
 					return NewErrorWithUsage("review command with --report does not accept positional arguments")
 				}
-				result, err := util.GetReviewReport(opts.Report)
+				result, err := util.GetReviewReportWithPOTBackfill(opts.Report)
 				if err != nil {
 					return NewStandardErrorF("%v", err)
 				}

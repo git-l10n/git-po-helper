@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +14,82 @@ import (
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 )
+
+func TestReviewPOTBackfillPreservesResultMetadataAndTime(t *testing.T) {
+	target, paths := lifecycleFixture(t)
+	if output, err := exec.Command("git", "init", paths.BaseDir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, output)
+	}
+	if err := PrepareReviewInputWithContext(target, paths.InputPO); err != nil {
+		t.Fatal(err)
+	}
+	input, err := os.ReadFile(paths.InputPO)
+	if err != nil {
+		t.Fatal(err)
+	}
+	potDir := filepath.Join(paths.BaseDir, PoDir)
+	if err := os.Mkdir(potDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeLifecycleFile(t, filepath.Join(potDir, GitPot), "msgid \"Unrelated\"\nmsgstr \"\"\n")
+	result := map[string]interface{}{
+		"total_entries": 1,
+		"issues":        []ReviewIssue{},
+		"extra":         "preserve",
+		"precheck":      &ReviewPrecheck{InputDigest: reviewDigest(input), ReviewChecks: ReviewChecks{POTStatus: reviewPOTMissing}},
+	}
+	past := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := saveReviewJSONDocument(result, paths.ResultJSON, past); err != nil {
+		t.Fatal(err)
+	}
+	agentLock, err := lockPromptReview(paths.BaseDir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duringAgent, err := GetReviewReportWithPOTBackfill(paths.BaseDir)
+	agentLock.Close()
+	if err != nil || duringAgent.Precheck == nil || duringAgent.Precheck.POTStatus != reviewPOTMissing {
+		t.Fatalf("report updated precheck while agent was active: %+v, %v", duringAgent, err)
+	}
+
+	lock, err := lockReviewResults(paths.BaseDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportReady := make(chan struct{})
+	go func() {
+		defer close(reportReady)
+		duringWrite, err := GetReviewReportWithPOTBackfill(paths.BaseDir)
+		if err != nil || duringWrite.Precheck == nil || duringWrite.Precheck.POTStatus != reviewPOTChecked {
+			t.Errorf("unexpected concurrent report: %+v, %v", duringWrite, err)
+		}
+	}()
+	select {
+	case <-reportReady:
+		lock.Close()
+		t.Fatal("report bypassed the review result lock")
+	case <-time.After(30 * time.Millisecond):
+	}
+	result["extra"] = "replacement"
+	err = saveReviewJSONDocument(result, paths.ResultJSON, past)
+	lock.Close()
+	<-reportReady
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := GetReviewReportWithPOTBackfill(paths.BaseDir)
+	if err != nil || report.Precheck == nil || report.Precheck.POTStatus != reviewPOTChecked || len(report.Precheck.Risks) != 1 {
+		t.Fatalf("unexpected backfilled report: %+v, %v", report, err)
+	}
+	data, err := os.ReadFile(paths.ResultJSON)
+	if err != nil || !bytes.Contains(data, []byte(`"extra": "replacement"`)) {
+		t.Fatalf("backfill did not preserve result metadata: %s, %v", data, err)
+	}
+	info, err := os.Stat(paths.ResultJSON)
+	if err != nil || !info.ModTime().Equal(past) {
+		t.Fatalf("backfill changed result modification time: %v, %v", info, err)
+	}
+}
 
 func TestAggregateReviewBatchesPreservesMatchingPrecheck(t *testing.T) {
 	for _, tc := range []struct {

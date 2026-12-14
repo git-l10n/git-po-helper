@@ -316,6 +316,16 @@ review input bytes. Reviews with only new obsolete entries save a
 result with zero entries and no agent issues. A manually imported
 result without saved checks reports that no checks are available.
 
+If `agent-run review` skips the authoritative-list check because
+`po/git.pot` is missing, run `agent-run review --report <dir>` after the
+template becomes available. It retries that check using the template
+from the Git worktree containing the review artifacts, and saves the
+updated precheck if the original input digest still matches. Reports
+outside a worktree continue to use the saved precheck.
+Reports defer backfill while a prompt-driven agent is writing the result.
+The review directory's `.review-agent.lock` file coordinates these writes
+and contains no review data.
+
 ```shell
 git-po-helper compare --commit <commit> po/XX.po -o po/review-input.json
 git-po-helper agent-run review --report po

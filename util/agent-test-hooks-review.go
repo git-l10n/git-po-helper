@@ -54,7 +54,16 @@ func (agentTestHooksReview) CleanupBeforeLoop(ctx *AgentRunContext, runNum, tota
 	if ctx != nil && ctx.Target != nil {
 		poFile = ctx.Target.NewFile
 	}
-	cleanReviewOutputFilesForTest(GetReviewPathSet(poFile))
+	paths := GetReviewPathSet(poFile)
+	lock, err := lockReviewResults(paths.BaseDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	cleanReviewOutputFilesForTest(paths)
 	return nil
 }
 
@@ -126,6 +135,11 @@ func (agentTestHooksReview) PostProcess(results []TestRunResult, cfg *config.Age
 	if !info.IsDir() {
 		return nil, fmt.Errorf("successful review path %q is not a directory", baseDir)
 	}
+	lock, err := lockReviewResults(baseDir)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Close()
 	ps := getReviewPathSetInDir(baseDir)
 	if err := archiveReviewTestArtifacts(ps); err != nil {
 		return nil, fmt.Errorf("archive current review artifacts: %w", err)

@@ -149,6 +149,11 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 	}
 
 	log.Infof("executing agent command (prompt orchestration, output=%s): %s", outputFormat, truncateCommandDisplay(strings.Join(agentCmd, " ")))
+	agentLock, err := lockPromptReview(ps.BaseDir, false)
+	if err != nil {
+		return result, err
+	}
+	defer agentLock.Close()
 	result.AgentExecuted = true
 
 	kind := selectedAgent.Kind
@@ -174,7 +179,7 @@ func RunAgentReviewPromptOrchestration(cfg *config.AgentConfig, agentName string
 		return result, fmt.Errorf("review JSON not generated at %s\nHint: The agent must write the review result to this file", ps.ResultJSON)
 	}
 
-	reportResult, err := getReviewReport(ps, precheck)
+	reportResult, err := getReviewReport(ps, precheck, false)
 	if err != nil {
 		return result, fmt.Errorf("failed to read review JSON: %w", err)
 	}

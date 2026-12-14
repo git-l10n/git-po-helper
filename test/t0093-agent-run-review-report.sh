@@ -117,6 +117,52 @@ test_expect_success "digest mismatch hides provenance and preserves review effec
 	grep -F "\"Dokument\"" offline/artifacts/review-output.json
 '
 
+test_expect_success "report completes a missing POT check using the artifact worktree" '
+	cp -R review-repo backfill-repo &&
+	git init caller-repo &&
+	mkdir caller-repo/po &&
+	printf "msgid \"File\"\nmsgstr \"\"\n" >caller-repo/po/git.pot &&
+	cp backfill-repo/po/review-result.json pending-result.json &&
+	grep -F "\"pot_status\": \"missing\"" pending-result.json &&
+	env GIT_DIR="$PWD/caller-repo/.git" GIT_WORK_TREE="$PWD/caller-repo" git $HELPER agent-run review --report "$PWD/backfill-repo/po" >pending &&
+	grep -F "authoritative list" pending &&
+	test_cmp pending-result.json backfill-repo/po/review-result.json &&
+	echo "not a POT" >backfill-repo/po/git.pot &&
+	git -C caller-repo $HELPER agent-run review --report "$PWD/backfill-repo/po" >invalid-pot &&
+	grep -F "authoritative list" invalid-pot &&
+	test_cmp pending-result.json backfill-repo/po/review-result.json &&
+	printf "msgid \"File\"\nmsgstr \"\"\n\nmsgid \"File\"\nmsgstr \"\"\n" >backfill-repo/po/git.pot &&
+	git -C caller-repo $HELPER agent-run review --report "$PWD/backfill-repo/po" >duplicate-pot &&
+	grep -F "authoritative list" duplicate-pot &&
+	test_cmp pending-result.json backfill-repo/po/review-result.json &&
+	printf "msgid \"Unrelated\"\nmsgstr \"\"\n" >backfill-repo/po/git.pot &&
+	rm backfill-repo/po/de.po &&
+	env GIT_DIR="$PWD/caller-repo/.git" GIT_WORK_TREE="$PWD/caller-repo" git $HELPER agent-run review --report "$PWD/backfill-repo/po" >backfilled &&
+	grep -F "Critical (non-authoritative entries): 1" backfilled &&
+	! grep -F "skipped checking" backfilled &&
+	grep -F "\"pot_status\": \"checked\"" backfill-repo/po/review-result.json &&
+	cp backfill-repo/po/review-result.json checked-result.json &&
+	cp caller-repo/po/git.pot backfill-repo/po/git.pot &&
+	git -C caller-repo $HELPER agent-run review --report "$PWD/backfill-repo/po" >checked-again &&
+	test_cmp backfilled checked-again &&
+	test_cmp checked-result.json backfill-repo/po/review-result.json
+'
+
+test_expect_success "report backfills legacy missing-POT warnings but not mismatched inputs" '
+	cp -R review-repo legacy-backfill &&
+	sed "s/\"pot_status\"/\"legacy_pot_status\"/" legacy-backfill/po/review-result.json >legacy-result.json &&
+	mv legacy-result.json legacy-backfill/po/review-result.json &&
+	printf "msgid \"Unrelated\"\nmsgstr \"\"\n" >legacy-backfill/po/git.pot &&
+	cp -R legacy-backfill mismatch-backfill &&
+	echo >>mismatch-backfill/po/review-input.json &&
+	git -C mismatch-backfill $HELPER agent-run review --report po >mismatch-precheck 2>mismatch-warning &&
+	grep -F "Review precheck unavailable: input digest does not match" mismatch-warning &&
+	! grep -F "\"pot_status\": \"checked\"" mismatch-backfill/po/review-result.json &&
+	git -C legacy-backfill $HELPER agent-run review --report po >legacy-backfilled &&
+	grep -F "Critical (non-authoritative entries): 1" legacy-backfilled &&
+	grep -F "\"pot_status\": \"checked\"" legacy-backfill/po/review-result.json
+'
+
 test_expect_success "historical review uses the working tree POT and saves its risks" '
 	grep -F "authoritative list" immediate &&
 	cat >review-repo/po/git.pot <<-EOF &&
@@ -233,6 +279,12 @@ test_expect_success "reviewing only obsolete additions saves a report without ru
 			grep -Fx "     - \`msgid: \"Obsolete source\"\`" current &&
 			grep -Fx "     - \`msgstr: \"Obsolete translation\"\`" current &&
 			! grep -F "Review score" current &&
+			printf "msgid \"Unrelated\"\nmsgstr \"\"\n" >po/git.pot &&
+			git $HELPER agent-run review --report po >backfilled &&
+			grep -F "Critical (obsolete entries): 1" backfilled &&
+			! grep -F "Critical (non-authoritative entries):" backfilled &&
+			! grep -F "skipped checking" backfilled &&
+			grep -F "\"pot_status\": \"checked\"" po/review-result.json &&
 			sed "s/\"entries\": \[\]/\"entries\": [{\"msgid\":\"Tampered\"}]/" po/review-input.json >tampered.json &&
 			mv tampered.json po/review-input.json &&
 			test_must_fail git $HELPER agent-run review --report po >bad 2>bad-errors &&
