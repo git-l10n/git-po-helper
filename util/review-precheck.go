@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/git-l10n/git-po-helper/repository"
+	log "github.com/sirupsen/logrus"
 )
 
 // ReviewPrecheck binds deterministic checks to the original review input bytes.
@@ -45,68 +46,91 @@ func (precheck *ReviewPrecheck) needsPOT() bool {
 	return path == template || strings.HasSuffix(path, string(filepath.Separator)+template)
 }
 
-func reviewArtifactWorktree(dir string) (string, error) {
+func reviewArtifactGitEnv() ([]string, error) {
 	vars, err := exec.Command("git", "rev-parse", "--local-env-vars").Output()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	local := make(map[string]bool)
 	for _, name := range strings.Fields(string(vars)) {
 		local[name] = true
 	}
-	cmd := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel")
-	cmd.Env = []string{}
+	env := []string{}
 	for _, entry := range os.Environ() {
 		name := strings.SplitN(entry, "=", 2)[0]
 		if !local[name] {
-			cmd.Env = append(cmd.Env, entry)
+			env = append(env, entry)
 		}
 	}
-	root, err := cmd.Output()
-	return strings.TrimSuffix(string(root), "\n"), err
+	return env, nil
 }
 
-// backfillReviewPOT retries only the missing template check for an existing report.
+func reviewArtifactGit(dir string, env []string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = env
+	return cmd.Output()
+}
+
+// refreshReviewPrecheck initializes a report precheck or retries its skipped POT check.
 // The caller holds the review result directory lock.
-func backfillReviewPOT(paths ReviewPathSet, result *ReviewResult) error {
-	if result.Context == nil || !result.Precheck.needsPOT() {
+func refreshReviewPrecheck(paths ReviewPathSet, result *ReviewResult) error {
+	if result.Context == nil || (result.Precheck != nil && !result.Precheck.needsPOT()) {
 		return nil
 	}
 	data, err := result.Context.readBoundInput(paths.InputPO)
-	if err != nil || reviewDigest(data) != result.Precheck.InputDigest {
-		return nil
-	}
-
-	root, err := reviewArtifactWorktree(paths.BaseDir)
 	if err != nil {
 		return nil
 	}
+	digest := reviewDigest(data)
+	if result.Precheck != nil && result.Precheck.InputDigest != digest {
+		return nil
+	}
+	env, err := reviewArtifactGitEnv()
+	if err != nil {
+		return nil
+	}
+	rootOutput, err := reviewArtifactGit(paths.BaseDir, env, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil
+	}
+	root := strings.TrimSuffix(string(rootOutput), "\n")
 	pot := filepath.Join(root, PoDir, GitPot)
-	keys, err := reviewPOTKeys(pot)
-	if err != nil {
-		return nil
-	}
-	catalog, err := LoadFileToGettextJSON(data, paths.InputPO)
-	if err != nil {
-		return err
+	var updated *ReviewPrecheck
+	if result.Precheck == nil {
+		checks, err := checkBoundReviewSources(result.Context, root, env, pot)
+		if err != nil {
+			log.Warnf("Review precheck unavailable: %v", err)
+			return nil
+		}
+		updated = &ReviewPrecheck{InputDigest: digest, ReviewChecks: *checks}
+	} else {
+		keys, err := reviewPOTKeys(pot)
+		if err != nil {
+			return nil
+		}
+		catalog, err := LoadFileToGettextJSON(data, paths.InputPO)
+		if err != nil {
+			return err
+		}
+		updated = &ReviewPrecheck{InputDigest: digest, ReviewChecks: ReviewChecks{POTStatus: reviewPOTChecked}}
+		updated.addNonAuthoritativeRisks(catalog.Entries, keys)
+		for _, risk := range result.Precheck.Risks {
+			if risk.Reason != ReviewRiskNonAuthoritative {
+				updated.Risks = append(updated.Risks, risk)
+			}
+		}
 	}
 
+	return saveRefreshedReviewPrecheck(paths, result, updated)
+}
+
+func saveRefreshedReviewPrecheck(paths ReviewPathSet, result *ReviewResult, updated *ReviewPrecheck) error {
 	agentLock, err := lockPromptReview(paths.BaseDir, true)
 	if err != nil || agentLock == nil {
 		return err
 	}
 	defer agentLock.Close()
 
-	updated := *result.Precheck
-	updated.POTStatus = reviewPOTChecked
-	updated.Warning = ""
-	updated.Risks = nil
-	updated.addNonAuthoritativeRisks(catalog.Entries, keys)
-	for _, risk := range result.Precheck.Risks {
-		if risk.Reason != ReviewRiskNonAuthoritative {
-			updated.Risks = append(updated.Risks, risk)
-		}
-	}
 	if !updated.matchesInput(paths.InputPO) {
 		return nil
 	}
@@ -129,11 +153,16 @@ func backfillReviewPOT(paths ReviewPathSet, result *ReviewResult) error {
 	if err := json.Unmarshal(raw, &document); err != nil {
 		return nil
 	}
-	var saved ReviewPrecheck
-	if err := json.Unmarshal(document["precheck"], &saved); err != nil || !reflect.DeepEqual(&saved, result.Precheck) {
+	var saved *ReviewPrecheck
+	if field := document["precheck"]; field != nil {
+		if err := json.Unmarshal(field, &saved); err != nil {
+			return nil
+		}
+	}
+	if !reflect.DeepEqual(saved, result.Precheck) {
 		return nil
 	}
-	document["precheck"], err = json.Marshal(&updated)
+	document["precheck"], err = json.Marshal(updated)
 	if err != nil {
 		return err
 	}
@@ -148,7 +177,7 @@ func backfillReviewPOT(paths ReviewPathSet, result *ReviewResult) error {
 	if err := saveReviewJSONDocument(document, paths.ResultJSON, info.ModTime()); err != nil {
 		return err
 	}
-	result.Precheck = &updated
+	result.Precheck = updated
 	return nil
 }
 

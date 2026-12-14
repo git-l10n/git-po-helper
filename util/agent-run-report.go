@@ -376,7 +376,7 @@ func GetReviewReport(pathName string) (*ReviewResult, error) {
 	return getReviewReport(GetReviewPathSet(pathName), nil, false)
 }
 
-// GetReviewReportWithPOTBackfill retries a previously skipped template check.
+// GetReviewReportWithPOTBackfill initializes or completes the report precheck.
 func GetReviewReportWithPOTBackfill(pathName string) (*ReviewResult, error) {
 	return getReviewReport(GetReviewPathSet(pathName), nil, true)
 }
@@ -392,7 +392,7 @@ func checkReviewOutputPaths(ps ReviewPathSet) error {
 	return nil
 }
 
-func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck, backfillPOT bool) (*ReviewResult, error) {
+func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck, refreshPrecheck bool) (*ReviewResult, error) {
 	lock, err := lockReviewResults(ps.BaseDir)
 	if err != nil {
 		return nil, err
@@ -414,8 +414,8 @@ func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck, backfillPOT boo
 			if saved.Precheck.matchesInput(ps.InputPO) {
 				saved.Context = context
 				saved.SetReviewPaths(ps.ResultJSON, "")
-				if backfillPOT {
-					if err := backfillReviewPOT(ps, saved); err != nil {
+				if refreshPrecheck {
+					if err := refreshReviewPrecheck(ps, saved); err != nil {
 						return nil, err
 					}
 				}
@@ -455,14 +455,15 @@ func getReviewReport(ps ReviewPathSet, precheck *ReviewPrecheck, backfillPOT boo
 	if review.Precheck != nil && !review.Precheck.matchesInput(ps.InputPO) {
 		log.Warnf("Review precheck unavailable: input digest does not match %q", ps.InputPO)
 		review.Precheck = nil
+		refreshPrecheck = false
 	}
 	if contextErr == nil {
 		review.Context = context
 	} else if context != nil || !errors.Is(contextErr, os.ErrNotExist) {
 		log.Warnf("Review context unavailable (%s): %v", ps.InputPO, contextErr)
 	}
-	if backfillPOT {
-		if err := backfillReviewPOT(ps, review); err != nil {
+	if refreshPrecheck {
+		if err := refreshReviewPrecheck(ps, review); err != nil {
 			return nil, err
 		}
 	}

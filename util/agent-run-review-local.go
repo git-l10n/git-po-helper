@@ -268,21 +268,25 @@ func RunAgentReviewLocalOrchestration(cfg *config.AgentConfig, agentName string,
 	startTime := time.Now()
 	result := &AgentRunResult{}
 
+	prep, err := prepareReview(target, ps)
+	if err != nil {
+		return result, err
+	}
+	ps.InputPO = prep.selectedInput()
+	if Exist(ps.ResultJSON) {
+		return runMergeAndSummary(ps, nil, startTime, result)
+	}
+
 	selectedAgent, err := SelectAgent(cfg, agentName)
 	if err != nil {
 		return result, err
 	}
 	log.Debugf("using agent: %s (%s)", agentName, selectedAgent.Kind)
 
-	prep, err := prepareReview(target, ps)
-	if err != nil {
-		return result, err
-	}
 	precheck, checksOnly, err := prep.beginPrecheck(result)
 	if err != nil || checksOnly {
 		return result, err
 	}
-	ps.InputPO = prep.selectedInput()
 
 	if batchSize <= 0 {
 		batchSize = 100
@@ -377,12 +381,15 @@ func runReviewOneTodo(cfg *config.AgentConfig, selectedAgent config.AgentEntry, 
 // runMergeAndSummary merges all review-result-*.json and returns the report.
 // Corresponds to AGENTS.md Task 4 step 8.
 func runMergeAndSummary(ps ReviewPathSet, precheck *ReviewPrecheck, startTime time.Time, result *AgentRunResult) (*AgentRunResult, error) {
-	reportResult, err := getReviewReport(ps, precheck, false)
+	reportResult, err := getReviewReport(ps, precheck, true)
 	if err != nil {
 		return result, err
 	}
 	result.ReviewResult = reportResult
 	result.ExecutionTime = time.Since(startTime)
+	if reportResult.Context.hasEmptyCatalog() && reportResult.checks().hasObsoleteRisk() {
+		return result, nil
+	}
 	// Local orchestration merge path completes the review workflow (agent ran in prior batches or resume).
 	result.AgentExecuted = true
 	score, err := reportResult.GetScore()

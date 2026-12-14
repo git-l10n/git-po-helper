@@ -313,8 +313,14 @@ workflow checks the catalog against the worktree's `po/git.pot` and
 saves the findings in `review-result.json` under `precheck`. The report
 shows these findings when their SHA-256 digest matches the original
 review input bytes. Reviews with only new obsolete entries save a
-result with zero entries and no agent issues. A manually imported
-result without saved checks reports that no checks are available.
+result with zero entries and no agent issues. For manually reviewed
+inputs, `agent-run review --report <dir>` can generate missing checks
+when the recorded sources are still available and reproduce the
+saved input. It uses the recorded commits and worktree file digests.
+If those sources are unavailable or have changed, it still reports
+the existing review results.
+Local orchestration uses the same report path when resuming a review
+with an existing aggregate.
 
 If `agent-run review` skips the authoritative-list check because
 `po/git.pot` is missing, run `agent-run review --report <dir>` after the

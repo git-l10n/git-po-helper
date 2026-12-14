@@ -163,6 +163,44 @@ test_expect_success "report backfills legacy missing-POT warnings but not mismat
 	grep -F "\"pot_status\": \"checked\"" legacy-backfill/po/review-result.json
 '
 
+test_expect_success "manual report and local resume initialize the same precheck" '
+	cp -R review-repo manual-report &&
+	(
+		cd manual-report &&
+		rm po/review-input.json po/review-result.json po/review-output.json &&
+		printf "msgid \"Unrelated\"\nmsgstr \"\"\n" >po/git.pot &&
+		cat >>po/de.po <<-EOF &&
+
+		#~ msgid "New obsolete source"
+		#~ msgstr "Obsolete translation"
+		EOF
+		git $HELPER compare --json --since original-base po/de.po -o po/review-input.json &&
+		echo "{\"issues\":[]}" >po/review-result-1.json &&
+		cat >mock-review <<-EOF
+		#!/bin/sh
+		touch agent-called
+		exit 1
+		EOF
+	) &&
+	cp -R manual-report local-resume &&
+	cp -R manual-report changed-sources &&
+	echo "# Changed after review" >>changed-sources/po/de.po &&
+	git -C changed-sources $HELPER agent-run review --report po >changed-source-report 2>changed-source-warning &&
+	grep -F "no longer matches the review" changed-source-warning &&
+	grep -F "no saved check results" changed-source-report &&
+	! grep -F "\"precheck\":" changed-sources/po/review-result.json &&
+	git -C manual-report $HELPER agent-run review --report po >manual-summary &&
+	grep -F "Critical (non-authoritative entries): 1" manual-summary &&
+	grep -F "Critical (obsolete entries): 1" manual-summary &&
+	grep -F "\"precheck\":" manual-report/po/review-result.json &&
+	echo "{\"issues\":[]}" >local-resume/po/review-result.json &&
+	git -C local-resume $HELPER agent-run review --agent mock --use-local-orchestration --since original-base po/de.po >local-summary &&
+	grep -F "Critical (non-authoritative entries): 1" local-summary &&
+	grep -F "Critical (obsolete entries): 1" local-summary &&
+	test_path_is_missing local-resume/agent-called &&
+	test_path_is_missing manual-report/agent-called
+'
+
 test_expect_success "historical review uses the working tree POT and saves its risks" '
 	grep -F "authoritative list" immediate &&
 	cat >review-repo/po/git.pot <<-EOF &&
