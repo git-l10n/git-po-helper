@@ -405,7 +405,7 @@ func CmdCheckPo(args ...string) bool {
 	}
 
 	for _, potFile := range potFilesToCheck {
-		if err := CheckGitPotFile(potFile); err != nil {
+		if _, err := CheckGitPotFile(potFile); err != nil {
 			log.Errorf("%v", err)
 			ret = false
 		}

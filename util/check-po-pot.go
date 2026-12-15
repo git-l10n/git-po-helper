@@ -136,6 +136,14 @@ func loadRequiredTemplate(data []byte, path string) (*GettextJSON, error) {
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
 		return ParseGettextJSONBytesForCompare(data, path)
 	}
+	po, err := parsePotEntries(data)
+	if err != nil {
+		return nil, fmt.Errorf("parse POT %s: %w", path, err)
+	}
+	return GettextJSONFromGettextPO(po), nil
+}
+
+func parsePotEntries(data []byte) (*GettextPO, error) {
 	// The strict parser expects one quoted string per declaration line.
 	// Join adjacent gettext literals without touching escaped quotes.
 	lines := strings.Split(string(data), "\n")
@@ -163,11 +171,7 @@ func loadRequiredTemplate(data []byte, path string) (*GettextJSON, error) {
 		joined.WriteString(line[start:])
 		lines[i] = joined.String()
 	}
-	po, err := parsePoEntries([]byte(strings.Join(lines, "\n")), true)
-	if err != nil {
-		return nil, fmt.Errorf("parse POT %s: %w", path, err)
-	}
-	return GettextJSONFromGettextPO(po), nil
+	return parsePoEntries([]byte(strings.Join(lines, "\n")), true)
 }
 
 // loadPotAndPoJSON reads and parses POT and PO files once for shared checks.
