@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,10 +49,14 @@ func parseUser(line string) (User, error) {
 
 // ParseTeams implements parse of "po/TEAMS" file.
 func ParseTeams(fileName string) ([]Team, []error) {
-	return parseTeams(fileName, false)
+	teams, diagnostics, err := parseTeams(fileName, false)
+	if err != nil {
+		diagnostics = append(diagnostics, err)
+	}
+	return teams, diagnostics
 }
 
-func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error) {
+func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error, error) {
 	var (
 		teams  []Team
 		team   Team
@@ -64,13 +69,16 @@ func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error) {
 	}
 	f, err := os.Open(fileName)
 	if err != nil {
-		log.Fatalf("fail to open %s: %s", fileName, err)
+		return nil, nil, fmt.Errorf("fail to open %s: %w", fileName, err)
 	}
 	defer f.Close()
 	reader := bufio.NewReader(f)
 	isHead := true
 	for {
 		line, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return nil, errors, err
+		}
 		nr++
 		if line == "" && err != nil {
 			break
@@ -155,10 +163,16 @@ func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error) {
 			}
 			for {
 				buf, err := reader.Peek(2)
+				if err != nil && err != io.EOF {
+					return nil, errors, err
+				}
 				if err != nil || buf[0] != '\t' || buf[1] != '\t' {
 					break
 				}
-				line, _ := reader.ReadString('\n')
+				line, err := reader.ReadString('\n')
+				if err != nil && err != io.EOF {
+					return nil, errors, err
+				}
 				line = line[2:]
 				user, err := parseUser(line)
 				if err != nil {
@@ -187,7 +201,7 @@ func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error) {
 	if team.Language != "" {
 		teams = append(teams, team)
 	}
-	return teams, errors
+	return teams, errors, nil
 }
 
 // teamLanguageCode returns the first field of a Language value.
@@ -264,26 +278,31 @@ func checkNewTeams(teams []Team, existingLanguages map[string]bool) []error {
 }
 
 // ShowTeams will show leader/members of a team.
-func ShowTeams(args ...string) bool {
+func ShowTeams(args ...string) CheckResult {
 	var (
-		teams       []Team
-		errors      []error
 		optLeader   = viper.GetBool("team-leader")
 		optMembers  = viper.GetBool("team-members")
 		optAll      = viper.GetBool("all-team-members")
 		optLanguage = viper.GetBool("show-language")
-		ret         = true
+		ret         = CheckPassed
 	)
-	teams, errors = ParseTeams("")
-	if len(errors) != 0 {
-		for _, error := range errors {
-			log.Error(error)
-		}
-		ret = false
+	teams, diagnostics, err := parseTeams("", false)
+	for _, diagnostic := range diagnostics {
+		log.Error(diagnostic)
+	}
+	if err != nil {
+		log.Error(err)
+		return CheckError
+	}
+	if len(diagnostics) != 0 {
+		ret = CheckFailed
 	}
 	log.Debugf(`get %d teams from "po/TEAMS"`, len(teams))
 	if viper.GetBool("team-check") {
 		return ret
+	}
+	if ret == CheckFailed {
+		ret = CheckError
 	}
 	for _, team := range teams {
 		prefix := ""

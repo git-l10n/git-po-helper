@@ -145,7 +145,10 @@ func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	}
 
 	if fileName == "po/TEAMS" {
-		teams, teamErrors := parseTeams(filePath, true)
+		teams, teamErrors, readErr := parseTeams(filePath, true)
+		if readErr != nil {
+			teamErrors = append(teamErrors, readErr)
+		}
 		existingLanguages, err := previousTeamLanguages(commit, fileName)
 		if err != nil {
 			teamErrors = append(teamErrors, fmt.Errorf("fail to read %s from first parent: %w", fileName, err))
