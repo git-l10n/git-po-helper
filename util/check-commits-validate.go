@@ -1,6 +1,7 @@
 package util
 
 import (
+	"bytes"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -398,32 +399,62 @@ func (v *commitLog) checkBody() bool {
 	return len(errs) == 0
 }
 
-func (v *commitLog) checkGpg() bool {
-	var (
-		errs []string
-	)
-
-	defer func() {
-		if len(errs) > 0 {
-			ReportSection("GPG signature", false, log.InfoLevel, "", errs...)
-		}
-	}()
-
-	if flag.NoGPG() {
-		return true
+func (v *commitLog) checkGpg() CheckResult {
+	if flag.NoGPG() || !v.hasGpgSig() {
+		return CheckPassed
 	}
-	if v.hasGpgSig() {
-		cmd := exec.Command("git",
-			"verify-commit",
-			v.CommitID())
-		if err := cmd.Run(); err != nil {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: cannot verify gpg-sig: %s",
-					v.CommitID(), err))
+	var status bytes.Buffer
+	cmd := exec.Command("git", "verify-commit", "--raw", v.oid)
+	cmd.Stderr = &status
+	err := cmd.Run()
+	result := signatureResult(status.String(), err)
+	if result != CheckPassed {
+		reason := "inconsistent verification status"
+		if err != nil {
+			reason = err.Error()
+		}
+		ReportSection("GPG signature", false, log.InfoLevel, "",
+			fmt.Sprintf("commit %s: cannot verify gpg-sig: %s", v.CommitID(), reason))
+	}
+	return result
+}
+
+// Only a completed verification with unambiguous BADSIG evidence
+// establishes a content violation. Other backends may emit no GPG status.
+func signatureResult(status string, err error) CheckResult {
+	var gpg, good, valid, bad bool
+	for _, line := range strings.Split(status, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] != "[GNUPG:]" {
+			continue
+		}
+		gpg = true
+		if len(fields) < 2 {
+			return CheckError
+		}
+		switch fields[1] {
+		case "GOODSIG", "VALIDSIG", "BADSIG":
+			if len(fields) < 3 {
+				return CheckError
+			}
+			if fields[1] == "BADSIG" {
+				bad = true
+				continue
+			}
+			good = true
+			valid = valid || fields[1] == "VALIDSIG"
+		case "NO_PUBKEY", "ERRSIG", "FAILURE", "ERROR", "NODATA",
+			"EXPSIG", "EXPKEYSIG", "REVKEYSIG":
+			return CheckError
 		}
 	}
-
-	return len(errs) == 0
+	if err == nil && !bad && (!gpg || valid) {
+		return CheckPassed
+	}
+	if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 1 && bad && !good {
+		return CheckFailed
+	}
+	return CheckError
 }
 
 func sameEncoding(enc1, enc2 string) bool {
@@ -528,7 +559,7 @@ func checkCommitLog(commit string) bool {
 	ok = commitLog.checkSubject() && ok
 	ok = commitLog.checkBody() && ok
 	ok = commitLog.checkEncoding() && ok
-	ok = commitLog.checkGpg() && ok
+	ok = commitLog.checkGpg() == CheckPassed && ok
 
 	return ok
 }

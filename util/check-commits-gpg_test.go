@@ -1,0 +1,86 @@
+package util
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/spf13/viper"
+)
+
+func TestSignatureResult(t *testing.T) {
+	const bad = "[GNUPG:] BADSIG 0123 Name"
+	const valid = "[GNUPG:] VALIDSIG ABCD"
+	dir := t.TempDir()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setTestEnv(t, "REAL_GIT", git)
+	setTestEnv(t, "PATH", dir+":"+os.Getenv("PATH"))
+	setTestEnv(t, "GITHUB_ACTIONS", "")
+	setTestEnv(t, "GITHUB_EVENT_NAME", "")
+	const script = `#!/bin/sh
+test "$1" = verify-commit || exec "$REAL_GIT" "$@"
+test "$*" = "verify-commit --raw 0123456789" || exit 125
+echo "签名信息 [GNUPG:] BADSIG" >&2
+printf '%s\n' "$STATUS" >&2
+test "$CODE" != signal || kill -TERM $$
+exit "$CODE"
+`
+	stub := filepath.Join(dir, "git")
+	if err := os.WriteFile(stub, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	commit := newCommitLog("0123456789")
+	setTestEnv(t, "CODE", "1")
+	if commit.checkGpg() != CheckPassed {
+		t.Fatal("verified unsigned commit")
+	}
+	commit.Meta["gpgsig"] = true
+	const key = "check-commits--no-gpg"
+	old := viper.Get(key)
+	viper.Set(key, true)
+	skipped := commit.checkGpg()
+	viper.Set(key, old)
+	if skipped != CheckPassed {
+		t.Fatal("verified despite --no-gpg")
+	}
+	for _, tc := range []struct {
+		status, code string
+		want         CheckResult
+	}{
+		{bad, "1", CheckFailed},
+		{"[GNUPG:] NO_PUBKEY 0123", "1", CheckError},
+		{"[GNUPG:] ERRSIG 0123", "1", CheckError},
+		{bad + "\n[GNUPG:] FAILURE verify 1", "1", CheckError},
+		{bad + "\n" + valid, "1", CheckError},
+		{bad, "0", CheckError},
+		{bad, "signal", CheckError},
+		{bad, "128", CheckError},
+		{"[GNUPG:] BADSIG_EXTRA", "1", CheckError},
+		{"[GNUPG:] BADSIG", "1", CheckError},
+		{"[GNUPG:] VALIDSIG", "0", CheckError},
+		{"[GNUPG:] NEWSIG", "0", CheckError},
+		{"[GNUPG:] GOODSIG 0123 Name", "0", CheckError},
+		{"[GNUPG:] NEWSIG\n[GNUPG:] GOODSIG 0123 Name\n" + valid, "0", CheckPassed},
+		{"", "1", CheckError},
+		{"", "0", CheckPassed},
+		{valid, "0", CheckPassed},
+	} {
+		setTestEnv(t, "STATUS", tc.status)
+		setTestEnv(t, "CODE", tc.code)
+		if got := commit.checkGpg(); got != tc.want {
+			t.Errorf("status %q exit %s: got %v, want %v", tc.status, tc.code, got, tc.want)
+		}
+	}
+	setTestEnv(t, "PATH", t.TempDir())
+	if commit.checkGpg() != CheckError {
+		t.Fatal("missing Git should fail verification")
+	}
+	setTestEnv(t, "PATH", dir)
+	if commit.checkGpg() != CheckPassed {
+		t.Fatal("verification did not recover")
+	}
+}
