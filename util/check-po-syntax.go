@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 )
 
 func checkPoWithMsgfmt(poFile string) ([]string, CheckResult) {
@@ -23,10 +25,10 @@ func checkPoWithMsgfmt(poFile string) ([]string, CheckResult) {
 		"--check",
 		"--statistics",
 		poFile)
-	return runMsgfmt(cmd)
+	return runMsgfmt(cmd, poFile)
 }
 
-func runMsgfmt(cmd *exec.Cmd) ([]string, CheckResult) {
+func runMsgfmt(cmd *exec.Cmd, poFile string) ([]string, CheckResult) {
 	stderr, err := cmd.StderrPipe()
 	if err == nil {
 		err = cmd.Start()
@@ -51,8 +53,100 @@ func runMsgfmt(cmd *exec.Cmd) ([]string, CheckResult) {
 		return append(msgs, fmt.Sprintf("fail to read msgfmt diagnostics: %s", err)), CheckError
 	}
 	if err := cmd.Wait(); err != nil {
-		// A nonzero exit alone does not prove a PO violation.
-		return append(msgs, fmt.Sprintf("fail to check po: %s", err)), CheckError
+		msgs = append(msgs, fmt.Sprintf("fail to check po: %s", err))
+		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
+			data, readErr := os.ReadFile(poFile)
+			if readErr != nil {
+				return append(msgs, readErr.Error()), CheckError
+			}
+			if hasPoViolation(data) {
+				return msgs, CheckFailed
+			}
+		}
+		return msgs, CheckError
 	}
 	return msgs, CheckPassed
+}
+
+// Only corroborate a normal msgfmt rejection. An unsupported input construct
+// or a localized diagnostic alone does not establish a translation error.
+func hasPoViolation(data []byte) bool {
+	lines := strings.Split(string(data), "\n")
+	nextIndex := 0
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#~") {
+			lines[i] = ""
+			continue
+		}
+		switch classifyPoLine(line) {
+		case poLineUnknown:
+			return false
+		case poLineMsgidPlural:
+			nextIndex = 0
+		case poLineMsgstrN:
+			// The parser stores forms by index, losing declaration order.
+			if !strings.HasPrefix(line, "msgstr["+strconv.Itoa(nextIndex)+"]") {
+				return true
+			}
+			nextIndex++
+		}
+		// gettext accepts adjacent strings on a line. The strict parser
+		// accepts just one, so its rejection is not evidence here.
+		if !strings.HasPrefix(line, "#") && hasAdjacentStrings(line) {
+			return false
+		}
+	}
+	po, err := parsePoEntries([]byte(strings.Join(lines, "\n")), true)
+	return err != nil || hasInvalidEntries(po)
+}
+
+func hasAdjacentStrings(line string) bool {
+	start := strings.IndexByte(line, '"')
+	if start < 0 {
+		return false
+	}
+	for pos := start + 1; pos < len(line); pos++ {
+		switch line[pos] {
+		case '\\':
+			pos++
+		case '"':
+			return strings.HasPrefix(strings.TrimSpace(line[pos+1:]), `"`)
+		}
+	}
+	return false
+}
+
+func hasInvalidEntries(po *GettextPO) bool {
+	// Unlike entryKey, gettext distinguishes absent and empty contexts
+	// and uses the singular msgid alone within a context.
+	type identity struct {
+		context, id string
+		hasContext  bool
+	}
+	seen := make(map[identity]bool)
+	forms := pluralCount(po.GetMeta("Plural-Forms"))
+	for _, entry := range po.Entries {
+		key := identity{id: entry.MsgID}
+		if entry.MsgCtxt != nil {
+			key.context, key.hasContext = *entry.MsgCtxt, true
+		}
+		if seen[key] || (forms > 0 && entry.MsgIDPlural != "" && len(entry.MsgStr) != forms) {
+			return true
+		}
+		seen[key] = true
+	}
+	return false
+}
+
+func pluralCount(header string) int {
+	for _, clause := range strings.Split(header, ";") {
+		parts := strings.SplitN(clause, "=", 2)
+		if len(parts) == 2 && strings.TrimSpace(parts[0]) == "nplurals" {
+			if count, err := strconv.Atoi(strings.TrimSpace(parts[1])); err == nil {
+				return count
+			}
+		}
+	}
+	return 0
 }
