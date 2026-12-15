@@ -398,7 +398,7 @@ func CmdCheckPo(args ...string) bool {
 			ret = false
 		}
 		if flag.Core() {
-			if !CheckCorePoFile(item.locale, item.poFile) {
+			if CheckCorePoFile(item.locale, item.poFile) != CheckPassed {
 				ret = false
 			}
 		}
