@@ -486,23 +486,8 @@ func checkCommits(commits ...string) bool {
 
 	// We can disable this check using "--pot-file=no".
 	poFiles := []string{}
-	potAction := DefaultPotActionUndefined
 	for file := range poMaps {
 		poFiles = append(poFiles, file)
-		if potAction == DefaultPotActionUndefined {
-			projectName := getProjectNameFromPoFile(file, tipCommit)
-			if projectName == "" {
-				continue
-			}
-			cfg := GetProjectPotConfig(projectName, file)
-			potAction = cfg.GetEffectiveAction()
-		}
 	}
-	if len(poFiles) > 0 && potAction != DefaultPotActionNo {
-		if ok := CheckUnfinishedPoFiles(tipCommit, poFiles); !ok {
-			return false
-		}
-	}
-
-	return fail == 0
+	return CheckUnfinishedPoFiles(tipCommit, poFiles) == CheckPassed && fail == 0
 }

@@ -1,9 +1,69 @@
 package util
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/viper"
 )
+
+func TestPotCheckResults(t *testing.T) {
+	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
+	saved := *cfg
+	defer func() { *cfg = saved }()
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+
+	dir := t.TempDir()
+	pot := filepath.Join(dir, "required.pot")
+	po := filepath.Join(dir, "fr.po")
+	absent := filepath.Join(dir, "missing.po")
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want CheckResult, files ...string) {
+		t.Helper()
+		if got := CheckUnfinishedPoFiles("HEAD", files); got != want {
+			t.Fatalf("%v: got %v, want %v", files, got, want)
+		}
+	}
+	const a = "msgid \"A\"\nmsgstr \"a\"\n\n"
+	const b = "msgid \"B\"\nmsgstr \"b\"\n\n"
+	write(po, potCheckPOHeader(a))
+	cfg.SetActualPotFile("")
+	viper.Set("pot-file", "no")
+	check(CheckPassed, absent)
+	viper.Set("pot-file", "use_if_exist")
+	check(CheckPassed, po)
+	viper.Set("pot-file", pot)
+	check(CheckError, po)
+	write(pot, "{invalid")
+	check(CheckError, po)
+	for _, tail := range []string{"not-a-declaration\n", `msgid "B"`, `msgid "unfinished`} {
+		write(pot, potCheckPOHeader(a+tail))
+		check(CheckError, po)
+	}
+	write(pot, potCheckPOHeader(a))
+	check(CheckPassed, po)
+	write(pot, potCheckPOHeader("msgid \"A\" \"\"\nmsgstr \"\"\n"))
+	check(CheckPassed, po)
+	write(pot, potCheckPOHeader(a+b))
+	check(CheckFailed, po)
+	check(CheckError, po, absent)
+	check(CheckError, absent, po)
+	write(po, potCheckPOHeader(b+a))
+	check(CheckFailed, po)
+	write(po, potCheckPOHeader(a+b))
+	check(CheckPassed, po)
+}
 
 func mustParsePOJSON(t *testing.T, content string) *GettextJSON {
 	t.Helper()

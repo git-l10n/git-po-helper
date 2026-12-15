@@ -1,11 +1,13 @@
 package util
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/git-l10n/git-po-helper/flag"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -17,20 +19,20 @@ var (
 // entry order consistency against the POT template.
 // When commit is "HEAD" or empty, uses the file from disk; otherwise checkouts
 // the file from the given commit. projectName is from Project-Id-Version meta.
-func CheckWithPotFile(commit, projectName, poFile string) bool {
+func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 	cfg := GetProjectPotConfig(projectName, poFile)
 	action := cfg.GetEffectiveAction()
 	if action == DefaultPotActionNo {
-		return true
+		return CheckPassed
 	}
 	poTemplate, err := cfg.AcquirePotFile(projectName, poFile)
 	if err != nil {
 		log.Error(err)
-		return false
+		return CheckError
 	}
 	if poTemplate == "" {
 		log.Warnf("no pot file found for project %s and po file %s", projectName, poFile)
-		return true
+		return CheckPassed
 	}
 
 	prompt := ""
@@ -49,7 +51,7 @@ func CheckWithPotFile(commit, projectName, poFile string) bool {
 				fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit)),
 				fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %s",
 					AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err))
-			return false
+			return CheckError
 		}
 		fileToCheck = path
 		prompt = fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit))
@@ -60,7 +62,7 @@ func CheckWithPotFile(commit, projectName, poFile string) bool {
 	potJ, poJ, loadMsgs, loadOK := loadPotAndPoJSON(poTemplate, fileToCheck)
 	if !loadOK {
 		ReportSection("Incomplete translations found", false, log.WarnLevel, prompt, loadMsgs...)
-		return false
+		return CheckError
 	}
 
 	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, projectName, poFile)
@@ -68,44 +70,52 @@ func CheckWithPotFile(commit, projectName, poFile string) bool {
 
 	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ)
 	ReportSection("Entry order mismatch", orderOK, log.WarnLevel, prompt, orderMsgs...)
-	return unfinishedOK && orderOK
+	if !unfinishedOK || !orderOK {
+		return CheckFailed
+	}
+	return CheckPassed
 }
 
-func CheckUnfinishedPoFiles(commit string, poFiles []string) bool {
-	ok := true
-	projectName := ""
-	if len(poFiles) > 0 {
-		projectName = getProjectNameFromPoFile(poFiles[0], commit)
+// CheckUnfinishedPoFiles resolves the template independently for each project.
+func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
+	switch strings.ToLower(flag.GetPotFileRaw()) {
+	case "no", "false":
+		return CheckPassed
 	}
+	result := CheckPassed
 	for _, poFile := range poFiles {
-		if !CheckWithPotFile(commit, projectName, poFile) {
-			ok = false
+		projectName, err := getProjectNameFromPoFile(poFile, commit)
+		if err != nil {
+			log.Errorf("cannot read project from %s: %v", poFile, err)
+			result = CheckError
+			continue
 		}
+		result = result.Merge(CheckWithPotFile(commit, projectName, poFile))
 	}
-	return ok
+	return result
 }
 
 // getProjectNameFromPoFile reads Project-Id-Version from a PO file.
-func getProjectNameFromPoFile(poFile, commit string) string {
+func getProjectNameFromPoFile(poFile, commit string) (string, error) {
 	fileToRead := poFile
 	if commit != "" && commit != "HEAD" {
 		tmpFile := FileRevision{Revision: commit, File: poFile}
 		defer tmpFile.Cleanup()
 		path, err := tmpFile.GetFile()
-		if err != nil || path == "" {
-			return ""
+		if err != nil {
+			return "", err
 		}
 		fileToRead = path
 	}
 	data, err := os.ReadFile(fileToRead)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	po, err := ParsePoEntries(data)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return po.GetProject()
+	return po.GetProject(), nil
 }
 
 const maxMsgidSampleLen = 30
@@ -121,6 +131,45 @@ func truncateMsgid(msgid string, maxLen int) string {
 	return s[:maxLen] + "..."
 }
 
+// A partial parse would make translations look obsolete or hide missing entries.
+func loadRequiredTemplate(data []byte, path string) (*GettextJSON, error) {
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+		return ParseGettextJSONBytesForCompare(data, path)
+	}
+	// The strict parser expects one quoted string per declaration line.
+	// Join adjacent gettext literals without touching escaped quotes.
+	lines := strings.Split(string(data), "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") || !hasAdjacentStrings(line) {
+			continue
+		}
+		var joined strings.Builder
+		start := 0
+	scan:
+		for pos := strings.IndexByte(line, '"') + 1; pos < len(line); pos++ {
+			switch line[pos] {
+			case '\\':
+				pos++
+			case '"':
+				rest := strings.TrimLeft(line[pos+1:], " \t")
+				if !strings.HasPrefix(rest, `"`) {
+					break scan
+				}
+				joined.WriteString(line[start:pos])
+				pos = len(line) - len(rest)
+				start = pos + 1
+			}
+		}
+		joined.WriteString(line[start:])
+		lines[i] = joined.String()
+	}
+	po, err := parsePoEntries([]byte(strings.Join(lines, "\n")), true)
+	if err != nil {
+		return nil, fmt.Errorf("parse POT %s: %w", path, err)
+	}
+	return GettextJSONFromGettextPO(po), nil
+}
+
 // loadPotAndPoJSON reads and parses POT and PO files once for shared checks.
 func loadPotAndPoJSON(poTemplate, fileToCheck string) (potJ, poJ *GettextJSON, msgs []string, ok bool) {
 	potData, err := os.ReadFile(poTemplate)
@@ -132,9 +181,12 @@ func loadPotAndPoJSON(poTemplate, fileToCheck string) (potJ, poJ *GettextJSON, m
 		return nil, nil, []string{fmt.Sprintf("failed to read PO file: %v", err)}, false
 	}
 
-	potJ, err = LoadFileToGettextJSON(potData, poTemplate)
+	potJ, err = loadRequiredTemplate(potData, poTemplate)
 	if err != nil {
 		return nil, nil, []string{fmt.Sprintf("failed to parse POT file: %v", err)}, false
+	}
+	if len(potJ.Entries) == 0 && potJ.HeaderMeta == "" {
+		return nil, nil, []string{fmt.Sprintf("no catalog data in POT file: %s", poTemplate)}, false
 	}
 	poJ, err = LoadFileToGettextJSON(poData, fileToCheck)
 	if err != nil {

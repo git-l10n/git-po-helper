@@ -322,7 +322,7 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 	}
 
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).
-	if compareWithPot && !CheckWithPotFile("HEAD", projectName, poFile) {
+	if compareWithPot && CheckWithPotFile("HEAD", projectName, poFile) != CheckPassed {
 		ret = false
 	}
 
