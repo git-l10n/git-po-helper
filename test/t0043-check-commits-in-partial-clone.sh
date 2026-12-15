@@ -95,6 +95,35 @@ cat >expect <<-\EOF
 INFO: checking commits: 1 passed.
 EOF
 
+test_expect_success "batch fetch failure permits lazy recovery but not an unreadable PO" '
+	git clone --mirror --filter=blob:none --no-local bare.git retry.git &&
+	(
+		cd retry.git &&
+		mkdir bin &&
+		write_script bin/git <<-\EOF &&
+		case "$1:$2:$3" in
+		-c:fetch.negotiationAlgorithm=noop:fetch)
+			exit 1 ;;
+		cat-file:-e:*:po/zh_CN.po)
+			test "$BLOCK_PO" = yes && exit 1 ;;
+		esac
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/bin:$PATH" &&
+		export REAL_GIT PATH &&
+		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		test_expect_code 2 env BLOCK_PO=yes "$helper" check-commits $POT_NO \
+			--no-check-filter --report-typos=warn v1..v2 >out 2>&1 &&
+		test_grep "fail to fetch missing blob in batch" out &&
+		test_grep "fail to checkout" out &&
+		test_expect_code 0 "$helper" check-commits $POT_NO \
+			--no-check-filter --report-typos=warn v1..v2 >out 2>&1 &&
+		test_grep "fail to fetch missing blob in batch" out &&
+		test_grep "checking commits: 1 passed" out
+	)
+'
+
 test_expect_success "check-commits show typos" '
 	git -C partial-clone.git $HELPER \
 		check-commits $POT_NO --no-check-filter v1..v2 >out 2>&1 &&

@@ -881,7 +881,7 @@ test_expect_success "first TEAMS file requires a valid Leader for every team" '
 		git add po/TEAMS &&
 		git commit -s -m "l10n: add teams"
 	) &&
-	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_expect_code 1 git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
 	test_grep "po/TEAMS: new team \"zz (New)\" needs a valid Leader" out &&
 	test_grep "po/TEAMS: new team \"yy (Invalid)\" needs a valid Leader" out &&
 	test_grep "inactive and will not receive notification emails" out
@@ -896,7 +896,7 @@ test_expect_success "new team cannot repeat its Leader email in Members" '
 		printf "Members:\tTranslator <other@example.com>\n\t\tAlias <OWNER AT EXAMPLE.COM>\n" >>po/TEAMS &&
 		git commit -as -m "l10n: add another team"
 	) &&
-	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_expect_code 1 git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
 	test_grep "po/TEAMS: new team \"xx (Duplicate)\" lists the Leader email" out &&
 	test_grep ! "zz (Renamed)" out
 '
@@ -913,6 +913,74 @@ test_expect_success "existing inactive team and new team with distinct members p
 		git commit -as -m "l10n: add a team member"
 	) &&
 	git -C team-workdir $HELPER check-commits $POT_NO initial-teams..HEAD
+'
+
+test_expect_success "signature evidence distinguishes bad signatures from missing keys" '
+	(
+		cd team-workdir &&
+		git cat-file commit HEAD >unsigned &&
+		sed "/^committer /a\\
+gpgsig fixture
+" unsigned >signed &&
+		signed_oid=$(git hash-object -t commit -w signed) &&
+		mkdir verify-bin &&
+		write_script verify-bin/git <<-\EOF &&
+		if test "$1" = verify-commit
+		then
+			test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
+			echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
+			test "$SIGNATURE" = VALIDSIG
+			exit $?
+		fi
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/verify-bin:$PATH" &&
+		export REAL_GIT signed_oid PATH &&
+		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		range="HEAD^..$signed_oid" &&
+		test_expect_code 1 env SIGNATURE=BADSIG "$helper" check-commits $POT_NO "$range" >out 2>&1 &&
+		test_grep "cannot verify gpg-sig" out &&
+		test_expect_code 2 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO "$range" >out 2>&1 &&
+		test_grep "cannot verify gpg-sig" out &&
+		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" &&
+		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range"
+	)
+'
+
+test_expect_success "unreadable TEAMS history overrides nested PO errors in either order" '
+	(
+		cd team-workdir &&
+		git switch -c mixed-results &&
+		printf "msgid \"missing translation\"\n" >po/en.po &&
+		git add po/en.po &&
+		git commit -s -m "l10n: add incomplete PO" &&
+		echo >>po/TEAMS &&
+		git commit -as -m "l10n: update teams" &&
+		mkdir history-bin &&
+		write_script history-bin/git <<-\EOF &&
+		if test "$1" = show && test "$2" = "$MISSING:po/TEAMS"
+		then
+			exit 1
+		fi
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/history-bin:$PATH" &&
+		export REAL_GIT PATH &&
+		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		for parent in HEAD^ HEAD~3
+		do
+			test_expect_code 2 env MISSING=$(git rev-parse "$parent") "$helper" check-commits \
+				--no-check-filter $POT_NO HEAD~3..HEAD >out 2>&1 &&
+			test_grep "fail to read po/TEAMS from first parent" out &&
+			test_grep "Syntax check with msgfmt" out || return 1
+		done &&
+		test_expect_code 1 "$helper" check-commits --no-check-filter $POT_NO HEAD~3..HEAD &&
+		test_expect_code 0 "$helper" check-commits $POT_NO HEAD^..HEAD &&
+		test_expect_code 0 "$helper" check-commits $POT_NO HEAD..HEAD &&
+		test_expect_code 2 "$helper" check-commits $POT_NO invalid-revision
+	)
 '
 
 test_expect_success "root commit with TEAMS requires a Leader" '
