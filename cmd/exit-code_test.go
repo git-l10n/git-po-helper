@@ -3,10 +3,44 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/git-l10n/git-po-helper/util"
 )
+
+func TestOfflineCommandErrors(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.po")
+	root := rootCmd.Command()
+	if !root.SilenceErrors || !root.SilenceUsage {
+		t.Fatal("Cobra must leave diagnostics and usage to main")
+	}
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		usage bool
+	}{
+		{"msg-cat", nil, true},
+		{"msg-cat", []string{missing}, false},
+		{"msg-select", nil, true},
+		{"msg-select", []string{missing}, false},
+		{"agent-run", []string{"unknown-action"}, true},
+		{"agent-test", []string{"unknown-action"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd, _, err := root.Find([]string{tc.name})
+			if err != nil || cmd == root || cmd.RunE == nil {
+				t.Fatalf("cannot resolve %s: %v", tc.name, err)
+			}
+			// Exercise the registered handler without starting an agent.
+			err = cmd.RunE(cmd, tc.args)
+			if ExitCode(err) != 2 || IsErrorWithUsage(err) != tc.usage ||
+				IsExitWithoutMessage(err) || err.Error() == "" {
+				t.Errorf("args %v: expected execution failure with usage=%t, got %v", tc.args, tc.usage, err)
+			}
+		})
+	}
+}
 
 func TestExitCode(t *testing.T) {
 	pass, fail, fault := util.CheckPassed, util.CheckFailed, util.CheckError
