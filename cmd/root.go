@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -64,14 +65,14 @@ func NewExitWithoutMessage() error {
 
 // IsExitWithoutMessage reports whether err is an exitWithoutMessageError.
 func IsExitWithoutMessage(err error) bool {
-	_, ok := err.(exitWithoutMessageError)
-	return ok
+	var silent exitWithoutMessageError
+	return errors.As(err, &silent)
 }
 
 // IsErrorWithUsage returns true if the error should display command usage.
 func IsErrorWithUsage(err error) bool {
-	_, ok := err.(errorWithUsage)
-	return ok
+	var usage errorWithUsage
+	return errors.As(err, &usage)
 }
 
 // Response wraps error for subcommand, and is returned from cmd package.
