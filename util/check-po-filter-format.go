@@ -1,6 +1,7 @@
 package util
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -62,6 +63,10 @@ func poFilterAttrRelPath(revision, file, contentPath string) (displayPath, relPa
 // checkPoFilterFormat checks the stored PO against the attribute from the same
 // Git snapshot. Commit callers supply the PO they have already parsed.
 func checkPoFilterFormat(fr *FileRevision, po *GettextPO) ([]string, CheckResult) {
+	return checkPoFilterSnapshot(fr, po, nil)
+}
+
+func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([]string, CheckResult) {
 	if !repository.Opened() {
 		return []string{"cannot check PO location format: not in a Git repository"}, CheckError
 	}
@@ -86,6 +91,10 @@ func checkPoFilterFormat(fr *FileRevision, po *GettextPO) ([]string, CheckResult
 		}
 		if data == nil {
 			return []string{fmt.Sprintf("No stage-0 index entry for %s. Stage the file or resolve the conflict before checking its location comments.", displayPath)}, CheckError
+		}
+		if malformed != nil && bytes.Equal(data, malformed) {
+			// The same syntax violation was already reported by msgfmt.
+			return nil, CheckPassed
 		}
 		po, err = parsePotEntries(data)
 		if err != nil {

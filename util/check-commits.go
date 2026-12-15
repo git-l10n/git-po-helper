@@ -167,7 +167,7 @@ func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	// Do not compare with POT template for tmpFile, because:
 	// 1. we only know path of tmpfile, not the real PO file, fail to build POT,
 	// 2. the temporary PO file is translated based on a history POT template.
-	if !CheckPoFileWithPrompt(locale, false, prompt, tmpFile) {
+	if CheckPoFileWithPrompt(locale, false, prompt, tmpFile) != CheckPassed {
 		// Error errs in CheckPoFileWithPrompt() have been output already,
 		// mark ok as false
 		ok = false

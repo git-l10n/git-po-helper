@@ -60,6 +60,8 @@ func TestCheckPoMetaNewlines(t *testing.T) {
 }
 
 func TestCheckPoFileWithPrompt_MetaNewlines(t *testing.T) {
+	viper.Set("check-po--no-check-filter", true)
+	defer viper.Set("check-po--no-check-filter", nil)
 	// Create a temp PO file with literal \n in header meta.
 	// In PO file: \\n -> decoded as backslash+n (abnormal).
 	tmpDir := t.TempDir()
@@ -69,8 +71,8 @@ func TestCheckPoFileWithPrompt_MetaNewlines(t *testing.T) {
 		t.Fatalf("write temp po: %v", err)
 	}
 
-	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
-	if ok {
+	result := CheckPoFileWithPrompt("zh_CN", false, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
+	if result != CheckFailed {
 		t.Error("CheckPoFileWithPrompt expected to fail for meta with literal \\n, got ok")
 	}
 }
@@ -234,11 +236,11 @@ msgstr "文件"
 		t.Fatalf("write temp po: %v", err)
 	}
 
-	viper.Set("check-po--report-file-locations", "none")
-	defer viper.Set("check-po--report-file-locations", "")
+	viper.Set("check-po--no-check-filter", true)
+	defer viper.Set("check-po--no-check-filter", nil)
 
-	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
-	if ok {
+	result := CheckPoFileWithPrompt("zh_CN", false, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
+	if result != CheckFailed {
 		t.Error("CheckPoFileWithPrompt expected to fail for msgctxt (Git min 0.14 < 0.15), got ok")
 	}
 }
@@ -260,11 +262,11 @@ msgstr "文件"
 		t.Fatalf("write temp po: %v", err)
 	}
 
-	viper.Set("check-po--report-file-locations", "none")
-	defer viper.Set("check-po--report-file-locations", "")
+	viper.Set("check-po--no-check-filter", true)
+	defer viper.Set("check-po--no-check-filter", nil)
 
-	ok := CheckPoFileWithPrompt("zh_CN", true, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
-	if !ok {
+	result := CheckPoFileWithPrompt("zh_CN", false, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
+	if result != CheckPassed {
 		t.Error("CheckPoFileWithPrompt expected ok when project has no MinGettextVersion (compatibility skipped), got !ok")
 	}
 }
@@ -285,11 +287,11 @@ func TestCmdCheckPo_pathsUnderGitCeiling(t *testing.T) {
 	defer func() {
 		viper.Set("pot-file", "auto")
 		viper.Set("check--report-typos", "")
-		viper.Set("check-po--report-file-locations", "")
+		viper.Set("check-po--no-check-filter", nil)
 	}()
 	viper.Set("pot-file", potPath)
 	viper.Set("check--report-typos", "none")
-	viper.Set("check-po--report-file-locations", "none")
+	viper.Set("check-po--no-check-filter", true)
 
 	t.Run("from project root with po/zh_CN.po", func(t *testing.T) {
 		utiltest.Chdir(t, root)
@@ -318,4 +320,87 @@ func TestCmdCheckPo_pathsUnderGitCeiling(t *testing.T) {
 			t.Fatal("CmdCheckPo(.) failed from po/")
 		}
 	})
+}
+
+func TestSinglePoResults(t *testing.T) {
+	const skip, locations, typos = "check--no-check-filter", "check--report-file-locations", "check--report-typos"
+	for _, key := range []string{skip, locations, typos, "github-action-event"} {
+		defer viper.Set(key, viper.Get(key))
+	}
+	viper.Set("github-action-event", "")
+	setTestEnv(t, "GITHUB_EVENT_NAME", "")
+	const entry = "msgid \"git refs exists <ref>\"\nmsgstr \"git refs exist <ref>\"\n"
+	file := preparePoFilterTestRepo(t, potCheckPOHeader("#: main.c:42\n"+entry))
+	check := func(want CheckResult) {
+		t.Helper()
+		got := CheckPoFileWithPrompt("en", false, "", &FileRevision{File: file})
+		if got != want {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+	viper.Set(typos, "none")
+	for _, ci := range []string{"", "true"} {
+		setTestEnv(t, "GITHUB_ACTIONS", ci)
+		for _, mode := range []string{"", "error", "warn", "none"} {
+			want := CheckFailed
+			if mode == "warn" || mode == "none" {
+				want = CheckPassed
+			}
+			viper.Set(skip, false)
+			viper.Set(locations, mode)
+			check(want)
+			viper.Set(skip, true)
+			viper.Set(typos, mode)
+			if ci == "true" && mode == "" {
+				want = CheckPassed
+			}
+			check(want)
+			viper.Set(typos, "none")
+		}
+	}
+	bin := t.TempDir()
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setTestEnv(t, "REAL_GIT", realGit)
+	setTestEnv(t, "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const script = `#!/bin/sh
+if test "$3" = ls-files; then
+	touch queried
+	exit 1
+fi
+exec "$REAL_GIT" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	check(CheckPassed)
+	if _, err := os.Stat("queried"); !os.IsNotExist(err) {
+		t.Fatal("skip queried index")
+	}
+	viper.Set(skip, false)
+	for _, mode := range []string{"error", "warn", "none"} {
+		viper.Set(locations, mode)
+		check(CheckError)
+	}
+	if err := os.WriteFile(file, []byte(potCheckPOHeader("msgid \"unfinished\"\n")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	check(CheckError)
+	viper.Set(skip, true)
+	check(CheckFailed)
+	viper.Set(skip, false)
+	if err := os.Remove(filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	check(CheckFailed)
+	if err := exec.Command(realGit, "add", "--", file).Run(); err != nil {
+		t.Fatal(err)
+	}
+	check(CheckFailed)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	check(CheckError)
 }
