@@ -295,28 +295,28 @@ func TestCmdCheckPo_pathsUnderGitCeiling(t *testing.T) {
 
 	t.Run("from project root with po/zh_CN.po", func(t *testing.T) {
 		utiltest.Chdir(t, root)
-		if !CmdCheckPo("po/zh_CN.po") {
+		if CmdCheckPo("po/zh_CN.po") != CheckPassed {
 			t.Fatal("CmdCheckPo(po/zh_CN.po) failed from project root")
 		}
 	})
 
 	t.Run("from project root with po directory", func(t *testing.T) {
 		utiltest.Chdir(t, root)
-		if !CmdCheckPo("po") {
+		if CmdCheckPo("po") != CheckPassed {
 			t.Fatal("CmdCheckPo(po) failed from project root")
 		}
 	})
 
 	t.Run("from po with zh_CN.po", func(t *testing.T) {
 		utiltest.Chdir(t, filepath.Join(root, "po"))
-		if !CmdCheckPo("zh_CN.po") {
+		if CmdCheckPo("zh_CN.po") != CheckPassed {
 			t.Fatal("CmdCheckPo(zh_CN.po) failed from po/")
 		}
 	})
 
 	t.Run("from po with current directory", func(t *testing.T) {
 		utiltest.Chdir(t, filepath.Join(root, "po"))
-		if !CmdCheckPo(".") {
+		if CmdCheckPo(".") != CheckPassed {
 			t.Fatal("CmdCheckPo(.) failed from po/")
 		}
 	})

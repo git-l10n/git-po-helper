@@ -46,10 +46,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 }
 
 func (v checkPoCommand) Execute(args []string) error {
-	if !util.CmdCheckPo(args...) {
-		return NewStandardError("check-po command failed")
-	}
-	return nil
+	return checkResultError(util.CmdCheckPo(args...), NewStandardError("check-po command failed"))
 }
 
 var checkPoCmd = checkPoCommand{}

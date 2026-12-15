@@ -199,9 +199,9 @@ func checkPoNoObsoleteEntries(po *GettextPO) ([]string, bool) {
 
 // CheckPoFile checks syntax of "po/xx.po".
 // When compareWithPot is true, also checks incomplete translations against the POT template.
-func CheckPoFile(locale, poFile string, compareWithPot bool) bool {
+func CheckPoFile(locale, poFile string, compareWithPot bool) CheckResult {
 	fr := &FileRevision{File: poFile}
-	return CheckPoFileWithPrompt(locale, compareWithPot, "", fr) == CheckPassed
+	return CheckPoFileWithPrompt(locale, compareWithPot, "", fr)
 }
 
 // CheckPoFileWithPrompt checks syntax of "po/xx.po", and use specific prompt.
@@ -346,12 +346,12 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []string, filterR
 // Args must be non-empty. Each arg is either a directory (scan for *.po in it, no recursion)
 // or a file (.po or .pot). All found/listed .po files are checked; .pot files are checked
 // for CamelCase config variables when Project-Id-Version indicates Git.
-func CmdCheckPo(args ...string) bool {
-	ret := true
+func CmdCheckPo(args ...string) CheckResult {
+	result := CheckPassed
 
 	if len(args) == 0 {
 		log.Errorf("no arguments given; specify .po/.pot files or directories containing them")
-		return false
+		return CheckError
 	}
 
 	type checkItem struct{ locale, poFile string }
@@ -362,14 +362,14 @@ func CmdCheckPo(args ...string) bool {
 		info, err := os.Stat(arg)
 		if err != nil {
 			log.Errorf("cannot access %q: %v", arg, err)
-			ret = false
+			result = CheckError
 			continue
 		}
 		if info.IsDir() {
 			entries, err := os.ReadDir(arg)
 			if err != nil {
 				log.Errorf("cannot read directory %q: %v", arg, err)
-				ret = false
+				result = CheckError
 				continue
 			}
 			for _, e := range entries {
@@ -393,7 +393,7 @@ func CmdCheckPo(args ...string) bool {
 		}
 		if ext != ".po" {
 			log.Errorf("not a .po or .pot file: %q", arg)
-			ret = false
+			result = CheckError
 			continue
 		}
 		poFile := arg
@@ -403,25 +403,22 @@ func CmdCheckPo(args ...string) bool {
 
 	if len(toCheck) == 0 && len(potFilesToCheck) == 0 {
 		log.Errorf("no .po or .pot files to check (specify .po/.pot files or directories containing them)")
-		return false
+		return CheckError
 	}
 
 	for _, item := range toCheck {
-		if !CheckPoFile(item.locale, item.poFile, true) {
-			ret = false
-		}
+		result = result.Merge(CheckPoFile(item.locale, item.poFile, true))
 		if flag.Core() {
-			if CheckCorePoFile(item.locale, item.poFile) != CheckPassed {
-				ret = false
-			}
+			result = result.Merge(CheckCorePoFile(item.locale, item.poFile))
 		}
 	}
 
 	for _, potFile := range potFilesToCheck {
-		if _, err := CheckGitPotFile(potFile); err != nil {
+		potResult, err := CheckGitPotFile(potFile)
+		if err != nil {
 			log.Errorf("%v", err)
-			ret = false
 		}
+		result = result.Merge(potResult)
 	}
-	return ret
+	return result
 }
