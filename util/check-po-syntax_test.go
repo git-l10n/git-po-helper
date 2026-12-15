@@ -75,6 +75,7 @@ msgstr ""
 		{"index gap", plural + "msgstr[2] \"many\"\n", CheckFailed},
 		{"swapped", "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[1] \"many\"\nmsgstr[0] \"one\"\n", CheckFailed},
 		{"adjacent", "msgid \"hello\" \" world\"\nmsgstr \"hi\"\n", CheckPassed},
+		{"trailing quote", "msgid \"hello\"\nmsgstr \"hi\"\"\n", CheckFailed},
 		{"plural", plural + "msgstr[1] \"many\"\n", CheckPassed},
 		{"contexts", singular + "msgctxt \"noun\"\n" + singular, CheckPassed},
 		{"obsolete", singular + "#~ msgid \"previous\"\n#~ msgstr \"old\"\n", CheckPassed},

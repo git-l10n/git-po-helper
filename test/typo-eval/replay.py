@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -75,12 +76,12 @@ def checked_sections(run, runner, catalog):
     output = run.stdout.decode("utf-8", "replace")
     lines = output.splitlines()
     # Frozen catalogs pass msgfmt and produce their own statistics line.
-    # A failed check-po returns os.Exit(-1) and its final command error.
+    # A completed check with findings returns 1 and its final command error.
+    stats = re.compile(rf"\s*INFO\s+\[{re.escape(Path(catalog).name)}\]\s+\d+ translated messages?\b")
     checked_catalog = ("ℹ️ Syntax check with msgfmt" in lines and
-                       any(line.lstrip().startswith("INFO") and
-                           f"[{Path(catalog).name}]" in line for line in lines))
+                       any(stats.match(line) for line in lines))
     failed = bool(lines and lines[-1] == "ERROR: check-po command failed")
-    if not checked_catalog or run.returncode != (255 if failed else 0):
+    if not checked_catalog or run.returncode != (1 if failed else 0):
         raise ValueError(f"{runner} did not complete check-po on {catalog} "
                          f"(exit {run.returncode}): {output[-500:]}")
     return classify(output)

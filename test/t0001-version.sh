@@ -14,10 +14,23 @@ test_expect_success "missing gettext fails checks but permits help and version f
 	env PATH="$PWD/git-only" $HELPER --version >version &&
 	grep "^git-po-helper version" version &&
 	cp "$TEST_DIRECTORY/fixtures/zh_CN_example.po" zh_CN.po &&
-	test_must_fail env PATH="$PWD/git-only" $HELPER check-po --no-check-filter --pot-file=no zh_CN.po 2>err &&
+	test_expect_code 2 env PATH="$PWD/git-only" $HELPER check-po --no-check-filter --pot-file=no zh_CN.po 2>err &&
 	echo "ERROR: gettext is not installed" >expected &&
 	test_cmp expected err &&
 	$HELPER check-po --no-check-filter --pot-file=no zh_CN.po
+'
+
+test_expect_success "invalid arguments and missing inputs return 2" '
+	test_expect_code 2 $HELPER --unknown-option 2>err &&
+	test_line_count = 1 err &&
+	test_expect_code 2 $HELPER msg-cat missing.po &&
+	test_expect_code 2 $HELPER msg-select missing.po &&
+	test_expect_code 2 $HELPER agent-run unknown-action &&
+	test_expect_code 2 $HELPER agent-test unknown-action &&
+	test_expect_code 2 $HELPER team --check &&
+	test_expect_code 2 $HELPER check-po missing.po &&
+	test_expect_code 2 $HELPER check-commits invalid-ref &&
+	test_expect_code 2 $HELPER compare missing.po zh_CN.po
 '
 
 test_expect_success "git-po-helper version output test" '
@@ -47,7 +60,7 @@ test_expect_success "version --ge 0 succeeds and still prints version" '
 '
 
 test_expect_success "version --lt 0 fails: version+ERROR on stdout, empty stderr" '
-	test_must_fail $HELPER version --lt 0 >out 2>err &&
+	test_expect_code 1 $HELPER version --lt 0 >out 2>err &&
 	test_must_be_empty err &&
 	grep -q "^git-po-helper version " out &&
 	grep -q "^ERROR: version .* does not satisfy --lt 0$" out
@@ -75,18 +88,18 @@ test_expect_success "version --eq wrong major fails" '
 	major=$(sed -n "s/^\([0-9][0-9]*\)\..*/\1/p" ver) &&
 	test -n "$major" &&
 	wrong=$((major + 999)) &&
-	test_must_fail $HELPER version --eq "$wrong" >out 2>err &&
+	test_expect_code 1 $HELPER version --eq "$wrong" >out 2>err &&
 	test_must_be_empty err &&
 	grep -q "^ERROR: version .* does not satisfy --eq ${wrong}$" out
 '
 
 test_expect_success "version --ge and --lt are mutually exclusive" '
-	test_must_fail $HELPER version --ge 0 --lt 1 2>err &&
+	test_expect_code 2 $HELPER version --ge 0 --lt 1 2>err &&
 	grep -q "mutually exclusive" err
 '
 
 test_expect_success "version --ge with invalid constraint" '
-	test_must_fail $HELPER version --ge 0.8.x >out 2>err &&
+	test_expect_code 2 $HELPER version --ge 0.8.x >out 2>err &&
 	grep -q "^git-po-helper version " out &&
 	grep -q "ERROR:" err
 '

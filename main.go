@@ -25,6 +25,6 @@ func main() {
 				fmt.Fprint(errOut, resp.Cmd.UsageString())
 			}
 		}
-		os.Exit(-1)
+		os.Exit(cmd.ExitCode(resp.Err))
 	}
 }

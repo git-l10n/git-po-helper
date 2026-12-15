@@ -61,7 +61,7 @@ def replay_controls(binary, snapshot, output, env):
             (directory / "check.log").write_bytes(run.stdout)
             pattern = checked_sections(run, name, po)["pattern"]
             messages, verified = diagnostic_messages({"msgid": source, "msgstr": [translation]}, pattern)
-            if not verified or messages not in ([], [diagnostic]) or run.returncode != (255 if messages else 0):
+            if not verified or messages not in ([], [diagnostic]) or run.returncode != (1 if messages else 0):
                 raise ValueError(f"{name}: unexpected check output, see {directory}")
             outcomes[name] = {"exit": run.returncode, "findings": messages,
                               "outcome": ("TP" if messages else "FN") if variant == "error"

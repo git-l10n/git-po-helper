@@ -57,8 +57,7 @@ type exitWithoutMessageError struct{}
 
 func (e exitWithoutMessageError) Error() string { return "" }
 
-// NewExitWithoutMessage returns an error that exits with status -1 and no
-// further message from main.
+// NewExitWithoutMessage suppresses an additional error message from main.
 func NewExitWithoutMessage() error {
 	return exitWithoutMessageError{}
 }

@@ -288,7 +288,7 @@ test_expect_success "update fails when msgfmt rejects a format string" '
 	msgstr ""
 	EOF
 	sed "\$s/.*/msgstr \"value: %d\"/" workdir/po/format.pot >workdir/po/en.po &&
-	test_must_fail git -C workdir $HELPER update --pot-file=po/format.pot po/en.po >out 2>&1 &&
+	test_expect_code 2 git -C workdir $HELPER update --pot-file=po/format.pot po/en.po >out 2>&1 &&
 	grep "format specifications in .msgid. and .msgstr. for argument 1 are not the same" out &&
 	grep "update command failed" out
 '

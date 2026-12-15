@@ -200,7 +200,7 @@ test_expect_success "compare --assert-no-changes: pass when no changes" '
 '
 
 test_expect_success "compare --assert-no-changes: fail when there are changes" '
-	test_must_fail $HELPER compare --assert-no-changes old.po new.po >out 2>&1 &&
+	test_expect_code 1 $HELPER compare --assert-no-changes old.po new.po >out 2>&1 &&
 	grep -q "assert-no-changes failed" out &&
 	grep -q "msgid \"Hello\"" out &&
 	grep -q "msgid \"New entry\"" out
@@ -211,7 +211,7 @@ test_expect_success "compare --assert-changes: pass when there are changes" '
 '
 
 test_expect_success "compare --assert-changes: fail when no changes" '
-	test_must_fail $HELPER compare --assert-changes new.po new.po 2>stderr &&
+	test_expect_code 1 $HELPER compare --assert-changes new.po new.po 2>stderr &&
 	grep -q "assert-changes failed" stderr
 '
 

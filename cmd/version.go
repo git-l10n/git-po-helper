@@ -42,7 +42,7 @@ git describe extras (commit distance, g<oid>, dirty) are ignored.
 - --lt/--le/--gt/--ge pad the shorter side with zeros (0.8.4 satisfies --gt 0.8).
 
 If the condition is not satisfied, the version is still printed on stdout,
-an ERROR line is also printed on stdout, and the process exits with status -1.
+an ERROR line is also printed on stdout, and the process exits with status 1.
 
 At most one of --lt, --le, --gt, --ge, --eq may be given.`,
 		RunE: func(cmd *cobra.Command, args []string) error {

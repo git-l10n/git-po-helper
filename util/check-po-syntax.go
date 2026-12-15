@@ -91,13 +91,9 @@ func hasPoViolation(data []byte) bool {
 			}
 			nextIndex++
 		}
-		// gettext accepts adjacent strings on a line. The strict parser
-		// accepts just one, so its rejection is not evidence here.
-		if !strings.HasPrefix(line, "#") && hasAdjacentStrings(line) {
-			return false
-		}
 	}
-	po, err := parsePoEntries([]byte(strings.Join(lines, "\n")), true)
+	// Normalize adjacent literals before checking for unterminated strings.
+	po, err := parsePotEntries([]byte(strings.Join(lines, "\n")))
 	return err != nil || hasInvalidEntries(po)
 }
 

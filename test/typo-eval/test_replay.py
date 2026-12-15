@@ -14,13 +14,19 @@ class ReplayTests(unittest.TestCase):
         def completed(code, output):
             return subprocess.CompletedProcess([], code, output.encode())
 
-        for code, output in [(0, ""), (-9, stats), (255, "ERROR: check-po command failed"),
-                             (1, "usage: probe"), (255, stats)]:
+        failure = "ERROR: check-po command failed\n"
+        failed = stats + failure
+        no_stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] unrelated\n"
+        for code, output in [(0, ""), (1, failure), (1, stats), (0, failed),
+                             (0, no_stats), (1, no_stats + failure),
+                             (-9, failed), (2, failed), (255, failed), (1, "usage: probe")]:
             with self.subTest(code=code, output=output):
                 with self.assertRaisesRegex(ValueError, "candidate .*reference/po/bg.po"):
                     replay.checked_sections(completed(code, output), "candidate", "reference/po/bg.po")
         self.assertEqual(replay.checked_sections(completed(0, stats), "candidate", "bg.po"),
                          replay.classify(stats))
+        self.assertEqual(replay.checked_sections(completed(1, failed), "candidate", "bg.po"),
+                         replay.classify(failed))
 
     def test_coverage(self):
         template = [{"msgid": "same"}, {"msgid": "same", "msgctxt": ""},
@@ -43,7 +49,7 @@ class ReplayTests(unittest.TestCase):
                                "echo '    INFO [bg.po] 1 translated message.'\n"
                                "echo 'msgid/msgstr pattern check'\n"
                                "echo '    mismatched patterns: --force' >&2\n"
-                               "echo 'ERROR: check-po command failed' >&2\nexit 255\n")
+                               "echo 'ERROR: check-po command failed' >&2\nexit 1\n")
             program.chmod(0o755)
             reports = []
             with patch("replay.verify", return_value={"files": ["reference/po/bg.po"]}), \
@@ -53,7 +59,7 @@ class ReplayTests(unittest.TestCase):
                     report = json.loads((root / name / "report.json").read_text())
                     for label, run in report["catalogs"]["reference/po/bg.po"]["runs"].items():
                         run.pop("seconds")
-                        self.assertEqual(run["exit_code"], 255)
+                        self.assertEqual(run["exit_code"], 1)
                         self.assertEqual(run["sections"]["pattern"][-1], "    mismatched patterns: --force")
                         self.assertIn("ERROR: check-po command failed", run["sections"]["other"])
                         self.assertTrue((root / name / label / "reference/po/bg.po.log").is_file())
