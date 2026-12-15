@@ -117,9 +117,8 @@ func checkCommitNotL10nChanges(commit string, notL10nChanges, l10nChanges []stri
 }
 
 // checkCommitL10nFile checks one path under po/ (TEAMS or *.po) at the given commit.
-// ok is false when PO checks fail; errs holds checkout or TEAMS parse errors.
-func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
-	ok = true
+// PO diagnostics are printed by the checker; return checkout and TEAMS messages.
+func checkCommitL10nFile(commit, fileName string) (CheckResult, []string) {
 	tmpFile := &FileRevision{
 		Revision: commit,
 		File:     fileName,
@@ -127,27 +126,12 @@ func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	defer tmpFile.Cleanup()
 	filePath, err := tmpFile.GetFile()
 	if err != nil || filePath == "" {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %s",
-				AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err))
-		return ok, errs
+		return CheckError, []string{fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %v",
+			AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err)}
 	}
 
 	if fileName == "po/TEAMS" {
-		teams, teamErrors, readErr := parseTeams(filePath, true)
-		if readErr != nil {
-			teamErrors = append(teamErrors, readErr)
-		}
-		existingLanguages, err := previousTeamLanguages(commit, fileName)
-		if err != nil {
-			teamErrors = append(teamErrors, fmt.Errorf("fail to read %s from first parent: %w", fileName, err))
-		} else {
-			teamErrors = append(teamErrors, checkNewTeams(teams, existingLanguages)...)
-		}
-		for _, err := range teamErrors {
-			errs = append(errs, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
-		}
-		return ok, errs
+		return checkCommitTeams(commit, fileName, filePath)
 	}
 	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	prompt := fmt.Sprintf("[%s@%s]",
@@ -156,12 +140,31 @@ func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	// Do not compare with POT template for tmpFile, because:
 	// 1. we only know path of tmpfile, not the real PO file, fail to build POT,
 	// 2. the temporary PO file is translated based on a history POT template.
-	if CheckPoFileWithPrompt(locale, false, prompt, tmpFile) != CheckPassed {
-		// Error errs in CheckPoFileWithPrompt() have been output already,
-		// mark ok as false
-		ok = false
+	return CheckPoFileWithPrompt(locale, false, prompt, tmpFile), nil
+}
+
+func checkCommitTeams(commit, fileName, filePath string) (CheckResult, []string) {
+	teams, findings, readErr := parseTeams(filePath, true)
+	existing, parentErr := previousTeamLanguages(commit, fileName)
+	if readErr != nil {
+		findings = append(findings, readErr)
 	}
-	return ok, errs
+	if parentErr != nil {
+		findings = append(findings, fmt.Errorf("fail to read %s from first parent: %w", fileName, parentErr))
+	} else if readErr == nil {
+		findings = append(findings, checkNewTeams(teams, existing)...)
+	}
+	if len(findings) == 0 {
+		return CheckPassed, nil
+	}
+	var messages []string
+	for _, err := range findings {
+		messages = append(messages, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
+	}
+	if readErr != nil || parentErr != nil {
+		return CheckError, messages
+	}
+	return CheckFailed, messages
 }
 
 // scanRevisions closes the reader on scan failure before waiting, so a
@@ -416,20 +419,18 @@ func checkCommits(commits ...string) bool {
 				errs  []string
 				warns []string
 			)
-			ok = true
-			brk = false
 			defer func() {
 				const title = "Changes outside po/"
 				if len(warns) > 0 {
 					ReportSection(title, true, log.WarnLevel, "", warns...)
 				}
 				if len(errs) > 0 {
-					ok = false
 					ReportSection(title, false, log.InfoLevel, "", errs...)
 				}
 			}()
 
 			nErrs, nWarns, nBrk := checkCommitNotL10nChanges(commit, notL10nChanges, l10nChanges)
+			ok = len(nErrs) == 0
 			errs = append(errs, nErrs...)
 			warns = append(warns, nWarns...)
 			brk = nBrk
@@ -437,9 +438,9 @@ func checkCommits(commits ...string) bool {
 				return ok, brk
 			}
 			for _, fileName := range l10nChanges {
-				fileOk, fe := checkCommitL10nFile(commit, fileName)
+				result, fe := checkCommitL10nFile(commit, fileName)
 				errs = append(errs, fe...)
-				if !fileOk {
+				if result != CheckPassed {
 					ok = false
 				}
 			}

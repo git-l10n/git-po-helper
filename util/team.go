@@ -221,8 +221,14 @@ func previousTeamLanguages(commit, path string) (map[string]bool, error) {
 		return nil, err
 	}
 	headers := strings.SplitN(string(rawCommit), "\n", 3)
-	if len(headers) < 2 || !strings.HasPrefix(headers[1], "parent ") {
+	if len(headers) < 2 || !strings.HasPrefix(headers[0], "tree ") {
+		return nil, fmt.Errorf("invalid commit headers for %s", commit)
+	}
+	if strings.HasPrefix(headers[1], "author ") {
 		return languages, nil
+	}
+	if !strings.HasPrefix(headers[1], "parent ") || strings.TrimSpace(headers[1]) == "parent" {
+		return nil, fmt.Errorf("cannot determine first parent of %s", commit)
 	}
 	parent := &FileRevision{Revision: strings.TrimPrefix(headers[1], "parent "), File: path}
 	defer parent.Cleanup()
@@ -230,7 +236,7 @@ func previousTeamLanguages(commit, path string) (map[string]bool, error) {
 	if errors.Is(err, ErrFileNotInRevision) {
 		// The blob lookup can also fail when a tracked blob is unavailable.
 		// Check the tree before treating this as the first version of TEAMS.
-		out, treeErr := exec.Command("git", "ls-tree", parent.Revision, "--", parent.File).Output()
+		out, treeErr := exec.Command("git", "ls-tree", "--full-tree", parent.Revision, "--", parent.File).Output()
 		if treeErr != nil {
 			return nil, treeErr
 		}
