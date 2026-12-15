@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/git-l10n/git-po-helper/util"
 	"github.com/git-l10n/git-po-helper/version"
 	"github.com/spf13/cobra"
 )
@@ -70,7 +71,9 @@ func (v versionCommand) Execute(args []string) error {
 	}
 
 	// Version is always printed on stdout.
-	fmt.Printf("git-po-helper version %s\n", version.Version)
+	if _, err := fmt.Printf("git-po-helper version %s\n", version.Version); err != nil {
+		return err
+	}
 
 	if op == "" {
 		return nil
@@ -84,11 +87,12 @@ func (v versionCommand) Execute(args []string) error {
 		return nil
 	}
 
-	// Mismatch: error message on stdout (as requested); exit -1 without
-	// main.go also printing to stderr.
-	fmt.Fprintf(os.Stdout, "ERROR: version %s does not satisfy --%s %s\n",
-		version.Version, op, constraint)
-	return NewExitWithoutMessage()
+	// A mismatch is reported only on stdout.
+	if _, err := fmt.Fprintf(os.Stdout, "ERROR: version %s does not satisfy --%s %s\n",
+		version.Version, op, constraint); err != nil {
+		return err
+	}
+	return checkResultError(util.CheckFailed, nil)
 }
 
 func (v versionCommand) resolveOp() (version.Op, string, error) {

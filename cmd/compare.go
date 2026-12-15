@@ -223,13 +223,15 @@ func (v compareCommand) executeNew(oldCommit, oldFile, newCommit, newFile string
 		}
 		hasChanges := len(data) > 0
 		if hasChanges && printStdout {
-			os.Stdout.Write(data)
+			if _, err := os.Stdout.Write(data); err != nil {
+				return err
+			}
 		}
 		if v.O.AssertNoChanges && hasChanges {
-			return NewStandardErrorF("assert-no-changes failed: found new or changed entries")
+			return checkResultError(util.CheckFailed, NewStandardError("assert-no-changes failed: found new or changed entries"))
 		}
 		if v.O.AssertChanges && !hasChanges {
-			return NewStandardErrorF("assert-changes failed: no new or changed entries")
+			return checkResultError(util.CheckFailed, NewStandardError("assert-changes failed: no new or changed entries"))
 		}
 	}
 	return nil
@@ -261,11 +263,11 @@ func (v compareCommand) executeStat(oldCommit, oldFile, newCommit, newFile strin
 		diffStat += fmt.Sprintf("%d removed", stat.Deleted)
 	}
 	if diffStat != "" {
-		fmt.Println(diffStat)
+		_, err = fmt.Println(diffStat)
 	} else {
-		fmt.Fprintln(os.Stderr, "Nothing changed.")
+		_, err = fmt.Fprintln(os.Stderr, "Nothing changed.")
 	}
-	return nil
+	return err
 }
 
 var compareCmd = compareCommand{}
