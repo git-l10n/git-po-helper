@@ -242,7 +242,8 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 	}
 
 	// Run msgfmt to check syntax of a .po file
-	errs, ok = checkPoWithMsgfmt(poFile)
+	errs, syntax := checkPoWithMsgfmt(poFile)
+	ok = syntax == CheckPassed
 	ReportSection("Syntax check with msgfmt", ok, log.InfoLevel, prompt, errs...)
 	ret = ret && ok
 	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {

@@ -87,7 +87,8 @@ func CheckCorePoFile(locale, poFile string) bool {
 	}
 
 	// Run msgfmt to check syntax of a .po file
-	msgs, ret := checkPoWithMsgfmt(tmpPoFile)
+	msgs, syntax := checkPoWithMsgfmt(tmpPoFile)
+	ret := syntax == CheckPassed
 	for _, msg := range msgs {
 		if !ret {
 			errs = append(errs, msg)

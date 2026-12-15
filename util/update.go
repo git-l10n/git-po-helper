@@ -119,7 +119,8 @@ func CmdUpdate(fileName string) bool {
 		return false
 	}
 
-	msgs, ok := checkPoWithMsgfmt(poFile)
+	msgs, syntax := checkPoWithMsgfmt(poFile)
+	ok = syntax == CheckPassed
 	ReportSection("Syntax check with msgfmt", ok, log.InfoLevel, fmt.Sprintf("[%s.po]", locale), msgs...)
 	return ok
 }

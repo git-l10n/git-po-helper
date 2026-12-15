@@ -7,18 +7,14 @@ import (
 	"os/exec"
 )
 
-func checkPoWithMsgfmt(poFile string) ([]string, bool) {
-	var errs []string
-
+func checkPoWithMsgfmt(poFile string) ([]string, CheckResult) {
 	if !Exist(poFile) {
-		errs = append(errs, fmt.Sprintf(`fail to check "%s", does not exist`, poFile))
-		return errs, false
+		return []string{fmt.Sprintf(`fail to check "%s", does not exist`, poFile)}, CheckError
 	}
 
 	msgfmt, err := exec.LookPath("msgfmt")
 	if err != nil {
-		errs = append(errs, "no gettext programs found")
-		return errs, false
+		return []string{"no gettext programs found"}, CheckError
 	}
 
 	cmd := exec.Command(msgfmt,
@@ -27,13 +23,16 @@ func checkPoWithMsgfmt(poFile string) ([]string, bool) {
 		"--check",
 		"--statistics",
 		poFile)
+	return runMsgfmt(cmd)
+}
+
+func runMsgfmt(cmd *exec.Cmd) ([]string, CheckResult) {
 	stderr, err := cmd.StderrPipe()
 	if err == nil {
 		err = cmd.Start()
 	}
 	if err != nil {
-		errs = append(errs, err.Error())
-		return errs, false
+		return []string{err.Error()}, CheckError
 	}
 
 	var msgs []string
@@ -44,12 +43,16 @@ func checkPoWithMsgfmt(poFile string) ([]string, bool) {
 			msgs = append(msgs, line)
 		}
 	}
-	if err = cmd.Wait(); err != nil {
-		errs = append(errs, msgs...)
-		errs = append(errs, fmt.Sprintf("fail to check po: %s", err))
-		return errs, false
+	if err := scanner.Err(); err != nil {
+		// The child may still be blocked writing diagnostics to the pipe.
+		_ = stderr.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return append(msgs, fmt.Sprintf("fail to read msgfmt diagnostics: %s", err)), CheckError
 	}
-	errs = append(errs, msgs...)
-
-	return errs, true
+	if err := cmd.Wait(); err != nil {
+		// A nonzero exit alone does not prove a PO violation.
+		return append(msgs, fmt.Sprintf("fail to check po: %s", err)), CheckError
+	}
+	return msgs, CheckPassed
 }
