@@ -95,8 +95,8 @@ msgstr ""
 
 	fr := &FileRevision{File: outside, Revision: ""}
 	defer fr.Cleanup()
-	errs := checkPoFilterFormat(fr, nil)
-	if len(errs) == 0 {
+	errs, result := checkPoFilterFormat(fr, nil)
+	if result != CheckError || len(errs) == 0 {
 		t.Fatal("expected failure when path outside repo")
 	}
 	if !strings.Contains(strings.Join(errs, "\n"), "not under repository root") {
@@ -135,7 +135,7 @@ func TestCheckPoFilterFormat_invalidRepoAttrPath(t *testing.T) {
 
 	fr := &FileRevision{File: filepath.Join("..", filepath.Base(escapePo)), Revision: ""}
 	defer fr.Cleanup()
-	if errs := checkPoFilterFormat(fr, nil); len(errs) == 0 {
+	if errs, result := checkPoFilterFormat(fr, nil); result != CheckError || len(errs) == 0 {
 		t.Fatal("expected failure for attr path escaping repo")
 	}
 }
@@ -222,13 +222,57 @@ msgstr "Hi"
 		t.Fatal(err)
 	}
 	frOld := &FileRevision{File: "po/test.po", Revision: commitWithFilter}
-	if errs := checkPoFilterFormat(frOld, po); len(errs) != 0 {
+	if errs, result := checkPoFilterFormat(frOld, po); result != CheckPassed || len(errs) != 0 {
 		t.Fatalf("matching committed filter must pass: %v", errs)
 	}
 	frNew := &FileRevision{File: "po/test.po", Revision: commitNoAttr}
-	errs := checkPoFilterFormat(frNew, po)
-	if !strings.Contains(strings.Join(errs, "\n"), "found \"unspecified\"") {
+	errs, result := checkPoFilterFormat(frNew, po)
+	if result != CheckFailed || !strings.Contains(strings.Join(errs, "\n"), "found \"unspecified\"") {
 		t.Fatalf("expected missing-filter error: %v", errs)
+	}
+}
+
+func TestCheckPoFilterGitFailure(t *testing.T) {
+	const body = "msgid \"Hello\"\nmsgstr \"Hi\"\n"
+	fr := &FileRevision{File: preparePoFilterTestRepo(t, body)}
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	const script = `#!/bin/sh
+if test "$3" = "$FAIL_COMMAND"; then
+	case "$FAIL_MODE" in
+		fail) exit 1 ;;
+		corrupt) printf 'bad output'; exit 0 ;;
+		revision) printf '100644 HEAD:po/test.po 0\tpo/test.po\000'; exit 0 ;;
+		duplicate) "$REAL_GIT" "$@" || exit 1 ;;
+		empty) exit 0 ;;
+	esac
+fi
+exec "$REAL_GIT" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	setTestEnv(t, "REAL_GIT", realGit)
+	setTestEnv(t, "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, command := range []string{"ls-files", "cat-file", "check-attr"} {
+		setTestEnv(t, "FAIL_COMMAND", command)
+		modes := []string{"fail", "corrupt", "empty"}
+		if command == "ls-files" {
+			modes = append(modes, "revision", "duplicate")
+		}
+		for _, mode := range modes {
+			setTestEnv(t, "FAIL_MODE", mode)
+			if errs, result := checkPoFilterFormat(fr, nil); result != CheckError || len(errs) == 0 {
+				t.Fatalf("%s %s: got %v, %v", command, mode, result, errs)
+			}
+		}
+		setTestEnv(t, "FAIL_MODE", "")
+		if errs, result := checkPoFilterFormat(fr, nil); result != CheckPassed {
+			t.Fatalf("after restoring %s: %v", command, errs)
+		}
 	}
 }
 
@@ -258,7 +302,7 @@ func TestCheckPoFilterFormatUsesIndex(t *testing.T) {
 		setTestEnv(t, "GITHUB_ACTIONS", ci)
 		setTestEnv(t, "GITHUB_EVENT_NAME", "")
 		runGit("config", "filter.gettext-no-location.clean", "touch clean-ran")
-		if errs := checkPoFilterFormat(fr, nil); len(errs) != 0 {
+		if errs, result := checkPoFilterFormat(fr, nil); result != CheckPassed || len(errs) != 0 {
 			t.Fatalf("clean index must pass with CI=%q: %v", ci, errs)
 		}
 		if _, err := os.Stat("clean-ran"); !os.IsNotExist(err) {
@@ -269,20 +313,28 @@ func TestCheckPoFilterFormatUsesIndex(t *testing.T) {
 	write(path, header+"#: main.c\n"+body)
 	runGit("add", "--", "po/test.po")
 	write(path, header+body)
-	if errs := checkPoFilterFormat(fr, nil); !strings.Contains(strings.Join(errs, "\n"), "Git filter mismatch") {
+	if errs, result := checkPoFilterFormat(fr, nil); result != CheckFailed || !strings.Contains(strings.Join(errs, "\n"), "Git filter mismatch") {
 		t.Fatalf("staged no-location policy must reject staged comment: %v", errs)
 	}
 	runGit("add", "--", ".gitattributes")
-	if errs := checkPoFilterFormat(fr, nil); len(errs) != 0 {
+	if errs, result := checkPoFilterFormat(fr, nil); result != CheckPassed || len(errs) != 0 {
 		t.Fatalf("staged no-line-number policy must accept file-only comment: %v", errs)
 	}
 	write(path, header+location+body)
 	runGit("add", "--", "po/test.po")
-	if errs := checkPoFilterFormat(fr, nil); !strings.Contains(strings.Join(errs, "\n"), "contains line number") {
+	if errs, result := checkPoFilterFormat(fr, nil); result != CheckFailed || !strings.Contains(strings.Join(errs, "\n"), "contains line number") {
 		t.Fatalf("staged line number must fail: %v", errs)
 	}
 	runGit("rm", "--cached", "--", ".gitattributes", "po/test.po")
-	if errs := checkPoFilterFormat(fr, nil); !strings.Contains(strings.Join(errs, "\n"), "No stage-0 index entry") {
+	po, err := ParsePoEntries([]byte(header + body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := &FileRevision{File: "po/test.po", Revision: "HEAD"}
+	if errs, result := checkPoFilterFormat(commit, po); result != CheckPassed {
+		t.Fatalf("commit must ignore missing index: %v", errs)
+	}
+	if errs, result := checkPoFilterFormat(fr, nil); result != CheckError || !strings.Contains(strings.Join(errs, "\n"), "No stage-0 index entry") {
 		t.Fatalf("missing index entry must fail: %v", errs)
 	}
 	for _, tc := range []struct {
@@ -303,8 +355,8 @@ func TestCheckPoFilterFormatUsesIndex(t *testing.T) {
 		runGit("add", ".gitattributes")
 		write(path, header+body)
 		runGit("add", "po/test.po")
-		errs := checkPoFilterFormat(fr, nil)
-		if !strings.Contains(strings.Join(errs, "\n"), "expected \"gettext-no-location\", found "+fmt.Sprintf("%q", tc.want)) {
+		errs, result := checkPoFilterFormat(fr, nil)
+		if result != CheckFailed || !strings.Contains(strings.Join(errs, "\n"), "expected \"gettext-no-location\", found "+fmt.Sprintf("%q", tc.want)) {
 			t.Errorf("filter %q must fail: %v", tc.attr, errs)
 		}
 	}

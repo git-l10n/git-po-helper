@@ -296,9 +296,9 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 		if fileRev.Revision != "" {
 			title = "PO filter (.gitattributes, commit)"
 		}
-		errs := checkPoFilterFormat(fileRev, po)
+		errs, filterResult := checkPoFilterFormat(fileRev, po)
 		level := log.InfoLevel
-		ok = len(errs) == 0
+		ok = filterResult == CheckPassed
 		switch flag.ReportFileLocations() {
 		case flag.ReportIssueNone:
 			ok = true
