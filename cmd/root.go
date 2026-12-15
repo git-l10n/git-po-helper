@@ -107,12 +107,6 @@ func (v *rootCommand) initRepository() {
 	repository.OpenRepository("")
 }
 
-func (v *rootCommand) preCheck() {
-	if err := util.CheckPrereq(); err != nil {
-		log.Fatal(err)
-	}
-}
-
 // Command represents the base command when called without any subcommands
 func (v *rootCommand) Command() *cobra.Command {
 	if v.cmd != nil {
@@ -125,6 +119,9 @@ func (v *rootCommand) Command() *cobra.Command {
 		// Let main.go handle error output; do not show usage on every error
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			return util.CheckPrereq()
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
 		},
@@ -218,7 +215,6 @@ func Execute() Response {
 func init() {
 	cobra.OnInitialize(rootCmd.initLog)
 	cobra.OnInitialize(rootCmd.initRepository)
-	cobra.OnInitialize(rootCmd.preCheck)
 }
 
 // setSilenceErrorsRecursive sets SilenceErrors on c and all its descendants.

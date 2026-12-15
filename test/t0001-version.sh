@@ -6,6 +6,20 @@ test_description="test git-po-helper version"
 
 HELPER="$TEST_TARGET_DIRECTORY/git-po-helper --no-special-gettext-versions"
 
+test_expect_success "missing gettext fails checks but permits help and version flags" '
+	mkdir git-only &&
+	ln -s "$(command -v git)" git-only/git &&
+	env PATH="$PWD/git-only" $HELPER --help >help &&
+	grep "Usage:" help &&
+	env PATH="$PWD/git-only" $HELPER --version >version &&
+	grep "^git-po-helper version" version &&
+	cp "$TEST_DIRECTORY/fixtures/zh_CN_example.po" zh_CN.po &&
+	test_must_fail env PATH="$PWD/git-only" $HELPER check-po --no-check-filter --pot-file=no zh_CN.po 2>err &&
+	echo "ERROR: gettext is not installed" >expected &&
+	test_cmp expected err &&
+	$HELPER check-po --no-check-filter --pot-file=no zh_CN.po
+'
+
 test_expect_success "git-po-helper version output test" '
 	$HELPER version >out &&
 	grep "^git-po-helper version" out >expect &&
