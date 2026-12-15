@@ -11,6 +11,9 @@ test_expect_success "missing gettext fails checks but permits help and version f
 	ln -s "$(command -v git)" git-only/git &&
 	env PATH="$PWD/git-only" $HELPER --help >help &&
 	grep "Usage:" help &&
+	grep "^  0  Success" help &&
+	grep "^  1  Check violation" help &&
+	grep "^  2  Usage, input or execution error" help &&
 	env PATH="$PWD/git-only" $HELPER --version >version &&
 	grep "^git-po-helper version" version &&
 	cp "$TEST_DIRECTORY/fixtures/zh_CN_example.po" zh_CN.po &&

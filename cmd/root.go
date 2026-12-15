@@ -115,6 +115,12 @@ func (v *rootCommand) Command() *cobra.Command {
 	v.cmd = &cobra.Command{
 		Use:   "git-po-helper",
 		Short: "Helper for git l10n",
+		Long: `Helper for git l10n
+
+Exit status
+  0  Success, including warnings
+  1  Check violation or unmet assertion or version constraint
+  2  Usage, input or execution error (takes precedence over 1)`,
 		// Let main.go handle error output; do not show usage on every error
 		SilenceUsage:  true,
 		SilenceErrors: true,
