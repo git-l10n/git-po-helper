@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jiangxin/goconfig"
-	log "github.com/sirupsen/logrus"
 )
 
 // Repository holds repository and error.
@@ -24,7 +23,7 @@ func (v *Repository) Open(dir string) error {
 
 // OpenRepository will try to find repository in dir.
 func OpenRepository(dir string) {
-	// Will check error in assertRepositoryNotNil
+	// Only operations that need Git should fail when discovery fails.
 	_ = theRepository.Open(dir)
 }
 
@@ -39,9 +38,9 @@ func Err() error {
 	return theRepository.error
 }
 
-// RequireOpened returns Err() if the repository is not opened.
-// Use before git calls in commands that can run without a repo; return the error
-// to the user instead of Fatal when repo is required but not available.
+// RequireOpened returns the discovery error for operations that require Git.
+// Call it before using repository paths to start a process: an empty Dir
+// would otherwise cause the process to run in the current directory.
 func RequireOpened() error {
 	if !Opened() {
 		if theRepository.error != nil {
@@ -52,33 +51,31 @@ func RequireOpened() error {
 	return nil
 }
 
-func AssertRepositoryNotNil() {
-	if theRepository.error != nil {
-		log.Fatal(theRepository.error)
-	} else if theRepository.repository == nil {
-		log.Fatal("TheRepository is nil")
-	}
-}
-
-// GitDir returns locations of .git dir.
+// GitDir returns the Git directory, or an empty string if unavailable.
 func GitDir() string {
-	AssertRepositoryNotNil()
+	if !Opened() {
+		return ""
+	}
 	return theRepository.repository.GitDir()
 }
 
 // IsBare reports whether the repository is bare (no working tree).
 func IsBare() bool {
-	AssertRepositoryNotNil()
-	return theRepository.repository.IsBare()
+	return Opened() && theRepository.repository.IsBare()
 }
 
-// WorkDir returns root dir of worktree.
+// WorkDir returns the worktree root, or an empty string if unavailable.
 func WorkDir() string {
-	AssertRepositoryNotNil()
+	if !Opened() {
+		return ""
+	}
 	return theRepository.repository.WorkDir()
 }
 
-// Config is git config for the repository.
+// Config returns the Git configuration, or nil if unavailable.
 func Config() goconfig.GitConfig {
+	if !Opened() {
+		return nil
+	}
 	return theRepository.repository.Config()
 }
