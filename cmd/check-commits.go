@@ -50,10 +50,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 }
 
 func (v checkCommitsCommand) Execute(args []string) error {
-	if !util.CmdCheckCommits(args...) {
-		return NewStandardError("check-commits command failed")
-	}
-	return nil
+	return checkResultError(util.CmdCheckCommits(args...), NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}

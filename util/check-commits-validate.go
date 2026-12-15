@@ -530,7 +530,7 @@ func (v *commitLog) checkEncoding() bool {
 	return len(errs) == 0
 }
 
-func checkCommitLog(commit string) bool {
+func checkCommitLog(commit string) CheckResult {
 	var (
 		ok        = true
 		commitLog = newCommitLog(commit)
@@ -539,27 +539,26 @@ func checkCommitLog(commit string) bool {
 		"cat-file",
 		"commit",
 		commit)
-	stdout, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	data, err := cmd.Output()
 	if err != nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		return false
+		return CheckError
 	}
-	if !commitLog.Parse(stdout) {
+	if !commitLog.Parse(bytes.NewReader(data)) {
 		ok = false
 	}
-	if err = cmd.Wait(); err != nil {
+	if commitLog.Meta["author"] == nil || commitLog.Meta["committer"] == nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		ok = false
+		return CheckError
 	}
 
 	ok = commitLog.checkAuthorCommitter() && ok
 	ok = commitLog.checkSubject() && ok
 	ok = commitLog.checkBody() && ok
 	ok = commitLog.checkEncoding() && ok
-	ok = commitLog.checkGpg() == CheckPassed && ok
-
-	return ok
+	result := commitLog.checkGpg()
+	if !ok {
+		return result.Merge(CheckFailed)
+	}
+	return result
 }

@@ -21,6 +21,30 @@ func TestCommitPipes(t *testing.T) {
 	}
 }
 
+func TestCommitResults(t *testing.T) {
+	preparePoFilterTestRepo(t, "")
+	if CmdCheckCommits("HEAD..HEAD") != CheckPassed {
+		t.Fatal("empty range failed")
+	}
+	decline := func(string, string) string { return "no" }
+	if checkCommitRange(nil, []string{"HEAD", "HEAD"}, 1, true, decline) != CheckError {
+		t.Fatal("cancellation did not stop the check")
+	}
+	if CmdCheckCommits("HEAD") != CheckFailed {
+		t.Fatal("missing prefix and sign-off should be findings")
+	}
+	if checkCommits("HEAD", "invalid-object") != CheckError {
+		t.Fatal("object read failure must take priority over findings")
+	}
+	if checkCommitLog("invalid-object") != CheckError {
+		t.Fatal("unreadable commit log")
+	}
+	setTestEnv(t, "MAX_COMMITS", "0")
+	if CmdCheckCommits("HEAD") != CheckError {
+		t.Fatal("invalid limit")
+	}
+}
+
 func TestCommitPrefetchFallback(t *testing.T) {
 	preparePoFilterTestRepo(t, "")
 	setTestEnv(t, "GIT_CONFIG_GLOBAL", os.DevNull)
@@ -52,12 +76,16 @@ exec "$REAL_GIT" "$@"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if CmdCheckCommits("invalid-ref") || fetchBlobsInPartialClone(nil) == nil {
+	if CmdCheckCommits("invalid-ref") != CheckError || fetchBlobsInPartialClone(nil) == nil {
 		t.Fatal("expected enumeration and prefetch failures")
 	}
 	for _, fail := range []string{"no", "yes", "no"} {
 		setTestEnv(t, "FAIL_TREE", fail)
-		if CmdCheckCommits("HEAD^..HEAD") != (fail == "no") {
+		want := CheckPassed
+		if fail == "yes" {
+			want = CheckError
+		}
+		if CmdCheckCommits("HEAD^..HEAD") != want {
 			t.Fatalf("unexpected fallback with FAIL_TREE=%s", fail)
 		}
 	}

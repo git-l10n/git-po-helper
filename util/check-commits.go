@@ -296,10 +296,10 @@ func sendBlobIDs(cmd *exec.Cmd, blobs []string) ([]byte, error) {
 }
 
 // CmdCheckCommits implements check-commits sub command.
-func CmdCheckCommits(args ...string) bool {
+func CmdCheckCommits(args ...string) CheckResult {
 	if err := repository.RequireOpened(); err != nil {
 		log.Errorf("check-commits requires a git repository: %s", err)
-		return false
+		return CheckError
 	}
 
 	var (
@@ -343,39 +343,48 @@ func CmdCheckCommits(args ...string) bool {
 	commits, err := scanRevisions(cmd, "")
 	if err != nil {
 		logRevListError(err, revListStderr.Bytes())
-		return false
+		return CheckError
 	}
 	nr := len(commits)
 	if nr == 0 {
 		log.Infoln("no commit checked.")
-		return true
+		return CheckPassed
 	}
+	if maxCommits <= 0 {
+		log.Error("MAX_COMMITS must be positive")
+		return CheckError
+	}
+	interactive := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
+	return checkCommitRange(args, commits, maxCommits, interactive, GetUserInput)
+}
+
+func checkCommitRange(args, commits []string, maxCommits int, interactive bool, ask func(string, string) string) CheckResult {
+	nr := len(commits)
 	if nr > maxCommits {
 		if flag.Force() {
 			nr = maxCommits
-		} else if !isatty.IsTerminal(os.Stdin.Fd()) || !isatty.IsTerminal(os.Stdout.Fd()) {
+		} else if !interactive {
 			log.Warnf("too many commits to check (%d > %d), check args or use option --force",
 				len(commits), maxCommits)
 			nr = maxCommits
 		} else {
-			answer := GetUserInput(fmt.Sprintf("too many commits to check (%d > %d), continue to run? (y/N)",
-				len(commits), maxCommits),
-				"no")
-			if !AnswerIsTrue(answer) {
-				return false
+			prompt := fmt.Sprintf("too many commits to check (%d > %d), continue to run? (y/N)", nr, maxCommits)
+			if !AnswerIsTrue(ask(prompt, "no")) {
+				return CheckError
 			}
 		}
 	}
 
 	// Fetch missing objects ("po/*") in partial clone
-	if err = fetchBlobsInPartialClone(args); err != nil {
+	if err := fetchBlobsInPartialClone(args); err != nil {
 		log.Warnf("fail to fetch missing blob in batch from partial clone: %s", err)
 	}
 
-	return checkCommits(commits[0:nr]...)
+	return checkCommits(commits[:nr]...)
 }
 
-func checkCommits(commits ...string) bool {
+func checkCommits(commits ...string) CheckResult {
+	result := CheckPassed
 	var (
 		pass      = 0
 		fail      = 0
@@ -391,12 +400,12 @@ func checkCommits(commits ...string) bool {
 			notL10nChanges []string
 			l10nChanges    []string
 			ok             bool
-			brk            bool
 		)
 
 		// Get file changes of the commit
 		changes, ok = getCommitChanges(commit)
 		if !ok {
+			result = CheckError
 			fail++
 			break
 		}
@@ -411,56 +420,36 @@ func checkCommits(commits ...string) bool {
 			}
 		}
 
-		// Per-commit file checks (inlined from former checkCommitChanges) so callers can
-		// extend logic, e.g. comparing the same po path across commits. A closure keeps
-		// defer scoped to this commit instead of the whole checkCommits loop.
-		ok, brk = func() (ok bool, brk bool) {
-			var (
-				errs  []string
-				warns []string
-			)
-			defer func() {
-				const title = "Changes outside po/"
-				if len(warns) > 0 {
-					ReportSection(title, true, log.WarnLevel, "", warns...)
-				}
-				if len(errs) > 0 {
-					ReportSection(title, false, log.InfoLevel, "", errs...)
-				}
-			}()
-
-			nErrs, nWarns, nBrk := checkCommitNotL10nChanges(commit, notL10nChanges, l10nChanges)
-			ok = len(nErrs) == 0
-			errs = append(errs, nErrs...)
-			warns = append(warns, nWarns...)
-			brk = nBrk
-			if brk {
-				return ok, brk
-			}
-			for _, fileName := range l10nChanges {
-				result, fe := checkCommitL10nFile(commit, fileName)
-				errs = append(errs, fe...)
-				if result != CheckPassed {
-					ok = false
-				}
-			}
-			return ok, brk
-		}()
-
-		if !brk {
-			ok = checkCommitLog(commit) && ok
+		errs, warns, stop := checkCommitNotL10nChanges(commit, notL10nChanges, l10nChanges)
+		current := CheckPassed
+		if len(errs) > 0 {
+			current = CheckFailed
 		}
-		if brk {
-			if !ok {
-				fail++
+		if !stop {
+			for _, fileName := range l10nChanges {
+				fileResult, messages := checkCommitL10nFile(commit, fileName)
+				current = current.Merge(fileResult)
+				errs = append(errs, messages...)
 			}
+		}
+		const title = "Changes outside po/"
+		if len(warns) > 0 {
+			ReportSection(title, true, log.WarnLevel, "", warns...)
+		}
+		if len(errs) > 0 {
+			ReportSection(title, false, log.InfoLevel, "", errs...)
+		}
+		if !stop {
+			current = current.Merge(checkCommitLog(commit))
+		}
+		result = result.Merge(current)
+		if current != CheckPassed {
+			fail++
+		} else if !stop {
+			pass++
+		}
+		if stop {
 			break
-		} else {
-			if ok {
-				pass++
-			} else {
-				fail++
-			}
 		}
 	}
 
@@ -477,5 +466,5 @@ func checkCommits(commits ...string) bool {
 	for file := range poMaps {
 		poFiles = append(poFiles, file)
 	}
-	return CheckUnfinishedPoFiles(tipCommit, poFiles) == CheckPassed && fail == 0
+	return result.Merge(CheckUnfinishedPoFiles(tipCommit, poFiles))
 }
