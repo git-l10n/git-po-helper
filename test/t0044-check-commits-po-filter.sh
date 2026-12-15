@@ -40,6 +40,40 @@ test_expect_success "check-commits passes when gettext-no-location and no #: lin
 		check-commits --report-file-locations=error $POT_NO HEAD~..HEAD >out 2>&1
 '
 
+test_expect_success "attribute lookup failure overrides reporting policies until recovery" '
+	(
+		cd workdir &&
+		mkdir bin &&
+		write_script bin/git <<-\EOF &&
+		if test "$3" = check-attr
+		then
+			echo "$4" >>"$TRACE_FILE"
+			exit 1
+		fi
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		TRACE_FILE="$PWD/attr-calls" &&
+		export REAL_GIT TRACE_FILE &&
+		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		for mode in error warn none
+		do
+			test_expect_code 2 env PATH="$PWD/bin:$PATH" "$helper" check-po \
+				--report-file-locations=$mode $POT_NO po/sw.po >out 2>&1 &&
+			test_grep "git check-attr failed" out || return 1
+		done &&
+		test_expect_code 2 env PATH="$PWD/bin:$PATH" "$helper" check-commits \
+			--report-file-locations=none $POT_NO HEAD~..HEAD >out 2>&1 &&
+		test_grep "git check-attr failed" out &&
+		test_grep -e "--source=$(git rev-parse HEAD)" attr-calls &&
+		cp attr-calls before &&
+		env PATH="$PWD/bin:$PATH" "$helper" check-po --no-check-filter $POT_NO po/sw.po &&
+		test_cmp before attr-calls &&
+		"$helper" check-po $POT_NO po/sw.po &&
+		"$helper" check-commits $POT_NO HEAD~..HEAD
+	)
+'
+
 test_expect_success "a repaired PO still fails when the range includes its bad commit" '
 	(
 		cd workdir &&
@@ -56,7 +90,7 @@ test_expect_success "a repaired PO still fails when the range includes its bad c
 		git commit -s -m "l10n: remove the numbered reference"
 	) &&
 	git -C workdir $HELPER check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	test_must_fail git -C workdir $HELPER check-commits $POT_NO HEAD~2..HEAD >out 2>&1 &&
+	test_expect_code 1 git -C workdir $HELPER check-commits $POT_NO HEAD~2..HEAD >out 2>&1 &&
 	test_grep "ERROR .*location comment contains line number" out &&
 	git -C workdir $HELPER check-commits --report-file-locations=warn \
 		$POT_NO HEAD~2..HEAD >out 2>&1 &&

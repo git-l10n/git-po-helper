@@ -17,14 +17,14 @@ test_expect_success "setup" '
 '
 
 test_expect_success "zh_CN.po: has file-locations (--report-file-location=error)" '
-	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
+	test_expect_code 1 git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		--report-file-locations=error po/zh_CN.po >out 2>&1 &&
 	test_grep "location comment contains line number" out &&
 	test_grep "mismatched patterns" out
 '
 
 test_expect_success "staged location violations fail by default" '
-	test_must_fail git -C workdir $HELPER check-po --report-typos=none $POT_NO \
+	test_expect_code 1 git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
 	test_grep "ERROR .*location comment contains line number" out
 '
@@ -127,14 +127,35 @@ test_expect_success "clean filter normalizes the index while typos use the worki
 			po/zh_CN.po >changed &&
 		mv changed po/zh_CN.po &&
 		echo "*.po filter=gettext-no-line-number" >po/.gitattributes &&
-		test_must_fail git $HELPER check-po --report-typos=error $POT_NO \
+		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+		test_expect_code 1 git $HELPER check-po $POT_NO po/zh_CN.po >out 2>&1 &&
+		test_grep "ERROR .*mismatched patterns" out &&
+		test_grep ! "PO filter" out &&
+		GITHUB_ACTIONS=true &&
+		export GITHUB_ACTIONS &&
+		git $HELPER check-po $POT_NO po/zh_CN.po >out 2>&1 &&
+		test_grep "WARNING .*mismatched patterns" out &&
+		test_expect_code 1 git $HELPER check-po --report-typos=error $POT_NO \
 			po/zh_CN.po >out 2>&1 &&
 		test_grep "ERROR .*mismatched patterns" out &&
 		test_grep ! "PO filter" out &&
 		git rm -f --cached -- po/zh_CN.po &&
-		test_must_fail git $HELPER check-po --report-typos=error $POT_NO \
+		test_expect_code 2 git $HELPER check-po --report-typos=error $POT_NO \
 			po/zh_CN.po >out 2>&1 &&
 		test_grep "ERROR .*No stage-0 index entry" out &&
+		test_grep "ERROR .*mismatched patterns" out &&
+		test_expect_code 2 git $HELPER check-po --report-file-locations=none \
+			$POT_NO po/zh_CN.po >out 2>&1 &&
+		test_grep "No stage-0 index entry" out &&
+		git $HELPER check-po --no-check-filter $POT_NO po/zh_CN.po &&
+		git show :po/.gitattributes >po/.gitattributes &&
+		git add po/zh_CN.po &&
+		git $HELPER check-po $POT_NO po/zh_CN.po &&
+		test_expect_code 2 git $HELPER check-po --report-typos=error $POT_NO \
+			po/zh_CN.po missing.po >out 2>&1 &&
+		test_grep "ERROR .*mismatched patterns" out &&
+		test_expect_code 2 git $HELPER check-po --report-typos=error $POT_NO \
+			missing.po po/zh_CN.po >out 2>&1 &&
 		test_grep "ERROR .*mismatched patterns" out
 	)
 '
