@@ -51,16 +51,9 @@ func getCommitChanges(commit string) ([]string, bool) {
 		"--no-renames",
 		"--name-only",
 		commit)
-	stdout, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	buffer, err := cmd.Output()
 	if err != nil {
 		log.Errorf("commit %s: fail to run git-diff-tree: %s", AbbrevCommit(commit), err)
-		return nil, false
-	}
-	buffer, err := io.ReadAll(stdout)
-	if err != nil {
 		return nil, false
 	}
 	for i, file := range strings.Split(string(buffer), "\000") {
@@ -68,10 +61,6 @@ func getCommitChanges(commit string) ([]string, bool) {
 			continue
 		}
 		changes = append(changes, file)
-	}
-	if err = cmd.Wait(); err != nil {
-		log.Errorf("commit %s: fail to run git-diff-tree: %s", AbbrevCommit(commit), err)
-		return nil, false
 	}
 	if len(buffer) == 0 {
 		// The default diff omits merge and root commits. Check TEAMS in
@@ -175,13 +164,39 @@ func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	return ok, errs
 }
 
+// scanRevisions closes the reader on scan failure before waiting, so a
+// producer blocked on a full pipe can terminate.
+func scanRevisions(cmd *exec.Cmd, prefix string) ([]string, error) {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	var lines []string
+	scanner := bufio.NewScanner(stdout)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line != "" && strings.HasPrefix(line, prefix) {
+			lines = append(lines, line[len(prefix):])
+		}
+	}
+	_ = stdout.Close()
+	waitErr := cmd.Wait()
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if waitErr != nil {
+		return nil, waitErr
+	}
+	return lines, nil
+}
+
 func fetchBlobsInPartialClone(args []string) error {
 	var (
 		maxCommits int
-		blobList   []string
 		cmd        *exec.Cmd
-		scanner    *bufio.Scanner
-		out        []byte
 	)
 
 	// Check if repo is partial clone
@@ -218,22 +233,8 @@ func fetchBlobsInPartialClone(args []string) error {
 	cmd = exec.Command(cmdArgs[0], cmdArgs[1:]...)
 	var fetchRevListStderr bytes.Buffer
 	cmd.Stderr = &fetchRevListStderr
-	stdout, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	blobList, err := scanRevisions(cmd, "?")
 	if err != nil {
-		return err
-	}
-
-	scanner = bufio.NewScanner(stdout)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if strings.HasPrefix(line, "?") {
-			blobList = append(blobList, line[1:])
-		}
-	}
-	if err = cmd.Wait(); err != nil {
 		if msg := strings.TrimSpace(fetchRevListStderr.String()); msg != "" {
 			return fmt.Errorf("%w\n%s", err, msg)
 		}
@@ -253,34 +254,42 @@ func fetchBlobsInPartialClone(args []string) error {
 		"--filter=blob:none",
 		"--stdin",
 	)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return err
-	}
-
-	go func() {
-		defer stdin.Close()
-		for _, blob := range blobList {
-			if _, err := io.WriteString(stdin, blob); err != nil {
-				log.Fatalf("fail to write blob id to git-fetch: %s", err)
-			}
-			if _, err := io.WriteString(stdin, "\n"); err != nil {
-				log.Fatalf("fail to write blob id to git-fetch: %s", err)
-			}
-		}
-	}()
-
-	out, err = cmd.CombinedOutput()
+	out, err := sendBlobIDs(cmd, blobList)
 	if err != nil {
 		return err
 	}
 	log.Debugf("successfully fetched %d missing blob(s) in a batch from partial clone",
 		len(blobList))
-	scanner = bufio.NewScanner(bytes.NewReader(out))
+	scanner := bufio.NewScanner(bytes.NewReader(out))
 	for scanner.Scan() {
 		log.Info(scanner.Text())
 	}
-	return nil
+	return scanner.Err()
+}
+
+func sendBlobIDs(cmd *exec.Cmd, blobs []string) ([]byte, error) {
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	for _, blob := range blobs {
+		if _, err = io.WriteString(stdin, blob+"\n"); err != nil {
+			break
+		}
+	}
+	closeErr := stdin.Close()
+	if waitErr := cmd.Wait(); waitErr != nil {
+		return nil, waitErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("fail to write blob id to git-fetch: %w", err)
+	}
+	return out.Bytes(), closeErr
 }
 
 // CmdCheckCommits implements check-commits sub command.
@@ -291,13 +300,11 @@ func CmdCheckCommits(args ...string) bool {
 	}
 
 	var (
-		commits = []string{}
 		cmdArgs = []string{
 			"git",
 			"rev-list",
 		}
 		maxCommits  int
-		err         error
 		hasDashDash = false
 	)
 
@@ -330,27 +337,7 @@ func CmdCheckCommits(args ...string) bool {
 	cmd.Dir = repository.GitDir()
 	var revListStderr bytes.Buffer
 	cmd.Stderr = &revListStderr
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		logRevListError(err, revListStderr.Bytes())
-		return false
-	}
-	if err = cmd.Start(); err != nil {
-		logRevListError(err, revListStderr.Bytes())
-		return false
-	}
-	reader := bufio.NewReader(stdout)
-	for {
-		line, err := reader.ReadString('\n')
-		line = strings.TrimSpace(line)
-		if line != "" {
-			commits = append(commits, line)
-		}
-		if err != nil {
-			break
-		}
-	}
-	err = cmd.Wait()
+	commits, err := scanRevisions(cmd, "")
 	if err != nil {
 		logRevListError(err, revListStderr.Bytes())
 		return false
