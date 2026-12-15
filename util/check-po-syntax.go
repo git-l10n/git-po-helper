@@ -131,7 +131,7 @@ func hasInvalidEntries(po *GettextPO) bool {
 		if entry.MsgCtxt != nil {
 			key.context, key.hasContext = *entry.MsgCtxt, true
 		}
-		if seen[key] || (forms > 0 && entry.MsgIDPlural != "" && len(entry.MsgStr) != forms) {
+		if seen[key] || (forms > 0 && entry.MsgIDPlural != "" && len(entry.MsgStr) != forms) || hasFormatConflict(&entry) {
 			return true
 		}
 		seen[key] = true
