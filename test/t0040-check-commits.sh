@@ -968,10 +968,22 @@ gpgsig fixture
 		export REAL_GIT signed_oid PATH &&
 		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
 		range="HEAD^..$signed_oid" &&
-		test_expect_code 1 env SIGNATURE=BADSIG "$helper" check-commits $POT_NO "$range" >out 2>&1 &&
-		test_grep "cannot verify gpg-sig" out &&
-		test_expect_code 2 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO "$range" >out 2>&1 &&
-		test_grep "cannot verify gpg-sig" out &&
+		for level in "" -q -qq -v
+		do
+			for record in BADSIG NO_PUBKEY ERRSIG
+			do
+				case $record in
+				BADSIG) code=1 reason="invalid GPG signature" ;;
+				NO_PUBKEY) code=2 reason="public key unavailable: exit status 1" ;;
+				ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" ;;
+				esac &&
+				test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
+					$level $POT_NO "$range" >out 2>err &&
+				test_must_be_empty out &&
+				test 1 = "$(grep -c "^❌ GPG signature$" err)" &&
+				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" err)" || return 1
+			done
+		done &&
 		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" &&
 		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range"
 	)

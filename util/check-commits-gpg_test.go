@@ -4,10 +4,29 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
 )
+
+func TestSignatureStatusOrder(t *testing.T) {
+	err := exec.Command("sh", "-c", "exit 1").Run()
+	for _, tc := range []struct{ a, b, cause string }{
+		{"ERRSIG 0123", "NO_PUBKEY 0123", "public key unavailable"},
+		{"BADSIG 0123", "FAILURE verify 1", "verification failed"},
+		{"VALIDSIG 0123", "BADSIG 0123", "inconsistent verification status"},
+		{"NO_PUBKEY 0123", "FAILURE verify 1", "verification failed"},
+		{"NO_PUBKEY 0123", "ERRSIG", "verification failed"},
+	} {
+		first, second := "[GNUPG:] "+tc.a, "[GNUPG:] "+tc.b
+		result, reason := signatureResult(first+"\n"+second, err)
+		reversed, other := signatureResult(second+"\n"+first, err)
+		if result != CheckError || reversed != result || reason != other || !strings.Contains(reason, tc.cause) {
+			t.Errorf("%+v: got %v %q and %v %q", tc, result, reason, reversed, other)
+		}
+	}
+}
 
 func TestSignatureResult(t *testing.T) {
 	const bad = "[GNUPG:] BADSIG 0123 Name"
