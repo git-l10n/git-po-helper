@@ -95,10 +95,10 @@ cat >expect <<-\EOF
 INFO: checking commits: 1 passed.
 EOF
 
-test_expect_success "batch fetch failure permits lazy recovery but not an unreadable PO" '
-	git clone --mirror --filter=blob:none --no-local bare.git retry.git &&
+check_prefetch_fallback () {
+	git clone --mirror --filter=blob:none --no-local bare.git "retry$1.git" &&
 	(
-		cd retry.git &&
+		cd "retry$1.git" &&
 		mkdir bin &&
 		write_script bin/git <<-\EOF &&
 		case "$1:$2:$3" in
@@ -113,15 +113,35 @@ test_expect_success "batch fetch failure permits lazy recovery but not an unread
 		PATH="$PWD/bin:$PATH" &&
 		export REAL_GIT PATH &&
 		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
-		test_expect_code 2 env BLOCK_PO=yes "$helper" check-commits $POT_NO \
-			--no-check-filter --report-typos=warn v1..v2 >out 2>&1 &&
-		test_grep "fail to fetch missing blob in batch" out &&
-		test_grep "fail to checkout" out &&
-		test_expect_code 0 "$helper" check-commits $POT_NO \
-			--no-check-filter --report-typos=warn v1..v2 >out 2>&1 &&
-		test_grep "fail to fetch missing blob in batch" out &&
-		test_grep "checking commits: 1 passed" out
+		for block in yes no
+		do
+			if test "$block" = yes
+			then
+				code=2
+			else
+				code=0
+			fi &&
+			test_expect_code "$code" env BLOCK_PO="$block" "$helper" check-commits $1 $POT_NO \
+				--no-check-filter --report-typos=warn v1..v2 >out 2>err &&
+			test_must_be_empty out &&
+			test "$2" = "$(grep -c "^WARNING: fail to fetch missing blob in batch" err)" &&
+			test "$3" = "$(grep -c "^INFO: Continuing with on-demand object retrieval" err)" &&
+			if test "$block" = yes
+			then
+				test_grep "fail to checkout" err
+			elif test "$3" = 1
+			then
+				test_grep "checking commits: 1 passed" err
+			fi || return 1
+		done
 	)
+}
+
+test_expect_success "batch fetch failure permits lazy recovery but not an unreadable PO" '
+	check_prefetch_fallback "" 1 1 &&
+	check_prefetch_fallback -q 1 0 &&
+	check_prefetch_fallback -qq 0 0 &&
+	check_prefetch_fallback -v 1 1
 '
 
 test_expect_success "check-commits show typos" '

@@ -350,6 +350,7 @@ func checkCommitRange(commits []string, maxCommits int, interactive bool, ask fu
 	// Fetch missing objects ("po/*") in partial clone
 	if err := fetchBlobsInPartialClone(commits); err != nil {
 		log.Warnf("fail to fetch missing blob in batch from partial clone: %s", err)
+		log.Info("Continuing with on-demand object retrieval.")
 	}
 
 	return checkCommits(nr, commits)
