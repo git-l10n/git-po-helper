@@ -2,6 +2,7 @@
  ERROR [zh_CN.po] po/zh_CN.po:25: end-of-line within string
  ERROR [zh_CN.po] msgfmt: found 1 fatal error
  ERROR [zh_CN.po] fail to check po: exit status 1
+ INFO [zh_CN.po] Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.
 ❌ PO filter (.gitattributes, index)
  ERROR [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
 ERROR: check-po command failed
