@@ -73,6 +73,59 @@ func TestDownloadedPotCleanup(t *testing.T) {
 	}
 }
 
+func TestComparisonDiagnostics(t *testing.T) {
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+	const po, absent = "po/test.po", "po/missing.po"
+	const entry = "msgid \"A\"\nmsgstr \"a\"\n\n"
+	preparePoFilterTestRepo(t, potCheckPOHeader(entry))
+	viper.Set("pot-file", "required.pot")
+	write := func(body string) {
+		if err := os.WriteFile("required.pot", []byte(potCheckPOHeader(body)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(entry + "msgid \"B\"\nmsgstr \"\"\n")
+	verify := func(run func() CheckResult, reason string, missing bool) {
+		t.Helper()
+		file, err := os.CreateTemp(t.TempDir(), "stderr")
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		defer func() { os.Stderr = old; refreshReportColors() }()
+		os.Stderr = file
+		got := run()
+		file.Close()
+		data, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := string(data)
+		if got != CheckError || !strings.Contains(out, reason) ||
+			strings.Count(out, "Skipping translation completeness and entry order checks") != 1 ||
+			strings.Contains(out, "Incomplete translations found") != missing {
+			t.Fatalf("result %v, diagnostics %q", got, out)
+		}
+	}
+	for _, files := range [][]string{{po, absent}, {absent, po}} {
+		verify(func() CheckResult { return CheckUnfinishedPoFiles("HEAD~0", files) },
+			"[po/missing.po@HEAD~0]", true)
+	}
+	verify(func() CheckResult { return CheckWithPotFile("HEAD~0", "Git", absent) }, "failed to check out", false)
+	verify(func() CheckResult { return CheckWithPotFile("HEAD", "Git", absent) }, "failed to read PO", false)
+	if CheckUnfinishedPoFiles("HEAD~0", []string{po}) != CheckFailed {
+		t.Fatal("expected missing entry")
+	}
+	write(entry)
+	if CheckUnfinishedPoFiles("HEAD~0", []string{po}) != CheckPassed {
+		t.Fatal("expected recovery")
+	}
+}
+
 func TestPotCheckResults(t *testing.T) {
 	var prior interface{}
 	if viper.IsSet("pot-file") {

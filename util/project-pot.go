@@ -350,15 +350,8 @@ func (c *ProjectPotConfig) BuildPotFile() (string, error) {
 	reportSectionStart(log.InfoLevel, "Build pot template")
 	log.Infof("update pot file by running: %s (in %s)", strings.Join(args, " "), buildDir)
 	if err := cmd.Run(); err != nil {
-		for _, msg := range []string{
-			"fail to build the pot file from source",
-			"",
-			fmt.Sprintf("\t%s", err),
-			"",
-			"you can use option '--pot-file=download' to download pot file from",
-			"the l10n coordinator's repository",
-		} {
-			log.Error(msg)
+		if c.DownloadURL != "" {
+			log.Info("Try --pot-file=download to use the coordinator's template")
 		}
 		return "", fmt.Errorf("fail to build pot file: %w", err)
 	}

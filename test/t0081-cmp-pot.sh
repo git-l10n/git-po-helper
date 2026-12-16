@@ -62,4 +62,44 @@ test_expect_success "same project in two directories uses independent templates"
 	git $HELPER check-po --no-check-filter --pot-file=A/git.pot A/en.po B/en.po
 '
 
+test_expect_success "required template failures skip both comparisons" '
+	check="git $HELPER check-po --no-check-filter" &&
+	for mode in "" -q -qq -v
+	do
+		test_expect_code 2 $check $mode --pot-file=missing.pot A/en.po >out 2>err &&
+		test_must_be_empty out &&
+		test_grep "Translation comparison" err &&
+		test_grep "ERROR.*A/en.po.*missing.pot does not exist" err &&
+		test_grep ! "Incomplete translations found" err &&
+		case "$mode" in
+		-q*) test_grep ! "Skipping translation" err ;;
+		*) test "$(grep -c "Skipping translation" err)" = 1 ;;
+		esac || return 1
+	done &&
+	echo invalid >required.pot &&
+	test_expect_code 2 $check --pot-file=required.pot A/en.po >out 2>err &&
+	test_grep "failed to parse POT" err &&
+	test_grep "Skipping translation completeness and entry order checks" err &&
+	test_grep ! "Incomplete translations found" err &&
+	for mode in "" -q -qq -v
+	do
+		test_expect_code 2 $check $mode --pot-file=build A/en.po >out 2>err &&
+		test "$(grep -c "fail to build pot file" err)" = 1 &&
+		test_grep "ERROR.*fail to build pot file" err &&
+		test_grep ! "Incomplete translations found" err &&
+		case "$mode" in
+		-q*) test_grep ! "Try --pot-file=download" err &&
+			test_grep ! "Skipping translation" err ;;
+		*) test_grep "INFO.*Try --pot-file=download" err &&
+			test_grep "Skipping translation" err ;;
+		esac || return 1
+	done &&
+	cp B/git.pot required.pot &&
+	test_expect_code 1 $check --pot-file=required.pot A/en.po >out 2>err &&
+	test_grep "Incomplete translations found" err &&
+	test_grep ! "Skipping translation" err &&
+	cp A/git.pot required.pot &&
+	$check --pot-file=required.pot A/en.po
+'
+
 test_done

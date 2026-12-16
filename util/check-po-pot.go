@@ -15,6 +15,16 @@ var (
 	PotFileURL = "https://github.com/git-l10n/pot-changes/raw/pot/master/po/git.pot"
 )
 
+func reportComparisonFailure(commit, poFile string, messages ...string) CheckResult {
+	if commit != "" && commit != "HEAD" {
+		poFile += "@" + AbbrevCommit(commit)
+	}
+	prompt := "[" + poFile + "]"
+	ReportDiagnostic("Translation comparison", log.ErrorLevel, prompt, messages...)
+	ReportDiagnostic("", log.InfoLevel, prompt, "Skipping translation completeness and entry order checks.")
+	return CheckError
+}
+
 // CheckWithPotFile checks a single po file for incomplete translations and
 // entry order consistency against the POT template.
 // When commit is "HEAD" or empty, uses the file from disk; otherwise checkouts
@@ -27,8 +37,7 @@ func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 	}
 	poTemplate, err := cfg.AcquirePotFile(projectName, poFile)
 	if err != nil {
-		log.Error(err)
-		return CheckError
+		return reportComparisonFailure(commit, poFile, err.Error())
 	}
 	if poTemplate == "" {
 		log.Warnf("no pot file found for project %s and po file %s", projectName, poFile)
@@ -49,12 +58,11 @@ func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 		}
 		defer tmpFile.Cleanup()
 		path, err := tmpFile.GetFile()
-		if err != nil || path == "" {
-			ReportSection("Incomplete translations found", false, log.WarnLevel,
-				fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit)),
-				fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %s",
-					AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err))
-			return CheckError
+		if err != nil {
+			return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to check out PO file: %v", err))
+		}
+		if path == "" {
+			return reportComparisonFailure(commit, poFile, "failed to check out PO file: empty path")
 		}
 		fileToCheck = path
 		prompt = fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit))
@@ -64,8 +72,7 @@ func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 
 	potJ, poJ, loadMsgs, loadOK := loadPotAndPoJSON(poTemplate, fileToCheck)
 	if !loadOK {
-		ReportSection("Incomplete translations found", false, log.WarnLevel, prompt, loadMsgs...)
-		return CheckError
+		return reportComparisonFailure(commit, poFile, loadMsgs...)
 	}
 
 	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, projectName, poFile)
@@ -89,8 +96,7 @@ func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
 	for _, poFile := range poFiles {
 		projectName, err := getProjectNameFromPoFile(poFile, commit)
 		if err != nil {
-			log.Errorf("cannot read project from %s: %v", poFile, err)
-			result = CheckError
+			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err))
 			continue
 		}
 		result = result.Merge(CheckWithPotFile(commit, projectName, poFile))
