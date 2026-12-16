@@ -34,6 +34,9 @@ func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 		log.Warnf("no pot file found for project %s and po file %s", projectName, poFile)
 		return CheckPassed
 	}
+	if action == DefaultPotActionDownload {
+		defer os.Remove(poTemplate)
+	}
 
 	prompt := ""
 	fileToCheck := poFile

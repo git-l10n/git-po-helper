@@ -1,6 +1,8 @@
 package util
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,10 +11,69 @@ import (
 	"github.com/spf13/viper"
 )
 
-func TestPotCheckResults(t *testing.T) {
+func TestProjectPotIsolation(t *testing.T) {
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+	viper.Set("pot-file", "use_if_exist")
+	a, b := t.TempDir(), t.TempDir()
+	for _, project := range []string{"Git", "UnknownProject"} {
+		first := GetProjectPotConfig(project, filepath.Join(a, "en.po"))
+		first.SetActualPotFile(filepath.Join(a, "git.pot"))
+		second := GetProjectPotConfig(project, filepath.Join(b, "fr.po"))
+		if first.GetActualPotFile() != filepath.Join(a, "git.pot") || second.GetActualPotFile() != "" {
+			t.Errorf("%s: paths after second lookup: %q, %q", project, first.GetActualPotFile(), second.GetActualPotFile())
+		}
+		if project == "Git" && (first.potFilename != filepath.Join(a, "git.pot") || second.potFilename != filepath.Join(b, "git.pot")) {
+			t.Errorf("inferred paths: %q, %q", first.potFilename, second.potFilename)
+		}
+	}
+}
+
+func TestDownloadedPotCleanup(t *testing.T) {
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+	dir := t.TempDir()
+	po := filepath.Join(dir, "fr.po")
+	data := []byte(potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n"))
+	if err := os.WriteFile(po, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(data)
+	}))
+	defer server.Close()
 	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
-	saved := *cfg
-	defer func() { *cfg = saved }()
+	oldURL := cfg.DownloadURL
+	defer func() { cfg.DownloadURL = oldURL }()
+	cfg.DownloadURL = server.URL
+	tmp := t.TempDir()
+	setTestEnv(t, "TMPDIR", tmp)
+	viper.Set("pot-file", "download")
+	for file, want := range map[string]CheckResult{po: CheckPassed, po + ".missing": CheckError} {
+		if got := CheckWithPotFile("HEAD", "Git", file); got != want {
+			t.Fatalf("%s: got %v, want %v", file, got, want)
+		}
+		if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
+			t.Fatalf("temporary files after checking %s: %v, %v", file, entries, err)
+		}
+	}
+	pot := filepath.Join(tmp, "explicit.pot")
+	if err := os.WriteFile(pot, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	viper.Set("pot-file", pot)
+	if CheckWithPotFile("HEAD", "Git", po) != CheckPassed || !Exist(pot) {
+		t.Fatal("explicit template must survive comparison")
+	}
+}
+
+func TestPotCheckResults(t *testing.T) {
 	var prior interface{}
 	if viper.IsSet("pot-file") {
 		prior = viper.Get("pot-file")
@@ -38,7 +99,6 @@ func TestPotCheckResults(t *testing.T) {
 	const a = "msgid \"A\"\nmsgstr \"a\"\n\n"
 	const b = "msgid \"B\"\nmsgstr \"b\"\n\n"
 	write(po, potCheckPOHeader(a))
-	cfg.SetActualPotFile("")
 	viper.Set("pot-file", "no")
 	check(CheckPassed, absent)
 	viper.Set("pot-file", "use_if_exist")

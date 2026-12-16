@@ -108,7 +108,7 @@ type ProjectPotConfig struct {
 	// Empty means skip compatibility checks.
 	MinGettextVersion string
 
-	// actualPotFile is the path from --pot-file=path when user specifies an explicit file.
+	// actualPotFile is the explicit or acquired path for this instance.
 	actualPotFile string
 	// buildDir is the working directory for executing build cmd (inferred from poFile).
 	// E.g. repo root when poFile is "po/zh_CN.po".
@@ -145,7 +145,7 @@ var defaultProjectPotConfig = &ProjectPotConfig{
 	DefaultAction: DefaultPotActionNo,
 }
 
-// cloneProjectPotConfig returns a copy of c with only exported fields copied (used when merging overlays).
+// cloneProjectPotConfig copies project defaults without per-file state.
 func cloneProjectPotConfig(c *ProjectPotConfig) *ProjectPotConfig {
 	clone := &ProjectPotConfig{
 		ProjectName:       c.ProjectName,
@@ -296,8 +296,7 @@ func (c *ProjectPotConfig) Init(poFile string) {
 	}
 }
 
-// SetActualPotFile sets the actual POT file path (from --pot-file=path) for use_if_exist.
-// The path is global (from --pot-file flag), so it is stored on all configs.
+// SetActualPotFile records the resolved path for this PO file.
 func (c *ProjectPotConfig) SetActualPotFile(path string) {
 	c.actualPotFile = path
 }
@@ -441,6 +440,8 @@ func GetProjectPotConfig(projectName string, poFile string) *ProjectPotConfig {
 	if cfg == nil {
 		cfg = defaultProjectPotConfig
 	}
-	cfg.Init(poFile)
-	return cfg
+	// Init and template acquisition must never mutate shared defaults.
+	instance := cloneProjectPotConfig(cfg)
+	instance.Init(poFile)
+	return instance
 }

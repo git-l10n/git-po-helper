@@ -31,4 +31,35 @@ test_expect_success "ko.po: has untranslated strings" '
 	test_cmp expect actual
 '
 
+test_expect_success "same project in two directories uses independent templates" '
+	for dir in A B
+	do
+		mkdir "$dir" &&
+		cat >"$dir/en.po" <<-EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\\n"
+		"Content-Type: text/plain; charset=UTF-8\\n"
+
+		msgid "$dir"
+		msgstr "$dir"
+		EOF
+		cp "$dir/en.po" "$dir/git.pot" || return 1
+	done &&
+	check="git $HELPER check-po --no-check-filter --pot-file=use_if_exist" &&
+	$check A/en.po B/en.po &&
+	$check B/en.po A/en.po &&
+	mv B/git.pot saved.pot &&
+	$check A/en.po B/en.po >out 2>&1 &&
+	test_grep "WARNING.*B/en.po" out &&
+	test_grep ! "WARNING.*A/en.po" out &&
+	echo invalid >B/git.pot &&
+	test_expect_code 2 $check A/en.po B/en.po &&
+	test_expect_code 2 $check B/en.po A/en.po &&
+	mv saved.pot B/git.pot &&
+	$check A/en.po B/en.po &&
+	cp A/en.po B/en.po &&
+	git $HELPER check-po --no-check-filter --pot-file=A/git.pot A/en.po B/en.po
+'
+
 test_done
