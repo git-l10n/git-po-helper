@@ -196,44 +196,17 @@ func scanRevisions(cmd *exec.Cmd, prefix string) ([]string, error) {
 	return lines, nil
 }
 
-func fetchBlobsInPartialClone(args []string) error {
-	var (
-		maxCommits int
-		cmd        *exec.Cmd
-	)
-
-	// Check if repo is partial clone
-	if !repository.Config().GetBool("remote.origin.promisor", false) {
+func fetchBlobsInPartialClone(commits []string) error {
+	if len(commits) == 0 || !repository.Config().GetBool("remote.origin.promisor", false) {
 		return nil
 	}
 
-	cmdArgs := []string{
-		"git",
-		"rev-list",
-		"--objects",
-		"--missing=print",
-	}
-
-	if max, err := strconv.ParseInt(os.Getenv("MAX_COMMITS"), 10, 32); err == nil {
-		maxCommits = int(max)
-	} else {
-		maxCommits = defaultMaxCommits
-	}
-	cmdArgs = append(cmdArgs, fmt.Sprintf("--max-count=%d", maxCommits))
-
-	if len(args) > 0 {
-		re := regexp.MustCompile(`^(0{40,}\.\.)`)
-		for _, arg := range args {
-			if re.MatchString(arg) {
-				arg = re.ReplaceAllString(arg, "")
-			}
-			cmdArgs = append(cmdArgs, arg)
-		}
-	} else {
-		cmdArgs = append(cmdArgs, "HEAD@{u}..HEAD")
-	}
-	cmdArgs = append(cmdArgs, "--", "po/")
-	cmd = exec.Command(cmdArgs[0], cmdArgs[1:]...)
+	// Restrict traversal to the selected snapshots. Keep commits even
+	// when they did not change po/, and avoid argv limits for large ranges.
+	cmd := exec.Command("git", "rev-list", "--objects", "--missing=print",
+		"--no-walk=unsorted", "--sparse", "--stdin", "--", "po/")
+	cmd.Dir = repository.GitDir()
+	cmd.Stdin = strings.NewReader(strings.Join(commits, "\n") + "\n")
 	var fetchRevListStderr bytes.Buffer
 	cmd.Stderr = &fetchRevListStderr
 	blobList, err := scanRevisions(cmd, "?")
@@ -355,18 +328,17 @@ func CmdCheckCommits(args ...string) CheckResult {
 		return CheckError
 	}
 	interactive := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
-	return checkCommitRange(args, commits, maxCommits, interactive, GetUserInput)
+	return checkCommitRange(commits, maxCommits, interactive, GetUserInput)
 }
 
-func checkCommitRange(args, commits []string, maxCommits int, interactive bool, ask func(string, string) string) CheckResult {
+func checkCommitRange(commits []string, maxCommits int, interactive bool, ask func(string, string) string) CheckResult {
 	nr := len(commits)
 	if nr > maxCommits {
-		if flag.Force() {
-			nr = maxCommits
-		} else if !interactive {
-			log.Warnf("too many commits to check (%d > %d), check args or use option --force",
-				len(commits), maxCommits)
-			nr = maxCommits
+		if flag.Force() || !interactive {
+			log.Warnf("checking only the first %d of %d commits (MAX_COMMITS=%d), skipping %d",
+				maxCommits, nr, maxCommits, nr-maxCommits)
+			log.Info("Increase MAX_COMMITS to check more commits.")
+			commits = commits[:maxCommits]
 		} else {
 			prompt := fmt.Sprintf("too many commits to check (%d > %d), continue to run? (y/N)", nr, maxCommits)
 			if !AnswerIsTrue(ask(prompt, "no")) {
@@ -376,14 +348,14 @@ func checkCommitRange(args, commits []string, maxCommits int, interactive bool, 
 	}
 
 	// Fetch missing objects ("po/*") in partial clone
-	if err := fetchBlobsInPartialClone(args); err != nil {
+	if err := fetchBlobsInPartialClone(commits); err != nil {
 		log.Warnf("fail to fetch missing blob in batch from partial clone: %s", err)
 	}
 
-	return checkCommits(commits[:nr]...)
+	return checkCommits(nr, commits)
 }
 
-func checkCommits(commits ...string) CheckResult {
+func checkCommits(total int, commits []string) CheckResult {
 	result := CheckPassed
 	var (
 		pass      = 0
@@ -453,8 +425,8 @@ func checkCommits(commits ...string) CheckResult {
 		}
 	}
 
-	if nr > pass+fail {
-		log.Infof("checking commits: %d passed, %d failed, %d skipped.", pass, fail, nr-pass-fail)
+	if total > pass+fail {
+		log.Infof("checking commits: %d passed, %d failed, %d skipped.", pass, fail, total-pass-fail)
 	} else if fail != 0 {
 		log.Infof("checking commits: %d passed, %d failed.", pass, fail)
 	} else {

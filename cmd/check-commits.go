@@ -28,7 +28,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	v.cmd.Flags().BoolP("force",
 		"f",
 		false,
-		"run even too many commits")
+		"skip confirmation and check at most MAX_COMMITS commits")
 	v.cmd.Flags().String("report-typos",
 		"",
 		"way to display typos (none, warn, error)")

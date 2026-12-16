@@ -190,6 +190,13 @@ Flags:
 Use "git-po-helper [command] --help" for more information about a command.
 ```
 
+`check-commits` prompts before checking more than `MAX_COMMITS`
+commits (default 100). Confirm to check the whole range. With
+`--force` or non-interactive input or output, it skips the prompt
+and checks only the first `MAX_COMMITS` entries in Git revision
+order. The summary counts omitted commits as skipped. Raise
+`MAX_COMMITS` to include more commits in an automated check.
+
 `check-po`, `check-commits` and `update` accept `--pot-file` with
 `auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
 `false`) or `use_if_exist`. An empty value selects `auto`. Actions are

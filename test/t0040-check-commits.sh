@@ -211,32 +211,61 @@ test_expect_success "too many commits to check" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	WARNING: too many commits to check (5 > 1), check args or use option --force
+	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
+	INFO: Increase MAX_COMMITS to check more commits.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
-	INFO: checking commits: 0 passed, 1 failed.
+	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
 
 	test_cmp expect actual
 '
 
-test_expect_success "too many commits to check" '
+test_expect_success "force skips the prompt but keeps the limit" '
 	test_must_fail env MAX_COMMITS=1 git -C workdir $HELPER \
 		check-commits $POT_NO --force >out 2>&1 &&
 	make_user_friendly_and_stable_output <out |
 		sed -e "s/in the future, .* from now/in the future, XX from now/g" >actual &&
 
 	cat >expect <<-\EOF &&
+	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
+	INFO: Increase MAX_COMMITS to check more commits.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
-	INFO: checking commits: 0 passed, 1 failed.
+	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
 
 	test_cmp expect actual
+'
+
+test_expect_success "commit limits and early stops count each skipped commit once" '
+	git init limits &&
+	for n in 1 2 3 4 5
+	do
+		git -C limits commit --allow-empty -s -m "l10n: check $n" || return 1
+	done &&
+	for force in "" --force
+	do
+		for mode in "" -q -qq -v
+		do
+			MAX_COMMITS=1 git -C limits $HELPER check-commits $POT_NO $force $mode HEAD >out 2>err &&
+			test_must_be_empty out &&
+			case "$mode" in
+			-qq) test_grep ! MAX_COMMITS err ;;
+			-q) test_grep "skipping 4" err && test_grep ! "Increase MAX_COMMITS" err ;;
+			*) test_grep "skipping 4" err && test_grep "1 passed, 0 failed, 4 skipped" err ;;
+			esac || return 1
+		done
+	done &&
+	echo x >limits/other &&
+	git -C limits add other &&
+	git -C limits commit -s -m "l10n: outside" &&
+	test_expect_code 1 env MAX_COMMITS=3 GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request git -C limits $HELPER check-commits $POT_NO HEAD~5..HEAD >out 2>&1 &&
+	test_grep "0 passed, 1 failed, 4 skipped" out
 '
 
 test_expect_success "long subject, exceed hard limit" '
