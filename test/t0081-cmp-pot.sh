@@ -102,4 +102,55 @@ test_expect_success "required template failures skip both comparisons" '
 	$check --pot-file=required.pot A/en.po
 '
 
+test_expect_success "optional template absence only warns when enabled" '
+	mkdir optional &&
+	cp A/en.po optional/en.po &&
+	check="git $HELPER check-po --no-check-filter" &&
+	for mode in "" -q -qq -v
+	do
+		$check $mode --pot-file=use_if_exist optional/en.po >out 2>err &&
+		test_must_be_empty out &&
+		case "$mode" in
+		-qq)
+			test_grep ! "Translation comparison" err &&
+			test_grep ! "No POT file found" err ;;
+		*)
+			test_grep "Translation comparison" err &&
+			test_grep "WARNING.*optional/en.po.*No POT file found for project Git" err ;;
+		esac &&
+		case "$mode" in
+		-q*) test_grep ! "Skipping translation" err ;;
+		*) test "$(grep -c "Skipping translation completeness and entry order checks" err)" = 1 ;;
+		esac || return 1
+	done &&
+	test_expect_code 2 $check --pot-file=optional/git.pot optional/en.po 2>err &&
+	test_grep "does not exist" err &&
+	$check --pot-file=no optional/en.po 2>err &&
+	test_grep ! "Translation comparison" err &&
+	test_grep ! "Skipping translation" err &&
+	cp optional/en.po optional/invalid_locale.po &&
+	test_expect_code 1 $check --pot-file=use_if_exist optional/invalid_locale.po 2>err &&
+	test_grep "No POT file found" err
+'
+
+test_expect_success SYMLINKS "optional template access errors fail until recovery" '
+	check="git $HELPER check-po --no-check-filter --pot-file=use_if_exist" &&
+	ln -s git.pot optional/git.pot &&
+	test_expect_code 2 $check optional/en.po 2>err &&
+	test_grep "ERROR.*stat .*optional/git.pot" err &&
+	test_grep ! "No POT file found" err &&
+	test_grep "Skipping translation" err &&
+	rm optional/git.pot &&
+	mkdir optional/git.pot &&
+	test_expect_code 2 $check optional/en.po 2>err &&
+	test_grep "not a regular file" err &&
+	rmdir optional/git.pot &&
+	echo invalid >optional/git.pot &&
+	test_expect_code 2 $check optional/en.po 2>err &&
+	test_grep "failed to parse POT" err &&
+	cp optional/en.po optional/git.pot &&
+	$check optional/en.po 2>err &&
+	test_grep ! "Skipping translation" err
+'
+
 test_done

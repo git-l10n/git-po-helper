@@ -16,13 +16,17 @@ var (
 )
 
 func reportComparisonFailure(commit, poFile string, messages ...string) CheckResult {
+	reportSkippedComparison(commit, poFile, log.ErrorLevel, messages...)
+	return CheckError
+}
+
+func reportSkippedComparison(commit, poFile string, level log.Level, messages ...string) {
 	if commit != "" && commit != "HEAD" {
 		poFile += "@" + AbbrevCommit(commit)
 	}
 	prompt := "[" + poFile + "]"
-	ReportDiagnostic("Translation comparison", log.ErrorLevel, prompt, messages...)
+	ReportDiagnostic("Translation comparison", level, prompt, messages...)
 	ReportDiagnostic("", log.InfoLevel, prompt, "Skipping translation completeness and entry order checks.")
-	return CheckError
 }
 
 // CheckWithPotFile checks a single po file for incomplete translations and
@@ -40,7 +44,8 @@ func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 		return reportComparisonFailure(commit, poFile, err.Error())
 	}
 	if poTemplate == "" {
-		log.Warnf("no pot file found for project %s and po file %s", projectName, poFile)
+		reportSkippedComparison(commit, poFile, log.WarnLevel,
+			fmt.Sprintf("No POT file found for project %s.", projectName))
 		return CheckPassed
 	}
 	if action == DefaultPotActionDownload {

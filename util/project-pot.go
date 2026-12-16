@@ -386,15 +386,29 @@ func (c *ProjectPotConfig) DownloadPotFile() (string, error) {
 	return path, nil
 }
 
+func existingPotFile(path string, optional bool, stat func(string) (os.FileInfo, error)) (string, error) {
+	info, err := stat(path)
+	if os.IsNotExist(err) {
+		if optional {
+			return "", nil
+		}
+		return "", fmt.Errorf("pot file %s does not exist", path)
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("POT path %s is not a regular file", path)
+	}
+	return path, nil
+}
+
 // AcquirePotFile acquires the POT file by building, downloading, or using existing.
 // On success, sets actualPotFile and returns the path. On error, returns the error.
 func (c *ProjectPotConfig) AcquirePotFile(projectName string, poFile string) (string, error) {
 	action := c.GetEffectiveAction()
 	if path := c.GetActualPotFile(); path != "" {
-		if !Exist(path) {
-			return "", fmt.Errorf("pot file %s does not exist", path)
-		}
-		return path, nil
+		return existingPotFile(path, false, os.Stat)
 	}
 	var path string
 	switch action {
@@ -413,9 +427,10 @@ func (c *ProjectPotConfig) AcquirePotFile(projectName string, poFile string) (st
 	case DefaultPotActionNo:
 		return "", nil
 	case DefaultPotActionUseIfExist:
-		path = c.potFilename
-		if !Exist(path) {
-			return "", nil
+		var err error
+		path, err = existingPotFile(c.potFilename, true, os.Stat)
+		if err != nil || path == "" {
+			return "", err
 		}
 	default:
 		return "", fmt.Errorf("unknown pot action: %s", action.String())
