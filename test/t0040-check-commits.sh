@@ -911,6 +911,9 @@ test_expect_success "first TEAMS file requires a valid Leader for every team" '
 		git commit -s -m "l10n: add teams"
 	) &&
 	test_expect_code 1 git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_grep "Team configuration" out &&
+	test_grep ! "Changes outside po/" out &&
+	test_grep ! "File access" out &&
 	test_grep "po/TEAMS: new team \"zz (New)\" needs a valid Leader" out &&
 	test_grep "po/TEAMS: new team \"yy (Invalid)\" needs a valid Leader" out &&
 	test_grep "inactive and will not receive notification emails" out
@@ -1015,12 +1018,40 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 			test_expect_code 2 env MISSING=$(git rev-parse "$parent") "$helper" check-commits \
 				--no-check-filter $POT_NO HEAD~3..HEAD >out 2>&1 &&
 			test_grep "fail to read po/TEAMS from first parent" out &&
-			test_grep "Syntax check with msgfmt" out || return 1
+			test_grep "File access" out &&
+			test_grep ! "Changes outside po/" out &&
+			test 1 = "$(grep -c "Syntax check with msgfmt" out)" || return 1
 		done &&
+		test_expect_code 2 env MISSING=$(git rev-parse HEAD) "$helper" check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+		test_grep "File access" out &&
+		test_grep "fail to checkout po/TEAMS" out &&
+		test_grep ! "Team configuration" out &&
+		test_grep ! "Changes outside po/" out &&
 		test_expect_code 1 "$helper" check-commits --no-check-filter $POT_NO HEAD~3..HEAD &&
 		test_expect_code 0 "$helper" check-commits $POT_NO HEAD^..HEAD &&
 		test_expect_code 0 "$helper" check-commits $POT_NO HEAD..HEAD &&
-		test_expect_code 2 "$helper" check-commits $POT_NO invalid-revision
+		test_expect_code 2 "$helper" check-commits $POT_NO invalid-revision &&
+
+		echo "Unknown: field" >>po/TEAMS &&
+		echo outside >outside &&
+		git add outside po/TEAMS &&
+		git commit -s -m "l10n: mix team and path errors" &&
+		for mode in "" -q -qq -v
+		do
+			test_expect_code 2 env MISSING=$(git rev-parse HEAD^) "$helper" $mode check-commits \
+				$POT_NO HEAD^..HEAD >stdout 2>err &&
+			test_must_be_empty stdout &&
+			test 1 = "$(grep -c "Changes outside po/" err)" &&
+			test 1 = "$(grep -c "Team configuration" err)" &&
+			test 1 = "$(grep -c "File access" err)" &&
+			test_grep "found changes beyond" err &&
+			test_grep "commit .*: bad syntax at po/TEAMS" err &&
+			test_grep "commit .*: fail to read po/TEAMS from first parent" err &&
+			case "$mode" in
+			-q*) test_grep ! "checking commits:" err ;;
+			*) test_grep "checking commits: 0 passed, 1 failed" err ;;
+			esac || return 1
+		done
 	)
 '
 

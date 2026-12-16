@@ -120,7 +120,7 @@ test_expect_success "check-commits show typos and TEAMS file" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	❌ Changes outside po/
+	❌ Team configuration
 	 ERROR commit <OID>: bad syntax at po/TEAMS:79 (unknown key "Respository"): Respository:    https://github.com/l10n-tw/git-po
 	 ERROR commit <OID>: bad syntax at po/TEAMS:80 (need two tabs between k/v): Leader:     Yi-Jyun Pan <pan93412 AT gmail.com>
 	⚠️ Author and committer

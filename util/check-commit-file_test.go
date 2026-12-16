@@ -29,7 +29,12 @@ func TestCommitFileResults(t *testing.T) {
 	}
 	check := func(file string, want CheckResult, fragment string) {
 		t.Helper()
-		got, msgs := checkCommitL10nFile("HEAD", file)
+		var d commitFileDiagnostics
+		got := d.checkCommitL10nFile("HEAD", file)
+		msgs := d.teams
+		if want == CheckError {
+			msgs = d.access
+		}
 		if got != want || !strings.Contains(strings.Join(msgs, "\n"), fragment) {
 			t.Fatalf("%s: got %v, want %v, messages %v", file, got, want, msgs)
 		}

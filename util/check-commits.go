@@ -116,9 +116,12 @@ func checkCommitNotL10nChanges(commit string, notL10nChanges, l10nChanges []stri
 	return errs, warns, false
 }
 
-// checkCommitL10nFile checks one path under po/ (TEAMS or *.po) at the given commit.
-// PO diagnostics are printed by the checker; return checkout and TEAMS messages.
-func checkCommitL10nFile(commit, fileName string) (CheckResult, []string) {
+// Collect per-commit diagnostics by origin. The PO checker prints its own.
+type commitFileDiagnostics struct {
+	teams, access []string
+}
+
+func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) CheckResult {
 	tmpFile := &FileRevision{
 		Revision: commit,
 		File:     fileName,
@@ -126,12 +129,13 @@ func checkCommitL10nFile(commit, fileName string) (CheckResult, []string) {
 	defer tmpFile.Cleanup()
 	filePath, err := tmpFile.GetFile()
 	if err != nil || filePath == "" {
-		return CheckError, []string{fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %v",
-			AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err)}
+		d.access = append(d.access, fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %v",
+			AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err))
+		return CheckError
 	}
 
 	if fileName == "po/TEAMS" {
-		return checkCommitTeams(commit, fileName, filePath)
+		return d.checkCommitTeams(commit, fileName, filePath)
 	}
 	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	prompt := fmt.Sprintf("[%s@%s]",
@@ -140,31 +144,30 @@ func checkCommitL10nFile(commit, fileName string) (CheckResult, []string) {
 	// Do not compare with POT template for tmpFile, because:
 	// 1. we only know path of tmpfile, not the real PO file, fail to build POT,
 	// 2. the temporary PO file is translated based on a history POT template.
-	return CheckPoFileWithPrompt(locale, false, prompt, tmpFile), nil
+	return CheckPoFileWithPrompt(locale, false, prompt, tmpFile)
 }
 
-func checkCommitTeams(commit, fileName, filePath string) (CheckResult, []string) {
+func (d *commitFileDiagnostics) checkCommitTeams(commit, fileName, filePath string) CheckResult {
 	teams, findings, readErr := parseTeams(filePath, true)
 	existing, parentErr := previousTeamLanguages(commit, fileName)
 	if readErr != nil {
-		findings = append(findings, readErr)
+		d.access = append(d.access, fmt.Sprintf("commit %s: fail to read %s: %v", AbbrevCommit(commit), fileName, readErr))
 	}
 	if parentErr != nil {
-		findings = append(findings, fmt.Errorf("fail to read %s from first parent: %w", fileName, parentErr))
+		d.access = append(d.access, fmt.Sprintf("commit %s: fail to read %s from first parent: %v", AbbrevCommit(commit), fileName, parentErr))
 	} else if readErr == nil {
 		findings = append(findings, checkNewTeams(teams, existing)...)
 	}
-	if len(findings) == 0 {
-		return CheckPassed, nil
-	}
-	var messages []string
 	for _, err := range findings {
-		messages = append(messages, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
+		d.teams = append(d.teams, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
 	}
 	if readErr != nil || parentErr != nil {
-		return CheckError, messages
+		return CheckError
 	}
-	return CheckFailed, messages
+	if len(findings) > 0 {
+		return CheckFailed
+	}
+	return CheckPassed
 }
 
 // scanRevisions closes the reader on scan failure before waiting, so a
@@ -398,20 +401,17 @@ func checkCommits(total int, commits []string) CheckResult {
 		if len(errs) > 0 {
 			current = CheckFailed
 		}
+		var files commitFileDiagnostics
 		if !stop {
 			for _, fileName := range l10nChanges {
-				fileResult, messages := checkCommitL10nFile(commit, fileName)
-				current = current.Merge(fileResult)
-				errs = append(errs, messages...)
+				current = current.Merge(files.checkCommitL10nFile(commit, fileName))
 			}
 		}
 		const title = "Changes outside po/"
-		if len(warns) > 0 {
-			ReportSection(title, true, log.WarnLevel, "", warns...)
-		}
-		if len(errs) > 0 {
-			ReportSection(title, false, log.InfoLevel, "", errs...)
-		}
+		ReportDiagnostic(title, log.WarnLevel, "", warns...)
+		ReportDiagnostic(title, log.ErrorLevel, "", errs...)
+		ReportDiagnostic("Team configuration", log.ErrorLevel, "", files.teams...)
+		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
 		if !stop {
 			current = current.Merge(checkCommitLog(commit))
 		}
