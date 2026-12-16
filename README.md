@@ -190,7 +190,12 @@ Flags:
 Use "git-po-helper [command] --help" for more information about a command.
 ```
 
-The `--pot-file` option (way to get latest pot file: 'auto', 'download', 'build', 'no' or filename such as po/git.pot) is available for: `check-po`, `check-commits`, and `update` commands.
+`check-po`, `check-commits` and `update` accept `--pot-file` with
+`auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
+`false`) or `use_if_exist`. An empty value selects `auto`. Actions are
+case-insensitive. A value containing `/` or ending in `.pot` (any case)
+selects an explicit path and preserves its spelling. Other values
+cause exit status 2 before the command processes any files or commits.
 
 ## Exit status
 

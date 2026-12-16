@@ -125,6 +125,11 @@ Exit status
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if potFileVisibleCommands[cmd.Name()] && flag.IsPotFileSet() {
+				if _, _, err := util.ParsePotOption(flag.GetPotFileRaw()); err != nil {
+					return err
+				}
+			}
 			return util.CheckPrereq()
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -151,7 +156,7 @@ Exit status
 		"no check using gettext 0.14 for back compatible")
 	v.cmd.PersistentFlags().String("pot-file",
 		"auto",
-		"way to get latest pot file: 'auto', 'download', 'build', 'no' or filename such as po/git.pot")
+		"template source: auto, download, build (make/update), no (false), use_if_exist or a POT path such as po/git.pot")
 	v.cmd.PersistentFlags().String("config",
 		"",
 		"load agent configuration from this file (overrides ~/.git-po-helper.yaml and repo git-po-helper.yaml)")

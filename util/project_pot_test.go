@@ -6,6 +6,25 @@ import (
 	"github.com/git-l10n/git-po-helper/config"
 )
 
+func TestParsePotOption(t *testing.T) {
+	for value, want := range map[string]DefaultPotAction{
+		"": DefaultPotActionAuto, "auto": DefaultPotActionAuto,
+		"no": DefaultPotActionNo, "FALSE": DefaultPotActionNo,
+		"build": DefaultPotActionBuild, "make": DefaultPotActionBuild,
+		"Update": DefaultPotActionBuild, "download": DefaultPotActionDownload,
+		"use_if_exist": DefaultPotActionUseIfExist,
+	} {
+		if action, path, err := ParsePotOption(value); err != nil || path != "" || action != want {
+			t.Errorf("ParsePotOption(%q) = %v, %q, %v", value, action, path, err)
+		}
+	}
+	for _, value := range []string{"My.POT", "po/Template"} {
+		if action, path, err := ParsePotOption(value); err != nil || path != value || action != DefaultPotActionUseIfExist {
+			t.Errorf("ParsePotOption(%q) = %v, %q, %v", value, action, path, err)
+		}
+	}
+}
+
 func TestParseDefaultPotAction(t *testing.T) {
 	tests := []struct {
 		s    string

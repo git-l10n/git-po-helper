@@ -11,6 +11,34 @@ test_expect_success "setup" '
 	test -f workdir/po/git.pot
 '
 
+test_expect_success "reject invalid template options before processing inputs" '
+	cp workdir/po/zh_CN.po original &&
+	mkdir bin &&
+	write_script bin/msgfmt <<-\EOF &&
+	echo called >"$MARKER"
+	exit 1
+	EOF
+	(
+		MARKER="$PWD/called" &&
+		PATH="$PWD/bin:$PATH" &&
+		export MARKER PATH &&
+		for mode in "" -q -qq -v
+		do
+			for args in "check-po po/zh_CN.po po/fr.po" "check-commits HEAD..HEAD" "update po/zh_CN.po"
+			do
+				test_expect_code 2 git -C workdir $HELPER $mode --pot-file=buid $args >out 2>err &&
+				test_must_be_empty out &&
+				test_line_count = 1 err &&
+				grep "^ERROR: invalid --pot-file value .*buid.*use_if_exist.*path" err ||
+				return 1
+			done
+		done
+	) &&
+	test_path_is_missing called &&
+	test_cmp original workdir/po/zh_CN.po &&
+	git -C workdir $HELPER check-commits --pot-file=po/git.pot HEAD..HEAD
+'
+
 test_expect_success "update: zh_CN.po not exist" '
 	rm workdir/po/zh_CN.po &&
 	test_must_fail git -C workdir $HELPER update --pot-file=po/git.pot \

@@ -49,8 +49,15 @@ func (a DefaultPotAction) String() string {
 
 // ParseDefaultPotAction converts a string (e.g. from YAML "default_action") to DefaultPotAction.
 func ParseDefaultPotAction(s string) DefaultPotAction {
-	opt := strings.ToLower(strings.TrimSpace(s))
-	switch opt {
+	action := potAction(strings.TrimSpace(s))
+	if action == DefaultPotActionUndefined {
+		return DefaultPotActionNo
+	}
+	return action
+}
+
+func potAction(s string) DefaultPotAction {
+	switch strings.ToLower(s) {
 	case "auto":
 		return DefaultPotActionAuto
 	case "no", "false":
@@ -62,8 +69,22 @@ func ParseDefaultPotAction(s string) DefaultPotAction {
 	case "use_if_exist":
 		return DefaultPotActionUseIfExist
 	default:
-		return DefaultPotActionNo
+		return DefaultPotActionUndefined
 	}
+}
+
+// ParsePotOption recognizes CLI actions and preserves explicit path spelling.
+func ParsePotOption(value string) (DefaultPotAction, string, error) {
+	if value == "" {
+		return DefaultPotActionAuto, "", nil
+	}
+	if action := potAction(value); action != DefaultPotActionUndefined {
+		return action, "", nil
+	}
+	if strings.Contains(value, "/") || strings.HasSuffix(strings.ToLower(value), ".pot") {
+		return DefaultPotActionUseIfExist, value, nil
+	}
+	return DefaultPotActionUndefined, "", fmt.Errorf("invalid --pot-file value %q: expected auto, build, download, no, use_if_exist or a POT file path", value)
 }
 
 // ProjectPotConfig holds project-specific POT file defaults.
@@ -260,38 +281,17 @@ func (c *ProjectPotConfig) Init(poFile string) {
 			}
 		}
 	}
-	opt := ""
+	opt := c.DefaultAction.String()
 	if flag.IsPotFileSet() {
-		opt = strings.ToLower(flag.GetPotFileRaw())
-	} else {
-		opt = c.DefaultAction.String()
+		opt = flag.GetPotFileRaw()
 	}
-	if opt == "" {
-		opt = "auto"
-	}
-	switch opt {
-	case "auto":
+	// The CLI validates the option once before processing any files.
+	c.effectiveAction, c.actualPotFile, _ = ParsePotOption(opt)
+	if c.effectiveAction == DefaultPotActionAuto {
 		if flag.GitHubActionEvent() != "" {
 			c.effectiveAction = DefaultPotActionDownload
 		} else {
 			c.effectiveAction = DefaultPotActionBuild
-		}
-	case "no", "false":
-		c.effectiveAction = DefaultPotActionNo
-	case "build", "make", "update":
-		c.effectiveAction = DefaultPotActionBuild
-	case "download":
-		c.effectiveAction = DefaultPotActionDownload
-	case "use_if_exist":
-		c.effectiveAction = DefaultPotActionUseIfExist
-	default:
-		if strings.Contains(opt, "/") || strings.HasSuffix(opt, ".pot") {
-			c.actualPotFile = flag.GetPotFileRaw()
-			c.effectiveAction = DefaultPotActionUseIfExist
-		} else {
-			log.Warnf("unknown --pot-file option: %s, using default action: %s",
-				opt, c.DefaultAction.String())
-			c.effectiveAction = DefaultPotActionNo
 		}
 	}
 }
