@@ -58,7 +58,7 @@ func refreshReportColors() {
 
 func levelColor(l log.Level) string {
 	switch l {
-	case log.InfoLevel:
+	case log.InfoLevel, log.DebugLevel:
 		return colorInfo
 	case log.WarnLevel:
 		return colorWarn
@@ -76,6 +76,8 @@ func levelLabelPadded(l log.Level) string {
 	switch l {
 	case log.InfoLevel:
 		s = "INFO"
+	case log.DebugLevel:
+		s = "DEBUG"
 	case log.WarnLevel:
 		s = "WARNING"
 	case log.ErrorLevel, log.FatalLevel, log.PanicLevel:
@@ -191,6 +193,14 @@ func ReportSection(sectionTitle string, ok bool, successLevel log.Level, prompt 
 		level = sl
 	}
 	reportResultMessages(sectionTitle, level, prompt, errs, true)
+}
+
+// ReportDiagnostic filters the entire section at the active log level.
+// Pass an empty title for a follow-up hint with its own visibility.
+func ReportDiagnostic(title string, level log.Level, prompt string, messages ...string) {
+	if log.IsLevelEnabled(level) {
+		reportResultMessages(title, level, prompt, messages, title != "")
+	}
 }
 
 func reportResultMessages(sectionTitle string, level log.Level, prompt string, errs []string, withBanner bool) {
