@@ -118,12 +118,22 @@ cancellation exit 1, invalid arguments 2 and interrupts 130. When using
 `pr-list.py -q`, filter out PRs targeting branches other than master first.
 
 History checks read the PR, workflow, first page of runs and master ref
-in parallel (up to four GETs per PR). Interactive triggers repeat all four
+in parallel (up to four concurrent GETs). Interactive triggers repeat all four
 reads after confirmation. `--yes` needs only one round. Before using any
 run as evidence or a sequence cutoff, the script checks every returned
 run against the target repository, active workflow ID and
 `pull_request_target` event. A mismatch or failed read stops the batch
 before this PR can be skipped or closed.
+
+Standalone `--check` shares the workflow, runs and master ref within one
+invocation. Each distinct PR is checked in input order against its own
+source. Ages use the displayed snapshot time (the runs response Date),
+even for a long batch. There is no time-based refresh. New builds may
+be missed until the next invocation. Five distinct PRs take eight GETs.
+If an eligible PR advertises a different master SHA, the script repeats
+all four reads once for that PR and uses the validated snapshot for
+subsequent PRs. A second mismatch or an error stops the batch and keeps
+earlier output. Triggers never share snapshots between PRs.
 
 For a positive age limit, each checked trigger round asks GitHub for
 runs created since the local UTC time minus the limit and an extra

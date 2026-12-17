@@ -1,6 +1,7 @@
 import io
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from types import SimpleNamespace
 
 from pr_tools.report import check_status, report_check
@@ -9,7 +10,11 @@ from pr_tools.runs import Decision
 MASTER = "a" * 40
 HEAD = "b" * 40
 SNAP = SimpleNamespace(
-    repo="a/x", number=3, master=MASTER, source=("b/x", "topic", HEAD)
+    since=datetime.fromisoformat("2026-12-16T12:00:00Z"),
+    repo="a/x",
+    number=3,
+    master=MASTER,
+    source=("b/x", "topic", HEAD),
 )
 URL = "https://github.com/a/x/actions/runs/99"
 RUN = dict(
@@ -38,6 +43,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual((status, err), (3, ""))
         self.assertEqual(
             out,
+            "Snapshot: 2026-12-16T12:00:00+00:00\n"
             f"PR: a/x #3\nMaster: {MASTER}\nHead: {HEAD}\nRun: 17\n"
             f"Status: completed\nConclusion: success\nRun base: {MASTER}\nRun head: {HEAD}\n"
             f"Verification: direct\nResult: RECENT\nReason: recent build succeeded\nURL: {URL}\n\n",

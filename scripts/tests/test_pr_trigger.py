@@ -2,6 +2,7 @@ import io
 import os
 import runpy
 import sys
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -460,7 +461,19 @@ class TriggerTest(unittest.TestCase):
     def test_check_batch(self):
         second = OPEN | {"number": 2}
         for pr, runs, code in [
-            (second, [SUCCESS | {"pull_requests": [second]}], 3),
+            (
+                second,
+                [
+                    dict(
+                        SUCCESS,
+                        id=124,
+                        run_number=43,
+                        html_url=f"https://github.com/{REPO}/actions/runs/124",
+                        pull_requests=[second],
+                    )
+                ],
+                3,
+            ),
             (second, [], 0),
             (Error("timeout"), [], 1),
             (KeyboardInterrupt(), [], 130),
@@ -468,7 +481,7 @@ class TriggerTest(unittest.TestCase):
             status, out, err = self.invoke(
                 ["--check", "1", "2"],
                 [OPEN, pr],
-                baseline(runs=[SUCCESS]) + baseline(runs=runs),
+                baseline(runs=[SUCCESS, *runs]),
             )
             self.assertEqual(status, code)
             self.assertIn("Result: RECENT", out)
@@ -479,6 +492,114 @@ class TriggerTest(unittest.TestCase):
                 self.assertEqual(out.count("PR: "), 2)
             self.confirm.assert_not_called()
             self.write.assert_not_called()
+
+    def test_shared_history(self):
+        order = [3, 1, 5, 2, 4]
+        args = ["--check", "--max-age", "30s", "3", "1", "3", "5", "2", "4", "1"]
+        row = dict(SUCCESS, pull_requests=[], created_at="2026-12-16T11:59:30Z")
+        refreshed = dict(
+            row,
+            id=124,
+            run_number=43,
+            html_url=f"https://github.com/{REPO}/actions/runs/124",
+        )
+        for refresh in [False, True]:
+            master = "c" * 40 if refresh else MASTER
+            page = baseline(master=master, runs=[refreshed])
+            page[1][1]["Date"] = "Wed, 16 Dec 2026 12:01:00 GMT"
+            reads = [3, 1, 1, 5, 2, 4] if refresh else order
+            with patch.object(time, "time", return_value=0) as clock:
+
+                def fetch(repo, endpoint, master=master):
+                    clock.return_value += 45
+                    number = int(endpoint.split("/")[1])
+                    base = BASE if number == 3 else dict(BASE, sha=master)
+                    return dict(OPEN, number=number, base=base)
+
+                code, out, err = self.invoke(
+                    args, fetch, baseline(runs=[row]) + (page if refresh else [])
+                )
+            self.assertEqual((code, err), (0 if refresh else 3, ""))
+            self.assertEqual(
+                self.read.call_args_list, [call(REPO, f"pulls/{n}") for n in reads]
+            )
+            self.assertEqual(
+                self.requests.call_count + self.read.call_count, 12 if refresh else 8
+            )
+            self.assertEqual(
+                [x for x in out.splitlines() if x.startswith("PR: ")],
+                [f"PR: {REPO} #{n}" for n in order],
+            )
+            expected = [row] + [refreshed if refresh else row] * (len(order) - 1)
+            self.assertEqual(
+                [
+                    line
+                    for line in out.splitlines()
+                    if line.startswith(("Run: ", "URL: "))
+                ],
+                [
+                    line
+                    for run in expected
+                    for line in (f"Run: {run['run_number']}", f"URL: {run['html_url']}")
+                ],
+            )
+            self.assertEqual(out.count("Result: RECENT"), 1 if refresh else 5)
+            self.assertEqual(out.count("Result: EXPIRED"), 4 if refresh else 0)
+            self.assertEqual(
+                out.count("Snapshot: 2026-12-16T12:01:00"), 4 if refresh else 0
+            )
+            self.write.assert_not_called()
+            self.confirm.assert_not_called()
+
+    def test_check_refresh_failure(self):
+        new = "c" * 40
+        changed = dict(OPEN, number=2, base=dict(BASE, sha=new))
+        for page, reason in [
+            (baseline(), "invalid baseline"),
+            (baseline(workflow=Error("timeout")), "timeout"),
+            (
+                baseline(master=new, runs=[dict(SUCCESS, event="push")]),
+                "invalid baseline",
+            ),
+            (
+                baseline(master=new, runs=[dict(SUCCESS, run_attempt=None)]),
+                "invalid run history",
+            ),
+        ]:
+            code, out, err = self.invoke(
+                ["--check", "1", "2", "3"],
+                [OPEN, changed, changed],
+                baseline(runs=[SUCCESS]) + page,
+            )
+            self.assertEqual(code, 1)
+            self.assertIn(reason, err)
+            self.assertEqual(out.count("Result:"), 1)
+            self.assertIn("Result: RECENT", out)
+            expected = [
+                call(REPO, "pulls/1"),
+                call(REPO, "pulls/2"),
+                call(REPO, "pulls/2"),
+            ]
+            if reason == "timeout":
+                # A failed workflow request may cancel a pending PR read.
+                self.assertIn(self.read.call_args_list, [expected[:2], expected])
+                self.assertLessEqual(self.requests.call_count, 6)
+            else:
+                self.assertEqual(self.read.call_args_list, expected)
+                self.assertEqual(self.requests.call_count, 6)
+            self.write.assert_not_called()
+
+        for invalid in [
+            dict(changed, merged=True),
+            dict(changed, state="closed"),
+            dict(changed, base=dict(BASE, ref="next", sha=new)),
+        ]:
+            code, _, _ = self.invoke(
+                ["--check", "1", "2", "3"], [OPEN, invalid], baseline()
+            )
+            self.assertEqual(code, 1)
+            self.assertEqual(self.read.call_count, 2)
+            self.assertEqual(self.requests.call_count, 3)
 
     def test_recent_source_match(self):
         recent = SUCCESS | {"pull_requests": []}

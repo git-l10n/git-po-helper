@@ -9,7 +9,7 @@ from pr_tools.common import Error, api, pr_number, repository
 from pr_tools.confirm import confirm
 from pr_tools.report import TriggerReport, check_status, preview, report_check
 from pr_tools.restore import RecoveryError, close_and_reopen
-from pr_tools.runs import DEFAULT_MAX_AGE, decide
+from pr_tools.runs import DEFAULT_MAX_AGE, CheckBatch, decide
 
 
 def duration(value):
@@ -41,13 +41,13 @@ def prepare(repo, number, args, report):
         report.begin(repo, number, args)
     if not args.yes:
         report.start(f"Reading PR #{number}")
-    if not (args.trigger or args.check) or (args.no_check and not args.yes):
+    if not args.trigger or (args.no_check and not args.yes):
         return validate_pr(repo, number, api(repo, f"pulls/{number}")), None
     return snapshot(
         repo,
         number,
         history=not args.no_check,
-        max_age=args.max_age if args.trigger else 0,
+        max_age=args.max_age,
         writing=args.yes,
     )
 
@@ -63,14 +63,17 @@ def revalidate(repo, number, target, previous, max_age):
     return current
 
 
-def process(repo, number, args, report):
+def process(repo, number, args, report, batch):
     stage = "preflight"
     try:
+        if batch is not None:
+            report.start(f"Reading PR #{number}")
+            snap, decision = batch.check(number, args.max_age)
+            report.finish()
+            return report_check(snap, decision)
         pr, snap = prepare(repo, number, args, report)
         report.finish()
         if not args.trigger:
-            if args.check:
-                return report_check(snap, decide(snap, args.max_age))
             print(
                 preview(pr, repo, number, pr_tips(pr), report.pretty),
                 end="\n\n",
@@ -142,7 +145,7 @@ def main():
     history.add_argument(
         "--check",
         action="store_true",
-        help="report history without writing, or skip successful, running or queued matches with --trigger (default for triggers)",
+        help="report history using a shared snapshot as of the runs response Date, or skip successful, running or queued matches with --trigger (default for triggers)",
     )
     history.add_argument(
         "--no-check",
@@ -187,7 +190,10 @@ def main():
             )
         numbers = dict.fromkeys(args.PR)
         report = TriggerReport(args)
-        code = check_status(process(repo, number, args, report) for number in numbers)
+        batch = CheckBatch(repo) if args.check and not args.trigger else None
+        code = check_status(
+            process(repo, number, args, report, batch) for number in numbers
+        )
         if args.trigger:
             report.summary(len(numbers), code)
         return code

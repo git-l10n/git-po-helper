@@ -125,6 +125,17 @@ def _history_query(max_age):
     return RUNS + "&" + urlencode({"created": ">=" + stamp}), start
 
 
+def check_snapshot(repo, number, previous):
+    """Reuse a read-only baseline unless a valid PR advertises a new master."""
+    if previous is not None and previous.repo == repo:
+        pr = validate_pr(repo, number, api(repo, f"pulls/{number}"))
+        master, source = pr_tips(pr)
+        if master == previous.master:
+            return replace(previous, number=number, source=source)
+    # One full round also verifies the PR against the freshly read ref.
+    return snapshot(repo, number)[1]
+
+
 def snapshot(repo, number, *, history=True, max_age=0, writing=False):
     """Join four independent reads before validating either side of the snapshot."""
     endpoint, start = _history_query(max_age) if history else (LATEST, None)

@@ -1,9 +1,10 @@
 import unittest
+from copy import deepcopy
 from unittest.mock import call, patch
 
 from pr_tools.actions import RUNS, WORKFLOW, snapshot
 from pr_tools.common import Error
-from pr_tools.runs import Selection, decide, select
+from pr_tools.runs import CheckBatch, Selection, decide, select, validate_history_run
 
 MASTER = "a" * 40
 HEAD = "b" * 40
@@ -83,6 +84,56 @@ class HistoryTest(unittest.TestCase):
                 ],
             )
             return result
+
+    def test_batch_source_and_failed_refresh(self):
+        first = run(1, pull_requests=[])
+        other = dict(OTHER, head=dict(PR["head"], repo=dict(full_name="c/x")))
+        second = run(
+            2,
+            pull_requests=[],
+            head_repository=other["head"]["repo"],
+            conclusion="failure",
+        )
+        snap = self.check_page([first, second], evaluate=lambda s: s)
+        original = deepcopy(snap)
+        batch = CheckBatch("a/x")
+        with (
+            patch("pr_tools.actions.snapshot", return_value=(PR, snap)),
+            patch("pr_tools.actions.api", return_value=other),
+            patch(
+                "pr_tools.runs.validate_history_run", wraps=validate_history_run
+            ) as validate,
+        ):
+            self.assertEqual(batch.check(3, 600)[1].result, "RECENT")
+            shared, decision = batch.check(4, 600)
+            self.assertEqual(decision.result, "FAILED")
+            self.assertIs(shared.runs, snap.runs)
+            self.assertEqual(validate.call_count, 2)
+            self.assertEqual(original, snap)
+
+        new = "d" * 40
+        responses = {
+            "pulls/4": dict(other, base=dict(PR["base"], sha=new)),
+            WORKFLOW: dict(id=1, state="active"),
+            "git/ref/heads/master": dict(object=dict(sha=new)),
+        }
+        for bad in [
+            dict(second, event="push"),
+            dict(second, workflow_id=2),
+            dict(second, repository=dict(full_name="b/x")),
+        ]:
+            responses[RUNS] = (
+                dict(total_count=2, workflow_runs=[first, bad]),
+                {"Date": "Wed, 16 Dec 2026 00:01:00 GMT"},
+            )
+            with patch(
+                "pr_tools.actions.api",
+                side_effect=lambda repo, path, **kw: responses[path],
+            ):
+                with self.assertRaisesRegex(Error, "invalid baseline"):
+                    batch.check(4, 600)
+            self.assertIs(batch.snapshot, shared)
+            self.assertEqual(original, snap)
 
     def test_ownership(self):
         old = run(

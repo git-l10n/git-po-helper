@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .actions import EVENT, INVALID, positive, validate_history_run
+from .actions import EVENT, INVALID, check_snapshot, positive, validate_history_run
 from .common import Error
 
 DEFAULT_MAX_AGE = 600  # seconds
@@ -62,11 +62,13 @@ def _related(snap, run):
     return Selection(run)
 
 
-def select(snap):
+def select(snap, attempts=None):
     """Resolve reruns before PR ownership, then compare workflow sequence numbers."""
     try:
         candidates = {}
-        for rows in _attempts(snap):
+        if attempts is None:
+            attempts = _attempts(snap)
+        for rows in attempts:
             related = [match for row in rows if (match := _related(snap, row))]
             if not related:
                 continue
@@ -174,9 +176,9 @@ def _matched_result(snap, run, max_age):
     )
 
 
-def decide(snap, max_age=DEFAULT_MAX_AGE):
+def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
     """Avoid recent duplicate builds without inferring the event's master SHA."""
-    selected = select(snap)
+    selected = select(snap, attempts)
     run = selected.run
     if selected.reason:
         return Decision("UNKNOWN", selected.reason, run)
@@ -191,3 +193,24 @@ def decide(snap, max_age=DEFAULT_MAX_AGE):
     if (link["base"]["sha"], link["head"]["sha"]) != (snap.master, snap.source[2]):
         return Decision("OUTDATED", "linked master or PR head differs", run, "PR link")
     return _matched_result(snap, run, max_age)
+
+
+class CheckBatch:
+    """Keep the validated first page and rerun groups for one --check invocation."""
+
+    def __init__(self, repo):
+        self.repo = repo
+        self.snapshot = None
+        self.attempts = None
+
+    def check(self, number, max_age):
+        snap = check_snapshot(self.repo, number, self.snapshot)
+        attempts = self.attempts
+        if self.snapshot is None or snap.runs is not self.snapshot.runs:
+            try:
+                attempts = tuple(_attempts(snap))
+            except INVALID:
+                raise Error(f"{self.repo} #{number}: invalid run history") from None
+        decision = decide(snap, max_age, attempts=attempts)
+        self.snapshot, self.attempts = snap, attempts
+        return snap, decision

@@ -225,6 +225,7 @@ def report_check(snap, decision):
     pretty = sys.stdout.isatty()
     if pretty:
         print(f"[{decision.result}] {'Skip' if decision.skip else 'Trigger allowed'}")
+    print(f"Snapshot: {snap.since.isoformat()}")
     print(history_fields(snap, decision, pretty), end="\n\n", flush=True)
     warn_unknown(snap, decision)
     return 3 if decision.skip else 0
