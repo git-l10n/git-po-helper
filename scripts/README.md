@@ -39,3 +39,9 @@ reopen. A direct match checks the run's linked PR and base commit.
 If GitHub lists no linked PRs, indirect verification requires a unique
 new run matching the fork, branch and commit. This cannot prove the
 event payload. The run's head SHA identifies the contribution, not master.
+
+Verification starts as soon as the PR is confirmed open. The master
+check, requests and waits share a 60-second deadline. Checks repeat
+after three seconds, reading all pages in the time window. A unique
+match returns its link even if still queued. Incomplete or ambiguous
+results cannot confirm a run. Verification never changes the PR.

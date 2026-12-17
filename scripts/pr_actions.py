@@ -1,9 +1,11 @@
 """Snapshot the localization workflow and identify a fresh run."""
 
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlencode
 
 from pr_common import Error, api
 
@@ -100,3 +102,57 @@ class Snapshot:
         if len(matches) > 1:
             raise Error(f"{self.repo} #{self.number}: ambiguous workflow runs")
         return matches[0] if matches else None
+
+
+def _remaining(deadline):
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise Error("workflow verification timed out")
+    return min(15, seconds)
+
+
+def _window(snap, deadline):
+    # GitHub caps filtered run searches at 1,000 results. If the list
+    # shifted between pages, retry from scratch rather than guess uniqueness.
+    since = snap.since.isoformat().replace("+00:00", "Z")
+    seen = {}
+    total = None
+    for page in range(1, 11):
+        query = urlencode({"created": ">=" + since, "page": page})
+        result = api(snap.repo, RUNS + "&" + query, timeout=_remaining(deadline))
+        count = result["total_count"]
+        runs = result["workflow_runs"]
+        if type(count) is not int or count < 0 or not isinstance(runs, list):
+            raise ValueError
+        if count > 1000:
+            raise ValueError
+        if total is None:
+            total = count
+        expected = min(100, count - (page - 1) * 100)
+        if count != total or len(runs) != expected:
+            return None
+        for run in runs:
+            seen[positive(run["id"])] = run
+        if page * 100 >= total:
+            return seen.values() if len(seen) == total else None
+
+
+def poll(snap, reopened):
+    """Call immediately after confirming open. Return verification mode and URL."""
+    deadline = time.monotonic() + 60
+    snap.verify(reopened, _remaining(deadline))
+    while True:
+        try:
+            runs = _window(snap, deadline)
+        except INVALID:
+            raise Error("invalid or truncated workflow window") from None
+        except Error as exc:
+            if exc.status is not None and not 500 <= exc.status < 600:
+                raise
+        else:
+            match = snap.match(runs) if runs is not None else None
+            if match:
+                _remaining(deadline)
+                return match
+        time.sleep(min(3, _remaining(deadline)))
+        _remaining(deadline)
