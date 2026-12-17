@@ -150,8 +150,10 @@ unfiltered first page. Only an empty unfiltered list gives a sequence
 cutoff of zero. Verification after reopening uses its own full window.
 
 Run `python3 scripts/pr-trigger.py --trigger 42 43` to review each PR on
-`/dev/tty`. Only `y` or `yes` accepts (case insensitive). A refusal, EOF
-or unavailable terminal stops the batch. After confirmation the script
+`/dev/tty`. Only `y` or `yes` accepts (case insensitive). Press Enter or
+answer `n` to skip just this PR and continue to the next one. Declined
+PRs count as skipped, even if all are declined (exit 0). Ctrl+C stops
+the batch, as does EOF or an unavailable terminal. After confirmation the script
 rechecks eligibility and both tips. A change to the confirmed target
 stops the batch before writing to that PR. With history checks enabled,
 it also compares workflow IDs and checks for new builds again.

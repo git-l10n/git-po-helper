@@ -30,8 +30,10 @@ def duration(value):
 
 def confirm_target(repo, number, body):
     try:
-        if not confirm(body, f"Close and reopen {repo} #{number}?"):
-            raise Error("cancelled")
+        accepted = confirm(body, f"Close and reopen {repo} #{number}?")
+        if accepted is None:
+            raise Error("end of input on terminal")
+        return accepted
     except OSError:
         raise Error("cannot confirm on terminal") from None
 
@@ -85,9 +87,11 @@ def process(repo, number, args, report, batch):
         if not args.yes:
             target = pr_tips(pr)
             stage = "confirmation"
-            confirm_target(
+            if not confirm_target(
                 repo, number, preview(pr, repo, number, target, report.pretty)
-            )
+            ):
+                report.declined(repo, number)
+                return 0
             stage = "revalidation"
             report.start("[1/4] Checking PR state")
             snap = revalidate(repo, number, target, snap, args.max_age)
@@ -140,7 +144,7 @@ def main():
     parser.add_argument(
         "--trigger",
         action="store_true",
-        help="confirm each PR on /dev/tty before closing and reopening it",
+        help="confirm each PR on /dev/tty before closing and reopening it. N or Enter skips this PR, Ctrl+C stops the batch",
     )
     history = parser.add_mutually_exclusive_group()
     history.add_argument(

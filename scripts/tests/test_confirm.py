@@ -12,7 +12,8 @@ class ConfirmTest(unittest.TestCase):
             ("no\n", False),
             ("yes please\n", False),
             ("\n", False),
-            ("", False),
+            ("N\n", False),
+            ("", None),
         ):
             with (
                 self.subTest(answer=answer),

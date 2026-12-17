@@ -441,8 +441,42 @@ class TriggerTest(unittest.TestCase):
             self.confirm.assert_not_called()
             self.write.assert_not_called()
 
-    def test_confirmation_stops_batch(self):
-        for answer, code in [(False, 1), (OSError(), 1), (KeyboardInterrupt(), 130)]:
+    def test_decline_then_confirm(self):
+        first = OPEN | {"number": 978}
+        second = OPEN | {"number": 980}
+        for flags in ([], ["--no-check", "--max-age", "1d"]):
+            with self.subTest(flags=flags):
+                status, out, err = self.invoke(
+                    ["--trigger", *flags, "978", "980"],
+                    [first, second, second],
+                    baseline() * (1 if flags else 3),
+                    [("direct", "url")],
+                    answers=[False, True],
+                    tty=True,
+                )
+                self.assertEqual(status, 0)
+                self.assertEqual(self.confirm.call_count, 2)
+                self.assertIn("#978 declined", err)
+                self.assertRegex(err, r"Skipped\s*: 1")
+                self.assertRegex(err, r"Triggered\s*: 1")
+                self.assertRegex(err, r"Failed\s*: 0")
+                self.assertEqual(self.read.call_count, 3)
+                self.write.assert_called_once_with(REPO, 980, unittest.mock.ANY)
+                self.poll.assert_called_once()
+
+    def test_decline_all_quiet(self):
+        status, out, err = self.invoke(
+            ["--trigger", "--no-check", "-q", "1", "2"],
+            [OPEN, OPEN | {"number": 2}],
+            answers=[False, False],
+        )
+        self.assertEqual((status, out, err), (0, "", ""))
+        self.assertEqual(self.confirm.call_count, 2)
+        self.requests.assert_not_called()
+        self.write.assert_not_called()
+
+    def test_confirmation_failure_stops_batch(self):
+        for answer, code in [(None, 1), (OSError(), 1), (KeyboardInterrupt(), 130)]:
             status, out, err = self.invoke(
                 ["--trigger", "1", "2", "3"],
                 [OPEN, OPEN, OPEN | {"number": 2}],
@@ -624,7 +658,7 @@ class TriggerTest(unittest.TestCase):
                 baseline(runs=[recent | changes]),
                 answers=[False],
             )
-            self.assertEqual(status, 1)
+            self.assertEqual(status, 0)
             self.assertNotIn("warning", err)
             self.confirm.assert_called_once()
             self.write.assert_not_called()
@@ -690,7 +724,7 @@ class TriggerTest(unittest.TestCase):
                 self.write.assert_called_once_with(REPO, 2)
 
     def test_force(self):
-        for flags, code in [([], 1), (["--yes"], 0)]:
+        for flags in ([], ["--yes"]):
             status, out, err = self.invoke(
                 ["--trigger", "--no-check", *flags, "1"],
                 [OPEN],
@@ -698,7 +732,7 @@ class TriggerTest(unittest.TestCase):
                 [("direct", "url")],
                 answers=[False],
             )
-            self.assertEqual(status, code)
+            self.assertEqual(status, 0)
             self.assertNotIn("UNKNOWN", err)
             self.assertEqual(self.requests.call_count, 3 if flags else 0)
             if flags:

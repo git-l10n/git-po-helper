@@ -141,6 +141,14 @@ class TriggerReport:
         self.skipped += 1
         return True
 
+    def declined(self, repo, number):
+        self.skipped += 1
+        if not self.quiet:
+            print(
+                f"{label('SKIPPED', sys.stderr)} {repo} #{number} declined",
+                file=sys.stderr,
+            )
+
     def error(self, message):
         self.finish("FAILED")
         print(label("ERROR", sys.stderr), message, file=sys.stderr)
