@@ -422,8 +422,9 @@ func CmdCheckPo(args ...string) CheckResult {
 		return CheckError
 	}
 
+	load := templateLoader(loadTemplate).cached()
 	for _, item := range toCheck {
-		result = result.Merge(CheckPoFile(item.locale, item.poFile, true))
+		result = result.Merge(load.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
 		if flag.Core() {
 			result = result.Merge(CheckCorePoFile(item.locale, item.poFile))
 		}

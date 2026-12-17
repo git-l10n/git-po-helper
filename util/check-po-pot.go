@@ -40,6 +40,55 @@ func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 // A nil template without an error means an optional template is absent.
 type templateLoader func(*ProjectPotConfig, string, string) (*GettextJSON, error)
 
+type templateKey struct {
+	action                           DefaultPotAction
+	project, dir, command, pathOrURL string
+	explicit                         bool
+}
+
+// Each PO supplies a fresh config. Resolve the key before acquisition
+// writes the actual path (possibly a short-lived download) into it.
+func (c *ProjectPotConfig) templateKey() (templateKey, error) {
+	key := templateKey{action: c.GetEffectiveAction()}
+	switch key.action {
+	case DefaultPotActionBuild:
+		key.project, key.dir, key.pathOrURL = c.ProjectName, c.buildDir, c.potFilename
+		key.command = strings.Join(c.BuildCmd, "\x00")
+	case DefaultPotActionDownload:
+		key.pathOrURL = c.DownloadURL
+	case DefaultPotActionUseIfExist:
+		key.pathOrURL = c.potFilename
+		if path := c.GetActualPotFile(); path != "" {
+			abs, err := filepath.Abs(path)
+			if err != nil {
+				return key, err
+			}
+			key.explicit, key.pathOrURL = true, abs
+		}
+	}
+	return key, nil
+}
+
+// Cache validated catalogs for one sequential batch. Comparison treats
+// them as read-only, so a PO failure does not invalidate its template.
+func (load templateLoader) cached() templateLoader {
+	catalogs := make(map[templateKey]*GettextJSON)
+	return func(cfg *ProjectPotConfig, project, file string) (*GettextJSON, error) {
+		key, err := cfg.templateKey()
+		if err != nil {
+			return nil, err
+		}
+		if pot := catalogs[key]; pot != nil {
+			return pot, nil
+		}
+		pot, err := load(cfg, project, file)
+		if err == nil && pot != nil {
+			catalogs[key] = pot
+		}
+		return pot, err
+	}
+}
+
 func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) CheckResult {
 	cfg := GetProjectPotConfig(projectName, poFile)
 	if cfg.GetEffectiveAction() == DefaultPotActionNo {

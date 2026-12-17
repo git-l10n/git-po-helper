@@ -6,10 +6,113 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/spf13/viper"
 )
+
+func TestTemplateCacheKeys(t *testing.T) {
+	calls := 0
+	var load templateLoader = func(*ProjectPotConfig, string, string) (*GettextJSON, error) {
+		calls++
+		return &GettextJSON{}, nil
+	}
+	cache := load.cached()
+	cfg := ProjectPotConfig{effectiveAction: DefaultPotActionBuild, ProjectName: "Git",
+		buildDir: "/a", BuildCmd: []string{"make", "pot"}, potFilename: "/a/git.pot"}
+	check := func(want int) {
+		t.Helper()
+		first, err := cache(&cfg, cfg.ProjectName, "en.po")
+		second, other := cache(&cfg, cfg.ProjectName, "de.po")
+		if err != nil || other != nil || first != second || calls != want {
+			t.Fatalf("expected %d loads, got %d (%v, %v)", want, calls, err, other)
+		}
+	}
+	check(1)
+	cfg.buildDir = "/b"
+	check(2)
+	cfg.potFilename = "/b/git.pot"
+	check(3)
+	cfg.BuildCmd = []string{"make pot"}
+	check(4)
+	cfg.ProjectName = "Other"
+	check(5)
+	cfg.effectiveAction = DefaultPotActionUseIfExist
+	check(6)
+	cfg.SetActualPotFile(cfg.potFilename)
+	check(7)
+	cfg.effectiveAction, cfg.DownloadURL = DefaultPotActionDownload, "http://localhost/a"
+	check(8)
+	cfg.DownloadURL = "http://localhost/b"
+	check(9)
+}
+
+func TestCheckPoTemplateBatch(t *testing.T) {
+	for _, key := range []string{"pot-file", "check--no-check-filter"} {
+		defer viper.Set(key, viper.Get(key))
+	}
+	viper.Set("check--no-check-filter", true)
+	const entry = "msgid \"A\"\nmsgstr \"a\"\n"
+	data := potCheckPOHeader(entry)
+	a, b, tmp := t.TempDir(), t.TempDir(), t.TempDir()
+	setTestEnv(t, "TMPDIR", tmp)
+	write := func(dir, name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	en, de, fr := write(a, "en.po", data), write(a, "de.po", data), write(b, "fr.po", data)
+	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
+	old := *cfg
+	defer func() { *cfg = old }()
+	viper.Set("pot-file", "build")
+	cfg.BuildDirRel = "."
+	cfg.BuildCmd = []string{"sh", "-c", "echo run >>count"}
+	for _, dir := range []string{a, b} {
+		write(dir, "git.pot", data)
+	}
+	if CmdCheckPo(fr, en, de, en) != CheckPassed {
+		t.Fatal("build batch failed")
+	}
+	for _, dir := range []string{a, b} {
+		count, err := os.ReadFile(filepath.Join(dir, "count"))
+		pot, readErr := os.ReadFile(filepath.Join(dir, "git.pot"))
+		if err != nil || readErr != nil || string(count) != "run\n" || string(pot) != data {
+			t.Fatalf("build count or template changed in %s: %q %v %v", dir, count, err, readErr)
+		}
+	}
+	viper.Set("pot-file", "download")
+	setTestEnv(t, "GITHUB_ACTIONS", "true") // Suppress the progress timer.
+	var calls int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		switch atomic.AddInt32(&calls, 1) {
+		case 1:
+			_, _ = w.Write([]byte("<html>bad response</html>"))
+		default:
+			_, _ = w.Write([]byte(data))
+		}
+	}))
+	defer server.Close()
+	cfg.DownloadURL = server.URL
+	check := func(want CheckResult, total int32) {
+		t.Helper()
+		got := CmdCheckPo(en, de, fr)
+		if n := atomic.LoadInt32(&calls); n != total || got != want {
+			t.Fatalf("got %v after %d requests, want %v after %d", got, n, want, total)
+		}
+		if files, err := os.ReadDir(tmp); err != nil || len(files) != 0 {
+			t.Fatalf("temporary files: %v (%v)", files, err)
+		}
+	}
+	check(CheckError, 2)
+	check(CheckPassed, 3)
+	write(a, "en.po", potCheckPOHeader(""))
+	check(CheckFailed, 4)
+}
 
 func TestExplicitTemplateLoad(t *testing.T) {
 	for _, key := range []string{"pot-file", "check--no-check-filter"} {
