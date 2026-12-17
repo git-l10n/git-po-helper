@@ -157,8 +157,8 @@ unfiltered first page. Only an empty unfiltered list gives a sequence
 cutoff of zero. Verification after reopening uses its own full window.
 
 Run `python3 scripts/pr-trigger.py --trigger 42 43` to review each PR on
-`/dev/tty`. Only `y` or `yes` accepts (case insensitive). Press Enter or
-answer `n` to skip just this PR and continue to the next one. Declined
+`/dev/tty`. At `[Y/n]`, press Enter or type `y` or `yes` to confirm.
+Type `n` to skip this PR and continue to the next one. Declined
 PRs count as skipped, even if all are declined (exit 0). Ctrl+C stops
 the batch, as does EOF or an unavailable terminal. After confirmation the script
 rechecks eligibility and both tips. A change to the confirmed target

@@ -35,7 +35,9 @@ def duration(value):
 
 def confirm_target(repo, number, body):
     try:
-        accepted = confirm(body, f"Close and reopen {repo} #{number}?")
+        accepted = confirm(
+            body, f"Close and reopen {repo} #{number}?", default_yes=True
+        )
         if accepted is None:
             raise Error("end of input on terminal")
         return accepted
@@ -151,7 +153,7 @@ def main():
     parser.add_argument(
         "--trigger",
         action="store_true",
-        help="confirm each PR on /dev/tty before closing and reopening it. N or Enter skips this PR, Ctrl+C stops the batch",
+        help="confirm each PR on /dev/tty before closing and reopening it. Enter confirms, n skips this PR, Ctrl+C stops the batch",
     )
     history = parser.add_mutually_exclusive_group()
     history.add_argument(

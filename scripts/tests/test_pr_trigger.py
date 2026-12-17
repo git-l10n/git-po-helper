@@ -830,7 +830,8 @@ class TriggerTest(unittest.TestCase):
                 return OPEN
             return replies(repo, endpoint, **kwargs)
 
-        def accept(*args):
+        def accept(*args, default_yes):
+            self.assertTrue(default_yes)
             nonlocal ready
             self.assertCountEqual(completed, endpoints[0])
             ready = Barrier(len(endpoints[1]), timeout=3)
