@@ -29,12 +29,32 @@ installation or `PYTHONPATH` setting is required.
 The `pr_tools/` package contains configuration and GitHub API calls
 (`common.py`), workflow verification (`actions.py`), PR recovery
 (`restore.py`) and comment matching (`duplicates.py`). Tests live in
-`tests/`. Run the full suite or one module from the repository root.
+`tests/`. Run the suite or one test module from the repository root
+without installing development dependencies.
 
 ```sh
 python3 -m unittest discover -s scripts
 python3 -m unittest discover -s scripts -p 'test_duplicates.py'
 ```
+
+## Development checks
+
+Install Ruff in a virtual environment and run the checks from the root.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r scripts/requirements-dev.txt
+make py-fmt
+make py-test
+```
+
+`make py-fmt` applies safe lint fixes and formats files under `scripts/`.
+Review the diff before committing. CI runs `make py-test`, which combines
+`make py-lint` (lint and format checks) and `make py-ut` (offline tests)
+without rewriting sources. Override `PYTHON` or `RUFF` on the make command
+line to select a different executable. Keep the Ruff version in
+`requirements-dev.txt` and `ruff.toml` in sync.
 
 ## List open pull requests
 

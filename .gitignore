@@ -8,3 +8,6 @@ BUILD-FLAGS
 # Node.js dependencies (for husky)
 node_modules/
 package-lock.json
+
+# Local Python development environment
+/.venv/
