@@ -24,11 +24,15 @@ def tips(repo, number, pr, timeout):
     master = api(repo, "git/ref/heads/master", timeout=timeout)["object"]["sha"]
     head = pr["head"]
     source = (head["repo"]["full_name"], head["ref"], head["sha"])
-    if (pr["number"] != number or pr["state"] != "open"
-            or pr["base"]["ref"] != "master" or pr["base"]["sha"] != master
-            or not all(isinstance(v, str) and v for v in source)
-            or not re.fullmatch("[0-9a-f]{40}", master)
-            or not re.fullmatch("[0-9a-f]{40}", head["sha"])):
+    if (
+        pr["number"] != number
+        or pr["state"] != "open"
+        or pr["base"]["ref"] != "master"
+        or pr["base"]["sha"] != master
+        or not all(isinstance(v, str) and v for v in source)
+        or not re.fullmatch("[0-9a-f]{40}", master)
+        or not re.fullmatch("[0-9a-f]{40}", head["sha"])
+    ):
         raise ValueError
     return master, source
 
@@ -41,13 +45,23 @@ def snapshot(repo, number, pr):
         page, headers = api(repo, RUNS, headers=True)
         since = parsedate_to_datetime(headers["Date"])
         runs = page["workflow_runs"]
-        if (not since.tzinfo or not isinstance(runs, list)
-                or len(runs) != min(100, page["total_count"])):
+        if (
+            not since.tzinfo
+            or not isinstance(runs, list)
+            or len(runs) != min(100, page["total_count"])
+        ):
             raise ValueError
         ids = {positive(run["id"]) for run in runs}
         latest = max((positive(run["run_number"]) for run in runs), default=0)
-        return Snapshot(repo, number, positive(workflow["id"]), since, ids,
-                        latest, *tips(repo, number, pr, 15))
+        return Snapshot(
+            repo,
+            number,
+            positive(workflow["id"]),
+            since,
+            ids,
+            latest,
+            *tips(repo, number, pr, 15),
+        )
     except INVALID:
         raise Error(f"{repo} #{number}: invalid baseline snapshot") from None
 
@@ -73,14 +87,21 @@ class Snapshot:
 
     def _candidate(self, run):
         uid = positive(run["id"])
-        if (uid in self.ids or positive(run["run_number"]) <= self.latest
-                or positive(run["run_attempt"]) != 1
-                or run["workflow_id"] != self.workflow
-                or run["event"] != "pull_request_target"
-                or run["repository"]["full_name"].lower() != self.repo.lower()
-                or datetime.fromisoformat(run["created_at"]) < self.since
-                or (run["head_repository"]["full_name"], run["head_branch"],
-                    run["head_sha"]) != self.source):
+        if (
+            uid in self.ids
+            or positive(run["run_number"]) <= self.latest
+            or positive(run["run_attempt"]) != 1
+            or run["workflow_id"] != self.workflow
+            or run["event"] != "pull_request_target"
+            or run["repository"]["full_name"].lower() != self.repo.lower()
+            or datetime.fromisoformat(run["created_at"]) < self.since
+            or (
+                run["head_repository"]["full_name"],
+                run["head_branch"],
+                run["head_sha"],
+            )
+            != self.source
+        ):
             return
         links = run["pull_requests"]
         url = f"https://github.com/{self.repo}/actions/runs/{uid}"
@@ -88,9 +109,13 @@ class Snapshot:
             raise ValueError
         if not links:
             return "indirect", url
-        if any(p["number"] == self.number and p["base"]["ref"] == "master"
-               and p["base"]["sha"] == self.master and p["head"]["sha"] == self.source[2]
-               for p in links):
+        if any(
+            p["number"] == self.number
+            and p["base"]["ref"] == "master"
+            and p["base"]["sha"] == self.master
+            and p["head"]["sha"] == self.source[2]
+            for p in links
+        ):
             return "direct", url
 
     def match(self, runs):

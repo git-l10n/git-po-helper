@@ -13,8 +13,12 @@ def rows(repo, quiet):
         if not isinstance(pulls, list):
             raise Error(f"{repo} list page {page}: invalid response")
         for pull in pulls:
-            if (not isinstance(pull, dict) or type(pull.get("number")) is not int
-                    or pull["number"] <= 0 or not isinstance(pull.get("title"), str)):
+            if (
+                not isinstance(pull, dict)
+                or type(pull.get("number")) is not int
+                or pull["number"] <= 0
+                or not isinstance(pull.get("title"), str)
+            ):
                 raise Error(f"{repo} list page {page}: invalid pull request")
             title = pull["title"].replace("\r", " ").replace("\n", " ")
             yield str(pull["number"]) if quiet else f"{pull['number']}\t{title}"

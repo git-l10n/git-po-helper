@@ -96,13 +96,17 @@ class _Recovery:
         if self.interrupted:
             reason = f"interrupted ({reason})"
         if self.last not in ("merged", "open", "close rejected"):
-            reason = (f"possibly still closed ({self.last}), "
-                      f"check before running gh pr reopen {self.number} "
-                      f"--repo {self.repo}. {reason}")
+            reason = (
+                f"possibly still closed ({self.last}), "
+                f"check before running gh pr reopen {self.number} "
+                f"--repo {self.repo}. {reason}"
+            )
         elif self.last == "open" and not (self.interrupted or self.failure):
             return
-        raise RecoveryError(f"{self.repo} #{self.number} trigger unconfirmed: "
-                            f"{reason}", self.interrupted)
+        raise RecoveryError(
+            f"{self.repo} #{self.number} trigger unconfirmed: " f"{reason}",
+            self.interrupted,
+        )
 
 
 def close_and_reopen(repo, number):

@@ -29,7 +29,7 @@ def normalize(text):
 
 
 def grams(text):
-    return Counter(text[i:i+5] for i in range(len(text) - 4))
+    return Counter(text[i : i + 5] for i in range(len(text) - 4))
 
 
 def content(text):
@@ -48,18 +48,23 @@ def content(text):
             if not stripped or re.match(r"^(subject|cc):", stripped, re.I):
                 continue
             opening = False
-            if re.fullmatch(r"hi (everyone|@[\w-]+)[,!]( thanks for updating the translation!)?",
-                            stripped, re.I):
+            if re.fullmatch(
+                r"hi (everyone|@[\w-]+)[,!]( thanks for updating the translation!)?",
+                stripped,
+                re.I,
+            ):
                 continue
         marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
         if marker:
             token = marker[1]
-            fence = re.compile(r" {0,3}" + token[0] + r"{%d,}\s*" % len(token))
+            fence = re.compile(r" {0,3}" + token + token[0] + r"*\s*")
         elif not line.startswith(("    ", "\t")):
             if re.match(r"^#{1,6}\s", stripped):
                 continue
             line = re.sub(r"<summary>.*?</summary>|</?details>", "", line, flags=re.I)
-            line = re.sub(r"\[([0-9a-f]{7,40})\]\(https?://[^)\s]+\)", r"\1", line, flags=re.I)
+            line = re.sub(
+                r"\[([0-9a-f]{7,40})\]\(https?://[^)\s]+\)", r"\1", line, flags=re.I
+            )
         lines.append(line)
     return normalize("\n".join(lines))
 
@@ -101,7 +106,9 @@ def compare(left, right):
 
 def comment_url(repo, number, url):
     prefix = re.escape(f"https://github.com/{repo}/pull/{number}#issuecomment-")
-    if not isinstance(url, str) or not re.fullmatch(prefix + "[0-9]+", url, re.I | re.A):
+    if not isinstance(url, str) or not re.fullmatch(
+        prefix + "[0-9]+", url, re.I | re.A
+    ):
         raise Error("invalid comment URL")
     return url
 
@@ -130,7 +137,12 @@ def recent(repo, number):
             if not info["hasPreviousPage"]:
                 return comments
             cursor = info["startCursor"]
-            if not nodes or not isinstance(cursor, str) or not cursor or cursor in cursors:
+            if (
+                not nodes
+                or not isinstance(cursor, str)
+                or not cursor
+                or cursor in cursors
+            ):
                 raise ValueError
             cursors.add(cursor)
             variables["before"] = cursor

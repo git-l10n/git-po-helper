@@ -39,9 +39,11 @@ def repository():
             repo = tomllib.load(stream).get("repository", DEFAULT)
     except (OSError, ValueError):
         raise Error("cannot read or parse github.toml") from None
-    if (not isinstance(repo, str)
-            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_.-]+", repo)
-            or repo.split("/")[1] in (".", "..")):
+    if (
+        not isinstance(repo, str)
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_.-]+", repo)
+        or repo.split("/")[1] in (".", "..")
+    ):
         raise Error("invalid github.toml repository (expected owner/repo)")
     return repo
 
@@ -53,8 +55,14 @@ def api(repo, endpoint, *, method="GET", data=None, timeout=15, headers=False):
 
 
 def graphql(query, variables):
-    result = request("graphql", "GraphQL query", "POST",
-                     {"query": query, "variables": variables}, 15, False)
+    result = request(
+        "graphql",
+        "GraphQL query",
+        "POST",
+        {"query": query, "variables": variables},
+        15,
+        False,
+    )
     if not isinstance(result, dict) or result.get("errors") or not result.get("data"):
         raise Error("incomplete GraphQL response")
     return result["data"]
@@ -63,15 +71,24 @@ def graphql(query, variables):
 def request(endpoint, stage, method, data, timeout, headers):
     if timeout <= 0:
         raise Error(f"{stage}: deadline expired")
-    args = ["gh", "api", "--hostname", "github.com", "--include",
-            "--method", method, endpoint]
+    args = [
+        "gh",
+        "api",
+        "--hostname",
+        "github.com",
+        "--include",
+        "--method",
+        method,
+        endpoint,
+    ]
     body = b""
     if data is not None:
         args.extend(["--input", "-"])
         body = json.dumps(data).encode()
     try:
-        result = subprocess.run(args, input=body, capture_output=True,
-                                timeout=min(15, timeout))
+        result = subprocess.run(
+            args, input=body, capture_output=True, timeout=min(15, timeout)
+        )
     except subprocess.TimeoutExpired:
         raise Error(f"{stage}: timeout") from None
     except OSError:

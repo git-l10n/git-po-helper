@@ -1,10 +1,10 @@
 import contextlib
 import io
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from pr_tools import common as pr
@@ -21,8 +21,19 @@ class CommonTests(unittest.TestCase):
             for name in ("pr-list.py", "pr-comment.py", "pr-trigger.py"):
                 with self.subTest(command=name):
                     result = subprocess.run(
-                        [sys.executable, "-E", "-B", "-S", pr.SCRIPTS_DIR / name, "--help"],
-                        cwd=tmp, capture_output=True, text=True, timeout=10)
+                        [
+                            sys.executable,
+                            "-E",
+                            "-B",
+                            "-S",
+                            pr.SCRIPTS_DIR / name,
+                            "--help",
+                        ],
+                        cwd=tmp,
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn(name, result.stdout)
 
@@ -65,10 +76,13 @@ class CommonTests(unittest.TestCase):
     @patch("pr_tools.common.subprocess.run")
     def test_safe_errors(self, run):
         stream = io.StringIO()
-        for failure in (FileNotFoundError("secret"), KeyboardInterrupt(),
-                        subprocess.TimeoutExpired("secret", 15),
-                        subprocess.CompletedProcess([], 1, b"HTTP/2 401\n\nsecret"),
-                        subprocess.CompletedProcess([], 0, b"HTTP/2 200\n\nsecret")):
+        for failure in (
+            FileNotFoundError("secret"),
+            KeyboardInterrupt(),
+            subprocess.TimeoutExpired("secret", 15),
+            subprocess.CompletedProcess([], 1, b"HTTP/2 401\n\nsecret"),
+            subprocess.CompletedProcess([], 0, b"HTTP/2 200\n\nsecret"),
+        ):
             run.side_effect = [failure]
             with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
                 with self.assertRaises((pr.Error, KeyboardInterrupt)) as caught:

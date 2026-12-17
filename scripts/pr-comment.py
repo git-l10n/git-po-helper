@@ -32,14 +32,22 @@ def render(repo, number, body):
 def confirm(repo, number, body):
     # stdin may contain the template, and stdout is reserved for the URL.
     try:
-        with (open("/dev/tty", "r", encoding="utf-8") as reader,
-              open("/dev/tty", "w", encoding="utf-8") as writer):
+        with (
+            open("/dev/tty", encoding="utf-8") as reader,
+            open("/dev/tty", "w", encoding="utf-8") as writer,
+        ):
             print(body, end="" if body.endswith("\n") else "\n", file=writer)
-            print(f"Post this comment to {repo} #{number}? [y/N] ",
-                  end="", file=writer, flush=True)
+            print(
+                f"Post this comment to {repo} #{number}? [y/N] ",
+                end="",
+                file=writer,
+                flush=True,
+            )
             answer = reader.readline()
     except OSError:
-        raise Error("cannot confirm on terminal. Use --send --yes for unattended posting.") from None
+        raise Error(
+            "cannot confirm on terminal. Use --send --yes for unattended posting."
+        ) from None
     if answer.strip().lower() not in ("y", "yes"):
         raise Error("cancelled, no comment posted")
 
@@ -53,8 +61,11 @@ def duplicate(repo, number, body, report):
             if report:
                 print_check(repo, number, checked, result, url)
             else:
-                print(f"{repo} #{number}: warning: skipping duplicate comment "
-                      f"({result.score:.2%})\n{url}", file=sys.stderr)
+                print(
+                    f"{repo} #{number}: warning: skipping duplicate comment "
+                    f"({result.score:.2%})\n{url}",
+                    file=sys.stderr,
+                )
             return True
         if best is None or result.score > best.score:
             best = result
@@ -68,12 +79,18 @@ def print_check(repo, number, checked, result, url=None):
     lines = [f"[{verdict}] {repo} #{number}"]
     fields = [("Comments checked", checked)]
     if result:
-        content = f"{result.content:.2%}" if result.content is not None else "N/A (short text)"
-        fields.extend([
-            ("Raw similarity", f"{result.raw:.2%}"),
-            ("Content similarity", content),
-            ("Threshold", f"{THRESHOLD:.2%}"),
-        ])
+        content = (
+            f"{result.content:.2%}"
+            if result.content is not None
+            else "N/A (short text)"
+        )
+        fields.extend(
+            [
+                ("Raw similarity", f"{result.raw:.2%}"),
+                ("Content similarity", content),
+                ("Threshold", f"{THRESHOLD:.2%}"),
+            ]
+        )
         if result.excluded:
             fields.append(("Excluded", result.excluded))
         if url:
@@ -92,17 +109,26 @@ def post(repo, number, body):
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--send", action="store_true",
-                        help="skip duplicates by default and ask before posting")
+    parser.add_argument(
+        "--send",
+        action="store_true",
+        help="skip duplicates by default and ask before posting",
+    )
     checks = parser.add_mutually_exclusive_group()
-    checks.add_argument("--check", action="store_true",
-                        help="check your last three comments (default with --send)")
-    checks.add_argument("--no-check", action="store_true",
-                        help="skip the duplicate check with --send")
-    parser.add_argument("--yes", action="store_true",
-                        help="skip only the confirmation with --send")
-    parser.add_argument("-f", "--file", required=True,
-                        help="UTF-8 comment template or - for stdin")
+    checks.add_argument(
+        "--check",
+        action="store_true",
+        help="check your last three comments (default with --send)",
+    )
+    checks.add_argument(
+        "--no-check", action="store_true", help="skip the duplicate check with --send"
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="skip only the confirmation with --send"
+    )
+    parser.add_argument(
+        "-f", "--file", required=True, help="UTF-8 comment template or - for stdin"
+    )
     parser.add_argument("PR", type=pr_number, nargs="+", help="pull request number(s)")
     args = parser.parse_intermixed_args()
     if args.no_check and not args.send:
@@ -132,7 +158,9 @@ def main():
                 print(body, end="" if body.endswith("\n") else "\n", flush=True)
                 continue
             stage = "check duplicates"
-            if not args.no_check and duplicate(repo, number, body, report=not args.send):
+            if not args.no_check and duplicate(
+                repo, number, body, report=not args.send
+            ):
                 if not args.send:
                     status = 3
                 continue
@@ -145,15 +173,17 @@ def main():
             print(post(repo, number, body), flush=True)
         if not (args.check or args.send):
             label = target if len(numbers) == 1 else repo
-            print(f"{label}: preview only. Use --send [--no-check] to post.",
-                  file=sys.stderr)
+            print(
+                f"{label}: preview only. Use --send [--no-check] to post.",
+                file=sys.stderr,
+            )
         return status
     except (KeyboardInterrupt, Exception) as exc:
         interrupted = isinstance(exc, KeyboardInterrupt)
         reason = "interrupted" if interrupted else "comment failed"
         if isinstance(exc, Error):
             reason = str(exc)
-        elif isinstance(exc, (OSError, UnicodeError)):
+        elif isinstance(exc, OSError | UnicodeError):
             reason = "I/O or UTF-8 error"
         print(f"{target} {stage}: {reason}", file=sys.stderr)
         return 130 if interrupted else 1

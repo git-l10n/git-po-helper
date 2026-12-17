@@ -10,9 +10,14 @@ from pr_tools.restore import RecoveryError, close_and_reopen
 
 def preflight(repo, number):
     pr = api(repo, f"pulls/{number}")
-    if (not isinstance(pr, dict) or pr.get("state") != "open"
-            or pr.get("merged") is not False or pr.get("merged_at") is not None
-            or not isinstance(pr.get("base"), dict) or pr["base"].get("ref") != "master"):
+    if (
+        not isinstance(pr, dict)
+        or pr.get("state") != "open"
+        or pr.get("merged") is not False
+        or pr.get("merged_at") is not None
+        or not isinstance(pr.get("base"), dict)
+        or pr["base"].get("ref") != "master"
+    ):
         raise Error("expected an open, unmerged PR targeting master")
     return snapshot(repo, number, pr)
 
