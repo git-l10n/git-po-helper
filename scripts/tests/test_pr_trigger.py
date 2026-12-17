@@ -56,6 +56,14 @@ class TriggerTest(unittest.TestCase):
             runpy.run_path(str(script), run_name="__main__")
         return result.exception.code, out.getvalue(), err.getvalue()
 
+    def test_preview_help(self):
+        status, out, err = self.invoke(["--help"])
+        self.assertEqual((status, err), (0, ""))
+        for flag in ("--trigger", "--yes"):
+            self.assertIn(flag, out)
+        for flag in ("--check", "--no-check"):
+            self.assertNotIn(flag, out)
+
     def test_invalid_batch(self):
         for args in [
             ["1", arg] for arg in ["0", "-1", "1_2", "x", "--yes", "--t", "--trig"]
