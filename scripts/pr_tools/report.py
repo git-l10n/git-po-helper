@@ -60,7 +60,7 @@ class TriggerReport:
         self.triggered = self.skipped = 0
 
     def begin(self, repo, number, args):
-        if self.progress and (args.yes or args.no_check):
+        if self.progress:
             print(f"\nTriggering checks for {repo} #{number}", file=sys.stderr)
             print(
                 fields(

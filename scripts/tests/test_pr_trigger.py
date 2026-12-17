@@ -177,7 +177,14 @@ class TriggerTest(unittest.TestCase):
             progress(number, 0, False)
             return OPEN
 
-        for flags in (["--yes"], ["--no-check"], ["--no-check", "--yes"]):
+        for flags in (
+            [],
+            ["--check"],
+            ["--yes"],
+            ["--check", "--yes"],
+            ["--no-check"],
+            ["--no-check", "--yes"],
+        ):
             with self.subTest(flags=flags):
                 count = 1 if "--yes" in flags else 2
                 status, out, err = self.invoke(
@@ -192,8 +199,16 @@ class TriggerTest(unittest.TestCase):
                 self.assertEqual(status, 0)
                 self.assertEqual(self.confirm.call_count, count - 1)
                 self.assertEqual(self.read.call_count, count)
-                for flag in ("--yes", "--no-check"):
-                    self.assertEqual(f"Skipped ({flag})" in err, flag in flags)
+                history = "Skipped (--no-check)" if "--no-check" in flags else "Enabled"
+                confirmation = "Skipped (--yes)" if "--yes" in flags else "Required"
+                self.assertTrue(
+                    err.startswith(
+                        "\nTriggering checks for org/repo #1\n"
+                        f"  History check: {history}\n"
+                        f"  Confirmation : {confirmation}\n"
+                    ),
+                    err,
+                )
                 for step in range(1, 5):
                     self.assertEqual(err.count(f"[{step}/4]"), 1)
                 self.assertIn("[SUCCESS]", out)

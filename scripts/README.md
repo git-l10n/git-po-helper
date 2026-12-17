@@ -177,8 +177,10 @@ commit IDs, verification mode and run URL. SUCCESS confirms a new run,
 not completion or a passing build. Terminal batches summarize triggered,
 skipped, failed and unattempted PRs on stderr. Set NO_COLOR to disable color.
 
-In a terminal, `--yes` keeps the progress and full result. The header
-shows when `--yes` skips confirmation or `--no-check` skips history.
+In a terminal, `--trigger` shows each PR's history check and confirmation
+settings before reading the PR. History checks are enabled by default
+and with `--check`. The header shows when `--no-check` skips history or
+`--yes` skips confirmation. Both keep the progress and full result.
 Both options still verify the restored PR and the new workflow run.
 With redirected stdout, successful triggers keep the compact
 `#NUMBER master=FULL_SHA MODE URL` format. For only new run URLs, use
