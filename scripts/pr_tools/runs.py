@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from .actions import EVENT, INVALID, positive, run_url
 from .common import Error
 
-RECENT_WINDOW = timedelta(minutes=10)
+DEFAULT_MAX_AGE = 600  # seconds
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ class Decision:
 
     @property
     def skip(self):
-        return self.result in {"RECENT", "IN-PROGRESS", "QUEUED"}
+        return self.result in {"SUCCESS", "RECENT", "IN-PROGRESS", "QUEUED"}
 
 
 def _consistent(snap, run, link):
@@ -146,20 +146,27 @@ def _consistent(snap, run, link):
 def _current_result(status, conclusion):
     if status == "completed":
         if conclusion == "success":
-            return "RECENT", "recent build succeeded"
+            return "SUCCESS", "build succeeded"
         if conclusion in ("failure", "timed_out"):
-            return "FAILED", "recent build failed or timed out"
+            return "FAILED", "build failed or timed out"
         if conclusion == "cancelled":
-            return "CANCELLED", "recent build was cancelled"
+            return "CANCELLED", "build was cancelled"
     elif conclusion is None:
         if status == "in_progress":
-            return "IN-PROGRESS", "recent build is running"
+            return "IN-PROGRESS", "build is running"
         if status in ("queued", "waiting", "requested", "pending"):
-            return "QUEUED", "recent build is queued"
+            return "QUEUED", "build is queued"
     return "UNKNOWN", "unrecognized run state"
 
 
-def _recent_result(snap, run, match):
+def _matched_result(snap, run, max_age):
+    linked = bool(run["pull_requests"])
+    result, reason = _current_result(run.get("status"), run.get("conclusion"))
+    if not max_age:
+        match = "PR link" if linked else "source (base unverified)"
+        return Decision(result, f"{reason} (no age limit)", run, match)
+
+    match = "PR link + time" if linked else "source + time (base unverified)"
     # Use GitHub's clock. Updates and reruns must not renew the creation window.
     try:
         age = snap.since - datetime.fromisoformat(run["created_at"])
@@ -168,19 +175,27 @@ def _recent_result(snap, run, match):
     if age < timedelta(0):
         return Decision("UNKNOWN", "run creation time is in the future", run)
 
-    minutes, seconds = divmod(int(age.total_seconds()), 60)
-    age_text = f"{minutes}m {seconds:02d}s ago"
-    if age > RECENT_WINDOW:
+    # Compare in integer microseconds even when max_age exceeds timedelta's range.
+    seconds = age.days * 86400 + age.seconds
+    minutes, remainder = divmod(seconds, 60)
+    fraction = f".{age.microseconds:06d}" if age.microseconds else ""
+    age_text = f"{minutes}m {remainder:02d}{fraction}s ago"
+    if (seconds, age.microseconds) > (max_age, 0):
+        window = "10-minute" if max_age == DEFAULT_MAX_AGE else f"{max_age}-second"
         return Decision(
-            "EXPIRED", f"created {age_text}, outside the 10-minute window", run, match
+            "EXPIRED", f"created {age_text}, outside the {window} window", run, match
         )
-    result, reason = _current_result(run.get("status"), run.get("conclusion"))
+    if result == "SUCCESS":
+        result = "RECENT"
+    if result != "UNKNOWN":
+        reason = "recent " + reason
+    limit = "10 minutes" if max_age == DEFAULT_MAX_AGE else f"{max_age} seconds"
     return Decision(
-        result, f"{reason} (created {age_text}, within 10 minutes)", run, match
+        result, f"{reason} (created {age_text}, within {limit})", run, match
     )
 
 
-def decide(snap):
+def decide(snap, max_age=DEFAULT_MAX_AGE):
     """Avoid recent duplicate builds without inferring the event's master SHA."""
     selected = select(snap)
     run = selected.run
@@ -190,10 +205,10 @@ def decide(snap):
         return Decision("NOT-FOUND", "no related run")
     if not run["pull_requests"]:
         # _related already required an exact fork, branch and commit match.
-        return _recent_result(snap, run, "source + time (base unverified)")
+        return _matched_result(snap, run, max_age)
     link = run["pull_requests"][0]
     if not _consistent(snap, run, link):
         return Decision("UNKNOWN", "incomplete or conflicting PR evidence", run)
     if (link["base"]["sha"], link["head"]["sha"]) != (snap.master, snap.source[2]):
         return Decision("OUTDATED", "linked master or PR head differs", run, "PR link")
-    return _recent_result(snap, run, "PR link + time")
+    return _matched_result(snap, run, max_age)

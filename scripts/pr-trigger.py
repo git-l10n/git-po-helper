@@ -1,6 +1,7 @@
 """PR numbers alone now preview closing and reopening PRs targeting master."""
 
 import argparse
+import re
 import sys
 
 from pr_tools.actions import poll, pr_tips, snapshot, validate_pr
@@ -8,7 +9,23 @@ from pr_tools.common import Error, api, pr_number, repository
 from pr_tools.confirm import confirm
 from pr_tools.report import TriggerReport, check_status, preview, report_check
 from pr_tools.restore import RecoveryError, close_and_reopen
-from pr_tools.runs import decide
+from pr_tools.runs import DEFAULT_MAX_AGE, decide
+
+
+def duration(value):
+    match = re.fullmatch(r"([0-9]+)([smhd]?)", value)
+    if not match:
+        raise argparse.ArgumentTypeError(
+            "expected whole minutes or a duration in s, m, h or d"
+        )
+    digits, unit = match.groups()
+    try:
+        seconds = int(digits) * {"": 60, "s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+        # Converting the product back to decimal may exceed Python's digit limit.
+        str(seconds)
+    except (ValueError, OverflowError):
+        raise argparse.ArgumentTypeError("duration too large") from None
+    return seconds
 
 
 def confirm_target(repo, number, body):
@@ -45,14 +62,14 @@ def process(repo, number, args, report):
         report.finish()
         if not args.trigger:
             if args.check:
-                return report_check(snap, decide(snap))
+                return report_check(snap, decide(snap, args.max_age))
             print(
                 preview(pr, repo, number, pr_tips(pr), report.pretty),
                 end="\n\n",
                 flush=True,
             )
             return 0
-        if not args.no_check and report.skip(snap, decide(snap)):
+        if not args.no_check and report.skip(snap, decide(snap, args.max_age)):
             return 0
         if not args.yes:
             target = pr_tips(pr)
@@ -64,7 +81,7 @@ def process(repo, number, args, report):
             report.start("[1/4] Checking PR state")
             snap = revalidate(repo, number, target, snap)
             report.finish()
-            if not args.no_check and report.skip(snap, decide(snap)):
+            if not args.no_check and report.skip(snap, decide(snap, args.max_age)):
                 return 0
         stage = "close and reopen"
         report.start(f"[2/4] Closing PR #{number}")
@@ -102,7 +119,7 @@ def main():
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
         "With history enabled, confirmation repeats four parallel reads and checks the workflow ID again. "
-        "History covers at most 100 runs. Matches within 10 minutes may skip a build. "
+        "History covers at most 100 runs. A source match can miss changes to master. "
         "UNKNOWN may trigger duplicate builds. For unattended execution use "
         "--trigger --yes or force with --trigger --no-check --yes. "
         "Exit 0 on success, 3 for --check alone if all PRs can be skipped, "
@@ -117,12 +134,20 @@ def main():
     history.add_argument(
         "--check",
         action="store_true",
-        help="report history without writing, or skip successful, running or queued matches up to 10 minutes old with --trigger (default for triggers)",
+        help="report history without writing, or skip successful, running or queued matches with --trigger (default for triggers)",
     )
     history.add_argument(
         "--no-check",
         action="store_true",
         help="force --trigger without checking history, still verifying the new run",
+    )
+    parser.add_argument(
+        "--max-age",
+        type=duration,
+        metavar="DURATION",
+        help="history window for --check or --trigger without --no-check. "
+        "Default 10 minutes (10, 10m or 600s). Examples: 30s, 2h, 1d. "
+        "0 or 0s disables the age limit and may skip builds based on old runs",
     )
     parser.add_argument(
         "--yes", action="store_true", help="skip confirmation with --trigger"
@@ -135,6 +160,10 @@ def main():
     )
     parser.add_argument("PR", nargs="+", type=pr_number)
     args = parser.parse_args()
+    if args.max_age is None:
+        args.max_age = DEFAULT_MAX_AGE
+    elif args.no_check or not (args.check or args.trigger):
+        parser.error("--max-age requires --check or --trigger without --no-check")
     if args.quiet and not args.trigger:
         parser.error("--quiet requires --trigger")
     if args.no_check and not args.trigger:

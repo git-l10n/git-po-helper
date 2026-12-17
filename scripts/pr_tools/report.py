@@ -52,6 +52,7 @@ def preview(pr, repo, number, tips, pretty=False):
 
 class TriggerReport:
     def __init__(self, args):
+        self.max_age = args.max_age
         self.quiet = args.quiet
         self.pretty = sys.stdout.isatty() and not args.quiet
         self.progress = self.pretty and sys.stderr.isatty()
@@ -124,8 +125,9 @@ class TriggerReport:
             self.skipped += 1
             return True
         if self.pretty and sys.stderr.isatty():
+            kind = "Recent" if self.max_age else "Matching"
             print(
-                f"\n{label('SKIPPED', sys.stderr)} Recent workflow already exists",
+                f"\n{label('SKIPPED', sys.stderr)} {kind} workflow already exists",
                 file=sys.stderr,
             )
             print(history_fields(snap, decision), file=sys.stderr)

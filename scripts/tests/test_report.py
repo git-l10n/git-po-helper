@@ -43,6 +43,21 @@ class ReportTest(unittest.TestCase):
             f"Verification: direct\nResult: RECENT\nReason: recent build succeeded\nURL: {URL}\n\n",
         )
 
+    def test_age_reasons(self):
+        for result, reason, code in [
+            ("SUCCESS", "build succeeded (no age limit)", 3),
+            ("EXPIRED", "outside the 30-second window", 0),
+            ("UNKNOWN", "unrecognized run state (no age limit)", 0),
+        ]:
+            status, out, err = self.render(Decision(result, reason, RUN))
+            self.assertEqual(status, code)
+            self.assertIn(f"Result: {result}\nReason: {reason}", out)
+            if result == "UNKNOWN":
+                self.assertIn("warning:", err)
+                self.assertIn(reason, err)
+            else:
+                self.assertEqual(err, "")
+
     def test_missing(self):
         status, out, err = self.render(Decision("NOT-FOUND", "no related run"))
         self.assertEqual((status, err), (0, ""))

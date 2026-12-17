@@ -87,11 +87,22 @@ A change to master inside the window can go undetected.
 `--yes`. Compare the latest matching run's `created_at` against GitHub's
 response Date. A rerun or status update does not restart the window.
 
+Use `--max-age DURATION` with `--check` or a checked trigger, including
+`--trigger --yes`. Preview and `--no-check` reject this option.
+The default is 10 minutes (`10`, `10m` or `600s`). Use whole numbers with
+at most one lowercase suffix, e.g. `30s`, `2h` or `1d` (86400 seconds).
+A run exactly at the limit qualifies.
+
+`--max-age 0` (also `0s`, `0m`, `0h` or `0d`) ignores creation time,
+including missing timestamps. It still checks identity, commits and state
+within the first 100 runs. An old source match can suppress a needed build
+after master changes. Use `--no-check` to bypass history entirely.
+
 | Result | Action |
 | --- | --- |
-| RECENT (success), IN-PROGRESS or QUEUED, at most 10 minutes old | Skip and print the reason and link |
+| RECENT (SUCCESS without an age limit), IN-PROGRESS or QUEUED within the limit | Skip and print the reason and link |
 | FAILED (including timeout) or CANCELLED | Allow a new trigger |
-| EXPIRED (over 10 minutes old, even if still running) | Allow a new trigger |
+| EXPIRED (older than the limit, even if still running) | Allow a new trigger |
 | OUTDATED (linked SHA differs) or NOT-FOUND | Allow a new trigger |
 | UNKNOWN (ambiguous evidence, invalid time or unknown state) | Warn and allow a new trigger |
 
@@ -209,7 +220,7 @@ PR would lose that head change. Neither example demonstrated a master
 change or allowed comparison against linked SHAs.
 
 The audit found no reliable historical baseline in the list. The
-10-minute rule above uses a source match as a heuristic when links are
+history check above uses a source match as a heuristic when links are
 missing. Only the audit used logs. Routine checks use the REST list alone.
 
 ## Preview and send a PR comment

@@ -1,6 +1,7 @@
 import io
 import os
 import runpy
+import sys
 import unittest
 from pathlib import Path
 from threading import Barrier, Condition, current_thread
@@ -221,7 +222,7 @@ class TriggerTest(unittest.TestCase):
     def test_preview_help(self):
         status, out, err = self.invoke(["--help"])
         self.assertEqual((status, err), (0, ""))
-        for flag in ("--trigger", "--yes", "--check", "--no-check"):
+        for flag in ("--trigger", "--yes", "--check", "--no-check", "--max-age"):
             self.assertIn(flag, out)
         self.assertIn("UNKNOWN", out)
 
@@ -237,6 +238,25 @@ class TriggerTest(unittest.TestCase):
             ["--trigger", "--no-ch", "1"],
             ["--trigger", "--ch", "1"],
             ["--no-check", "1"],
+            ["--max-age", "0", "1"],
+            ["--trigger", "--no-check", "--max-age", "10", "1"],
+            ["--check", "1", "--max-age"],
+            *[
+                ["--trigger", "--max-age", value, "1"]
+                for value in (
+                    "-1",
+                    "1.5h",
+                    "1H",
+                    "1h30m",
+                    "1 h",
+                    "5ms",
+                    "s",
+                    "",
+                    " 1",
+                    "1\n",
+                    "１",
+                )
+            ],
             ["--check", "--yes", "1"],
             ["--trigger", "--check", "--no-check", "1"],
         ]:
@@ -248,6 +268,79 @@ class TriggerTest(unittest.TestCase):
                 self.requests.assert_not_called()
                 self.confirm.assert_not_called()
                 self.write.assert_not_called()
+
+    def test_unprintable_duration(self):
+        previous = sys.get_int_max_str_digits()
+        self.addCleanup(sys.set_int_max_str_digits, previous)
+        sys.set_int_max_str_digits(640)
+        for value in ("9" * 641 + "s", "9" * 640 + "d"):
+            status, out, err = self.invoke(["--trigger", "--max-age", value, "1"])
+            self.assertEqual((status, out), (2, ""))
+            self.assertIn("duration too large", err)
+            self.assertNotIn("Traceback", err)
+            self.assertNotIn(value, err)
+            self.read.assert_not_called()
+            self.requests.assert_not_called()
+            self.confirm.assert_not_called()
+            self.write.assert_not_called()
+
+    def test_age_units(self):
+        for value, limit in [
+            (None, "10 minutes"),
+            ("10", "10 minutes"),
+            ("10m", "10 minutes"),
+            ("600s", "10 minutes"),
+            ("1", "60 seconds"),
+            ("30s", "30 seconds"),
+            ("2h", "7200 seconds"),
+            ("1d", "86400 seconds"),
+            ("999999999d", "86399999913600 seconds"),
+        ]:
+            with self.subTest(value=value):
+                args = [] if value is None else ["--max-age", value]
+                row = SUCCESS | {
+                    "created_at": "2000-01-01T00:00:00Z"
+                    if value == "999999999d"
+                    else "2026-12-16T11:59:30Z"
+                }
+                status, out, err = self.invoke(
+                    ["--check", *args, "1"], [OPEN], baseline(runs=[row])
+                )
+                self.assertEqual((status, err), (3, ""))
+                self.assertIn("Result: RECENT", out)
+                self.assertIn("within " + limit, out)
+                self.assertEqual(self.requests.call_count, 3)
+                self.confirm.assert_not_called()
+                self.write.assert_not_called()
+
+    def test_unlimited_history(self):
+        for value in ("0", "0s", "0m", "0h", "0d"):
+            for flags in (["--check"], ["--trigger"], [*EXECUTE, "--check"]):
+                with self.subTest(value=value, flags=flags):
+                    old = SUCCESS | {"created_at": "2000-01-01T00:00:00Z"}
+                    status, out, err = self.invoke(
+                        [*flags, "--max-age", value, "1"], [OPEN], baseline(runs=[old])
+                    )
+                    self.assertEqual(status, 3 if flags == ["--check"] else 0)
+                    if out:
+                        self.assertIn("Result: SUCCESS", out)
+                    self.assertIn("no age limit", out + err)
+                    self.assertEqual(self.requests.call_count, 3)
+                    self.confirm.assert_not_called()
+                    self.write.assert_not_called()
+
+    def test_age_at_revalidation(self):
+        current = SUCCESS | {"created_at": "2026-12-16T11:59:30Z"}
+        status, out, err = self.invoke(
+            ["--trigger", "--max-age", "30s", "1"],
+            [OPEN, OPEN],
+            baseline(runs=[SUCCESS]) + baseline(runs=[current]),
+            answers=[True],
+        )
+        self.assertEqual((status, out), (0, ""))
+        self.assertIn("within 30 seconds", err)
+        self.confirm.assert_called_once()
+        self.write.assert_not_called()
 
     def test_preview(self):
         status, out, err = self.invoke(

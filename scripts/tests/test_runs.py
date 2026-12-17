@@ -231,6 +231,35 @@ class HistoryTest(unittest.TestCase):
                     self.assertEqual(decision.result, result)
                     self.assertEqual(decision.skip, result == "RECENT")
 
+    def test_custom_window(self):
+        for links in ([PR], []):
+            for second, result, age in [
+                ("31", "RECENT", "29"),
+                ("30", "RECENT", "30"),
+                ("29.999999", "EXPIRED", "30.000001"),
+                ("29", "EXPIRED", "31"),
+            ]:
+                row = run(
+                    1,
+                    pull_requests=links,
+                    created_at=f"2026-12-15T23:59:{second}Z",
+                    run_attempt=2,
+                    updated_at="2026-12-16T00:00:00Z",
+                )
+                decision = self.check_page(
+                    [row, dict(row, run_attempt=1)],
+                    evaluate=lambda snap: decide(snap, 30),
+                )
+                self.assertEqual(decision.result, result)
+                self.assertIn(f"created 0m {age}s ago", decision.reason)
+                self.assertIn("30", decision.reason)
+            conflict = run(1, pull_requests=links, head_branch="other")
+            for limit in (0, 30):
+                decision = self.check_page(
+                    [conflict], evaluate=lambda snap, limit=limit: decide(snap, limit)
+                )
+                self.assertEqual(decision.result, "UNKNOWN" if links else "NOT-FOUND")
+
     def test_current_results(self):
         for status, conclusion, result, skip in [
             ("completed", "success", "RECENT", True),
@@ -259,6 +288,20 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual((unlinked.result, unlinked.skip), (result, skip))
                 self.assertIn("base unverified", unlinked.verification)
                 self.assertTrue(decision.reason)
+                for links in ([PR], []):
+                    row = dict(latest, pull_requests=links)
+                    del row["created_at"]
+                    unlimited = self.check_page(
+                        [row], evaluate=lambda snap: decide(snap, 0)
+                    )
+                    self.assertEqual(
+                        unlimited.result, "SUCCESS" if result == "RECENT" else result
+                    )
+                    self.assertEqual(unlimited.skip, skip)
+                    self.assertIn("no age limit", unlimited.reason)
+                    self.assertNotIn("time", unlimited.verification)
+                    if not links:
+                        self.assertIn("base unverified", unlimited.verification)
 
     def test_latest_evidence(self):
         old = "c" * 40
