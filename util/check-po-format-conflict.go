@@ -6,10 +6,9 @@ import (
 	"strings"
 )
 
-// Only a mismatch at the same argument position corroborates a type
-// conflict. Never guess the positions following an unknown directive.
+// Never guess argument positions following an unknown directive.
 func hasFormatConflict(entry *GettextEntry) bool {
-	if !entry.hasCFormatFlag() || entryHasFuzzyFlag(entry.Comments) {
+	if !entry.hasCFormatFlag() {
 		return false
 	}
 	source, conflict := formatTypes(entry.MsgID)
@@ -30,8 +29,15 @@ func hasFormatConflict(entry *GettextEntry) bool {
 		}
 	}
 	for _, value := range entry.MsgStr {
+		if value == "" {
+			continue
+		}
 		translation, conflict := formatTypes(value)
-		if conflict {
+		if translation == nil {
+			continue
+		}
+		// With contiguous positions, equal counts imply equal sets.
+		if conflict || (entry.MsgIDPlural == "" && len(source) != len(translation)) {
 			return true
 		}
 		for pos, kind := range translation {
@@ -45,12 +51,13 @@ func hasFormatConflict(entry *GettextEntry) bool {
 
 var formatDirective = regexp.MustCompile(`^%(?:([1-9][0-9]*)\$)?[-+ #0']*([0-9]*|\*(?:[1-9][0-9]*\$)?)(?:\.([0-9]*|\*(?:[1-9][0-9]*\$)?))?(hh|ll|[hljztL]?)([diouxXeEfFgGaAcspn])`)
 
-// A nil map means unsupported syntax. The bool reports incompatible
-// uses of the same argument within a recognized format string.
+// A nil map means unsupported syntax. The bool reports inconsistent
+// argument numbering or types within a recognized format string.
 func formatTypes(value string) (map[int]string, bool) {
 	args := make(map[int]string)
 	conflict := false
 	next := 1
+	maxExplicit := 0
 	record := func(index, kind string) bool {
 		pos := next
 		if index == "" {
@@ -60,6 +67,9 @@ func formatTypes(value string) (map[int]string, bool) {
 			pos, err = strconv.Atoi(index)
 			if err != nil {
 				return false
+			}
+			if pos > maxExplicit {
+				maxExplicit = pos
 			}
 		}
 		if old, ok := args[pos]; ok && old != kind {
@@ -71,7 +81,10 @@ func formatTypes(value string) (map[int]string, bool) {
 	for {
 		i := strings.IndexByte(value, '%')
 		if i < 0 {
-			return args, conflict
+			// Explicit arguments must cover 1..maxExplicit, without
+			// consuming any implicit positions (including star operands).
+			mixedOrGap := maxExplicit > 0 && (next != 1 || maxExplicit != len(args))
+			return args, conflict || mixedOrGap
 		}
 		value = value[i:]
 		if strings.HasPrefix(value, "%%") {

@@ -111,12 +111,25 @@ func hasInvalidEntries(po *GettextPO) bool {
 		if entry.MsgCtxt != nil {
 			key.context, key.hasContext = *entry.MsgCtxt, true
 		}
-		if seen[key] || (forms > 0 && entry.MsgIDPlural != "" && len(entry.MsgStr) != forms) || hasFormatConflict(&entry) {
+		if seen[key] || (forms > 0 && entry.MsgIDPlural != "" && len(entry.MsgStr) != forms) {
+			return true
+		}
+		if !entry.Fuzzy && (hasFormatConflict(&entry) || hasNewlineConflict(&entry)) {
 			return true
 		}
 		seen[key] = true
 	}
 	return false
+}
+
+func hasNewlineConflict(entry *GettextEntry) bool {
+	if entry.MsgIDPlural != "" || entry.MsgStrSingle() == "" {
+		return false
+	}
+	// A literal backslash followed by n is not a line break.
+	source, target := poUnescape(entry.MsgID), poUnescape(entry.MsgStrSingle())
+	return strings.HasPrefix(source, "\n") != strings.HasPrefix(target, "\n") ||
+		strings.HasSuffix(source, "\n") != strings.HasSuffix(target, "\n")
 }
 
 func pluralCount(header string) int {

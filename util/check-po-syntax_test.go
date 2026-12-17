@@ -50,6 +50,7 @@ msgstr ""
 
 `
 	const singular = "msgid \"item\"\nmsgstr \"Item\"\n"
+	const greeting = "#, c-format\nmsgid \"Hi %s\"\n"
 	const plural = "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"one\"\n"
 	if hasPoViolation([]byte(header + singular + "#~ msgid \"item\"\n#~ msgstr \"old\"\n")) {
 		t.Fatal("obsolete entries should not count toward active duplicates")
@@ -61,6 +62,23 @@ msgstr ""
 		{"missing", "msgid \"item\"\n", CheckFailed},
 		{"quote", "msgid \"item\"\nmsgstr \"Item\n", CheckFailed},
 		{"format", "#, c-format\nmsgid \"value: %s\"\nmsgstr \"value: %d\"\n", CheckFailed},
+		{"missing argument", greeting + "msgstr \"Hallo\"\n", CheckFailed},
+		{"extra argument", greeting + "msgstr \"Hallo %s %d\"\n", CheckFailed},
+		{"position gap", greeting + "msgstr \"Hallo %2$s\"\n", CheckFailed},
+		{"mixed positions", greeting + "msgstr \"Hallo %s %1$s\"\n", CheckFailed},
+		{"mixed width", "#, c-format\nmsgid \"%*d\"\nmsgstr \"%2$*d\"\n", CheckFailed},
+		{"mixed precision", "#, c-format\nmsgid \"%.*d\"\nmsgstr \"%.*1$d\"\n", CheckFailed},
+		{"stars", "#, c-format\nmsgid \"%*.*s\"\nmsgstr \"%3$*1$.*2$s\"\n", CheckPassed},
+		{"untranslated", greeting + "msgstr \"\"\n", CheckPassed},
+		{"unknown directive", greeting + "msgstr \"Hallo %Q\"\n", CheckError},
+		{"plural omission", "#, c-format\nmsgid \"%d item\"\nmsgid_plural \"%d items\"\nmsgstr[0] \"One\"\nmsgstr[1] \"%d\"\n", CheckPassed},
+		{"initial newline", "msgid \"Hi\"\nmsgstr \"\\nHallo\"\n", CheckFailed},
+		{"final newline", "msgid \"Hi\\n\"\nmsgstr \"Hallo\"\n", CheckFailed},
+		{"literal backslash", "msgid \"Hi\\n\"\nmsgstr \"Hallo\\\\n\"\n", CheckFailed},
+		{"literal n", "msgid \"Hi\"\nmsgstr \"Hallo\\\\n\"\n", CheckPassed},
+		{"numeric newline", "msgid \"Hi\\012\"\nmsgstr \"Hallo\\n\"\n", CheckPassed},
+		{"fuzzy newline", "#, fuzzy\nmsgid \"Hi\\n\"\nmsgstr \"Hallo\"\n", CheckPassed},
+		{"obsolete newline", singular + "#~ msgid \"Hi\\n\"\n#~ msgstr \"Hallo\"\n", CheckPassed},
 		{"equivalent lengths", "#, c-format\nmsgid \"%Ld %Lu\"\nmsgstr \"%lld %llu\"\n", CheckPassed},
 		{"repeated", "#, c-format\nmsgid \"%s\"\nmsgstr \"%1$s %1$s\"\n", CheckPassed},
 		{"conflicting repeat", "#, c-format\nmsgid \"%s\"\nmsgstr \"%1$s %1$d\"\n", CheckFailed},

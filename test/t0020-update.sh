@@ -322,6 +322,9 @@ test_expect_success "update fails when msgfmt rejects a format string" '
 	test_expect_code 2 git -C workdir $HELPER update --pot-file=po/format.pot po/en.po >out 2>&1 &&
 	grep "format specifications in .msgid. and .msgstr. for argument 1 are not the same" out &&
 	grep "update command failed" out &&
+	sed "\$s/.*/msgstr \"missing argument\"/" workdir/po/format.pot >workdir/po/en.po &&
+	test_expect_code 1 git -C workdir $HELPER check-po --no-check-filter --pot-file=no po/en.po &&
+	test_expect_code 2 git -C workdir $HELPER update --pot-file=po/format.pot po/en.po &&
 	sed "\$s/.*/msgstr \"value: %s\"/" workdir/po/format.pot >workdir/po/en.po &&
 	git -C workdir $HELPER update --pot-file=po/format.pot po/en.po
 '
