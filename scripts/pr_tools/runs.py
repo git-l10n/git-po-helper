@@ -1,6 +1,5 @@
 """Select historical evidence from the baseline page without further I/O."""
 
-import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -105,9 +104,6 @@ def _consistent(snap, run, link):
     if not isinstance(base, dict) or not isinstance(head, dict):
         return False
     for side, repo in ((base, snap.repo), (head, snap.source[0])):
-        sha = side.get("sha")
-        if not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{40}", sha):
-            return False
         if "repo" in side:
             linked = side["repo"]
             if not isinstance(linked, dict):
@@ -120,7 +116,7 @@ def _consistent(snap, run, link):
     return (
         base.get("ref") == "master"
         and head.get("ref", run["head_branch"]) == run["head_branch"]
-        and head["sha"] == run["head_sha"]
+        and head.get("sha") == run["head_sha"]
     )
 
 
@@ -192,8 +188,8 @@ def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
     link = run["pull_requests"][0]
     if not _consistent(snap, run, link):
         return Decision("UNKNOWN", "incomplete or conflicting PR evidence", run)
-    if (link["base"]["sha"], link["head"]["sha"]) != (snap.master, snap.source[2]):
-        return Decision("OUTDATED", "linked master or PR head differs", run, "PR link")
+    if link["head"]["sha"] != snap.source[2]:
+        return Decision("OUTDATED", "linked PR head differs", run, "PR link")
     return _matched_result(snap, run, max_age)
 
 

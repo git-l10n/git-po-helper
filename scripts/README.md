@@ -77,11 +77,12 @@ base and head commits. It does not check workflow availability. History uses onl
 first 100 `pull_request_target` runs for the workflow. A missing match
 means NOT-FOUND in a complete window or UNKNOWN in a truncated one.
 
-Use the REST run's `pull_requests` association when available. If empty,
-require the exact source repository, branch and head SHA. A conflicting
-link cannot fall back to a source match. No logs are downloaded.
-This is a duplicate prevention rule, not proof of the historical master.
-A change to master inside the window can go undetected.
+Match the source repository, branch and head SHA. When GitHub supplies
+a PR association, also check the PR number and reject conflicting links.
+The history report displays the PR's current `base.sha` as Master and
+the linked base SHA as Run base when available. A missing or different
+historical base SHA does not invalidate a match. To build again after
+master moves, use `--trigger --no-check`. No logs are downloaded.
 
 `--trigger` and `--trigger --check` check before confirmation, even with
 `--yes`. Compare the latest matching run's `created_at` against GitHub's
@@ -105,7 +106,7 @@ after master changes. Use `--no-check` to bypass history entirely.
 | FAILED within the limit | Skip even when the workflow reported a failure |
 | TIMED-OUT or CANCELLED | Allow a new trigger |
 | EXPIRED (older than the limit, even if still running) | Allow a new trigger |
-| OUTDATED (linked SHA differs) or NOT-FOUND | Allow a new trigger |
+| OUTDATED (linked head SHA differs) or NOT-FOUND | Allow a new trigger |
 | UNKNOWN (ambiguous evidence, invalid time or unknown state) | Warn and allow a new trigger |
 
 A failed workflow counts as a completed check because its purpose is to

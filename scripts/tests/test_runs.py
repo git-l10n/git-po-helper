@@ -361,7 +361,12 @@ class HistoryTest(unittest.TestCase):
         good = run(102)
         previous = run(101, head_sha=old, pull_requests=[head])
         for latest, result, level in [
-            (run(103, pull_requests=[base]), "OUTDATED", "PR link"),
+            (run(103, pull_requests=[base]), "RECENT", "PR link + time"),
+            (
+                run(103, pull_requests=[dict(PR, base=dict(ref="master"))]),
+                "RECENT",
+                "PR link + time",
+            ),
             (run(103, head_sha=old, pull_requests=[head]), "OUTDATED", "PR link"),
             (run(103, pull_requests=[OTHER]), "RECENT", "PR link + time"),
             (run(103, conclusion="failure"), "FAILED", "PR link + time"),
