@@ -215,34 +215,7 @@ func loadRequiredTemplate(data []byte, path string) (*GettextJSON, error) {
 }
 
 func parsePotEntries(data []byte) (*GettextPO, error) {
-	// The strict parser expects one quoted string per declaration line.
-	// Join adjacent gettext literals without touching escaped quotes.
-	lines := strings.Split(string(data), "\n")
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "#") || !hasAdjacentStrings(line) {
-			continue
-		}
-		var joined strings.Builder
-		start := 0
-	scan:
-		for pos := strings.IndexByte(line, '"') + 1; pos < len(line); pos++ {
-			switch line[pos] {
-			case '\\':
-				pos++
-			case '"':
-				rest := strings.TrimLeft(line[pos+1:], " \t")
-				if !strings.HasPrefix(rest, `"`) {
-					break scan
-				}
-				joined.WriteString(line[start:pos])
-				pos = len(line) - len(rest)
-				start = pos + 1
-			}
-		}
-		joined.WriteString(line[start:])
-		lines[i] = joined.String()
-	}
-	return parsePoEntries([]byte(strings.Join(lines, "\n")), true)
+	return parsePoEntries(data, true)
 }
 
 // loadTemplate owns the download. Only the validated, read-only catalog

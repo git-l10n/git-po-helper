@@ -174,4 +174,29 @@ test_expect_success "malformed PO keeps explicit template errors and checks late
 	$check --pot-file=A/git.pot de.po
 '
 
+test_expect_success "adjacent PO literals preserve keys and escape boundaries" '
+	sed -e "s/^msgid \"A\"/msgid \"Hi there\"/" A/en.po >de.po &&
+	sed -e "s/Hi there/Hi\\\" \\\" there/" de.po >fr.po &&
+	test_grep "Hi.*\" \" there" fr.po &&
+	for po in de.po fr.po
+	do
+		cp "$po" keys.pot &&
+		git $HELPER check-po --no-check-filter --pot-file=keys.pot de.po fr.po || return 1
+	done &&
+	printf "%s\n" "msgid \"\\1\" \"2\"" "msgstr \"ok\"" >split.po &&
+	printf "%s\n" "msgid \"\\0012\"" "msgstr \"ok\"" >joined.po &&
+	printf "%s\n" "msgid \"\\12\"" "msgstr \"ok\"" >different.po &&
+	git $HELPER msg-cat -o cat.po split.po &&
+	git $HELPER msg-select -o selected.po cat.po &&
+	git $HELPER compare --assert-no-changes joined.po selected.po &&
+	git $HELPER compare --assert-changes different.po selected.po &&
+	cat >literal.po <<-\EOF &&
+	msgid "x" "\\" "n" "z"
+	msgstr "ok"
+	EOF
+	git $HELPER msg-cat -o cat.po literal.po &&
+	git $HELPER msg-select -o selected.po cat.po &&
+	git $HELPER compare --assert-no-changes literal.po selected.po
+'
+
 test_done

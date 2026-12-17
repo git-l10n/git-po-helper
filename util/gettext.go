@@ -687,18 +687,18 @@ func finishCurrentEntry(st *poParseState, entries *[]*GettextEntry) {
 		return
 	}
 	if st.hasMsgctxt {
-		s := poParsedToPoFormat(st.msgctxtValue.String())
+		s := poEscape(st.msgctxtValue.String())
 		st.currentEntry.MsgCtxt = &s
 	}
-	st.currentEntry.MsgID = poParsedToPoFormat(st.msgidValue.String())
+	st.currentEntry.MsgID = poEscape(st.msgidValue.String())
 	if st.msgidPluralValue.Len() > 0 {
-		st.currentEntry.MsgIDPlural = poParsedToPoFormat(st.msgidPluralValue.String())
+		st.currentEntry.MsgIDPlural = poEscape(st.msgidPluralValue.String())
 		st.currentEntry.MsgStr = make([]string, len(st.msgstrPluralValues))
 		for i, b := range st.msgstrPluralValues {
-			st.currentEntry.MsgStr[i] = poParsedToPoFormat(b.String())
+			st.currentEntry.MsgStr[i] = poEscape(b.String())
 		}
 	} else {
-		st.currentEntry.MsgStr = []string{poParsedToPoFormat(st.msgstrValue.String())}
+		st.currentEntry.MsgStr = []string{poEscape(st.msgstrValue.String())}
 	}
 	st.currentEntry.Fuzzy = entryHasFuzzyFlag(st.currentEntry.Comments)
 	st.currentEntry.Obsolete = st.inObsolete
@@ -832,8 +832,77 @@ func isQuotedPoValue(value string) bool {
 	return false
 }
 
+// Gettext reads up to three octal digits or all hex digits into a byte.
+func numericEscape(line string, pos int) (string, int) {
+	base, first, digits := 8, pos, "01234567"
+	if line[pos] == 'x' {
+		base, first, digits = 16, pos+1, "0123456789abcdefABCDEF"
+	}
+	end := first
+	for end < len(line) && (base == 16 || end-first < 3) && strings.IndexByte(digits, line[end]) >= 0 {
+		end++
+	}
+	if end == first {
+		return line[pos-1 : pos+1], pos
+	}
+	if base == 16 && end-first > 2 {
+		first = end - 2
+	}
+	n, _ := strconv.ParseUint(line[first:end], base, 16)
+	return poEscape(string([]byte{byte(n)})), end - 1
+}
+
+// normalizePoLine keeps GettextEntry's escaped spelling. Decode numeric
+// escapes inside each literal, before a following digit can extend them.
+func normalizePoLine(line string) string {
+	content := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "#~ "))
+	start := strings.IndexByte(line, '"')
+	if start < 0 || strings.HasPrefix(content, "#") || strings.Count(line, "\"") == 2 && !strings.Contains(line, "\\") {
+		return line
+	}
+	var out strings.Builder
+	out.WriteString(line[:start+1])
+	for i := start + 1; i < len(line); i++ {
+		switch line[i] {
+		case '"':
+			rest := strings.TrimLeft(line[i+1:], " \t\r")
+			if rest == "" {
+				out.WriteByte('"')
+				return out.String()
+			}
+			if rest[0] != '"' {
+				return line
+			}
+			i = len(line) - len(rest)
+		case '\\':
+			i++
+			if i == len(line) {
+				return line
+			}
+			if line[i] == 'x' || line[i] >= '0' && line[i] <= '7' {
+				value, end := numericEscape(line, i)
+				out.WriteString(value)
+				i = end
+				continue
+			}
+			if k := strings.IndexByte("abfv", line[i]); k >= 0 {
+				out.WriteByte("\a\b\f\v"[k])
+				continue
+			}
+			out.WriteByte('\\')
+			out.WriteByte(line[i])
+		default:
+			out.WriteByte(line[i])
+		}
+	}
+	return line // leave malformed strings for the strict declaration check
+}
+
 func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 	lines := strings.Split(string(data), "\n")
+	for i, line := range lines {
+		lines[i] = normalizePoLine(line)
+	}
 	var entries []*GettextEntry
 	st := &poParseState{
 		inHeader:           startsWithPoHeader(lines),

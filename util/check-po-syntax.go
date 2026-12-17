@@ -97,22 +97,6 @@ func hasPoViolation(data []byte) bool {
 	return err != nil || hasInvalidEntries(po)
 }
 
-func hasAdjacentStrings(line string) bool {
-	start := strings.IndexByte(line, '"')
-	if start < 0 {
-		return false
-	}
-	for pos := start + 1; pos < len(line); pos++ {
-		switch line[pos] {
-		case '\\':
-			pos++
-		case '"':
-			return strings.HasPrefix(strings.TrimSpace(line[pos+1:]), `"`)
-		}
-	}
-	return false
-}
-
 func hasInvalidEntries(po *GettextPO) bool {
 	// Unlike entryKey, gettext distinguishes absent and empty contexts
 	// and uses the singular msgid alone within a context.
