@@ -72,16 +72,100 @@ def classify(output):
     return sections
 
 
-def checked_sections(run, runner, catalog):
+def pattern_evidence(bodies):
+    # Only diagnostics before the excerpts count. Every physical line of
+    # a multiline translation has the same ERROR prefix as the diagnostic.
+    state = "start"
+    separator = False
+    for body in bodies:
+        # Blank lines also occur inside translated text. A new diagnostic
+        # after a separator starts the next excerpt pair.
+        diagnostic = re.fullmatch(r'mismatched patterns: .+|initial letter case mismatch|'
+                                  r'[^:]+: expected ".*", found ".*"', body)
+        if state == "translation" and separator and diagnostic:
+            state = "start"
+        if state in ("start", "finding"):
+            if diagnostic:
+                state = "finding"
+            elif state == "finding" and body.startswith(">> msgid:"):
+                state = "source"
+            elif state != "finding" or not body.startswith("field overlap needs review: "):
+                return False
+        elif state == "source" and body.startswith(">> msgstr:"):
+            state = "translation"
+        elif state == "translation" and body.startswith(">> msgid:"):
+            return False
+        separator = not body
+    return state == "translation" and separator
+
+
+def legacy_section(title, bodies):
+    if title == "msgid/msgstr pattern check":
+        return pattern_evidence(bodies)
+    if title == "Obsolete #~ entries":
+        return len(bodies) == 1 and re.fullmatch(
+            r"you have [1-9]\d* obsolete entries, please remove them", bodies[0])
+    if title == "Incomplete translations found":
+        evidence = (r"[1-9]\d* (?:new string\(s\) in POT file, but not in your PO file|"
+                    r"obsolete string\(s\) in your PO file, which must be removed)")
+    elif title == "Entry order mismatch":
+        evidence = r"[1-9]\d* entr\(ies\) out of order compared to the POT file"
+    else:
+        return False
+    # The historical checker also reported read and parse failures under
+    # the completeness banner. Reject any unrecognized body, even after
+    # a confirmed finding in this or another section.
+    found = False
+    for body in bodies:
+        if re.fullmatch(evidence, body):
+            found = True
+        elif not re.fullmatch(
+                r'> (?:POT file:.*|PO file:.*|\.\.\.)|'
+                r'[1-9]\d* (?:fuzzy|untranslated) string\(s\) in your PO file|'
+                r'Please run "git-po-helper update PO-FILE" to update your po file,|'
+                r'and translate the new strings in it\.|'
+                r'Please run "make po-update PO_FILE=po/XX.po" in the Git|'
+                r'project to reorder entries to match the POT file\.|', body):
+            return False
+    return found
+
+
+def legacy_evidence(lines, name, failed):
+    # These runners use LC_ALL=C and one catalog per invocation.
+    if len(lines) < 2 or lines[0] != "ℹ️ Syntax check with msgfmt":
+        return False
+    if not re.fullmatch(rf"\s*INFO\s+\[{name}\]\s+\d+ translated messages?"
+                        r"(?:, \d+ (?:fuzzy translations?|untranslated messages?))*\.", lines[1]):
+        return False
+    if not failed:
+        return len(lines) == 2
+    title, bodies = None, []
+    for line in lines[2:-1]:
+        if line.startswith("❌ "):
+            if title is not None and not legacy_section(title, bodies):
+                return False
+            title, bodies = line[2:], []
+        else:
+            match = re.fullmatch(rf"\s*ERROR\s+\[{name}\]\s*(.*)", line)
+            if title is None or not match:
+                return False
+            bodies.append(match[1].strip())
+    return legacy_section(title, bodies)
+
+
+def checked_sections(run, runner, catalog, *, legacy=False):
     output = run.stdout.decode("utf-8", "replace")
     lines = output.splitlines()
     # Frozen catalogs pass msgfmt and produce their own statistics line.
     # A completed check with findings returns 1 and its final command error.
-    stats = re.compile(rf"\s*INFO\s+\[{re.escape(Path(catalog).name)}\]\s+\d+ translated messages?\b")
+    name = re.escape(Path(catalog).name)
+    stats = re.compile(rf"\s*INFO\s+\[{name}\]\s+\d+ translated messages?\b")
     checked_catalog = ("ℹ️ Syntax check with msgfmt" in lines and
                        any(stats.match(line) for line in lines))
     failed = bool(lines and lines[-1] == "ERROR: check-po command failed")
-    if not checked_catalog or run.returncode != (1 if failed else 0):
+    failure_code = 255 if legacy else 1
+    if (not checked_catalog or run.returncode != (failure_code if failed else 0)
+            or (legacy and not legacy_evidence(lines, name, failed))):
         raise ValueError(f"{runner} did not complete check-po on {catalog} "
                          f"(exit {run.returncode}): {output[-500:]}")
     return classify(output)

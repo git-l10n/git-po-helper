@@ -9,6 +9,52 @@ import replay
 
 
 class ReplayTests(unittest.TestCase):
+    def test_legacy_evidence(self):
+        stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
+        failure = "ERROR: check-po command failed\n"
+
+        def section(title, *bodies):
+            return "❌ " + title + "\n" + "".join("    ERROR [bg.po] " + s + "\n" for s in bodies)
+
+        def check(code, output, legacy=True):
+            run = subprocess.CompletedProcess([], code, output.encode())
+            return replay.checked_sections(run, "old", "fixed/po/bg.po", legacy=legacy)
+
+        typo = "msgid/msgstr pattern check"
+        missing = "Incomplete translations found"
+        excerpts = [">> msgid: A", "B", ">> msgstr: failed to read POT file: example", "", "B", "", ""]
+        pattern = section(typo, "mismatched patterns: --force", *excerpts)
+        count = "1 new string(s) in POT file, but not in your PO file"
+        incomplete = section(missing, count, "", "> POT file:failed to parse PO file")
+        order = section("Entry order mismatch", "1 entr(ies) out of order compared to the POT file")
+        obsolete = section("Obsolete #~ entries", "you have 7 obsolete entries, please remove them")
+        self.assertEqual(check(0, stats), replay.classify(stats))
+        for body in [pattern, incomplete, order, obsolete, pattern + incomplete + order,
+                     section(typo, 'revision: expected "A", found "B"', *excerpts)]:
+            output = stats + body + failure
+            self.assertEqual(check(255, output), replay.classify(output))
+            with self.assertRaises(ValueError):
+                check(255, output, legacy=False)
+            for code in [0, 1, 2, -9, 3]:
+                with self.assertRaises(ValueError):
+                    check(code, output)
+
+        read = "failed to read POT file: no such file"
+        fault = section(missing, read)
+        for body in ["", section(missing), section(typo, *excerpts), section(typo, *excerpts, count),
+                     section(typo, "mismatched patterns: --force", ">> msgid: A"),
+                     section(missing, "> PO file:" + count), fault, section(missing, "failed to parse PO file"),
+                     section(missing, count, read), section(missing, read, count),
+                     pattern + fault, fault + pattern, incomplete + "ERROR: unknown failure\n",
+                     pattern.replace("bg.po", "fr.po")]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                check(255, stats + body + failure)
+        for output in [pattern + failure, stats + pattern, stats.replace("bg.po", "fr.po") + pattern + failure]:
+            with self.assertRaises(ValueError):
+                check(255, output)
+        with self.assertRaises(ValueError):
+            check(0, stats + pattern)
+
     def test_run_qualification(self):
         stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
         def completed(code, output):
