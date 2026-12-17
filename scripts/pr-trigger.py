@@ -129,6 +129,7 @@ def main():
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
+        "After reopening, the master check and first run query overlap. Verification has a 60-second deadline. "
         "With history enabled, confirmation repeats four parallel reads and checks the workflow ID again. "
         "History covers at most 100 runs. A source match can miss changes to master. "
         "UNKNOWN may trigger duplicate builds. For unattended execution use "

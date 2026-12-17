@@ -92,6 +92,25 @@ class CommonTests(unittest.TestCase):
                 self.assertIn("a/b POST pulls/1", str(caught.exception))
         self.assertEqual(stream.getvalue(), "")
 
+    def test_transport_error(self):
+        failure = subprocess.CompletedProcess(
+            [], 1, b"", b"secret: connection reset by peer"
+        )
+        with self.assertRaisesRegex(pr.TransportError, "^test: gh failed$"):
+            pr.decode(failure, "test", False)
+
+    def test_headerless_failures(self):
+        for code, detail, reason in (
+            (4, b"secret: EOF", "gh authentication required"),
+            (2, b"secret: EOF", "gh cancelled"),
+            (1, b"secret", "gh failed"),
+            (1, b"secret: i/o timeout", "gh failed"),
+        ):
+            failure = subprocess.CompletedProcess([], code, b"", detail)
+            with self.assertRaisesRegex(pr.Error, f"^test: {reason}$") as caught:
+                pr.decode(failure, "test", False)
+            self.assertNotIsInstance(caught.exception, pr.TransportError)
+
     def test_timeout_reaps_child(self):
         with patch("subprocess.Popen", wraps=subprocess.Popen) as spawn:
             # Substitute an offline process and retain its handle after timeout.
@@ -103,6 +122,6 @@ class CommonTests(unittest.TestCase):
                 return children[-1]
 
             spawn.side_effect = hang
-            with self.assertRaisesRegex(pr.Error, "timeout"):
+            with self.assertRaisesRegex(pr.RequestTimeout, "timeout"):
                 pr.api("a/b", "pulls", timeout=0.05)
             self.assertIsNotNone(children[0].returncode)

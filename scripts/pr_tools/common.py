@@ -27,6 +27,14 @@ class Error(Exception):
         self.status = status
 
 
+class RequestTimeout(Error):
+    """The request exhausted its allotted time."""
+
+
+class TransportError(Error):
+    """gh reported a transient network failure."""
+
+
 def repository():
     try:
         CONFIG.lstat()  # Only a missing entry permits the default repository.
@@ -70,7 +78,7 @@ def graphql(query, variables):
 
 def request(endpoint, stage, method, data, timeout, headers):
     if timeout <= 0:
-        raise Error(f"{stage}: deadline expired")
+        raise RequestTimeout(f"{stage}: deadline expired")
     args = [
         "gh",
         "api",
@@ -90,7 +98,7 @@ def request(endpoint, stage, method, data, timeout, headers):
             args, input=body, capture_output=True, timeout=min(15, timeout)
         )
     except subprocess.TimeoutExpired:
-        raise Error(f"{stage}: timeout") from None
+        raise RequestTimeout(f"{stage}: timeout") from None
     except OSError:
         raise Error(f"{stage}: cannot execute gh") from None
     return decode(result, stage, headers)
@@ -102,6 +110,29 @@ def decode(result, stage, headers):
     match = re.match(rb"HTTP/\S+ ([0-9]{3})\b", line)
     status = int(match[1]) if match else None
     if result.returncode or not status or not 200 <= status < 300:
+        if result.returncode == 4:
+            raise Error(f"{stage}: gh authentication required")
+        if result.returncode == 2:
+            raise Error(f"{stage}: gh cancelled")
+        # Exit 1 also covers local errors. Retry only recognizable network
+        # failures, without exposing gh diagnostics or retrying timeouts.
+        if (
+            result.returncode == 1
+            and not result.stdout
+            and (result.stderr or b"")
+            .rstrip()
+            .endswith(
+                (
+                    b": connection reset by peer",
+                    b": connection refused",
+                    b": temporary failure in name resolution",
+                    b": network is unreachable",
+                    b": unexpected EOF",
+                    b": EOF",
+                )
+            )
+        ):
+            raise TransportError(f"{stage}: gh failed")
         reason = f"HTTP {status}" if status else "gh failed"
         raise Error(f"{stage}: {reason}", status)
     try:

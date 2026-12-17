@@ -3,13 +3,13 @@
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed, wait
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode
 
-from .common import Error, api
+from .common import Error, TransportError, api
 
 WORKFLOW = "actions/workflows/l10n.yml"
 EVENT = "pull_request_target"
@@ -331,15 +331,41 @@ def _remaining(deadline):
     return min(15, seconds)
 
 
-def _window(snap, deadline):
+def _page(snap, deadline, page):
+    since = snap.since.isoformat().replace("+00:00", "Z")
+    query = urlencode({"created": ">=" + since, "page": page})
+    return api(snap.repo, RUNS + "&" + query, timeout=_remaining(deadline))
+
+
+def _first_page(snap, reopened, deadline):
+    # Only speculate on page one. Never paginate before accepting the baseline.
+    def verify():
+        snap.verify(reopened, _remaining(deadline))
+
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        baseline = pool.submit(verify)
+        first = pool.submit(_page, snap, deadline, 1)
+        baseline.result()
+        # Defer page errors to the run-only retry policy in poll.
+        wait([first])
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+    _remaining(deadline)
+    return first
+
+
+def _window(snap, deadline, first):
     # GitHub caps filtered run searches at 1,000 results. If the list
     # shifted between pages, retry from scratch rather than guess uniqueness.
-    since = snap.since.isoformat().replace("+00:00", "Z")
     seen = {}
     total = None
     for page in range(1, 11):
-        query = urlencode({"created": ">=" + since, "page": page})
-        result = api(snap.repo, RUNS + "&" + query, timeout=_remaining(deadline))
+        result = (
+            first.result()
+            if page == 1 and first is not None
+            else _page(snap, deadline, page)
+        )
         count = result["total_count"]
         runs = result["workflow_runs"]
         if type(count) is not int or count < 0 or not isinstance(runs, list):
@@ -360,19 +386,22 @@ def _window(snap, deadline):
 def poll(snap, reopened):
     """Call immediately after confirming open. Return verification mode and URL."""
     deadline = time.monotonic() + 60
-    snap.verify(reopened, _remaining(deadline))
+    first = _first_page(snap, reopened, deadline)
     while True:
         try:
-            runs = _window(snap, deadline)
+            runs = _window(snap, deadline, first)
         except INVALID:
             raise Error("invalid or truncated workflow window") from None
         except Error as exc:
-            if exc.status is not None and not 500 <= exc.status < 600:
+            if not isinstance(exc, TransportError) and not (
+                exc.status and 500 <= exc.status < 600
+            ):
                 raise
         else:
             match = snap.match(runs) if runs is not None else None
             if match:
                 _remaining(deadline)
                 return match
+        first = None
         time.sleep(min(3, _remaining(deadline)))
         _remaining(deadline)

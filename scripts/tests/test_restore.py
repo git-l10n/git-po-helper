@@ -1,7 +1,12 @@
+import io
+import runpy
 import signal
+import sys
 import unittest
+from threading import Barrier
 from unittest.mock import Mock, call, patch
 
+from pr_tools import actions, common
 from pr_tools.restore import Error, RecoveryError, close_and_reopen
 
 OPEN = {"state": "open"}
@@ -99,3 +104,91 @@ class RecoveryTest(unittest.TestCase):
             return next(replies)
 
         self.exercise(interrupt, "closed open get", 130, "interrupted")
+
+    def test_post_reopen_failures(self):
+        master = "a" * 40
+        pr = dict(
+            OPEN,
+            number=7,
+            merged=False,
+            base=dict(ref="master", sha=master, repo=dict(full_name="a/b")),
+            head=dict(repo=dict(full_name="a/c"), sha="b" * 40, ref="topic"),
+        )
+        ref = {"object": {"sha": master}}
+        script = str(common.SCRIPTS_DIR / "pr-trigger.py")
+        for fail_master in (True, False):
+            for failure in (
+                Error("denied", 403),
+                Error("limited", 429),
+                common.RequestTimeout("timeout"),
+                KeyboardInterrupt(),
+            ):
+                with self.subTest(master=fail_master, failure=failure):
+                    self.exercise_round(fail_master, failure, pr, ref, script)
+
+    def exercise_round(self, fail_master, failure, pr, ref, script):
+        ready = Barrier(2, timeout=3)
+        writes = []
+        reads = []
+
+        def restore(repo, path, data=None, **kwargs):
+            self.assertEqual(path, "pulls/7")
+            if data:
+                writes.append(data["state"])
+                return data
+            return pr
+
+        def read(repo, path, **kwargs):
+            if not writes:
+                return {
+                    "pulls/7": pr,
+                    actions.WORKFLOW: dict(id=1, state="active"),
+                    actions.LATEST: (
+                        dict(total_count=0, workflow_runs=[]),
+                        {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"},
+                    ),
+                    "git/ref/heads/master": ref,
+                }[path]
+            reads.append(path)
+            ready.wait()
+            if path.startswith("git/") == fail_master:
+                raise failure
+            if not fail_master:
+                return ref
+            return dict(
+                total_count=101, workflow_runs=[dict(id=i + 1) for i in range(100)]
+            )
+
+        with (
+            patch.object(common, "repository", return_value="a/b"),
+            patch("pr_tools.restore.api", side_effect=restore),
+            patch.object(actions, "api", side_effect=read),
+            patch.object(
+                sys, "argv", [script, "--trigger", "--yes", "--no-check", "7", "8"]
+            ),
+            patch.object(sys, "stdout", io.StringIO()) as out,
+            patch.object(sys, "stderr", io.StringIO()) as err,
+            self.assertRaises(SystemExit) as result,
+        ):
+            runpy.run_path(script, run_name="__main__")
+        self.assertEqual(
+            result.exception.code, 130 if isinstance(failure, KeyboardInterrupt) else 1
+        )
+        self.assertIn("PR restored, run unconfirmed", err.getvalue())
+        self.assertNotIn("https://", out.getvalue() + err.getvalue())
+        self.assertEqual(writes, ["closed", "open"])
+        self.assertEqual(len(reads), 2)
+
+    def test_sigint_after_restore(self):
+        snap = Mock()
+        snap.since.isoformat.return_value = "2026-12-16T00:00:00Z"
+        with (
+            patch.object(actions, "api", return_value={}),
+            patch.object(
+                actions,
+                "wait",
+                side_effect=lambda tasks: signal.raise_signal(signal.SIGINT),
+            ),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            actions.poll(snap, OPEN)

@@ -193,11 +193,42 @@ If GitHub lists no linked PRs, indirect verification requires a unique
 new run matching the fork, branch and commit. This cannot prove the
 event payload. The run's head SHA identifies the contribution, not master.
 
-Verification starts as soon as the PR is confirmed open. The master
-check, requests and waits share a 60-second deadline. Checks repeat
-after three seconds, reading all pages in the time window. A unique
-match returns its link even if still queued. Incomplete or ambiguous
-results cannot confirm a run. Verification never changes the PR.
+Once the PR is confirmed open, the script reads master and the first
+page of new runs in parallel. The master check runs once. If it fails
+or either tip changed, the script discards even a unique match. After
+the baseline passes, the script reads any remaining pages in sequence.
+A unique match returns its link even if still queued.
+
+The 60-second deadline includes requests, worker shutdown and waits.
+If no run matches, the list shifts during pagination or a run request
+encounters a recognized transient network error or HTTP 5xx, the script
+waits three seconds and restarts at page one. A timeout, authentication
+failure, cancellation, permission error, rate limit,
+interrupt, malformed response, ambiguous match or window larger than
+1,000 runs stops verification. Verification never changes the PR.
+
+## Read-only timing sample for #978
+
+Two rounds on open, eligible `git-l10n/git-po` PR #978 at helper commit
+`268df359a175`. Times in seconds from entry to `main` include real GitHub
+GETs. The timer blocked other methods in `common.request`, answered
+confirmation immediately and stopped at entry to `close_and_reopen`.
+The last column measures completion for preview and check, or time
+to the write boundary for triggers. Neither round skipped a trigger.
+
+| Arguments before 978 | GETs per round | Prompt (rounds, mean) | End (rounds, mean) |
+| --- | ---: | --- | --- |
+| Preview | 1 | — | 1.463, 1.138 (1.301) |
+| `--check` | 4 | — | 2.765, 2.504 (2.635) |
+| `--trigger` | 9 | 1.168, 1.216 (1.192) | 3.445, 3.364 (3.405) |
+| `--trigger --yes` | 5 | — | 2.041, 2.135 (2.088) |
+| `--trigger --no-check` | 5 | 1.197, 1.126 (1.162) | 2.403, 2.406 (2.405) |
+| `--trigger --no-check --yes` | 4 | — | 1.176, 1.115 (1.146) |
+
+The two history-enabled triggers needed one extra GET per round for
+the sequence cutoff. Network latency and recent activity vary. These
+samples exclude writes and post-reopen verification, which were tested
+offline only.
 
 ## Historical run evidence (2026-12-17 UTC)
 

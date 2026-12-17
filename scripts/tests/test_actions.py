@@ -1,8 +1,12 @@
+import subprocess
 import unittest
 from datetime import datetime
-from unittest.mock import patch
+from threading import Barrier, Event, current_thread
+from unittest.mock import Mock, patch
 
+from pr_tools import actions
 from pr_tools.actions import LATEST, RUNS, WORKFLOW, Error, poll, snapshot
+from pr_tools.common import RequestTimeout, TransportError, decode
 
 
 class ActionsTest(unittest.TestCase):
@@ -161,6 +165,15 @@ class ActionsTest(unittest.TestCase):
         self.enterContext(patch("pr_tools.actions.time.monotonic", lambda: self.now))
         self.enterContext(patch("pr_tools.actions.time.sleep", sleep))
 
+    def responses(self, pages):
+        read = Mock(side_effect=pages)
+        return patch(
+            "pr_tools.actions.api",
+            side_effect=lambda repo, path, timeout: self.master
+            if path.startswith("git/")
+            else read(),
+        )
+
     def test_poll(self):
         self.clock()
         for mode, links, status in (
@@ -169,14 +182,13 @@ class ActionsTest(unittest.TestCase):
         ):
             run = dict(self.run, pull_requests=links, status=status)
             results = [
-                self.master,
-                Error("network"),
+                TransportError("network"),
                 Error("retry", 503),
                 dict(total_count=0, workflow_runs=[]),
                 dict(total_count=1, workflow_runs=[run]),
             ]
             start = self.now
-            with patch("pr_tools.actions.api", side_effect=results) as api:
+            with self.responses(results) as api:
                 self.assertEqual(poll(self.snap, self.pr), (mode, self.url))
             self.assertEqual(self.now - start, 9)
             self.assertIn(
@@ -190,8 +202,8 @@ class ActionsTest(unittest.TestCase):
         first = dict(total_count=101, workflow_runs=old)
         duplicate = dict(total_count=101, workflow_runs=old[:1])
         last = dict(total_count=101, workflow_runs=[self.run])
-        results = [self.master, first, duplicate, first, last]
-        with patch("pr_tools.actions.api", side_effect=results) as api:
+        results = [first, duplicate, first, last]
+        with self.responses(results) as api:
             self.assertEqual(poll(self.snap, self.pr), ("indirect", self.url))
             self.assertIn("page=2", api.call_args.args[1])
         self.assertEqual(self.now, 3)
@@ -201,9 +213,9 @@ class ActionsTest(unittest.TestCase):
 
         def slow(repo, path, timeout):
             self.assertEqual(timeout, min(15, 60 - self.now))
-            self.now += timeout
             if path.startswith("git/"):
                 return self.master
+            self.now += timeout
             return dict(total_count=2, workflow_runs=[self.run])
 
         with patch("pr_tools.actions.api", side_effect=slow):
@@ -218,7 +230,98 @@ class ActionsTest(unittest.TestCase):
             (KeyboardInterrupt(), KeyboardInterrupt),
             (dict(total_count=1001, workflow_runs=[]), Error),
         ]:
-            with patch("pr_tools.actions.api", side_effect=[self.master, failure]):
+            with self.responses([failure]):
                 with self.assertRaises(kind):
                     poll(self.snap, self.pr)
         self.assertEqual(self.now, 0)
+
+    def test_headerless_run_failure_stops_poll(self):
+        self.clock()
+        success = dict(total_count=1, workflow_runs=[self.run])
+        for code in (2, 4, 1):
+            failure = subprocess.CompletedProcess([], code, b"", b"secret")
+            with self.assertRaises(Error) as caught:
+                decode(failure, "runs", False)
+            with self.responses([caught.exception, success]) as api:
+                with self.assertRaises(Error):
+                    poll(self.snap, self.pr)
+            self.assertEqual(api.call_count, 2)
+            self.assertEqual(self.now, 0)
+
+    def test_first_round(self):
+        self.clock()
+        success = dict(total_count=1, workflow_runs=[self.run])
+        for master_first in (False, True):
+            for master, page, reason in (
+                (Error("master down", 503), success, "master down"),
+                ({"object": {"sha": "c" * 40}}, success, "cannot confirm baseline"),
+                (self.master, Error("run down", 503), None),
+                (self.master, Error("invalid JSON"), "invalid JSON"),
+                (self.master, RequestTimeout("timeout"), "timeout"),
+                (self.master, success, None),
+            ):
+                with self.subTest(master_first=master_first, master=master, page=page):
+                    self.exercise_round(master_first, master, page, reason, success)
+
+    def exercise_round(self, master_first, master, page, reason, success):
+        self.now = 0
+        ready = Barrier(2, timeout=3)
+        done = Event()
+        completed = []
+        workers = []
+
+        def read(repo, path, timeout):
+            ref = path.startswith("git/")
+            if self.now:
+                self.assertFalse(ref)
+                self.assertTrue(path.endswith("page=1"))
+                return success
+            workers.append(current_thread())
+            ready.wait()
+            if ref != master_first:
+                self.assertTrue(done.wait(3))
+            completed.append(ref)
+            done.set()
+            result = master if ref else page
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        with patch("pr_tools.actions.api", side_effect=read) as api:
+            if reason:
+                with self.assertRaisesRegex(Error, reason):
+                    poll(self.snap, self.pr)
+            else:
+                self.assertEqual(poll(self.snap, self.pr), ("indirect", self.url))
+        retry = isinstance(page, Error) and page.status == 503
+        self.assertEqual(completed, [master_first, not master_first])
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(api.call_count, 3 if retry else 2)
+        self.assertEqual(self.now, 3 if retry else 0)
+
+    def test_cancel_pending_page(self):
+        with patch.object(actions, "ThreadPoolExecutor") as executor:
+            pool = executor.return_value
+            baseline, page = Mock(), Mock()
+            baseline.result.side_effect = Error("master down", 503)
+            pool.submit.side_effect = [baseline, page]
+            with self.assertRaisesRegex(Error, "master down"):
+                poll(self.snap, self.pr)
+            pool.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
+            page.result.assert_not_called()
+
+    def test_shutdown_deadline(self):
+        self.clock()
+        shutdown = actions.ThreadPoolExecutor.shutdown
+
+        def finish(pool, **options):
+            shutdown(pool, **options)
+            self.now = 60
+
+        with (
+            patch.object(actions.ThreadPoolExecutor, "shutdown", finish),
+            self.responses([dict(total_count=1, workflow_runs=[self.run])]) as api,
+        ):
+            with self.assertRaisesRegex(Error, "timed out"):
+                poll(self.snap, self.pr)
+        self.assertEqual(api.call_count, 2)
