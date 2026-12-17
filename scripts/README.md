@@ -30,3 +30,12 @@ separated by a tab. Add `-q` for one number per line. Both modes include
 drafts and all base branches in API order. Output stays empty if there
 are no open PRs or if a page fails. Check the exit status before using
 the results.
+
+## Checking a new localization run
+
+Checks require an active `l10n.yml` workflow and Contents read access.
+The PR must target master and both tips must stay unchanged across the
+reopen. A direct match checks the run's linked PR and base commit.
+If GitHub lists no linked PRs, indirect verification requires a unique
+new run matching the fork, branch and commit. This cannot prove the
+event payload. The run's head SHA identifies the contribution, not master.
