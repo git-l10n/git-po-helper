@@ -33,6 +33,14 @@ the results.
 
 ## Checking a new localization run
 
+Run `python3 scripts/pr-trigger.py 42 43` to close and reopen each open,
+unmerged PR once in input order. This triggers a new `pull_request_target`
+event. Use an identity allowed to trigger Actions. Duplicate numbers are
+ignored. Each successful line gives the PR number, master SHA, verification
+mode and run URL. This confirms neither completion nor a passing build.
+The first failure stops the batch and keeps earlier output. If the PR
+was restored but verification failed, inspect Actions before retrying.
+
 Checks require an active `l10n.yml` workflow and Contents read access.
 The PR must target master and both tips must stay unchanged across the
 reopen. A direct match checks the run's linked PR and base commit.
