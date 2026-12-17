@@ -9,8 +9,9 @@ MASTER = "a" * 40
 HEAD = "b" * 40
 PR = dict(
     number=3,
+    merged=False,
     state="open",
-    base=dict(ref="master", sha=MASTER),
+    base=dict(repo=dict(full_name="a/x"), ref="master", sha=MASTER),
     head=dict(ref="topic", sha=HEAD, repo=dict(full_name="b/x")),
 )
 OTHER = dict(PR, number=4)
@@ -39,26 +40,43 @@ def run(uid, **changes):
 
 
 class HistoryTest(unittest.TestCase):
-    def check_page(self, rows, total=None, evaluate=select):
+    def check_page(self, rows, total=None, evaluate=select, error=None):
         page = dict(
             workflow_runs=rows, total_count=len(rows) if total is None else total
         )
-        responses = [
-            dict(id=1, state="active"),
-            (page, {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"}),
-            dict(object=dict(sha=MASTER)),
-        ]
+        responses = {
+            "pulls/3": PR,
+            WORKFLOW: dict(id=1, state="active"),
+            RUNS: (page, {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"}),
+            "git/ref/heads/master": dict(object=dict(sha=MASTER)),
+        }
+
+        def fetch(repo, endpoint, **kwargs):
+            if endpoint == RUNS and error:
+                raise error
+            return responses[endpoint]
+
         with (
-            patch("pr_tools.actions.api", side_effect=responses) as api,
+            patch("pr_tools.actions.api", side_effect=fetch) as api,
             patch(
                 "builtins.open", side_effect=AssertionError("unexpected file access")
             ),
         ):
-            snap = snapshot("a/x", 3, PR)
+            if error:
+                with self.assertRaises(Error) as failure:
+                    snapshot("a/x", 3)
+                self.assertIs(failure.exception, error)
+                self.assertIn(call("a/x", RUNS, headers=True), api.call_args_list)
+                endpoints = [c.args[1] for c in api.call_args_list]
+                self.assertLessEqual(set(endpoints), responses.keys())
+                self.assertEqual(len(endpoints), len(set(endpoints)))
+                return
+            _, snap = snapshot("a/x", 3)
             result = evaluate(snap)
-            self.assertEqual(
+            self.assertCountEqual(
                 api.call_args_list,
                 [
+                    call("a/x", "pulls/3"),
                     call("a/x", WORKFLOW),
                     call("a/x", RUNS, headers=True),
                     call("a/x", "git/ref/heads/master", timeout=15),
@@ -74,10 +92,15 @@ class HistoryTest(unittest.TestCase):
         )
         self.assertEqual(self.check_page([old]), Selection(old))
         good = run(102, updated_at="2026-12-17T00:00:00Z")
+        snap = self.check_page([good], evaluate=lambda snap: snap)
+        for change in (
+            dict(repository=dict(full_name="c/x")),
+            dict(workflow_id=2),
+            dict(event="push"),
+        ):
+            snap.runs = [good, run(103, **change)]
+            self.assertEqual(select(snap), Selection(good))
         for change, reason in [
-            (dict(repository=dict(full_name="c/x")), None),
-            (dict(workflow_id=2), None),
-            (dict(event="push"), None),
             (dict(pull_requests=[OTHER]), None),
             (dict(pull_requests=[], head_repository=dict(full_name="c/x")), None),
             (dict(pull_requests=[], head_branch="next"), None),
@@ -178,15 +201,7 @@ class HistoryTest(unittest.TestCase):
             with self.subTest(rows=rows, count=count), self.assertRaises(Error):
                 self.check_page(rows, count)
         for error in (Error("denied", 403), Error("timeout"), Error("network", 503)):
-            with (
-                patch(
-                    "pr_tools.actions.api",
-                    side_effect=[dict(id=1, state="active"), error],
-                ) as api,
-                self.assertRaises(Error),
-            ):
-                snapshot("a/x", 3, PR)
-            self.assertEqual(api.call_count, 2)
+            self.check_page([], error=error)
 
     def test_invalid_state_before_trust(self):
         for bad in [run(1, status={}), run(1, conclusion=[])]:

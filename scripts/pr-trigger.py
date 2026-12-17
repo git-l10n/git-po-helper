@@ -3,35 +3,12 @@
 import argparse
 import sys
 
-from pr_tools.actions import poll, pr_tips, snapshot, trigger_baseline
+from pr_tools.actions import poll, pr_tips, snapshot, validate_pr
 from pr_tools.common import Error, api, pr_number, repository
 from pr_tools.confirm import confirm
 from pr_tools.report import TriggerReport, check_status, preview, report_check
 from pr_tools.restore import RecoveryError, close_and_reopen
 from pr_tools.runs import decide
-
-
-def read_pr(repo, number):
-    pr = api(repo, f"pulls/{number}")
-    if (
-        not isinstance(pr, dict)
-        or type(pr.get("number")) is not int
-        or pr["number"] != number
-        or not isinstance(pr.get("base"), dict)
-        or not isinstance(pr["base"].get("repo"), dict)
-        or not isinstance(pr["base"]["repo"].get("full_name"), str)
-        or pr["base"]["repo"]["full_name"].lower() != repo.lower()
-    ):
-        raise Error("could not verify the PR number and repository")
-    if pr.get("merged") is True or pr.get("merged_at") is not None:
-        raise Error("PR has already been merged")
-    if pr.get("merged") is not False or pr.get("state") not in ("open", "closed"):
-        raise Error("could not verify the PR state")
-    if pr["state"] == "closed":
-        raise Error("PR is closed and unmerged. Only open PRs can be triggered.")
-    if pr["base"].get("ref") != "master":
-        raise Error("PR does not target the master branch")
-    return pr
 
 
 def confirm_target(repo, number, body):
@@ -45,23 +22,17 @@ def confirm_target(repo, number, body):
 def prepare(repo, number, args, report):
     if args.trigger:
         report.begin(repo, number, args)
-    if args.no_check and args.yes:
-        return None, trigger_baseline(repo, number, read_pr)
     if not args.yes:
         report.start(f"Reading PR #{number}")
-    pr = read_pr(repo, number)
-    if args.no_check or not (args.trigger or args.check):
-        return pr, None
-    return pr, snapshot(repo, number, pr)
+    if not (args.trigger or args.check) or (args.no_check and not args.yes):
+        return validate_pr(repo, number, api(repo, f"pulls/{number}")), None
+    return snapshot(repo, number, history=not args.no_check)
 
 
 def revalidate(repo, number, target, previous):
-    if previous is None:
-        current = trigger_baseline(repo, number, read_pr)
-    else:
-        current = snapshot(repo, number, read_pr(repo, number))
-        if current.workflow != previous.workflow:
-            raise Error("confirmed workflow changed")
+    _, current = snapshot(repo, number, history=previous is not None)
+    if previous is not None and current.workflow != previous.workflow:
+        raise Error("confirmed workflow changed")
     if (current.master, current.source) != target:
         raise Error("confirmed target changed")
     return current
@@ -130,6 +101,7 @@ def main():
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
+        "With history enabled, confirmation repeats four parallel reads and checks the workflow ID again. "
         "History covers at most 100 runs. Matches within 10 minutes may skip a build. "
         "UNKNOWN may trigger duplicate builds. For unattended execution use "
         "--trigger --yes or force with --trigger --no-check --yes. "

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pr_tools.actions import Error, poll, snapshot
+from pr_tools.actions import RUNS, WORKFLOW, Error, poll, snapshot
 
 
 class ActionsTest(unittest.TestCase):
@@ -9,19 +9,38 @@ class ActionsTest(unittest.TestCase):
         self.master = {"object": {"sha": "a" * 40}}
         self.pr = dict(
             number=3,
+            merged=False,
             state="open",
-            base=dict(ref="master", sha="a" * 40),
+            base=dict(repo=dict(full_name="a/x"), ref="master", sha="a" * 40),
             head=dict(ref="topic", sha="b" * 40, repo=dict(full_name="b/x")),
         )
         self.page = (
-            dict(total_count=1, workflow_runs=[dict(id=20, run_number=10)]),
+            dict(
+                total_count=1,
+                workflow_runs=[
+                    dict(
+                        id=20,
+                        run_number=10,
+                        repository=dict(full_name="A/X"),
+                        workflow_id=1,
+                        event="pull_request_target",
+                    )
+                ],
+            ),
             {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"},
         )
         self.workflow = dict(state="active", id=1)
+        replies = {
+            "pulls/3": self.pr,
+            WORKFLOW: self.workflow,
+            RUNS: self.page,
+            "git/ref/heads/master": self.master,
+        }
         with patch(
-            "pr_tools.actions.api", side_effect=[self.workflow, self.page, self.master]
+            "pr_tools.actions.api",
+            side_effect=lambda repo, endpoint, **kw: replies[endpoint],
         ):
-            self.snap = snapshot("a/x", 3, self.pr)
+            _, self.snap = snapshot("a/x", 3)
         self.url = "https://github.com/a/x/actions/runs/21"
         self.run = dict(
             id=21,
@@ -41,7 +60,7 @@ class ActionsTest(unittest.TestCase):
     def test_snapshot(self):
         with patch("pr_tools.actions.api", side_effect=Error("denied", 403)):
             with self.assertRaises(Error):
-                snapshot("a/x", 3, self.pr)
+                snapshot("a/x", 3)
         with patch("pr_tools.actions.api", return_value=self.master):
             self.snap.verify(self.pr, 5)
             with self.assertRaises(Error):

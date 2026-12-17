@@ -3,7 +3,7 @@
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -66,36 +66,76 @@ def tips(number, pr, ref):
     return master, source
 
 
-def snapshot(repo, number, pr):
-    workflow = api(repo, WORKFLOW)
-    if not isinstance(workflow, dict) or workflow.get("state") != "active":
-        raise Error(f"{repo} #{number}: inactive workflow")
-    page = api(repo, RUNS, headers=True)
-    return _snapshot(repo, number, pr, workflow, page, master_ref(repo), 100)
+def validate_pr(repo, number, pr):
+    if (
+        not isinstance(pr, dict)
+        or type(pr.get("number")) is not int
+        or pr["number"] != number
+        or not isinstance(pr.get("base"), dict)
+        or not isinstance(pr["base"].get("repo"), dict)
+        or not isinstance(pr["base"]["repo"].get("full_name"), str)
+        or pr["base"]["repo"]["full_name"].lower() != repo.lower()
+    ):
+        raise Error("could not verify the PR number and repository")
+    if pr.get("merged") is True or pr.get("merged_at") is not None:
+        raise Error("PR has already been merged")
+    if pr.get("merged") is not False or pr.get("state") not in ("open", "closed"):
+        raise Error("could not verify the PR state")
+    if pr["state"] == "closed":
+        raise Error("PR is closed and unmerged. Only open PRs can be triggered.")
+    if pr["base"].get("ref") != "master":
+        raise Error("PR does not target the master branch")
+    return pr
 
 
-def trigger_baseline(repo, number, read_pr):
-    """Read only the latest run for freshness, never for history decisions."""
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        pr = pool.submit(read_pr, repo, number)
+def snapshot(repo, number, *, history=True):
+    """Join four independent reads before validating either side of the snapshot."""
+    pool = ThreadPoolExecutor(max_workers=4)
+    try:
+        pull = pool.submit(api, repo, f"pulls/{number}")
         workflow = pool.submit(api, repo, WORKFLOW)
-        latest = pool.submit(api, repo, LATEST, headers=True)
-        master = pool.submit(master_ref, repo)
-        return _snapshot(
-            repo,
-            number,
-            pr.result(),
-            workflow.result(),
-            latest.result(),
-            master.result(),
-            1,
-        )
+        page = pool.submit(api, repo, RUNS if history else LATEST, headers=True)
+        ref = pool.submit(master_ref, repo)
+        for future in as_completed((pull, workflow, page, ref)):
+            future.result()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+    pr = validate_pr(repo, number, pull.result())
+    baseline = _repository_snapshot(
+        repo,
+        number,
+        workflow.result(),
+        page.result(),
+        ref.result(),
+        100 if history else 1,
+    )
+    return pr, baseline.for_pr(number, pr)
 
 
-def _snapshot(repo, number, pr, workflow, response, ref, limit):
+@dataclass
+class RepositorySnapshot:
+    repo: str
+    workflow: int
+    since: datetime
+    ids: set
+    latest: int
+    master: str
+    runs: list
+    total: int
+
+    def for_pr(self, number, pr):
+        master, source = pr_tips(pr)
+        if master != self.master:
+            raise Error(f"{self.repo} #{number}: invalid baseline snapshot")
+        return Snapshot(**vars(self), number=number, source=source)
+
+
+def _repository_snapshot(repo, number, workflow, response, ref, limit):
     try:
         if workflow["state"] != "active":
             raise Error(f"{repo} #{number}: inactive workflow")
+        workflow_id = positive(workflow["id"])
         page, headers = response
         since = parsedate_to_datetime(headers["Date"])
         runs = page["workflow_runs"]
@@ -110,47 +150,30 @@ def _snapshot(repo, number, pr, workflow, response, ref, limit):
             raise ValueError
         # Repeated rows cannot fill a missing slot on the first page.
         # JSON distinguishes booleans, integers and floats even in nested links.
-        ids = {positive(run["id"]) for run in runs}
-        latest = max((positive(run["run_number"]) for run in runs), default=0)
         unique = {json.dumps(run, sort_keys=True): run for run in runs}
         runs = list(unique.values())
         if len(runs) != min(limit, total):
             raise ValueError
-        if limit == 1 and runs:
-            latest_run = runs[0]
+        for run in runs:
             if (
-                positive(latest_run["workflow_id"]) != workflow["id"]
-                or latest_run["event"] != EVENT
-                or latest_run["repository"]["full_name"].lower() != repo.lower()
+                positive(run["workflow_id"]) != workflow_id
+                or run["event"] != EVENT
+                or run["repository"]["full_name"].lower() != repo.lower()
             ):
                 raise ValueError
-        return Snapshot(
-            repo,
-            number,
-            positive(workflow["id"]),
-            since,
-            ids,
-            latest,
-            *tips(number, pr, ref),
-            runs,
-            total,
+        ids = {positive(run["id"]) for run in runs}
+        latest = max((positive(run["run_number"]) for run in runs), default=0)
+        return RepositorySnapshot(
+            repo, workflow_id, since, ids, latest, ref["object"]["sha"], runs, total
         )
     except INVALID:
         raise Error(f"{repo} #{number}: invalid baseline snapshot") from None
 
 
 @dataclass
-class Snapshot:
-    repo: str
+class Snapshot(RepositorySnapshot):
     number: int
-    workflow: int
-    since: datetime
-    ids: set
-    latest: int
-    master: str
     source: tuple
-    runs: list
-    total: int
 
     def verify(self, pr, timeout):
         try:
