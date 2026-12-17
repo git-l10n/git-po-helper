@@ -15,3 +15,11 @@ before repeating a command. Diagnostics omit response bodies and secrets.
 
 Run offline tests from the repository root with
 `python3 -m unittest discover -s scripts`.
+
+## List open pull requests
+
+Run `python3 scripts/pr-list.py` to print each PR number and title
+separated by a tab. Add `-q` for one number per line. Both modes include
+drafts and all base branches in API order. Output stays empty if there
+are no open PRs or if a page fails. Check the exit status before using
+the results.
