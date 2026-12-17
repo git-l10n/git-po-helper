@@ -34,22 +34,25 @@ func reportSkippedComparison(commit, poFile string, level log.Level, messages ..
 // When commit is "HEAD" or empty, uses the file from disk; otherwise checkouts
 // the file from the given commit. projectName is from Project-Id-Version meta.
 func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
+	return templateLoader(loadTemplate).checkWithPotFile(commit, projectName, poFile)
+}
+
+// A nil template without an error means an optional template is absent.
+type templateLoader func(*ProjectPotConfig, string, string) (*GettextJSON, error)
+
+func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) CheckResult {
 	cfg := GetProjectPotConfig(projectName, poFile)
-	action := cfg.GetEffectiveAction()
-	if action == DefaultPotActionNo {
+	if cfg.GetEffectiveAction() == DefaultPotActionNo {
 		return CheckPassed
 	}
-	poTemplate, err := cfg.AcquirePotFile(projectName, poFile)
+	potJ, err := load(cfg, projectName, poFile)
 	if err != nil {
 		return reportComparisonFailure(commit, poFile, err.Error())
 	}
-	if poTemplate == "" {
+	if potJ == nil {
 		reportSkippedComparison(commit, poFile, log.WarnLevel,
 			fmt.Sprintf("No POT file found for project %s.", projectName))
 		return CheckPassed
-	}
-	if action == DefaultPotActionDownload {
-		defer os.Remove(poTemplate)
 	}
 
 	prompt := ""
@@ -75,9 +78,13 @@ func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
 		prompt = fmt.Sprintf("[%s]", filepath.Base(poFile))
 	}
 
-	potJ, poJ, loadMsgs, loadOK := loadPotAndPoJSON(poTemplate, fileToCheck)
-	if !loadOK {
-		return reportComparisonFailure(commit, poFile, loadMsgs...)
+	poData, err := os.ReadFile(fileToCheck)
+	if err != nil {
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to read PO file: %v", err))
+	}
+	poJ, err := LoadFileToGettextJSON(poData, fileToCheck)
+	if err != nil {
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to parse PO file: %v", err))
 	}
 
 	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, projectName, poFile)
@@ -188,29 +195,28 @@ func parsePotEntries(data []byte) (*GettextPO, error) {
 	return parsePoEntries([]byte(strings.Join(lines, "\n")), true)
 }
 
-// loadPotAndPoJSON reads and parses POT and PO files once for shared checks.
-func loadPotAndPoJSON(poTemplate, fileToCheck string) (potJ, poJ *GettextJSON, msgs []string, ok bool) {
-	potData, err := os.ReadFile(poTemplate)
+// loadTemplate owns the download. Only the validated, read-only catalog
+// is needed after parsing, even when checking multiple translations.
+func loadTemplate(cfg *ProjectPotConfig, projectName, poFile string) (*GettextJSON, error) {
+	path, err := cfg.AcquirePotFile(projectName, poFile)
+	if err != nil || path == "" {
+		return nil, err
+	}
+	if cfg.GetEffectiveAction() == DefaultPotActionDownload {
+		defer os.Remove(path)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to read POT file: %v", err)}, false
+		return nil, fmt.Errorf("failed to read POT file: %w", err)
 	}
-	poData, err := os.ReadFile(fileToCheck)
+	pot, err := loadRequiredTemplate(data, path)
 	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to read PO file: %v", err)}, false
+		return nil, fmt.Errorf("failed to parse POT file %s: %w", path, err)
 	}
-
-	potJ, err = loadRequiredTemplate(potData, poTemplate)
-	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to parse POT file: %v", err)}, false
+	if len(pot.Entries) == 0 && pot.HeaderMeta == "" {
+		return nil, fmt.Errorf("no catalog data in POT file: %s", path)
 	}
-	if len(potJ.Entries) == 0 && potJ.HeaderMeta == "" {
-		return nil, nil, []string{fmt.Sprintf("no catalog data in POT file: %s", poTemplate)}, false
-	}
-	poJ, err = LoadFileToGettextJSON(poData, fileToCheck)
-	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to parse PO file: %v", err)}, false
-	}
-	return potJ, poJ, nil, true
+	return pot, nil
 }
 
 func checkUnfinishedPoFile(potJ, poJ *GettextJSON, projectName, poFilePath string) ([]string, bool) {

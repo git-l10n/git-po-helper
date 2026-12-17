@@ -153,4 +153,25 @@ test_expect_success SYMLINKS "optional template access errors fail until recover
 	test_grep ! "Skipping translation" err
 '
 
+test_expect_success "malformed PO keeps explicit template errors and checks later files" '
+	check="git $HELPER check-po --no-check-filter" &&
+	mkdir dir.pot &&
+	>empty.pot &&
+	echo invalid >broken.pot &&
+	sed "s/^msgstr \"A\"/msgstr \"A/" A/en.po >de.po &&
+	for pot in missing.pot dir.pot empty.pot broken.pot
+	do
+		test_expect_code 2 $check --pot-file="$pot" de.po 2>err &&
+		test_grep "Syntax check with msgfmt" err &&
+		test_grep "ERROR.*de.po.*$pot" err &&
+		test 1 = "$(grep -c Skipping err)" &&
+		test_grep ! "Incomplete translations found" err || return 1
+	done &&
+	test_expect_code 1 $check --pot-file=no de.po &&
+	test_expect_code 1 $check --pot-file=A/git.pot de.po A/en.po 2>err &&
+	test_grep "INFO.*en.po.*translated message" err &&
+	cp A/en.po de.po &&
+	$check --pot-file=A/git.pot de.po
+'
+
 test_done

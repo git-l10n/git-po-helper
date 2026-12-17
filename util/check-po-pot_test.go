@@ -11,6 +11,47 @@ import (
 	"github.com/spf13/viper"
 )
 
+func TestExplicitTemplateLoad(t *testing.T) {
+	for _, key := range []string{"pot-file", "check--no-check-filter"} {
+		defer viper.Set(key, viper.Get(key))
+	}
+	viper.Set("check--no-check-filter", true)
+	dir := t.TempDir()
+	po, pot := filepath.Join(dir, "en.po"), filepath.Join(dir, "test.pot")
+	data := []byte(potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n"))
+	for _, path := range []string{po, pot} {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(option string, compare, failRead bool, want CheckResult, calls int) {
+		t.Helper()
+		viper.Set("pot-file", option)
+		count := 0
+		var load templateLoader = func(cfg *ProjectPotConfig, project, file string) (*GettextJSON, error) {
+			count++
+			if failRead {
+				return nil, &os.PathError{Op: "read", Path: pot, Err: os.ErrPermission}
+			}
+			return loadTemplate(cfg, project, file)
+		}
+		got := load.checkPoFileWithPrompt("en", compare, "", &FileRevision{File: po})
+		if got != want || count != calls {
+			t.Fatalf("%s: result %v, loads %d, want %v/%d", option, got, count, want, calls)
+		}
+	}
+	check(pot, true, false, CheckPassed, 1)
+	if err := os.WriteFile(po, data[:len(data)-2], 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(pot, true, true, CheckError, 1)
+	check(pot, true, false, CheckFailed, 1)
+	check(pot, false, false, CheckFailed, 0)
+	for _, opt := range []string{"no", "auto", "build", "download", "use_if_exist"} {
+		check(opt, true, false, CheckFailed, 0)
+	}
+}
+
 func TestProjectPotIsolation(t *testing.T) {
 	var prior interface{}
 	if viper.IsSet("pot-file") {

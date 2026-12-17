@@ -214,6 +214,10 @@ func CheckPoFile(locale, poFile string, compareWithPot bool) CheckResult {
 // for git check-attr; attributes use git check-attr --source=Revision.
 // The receiver is cleaned up on return (Cleanup).
 func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
+	return templateLoader(loadTemplate).checkPoFileWithPrompt(locale, compareWithPot, prompt, fileRev)
+}
+
+func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
 	if fileRev == nil {
 		log.Errorf("CheckPoFileWithPrompt: fileRev is nil")
 		return CheckError
@@ -273,6 +277,16 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 				msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)
 				result = result.Merge(reportPoFilter(fileRev, prompt, msgs, filter))
 			}
+			// Explicit templates can be validated without a project name.
+			if compareWithPot && flag.IsPotFileSet() {
+				cfg := GetProjectPotConfig("", poFile)
+				if cfg.GetActualPotFile() != "" {
+					if _, err := load(cfg, "", poFile); err != nil {
+						ReportDiagnostic("Translation comparison", log.ErrorLevel, prompt, err.Error())
+						result = result.Merge(CheckError)
+					}
+				}
+			}
 			return result
 		}
 	}
@@ -319,7 +333,7 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).
 	if compareWithPot {
-		result = result.Merge(CheckWithPotFile("HEAD", projectName, poFile))
+		result = result.Merge(load.checkWithPotFile("HEAD", projectName, poFile))
 	}
 
 	return result
