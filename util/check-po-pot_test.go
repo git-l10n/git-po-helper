@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -112,6 +113,84 @@ func TestCheckPoTemplateBatch(t *testing.T) {
 	check(CheckPassed, 3)
 	write(a, "en.po", potCheckPOHeader(""))
 	check(CheckFailed, 4)
+}
+
+func TestCommitTemplateBatch(t *testing.T) {
+	const revision = "HEAD~0"
+	data := potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n")
+	other := strings.ReplaceAll(potCheckPOHeader("msgid \"B\"\nmsgstr \"b\"\n"), "Git", "Gitk")
+	preparePoFilterTestRepo(t, data)
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := []string{"po/test.po", "po/de.po", "po/fr.po"}
+	write(files[1], data)
+	write(files[2], data)
+	write("po/it.po", other)
+	for _, args := range [][]string{{"add", "po"}, {"commit", "-m", "l10n: add translations"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Env = gitTestEnv()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	// The working copy should not determine the project at the tip.
+	write(files[1], other)
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	tmp := t.TempDir()
+	setTestEnv(t, "TMPDIR", tmp)
+	setTestEnv(t, "GITHUB_ACTIONS", "true")
+	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
+	gitk := findProjectByName(getMergedProjectPotConfigs(), "Gitk")
+	old, oldOther := *cfg, *gitk
+	defer func() { *cfg, *gitk = old, oldOther }()
+	cfg.BuildCmd = []string{"sh", "-c", "echo run >>count"}
+	write("po/git.pot", data)
+	viper.Set("pot-file", "build")
+	if CheckUnfinishedPoFiles(revision, files) != CheckPassed {
+		t.Fatal("build batch failed")
+	}
+	for path, want := range map[string]string{"count": "run\n", "po/git.pot": data, files[1]: other} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatalf("%s: got %q, %v", path, got, err)
+		}
+	}
+
+	var calls, otherCalls int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/gitk" {
+			atomic.AddInt32(&otherCalls, 1)
+			_, _ = w.Write([]byte(other))
+		} else if atomic.AddInt32(&calls, 1) == 1 {
+			http.Error(w, "retry", http.StatusServiceUnavailable)
+		} else {
+			_, _ = w.Write([]byte(data))
+		}
+	}))
+	defer server.Close()
+	cfg.DownloadURL, gitk.DownloadURL = server.URL, server.URL+"/gitk"
+	check := func(paths []string, want CheckResult, requests, others int32) {
+		t.Helper()
+		got := CheckUnfinishedPoFiles(revision, paths)
+		n, m := atomic.LoadInt32(&calls), atomic.LoadInt32(&otherCalls)
+		if got != want || n != requests || m != others {
+			t.Fatalf("got %v, requests %d/%d, want %v, %d/%d", got, n, m, want, requests, others)
+		}
+		if entries, err := os.ReadDir(tmp); err != nil || len(entries) > 0 {
+			t.Fatalf("temporary files: %v (%v)", entries, err)
+		}
+	}
+	viper.Set("pot-file", "download")
+	check(nil, CheckPassed, 0, 0)
+	check(files, CheckError, 2, 0) // retry succeeds, third translation reuses it
+	check(files, CheckPassed, 3, 0)
+	check(append([]string{"po/it.po"}, files...), CheckPassed, 4, 1)
+	check([]string{"po/missing.po", files[0], "po/it.po"}, CheckError, 5, 2)
+	viper.Set("pot-file", "no")
+	check(files, CheckPassed, 5, 2)
 }
 
 func TestExplicitTemplateLoad(t *testing.T) {

@@ -154,13 +154,14 @@ func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
 		return CheckPassed
 	}
 	result := CheckPassed
+	load := templateLoader(loadTemplate).cached()
 	for _, poFile := range poFiles {
 		projectName, err := getProjectNameFromPoFile(poFile, commit)
 		if err != nil {
 			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err))
 			continue
 		}
-		result = result.Merge(CheckWithPotFile(commit, projectName, poFile))
+		result = result.Merge(load.checkWithPotFile(commit, projectName, poFile))
 	}
 	return result
 }
