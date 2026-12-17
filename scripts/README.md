@@ -1,0 +1,17 @@
+# GitHub PR maintenance
+
+Use Python 3.11 or newer and GitHub CLI authenticated with
+`gh auth login --hostname github.com`. Read operations need repository
+access. Changing PR state and posting comments require write access.
+Checking workflow runs also requires Actions read access.
+
+Edit `repository` in the adjacent `github.toml` to target another
+`owner/repo`. A missing file or key selects `git-l10n/git-po`, regardless
+of your working directory. Keep credentials out of this file.
+
+Each gh invocation has a 15 second timeout or less if a polling deadline
+is near. A timed-out write may already have succeeded. Inspect the PR
+before repeating a command. Diagnostics omit response bodies and secrets.
+
+Run offline tests from the repository root with
+`python3 -m unittest discover -s scripts`.

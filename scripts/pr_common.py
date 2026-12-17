@@ -1,0 +1,76 @@
+"""Configuration and bounded GitHub requests for PR maintenance."""
+
+import json
+import re
+import subprocess
+import tomllib
+from email.parser import BytesHeaderParser
+from pathlib import Path
+
+CONFIG = Path(__file__).resolve().with_name("github.toml")
+DEFAULT = "git-l10n/git-po"
+
+
+class Error(Exception):
+    """A safe diagnostic. Never include remote messages or request bodies."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def repository():
+    try:
+        CONFIG.lstat()  # Only a missing entry permits the default repository.
+    except FileNotFoundError:
+        return DEFAULT
+    except OSError:
+        raise Error("cannot inspect github.toml") from None
+    try:
+        with CONFIG.open("rb") as stream:
+            repo = tomllib.load(stream).get("repository", DEFAULT)
+    except (OSError, ValueError):
+        raise Error("cannot read or parse github.toml") from None
+    if (not isinstance(repo, str)
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_.-]+", repo)
+            or repo.split("/")[1] in (".", "..")):
+        raise Error("invalid github.toml repository (expected owner/repo)")
+    return repo
+
+
+def api(repo, endpoint, *, method="GET", data=None, timeout=15, headers=False):
+    """Return decoded JSON, optionally paired with HTTP response headers."""
+    stage = f"{repo} {method} {endpoint.split('?')[0]}"
+    if timeout <= 0:
+        raise Error(f"{stage}: deadline expired")
+    args = ["gh", "api", "--hostname", "github.com", "--include",
+            "--method", method, f"repos/{repo}/{endpoint}"]
+    body = b""
+    if data is not None:
+        args.extend(["--input", "-"])
+        body = json.dumps(data).encode()
+    try:
+        result = subprocess.run(args, input=body, capture_output=True,
+                                timeout=min(15, timeout))
+    except subprocess.TimeoutExpired:
+        raise Error(f"{stage}: timeout") from None
+    except OSError:
+        raise Error(f"{stage}: cannot execute gh") from None
+    return decode(result, stage, headers)
+
+
+def decode(result, stage, headers):
+    head, _, body = result.stdout.replace(b"\r\n", b"\n").partition(b"\n\n")
+    line, _, fields = head.partition(b"\n")
+    match = re.match(rb"HTTP/\S+ ([0-9]{3})\b", line)
+    status = int(match[1]) if match else None
+    if result.returncode or not status or not 200 <= status < 300:
+        reason = f"HTTP {status}" if status else "gh failed"
+        raise Error(f"{stage}: {reason}", status)
+    try:
+        value = json.loads(body)
+    except (ValueError, RecursionError):
+        raise Error(f"{stage}: invalid JSON") from None
+    if headers:
+        return value, BytesHeaderParser().parsebytes(fields)
+    return value
