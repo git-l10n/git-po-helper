@@ -2,7 +2,7 @@
 
 Changes of git-po-helper.
 
-## Unreleased
+## 0.12.0 (2026-12-17)
 
 ### Breaking changes
 
@@ -11,6 +11,32 @@ Changes of git-po-helper.
   unmet version constraints, and `2` for usage, input or execution
   errors. Execution errors take precedence over findings. Update
   scripts that expect `255`. See the [CI example](README.md#exit-status).
+* `check-po` returns `2` if it cannot read the staged PO, even with
+  `--report-file-locations=warn` or `none`. Stage the file first or use
+  `--no-check-filter` to check a standalone PO.
+* `check-commits` now warns and continues when the signer's public key
+  is unavailable. An invalid GPG signature still fails the check.
+* Unknown `--pot-file` values now fail before processing starts. Use
+  `--pot-file=no` to disable template comparison explicitly.
+
+### Translation checks
+
+* Resolve templates separately for each project and reuse validated
+  templates within a batch. Report why completeness and entry order
+  checks were skipped when a template could not be loaded.
+* Preserve literal backslashes and numeric escapes across PO string
+  boundaries. Recognize format argument conflicts and leading or
+  trailing newline mismatches in singular and plural translations.
+* `check-commits` reports how many commits were skipped when the range
+  exceeds `MAX_COMMITS` and explains when Git must fetch objects on demand.
+
+### Pull request maintenance
+
+* Use the new [Python scripts](scripts/README.md) to list open pull
+  requests, preview batch comments and refresh localization checks.
+  Use `--send` to post comments or `--trigger` to refresh checks.
+  The scripts check for duplicate comments and matching workflow runs
+  before making changes.
 
 ## 0.11.2 (2026-12-14)
 
