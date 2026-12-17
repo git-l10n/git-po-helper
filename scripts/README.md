@@ -74,7 +74,9 @@ the first match or the end of the search. Matches include the existing URL
 on stderr and set the final exit status to 3 after checking all PRs.
 Other reports go to stdout.
 
-By default, `--send` checks before confirmation, even with `--yes`. A match
+`--send` and `--send --check` both check for duplicates before confirmation,
+even with `--yes`. The options `--check` and `--no-check` are mutually exclusive.
+A match
 prints a warning, score and existing URL on stderr, skips posting and
 exits successfully so a batch can continue. A skipped PR produces no stdout.
 Use `--send --no-check` to post again after confirmation. Add `--yes` to

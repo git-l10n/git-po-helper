@@ -92,12 +92,12 @@ def post(repo, number, body):
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true",
-                      help="check your last three comments without posting")
-    mode.add_argument("--send", action="store_true",
-                      help="skip duplicates by default and ask before posting")
-    parser.add_argument("--no-check", action="store_true",
+    parser.add_argument("--send", action="store_true",
+                        help="skip duplicates by default and ask before posting")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check", action="store_true",
+                        help="check your last three comments (default with --send)")
+    checks.add_argument("--no-check", action="store_true",
                         help="skip the duplicate check with --send")
     parser.add_argument("--yes", action="store_true",
                         help="skip only the confirmation with --send")
@@ -132,11 +132,11 @@ def main():
                 print(body, end="" if body.endswith("\n") else "\n", flush=True)
                 continue
             stage = "check duplicates"
-            if not args.no_check and duplicate(repo, number, body, args.check):
-                if args.check:
+            if not args.no_check and duplicate(repo, number, body, report=not args.send):
+                if not args.send:
                     status = 3
                 continue
-            if args.check:
+            if not args.send:
                 continue
             if not args.yes:
                 stage = "confirm comment"

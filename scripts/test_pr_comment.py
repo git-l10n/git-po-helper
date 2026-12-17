@@ -98,12 +98,13 @@ class CommentTest(unittest.TestCase):
             self.api.assert_not_called()
 
     def test_duplicate_blocks_all_modes_before_prompt(self):
-        for flags in (("--check",), ("--send",), ("--send", "--yes")):
+        for flags in (("--check",), ("--send",), ("--send", "--yes"),
+                      ("--send", "--check"), ("--check", "--send", "--yes")):
             with patch("builtins.open") as tty:
                 status = self.invoke(b"Hi {{author}}", [PR], "-", *flags,
                                      history={URL: "Hi @alice"})
             tty.assert_not_called()
-            self.assertEqual(status, 3 if "--check" in flags else 0)
+            self.assertEqual(status, 0 if "--send" in flags else 3)
             if "--send" in flags:
                 self.assertIn("warning: skipping duplicate", self.err)
             self.assertIn(URL, self.err)
@@ -126,8 +127,18 @@ class CommentTest(unittest.TestCase):
                 self.assertIn("  Threshold:          80.00%", self.err)
                 self.assertIn("  Existing comment:   " + URL, self.err)
 
+    def test_send_with_explicit_check(self):
+        for flags in ((), ("--yes",)):
+            with patch("builtins.open", mock_open(read_data="yes\n")) as tty:
+                status = self.invoke(b"hi", [PR, {"html_url": URL}], "-",
+                                     "--send", "--check", *flags)
+            self.assertEqual(status, 0)
+            self.assertEqual(tty.called, "--yes" not in flags)
+            self.recent.assert_called_once_with("org/repo", 42)
+            self.assertEqual((self.out, self.err), (URL + "\n", ""))
+
     def test_no_check(self):
-        for flags in ((), ("--check",)):
+        for flags in ((), ("--check",), ("--send", "--check")):
             self.assertEqual(self.invoke(b"hi", [], "-", "--no-check", *flags), 2)
             self.api.assert_not_called()
         with patch("builtins.open", mock_open(read_data="no\n")):
@@ -164,8 +175,6 @@ class CommentTest(unittest.TestCase):
         self.assertIn("Comments checked:   0", self.out)
         self.assertIn("No prior comments by this account", self.out)
         self.api.assert_called_once_with("org/repo", "pulls/42")
-        self.assertEqual(self.invoke(b"hello", [], "-", "--check", "--send"), 2)
-        self.api.assert_not_called()
         self.assertEqual(self.invoke(b"hello", [PR], "-", "--send", "--yes",
                                      history=Error("timeout")), 1)
         self.assertIn("check duplicates", self.err)
