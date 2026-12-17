@@ -1,4 +1,9 @@
-"""PR numbers alone now preview closing and reopening PRs targeting master."""
+"""When upstream Git adds new strings for translation (l10n), use --trigger
+to run CI and refresh the build notification on each translation PR.
+Use --trigger --no-check to force a new build if a recent run would
+otherwise be skipped. PR numbers alone preview closing and reopening PRs
+targeting master.
+"""
 
 import argparse
 import re

@@ -260,6 +260,9 @@ class TriggerTest(unittest.TestCase):
         for flag in ("--trigger", "--yes", "--check", "--no-check", "--max-age"):
             self.assertIn(flag, out)
         self.assertIn("UNKNOWN", out)
+        help_text = " ".join(out.split())
+        self.assertIn("upstream Git adds new strings for translation", help_text)
+        self.assertIn("run CI and refresh the build notification", help_text)
 
     def test_invalid_batch(self):
         for args in [
