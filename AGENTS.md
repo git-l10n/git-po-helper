@@ -274,6 +274,23 @@ following can be inferred from the code structure:
 4. **Backward Compatibility**: Maintain compatibility with older
    versions of gettext
 
+### Python Scripts
+
+When changing Python code under `scripts/`, use Python 3.11 or newer and
+keep runtime dependencies in the standard library. Install the pinned
+Ruff version with `python3 -m pip install -r scripts/requirements-dev.txt`
+in a virtual environment. Run these commands from the repository root
+before committing:
+
+1. Run `make py-fmt` and review the formatting and automatic fixes.
+2. Run `make py-test` for lint and format checks (`make py-lint`) and
+   offline unit tests (`make py-ut`). Fix failures and rerun the checks.
+3. Include the formatted changes and their tests in the same commit.
+   Mock GitHub operations in tests. Never change real pull requests.
+
+Run `make py-test` when changing the Python check configuration as well.
+The Python CI job runs the same checks for pushes and pull requests.
+
 ### Commit Conventions
 
 Before creating a commit, run these checks from the repository root.
