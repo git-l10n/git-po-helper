@@ -8,11 +8,15 @@ from pr_common import Error, api, pr_number, repository
 from pr_duplicates import THRESHOLD, comment_url, compare, recent
 
 
-def render(repo, number, filename):
+def read_template(filename):
     raw = sys.stdin.buffer.read() if filename == "-" else Path(filename).read_bytes()
     body = raw.decode("utf-8")
     if not body.strip():
         raise Error("empty comment")
+    return body
+
+
+def render(repo, number, body):
     pr = api(repo, f"pulls/{number}")
     if not isinstance(pr, dict) or pr.get("number") != number:
         raise Error("invalid pull request")
@@ -64,7 +68,7 @@ def post(repo, number, body):
     return comment_url(repo, number, url)
 
 
-def main():
+def parse_args():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true",
@@ -75,34 +79,53 @@ def main():
                         help="skip the duplicate check with --send")
     parser.add_argument("--yes", action="store_true",
                         help="skip only the confirmation with --send")
-    parser.add_argument("PR", type=pr_number)
-    parser.add_argument("FILE", help="comment template or - for stdin")
-    args = parser.parse_args()
+    parser.add_argument("-f", "--file", required=True,
+                        help="UTF-8 comment template or - for stdin")
+    parser.add_argument("PR", type=pr_number, nargs="+", help="pull request number(s)")
+    args = parser.parse_intermixed_args()
     if args.no_check and not args.send:
         parser.error("--no-check requires --send")
     if args.yes and not args.send:
         parser.error("--yes requires --send")
-    repo = "configuration"
-    stage = "prepare comment"
+    return args
+
+
+def main():
+    args = parse_args()
+    numbers = list(dict.fromkeys(args.PR))
+    target = "configuration"
+    stage = "read template"
+    status = 0
     try:
         repo = repository()
-        body = render(repo, args.PR, args.FILE)
+        target = repo
+        template = read_template(args.file)
+        for number in numbers:
+            target = f"{repo} #{number}"
+            stage = "prepare comment"
+            body = render(repo, number, template)
+            if not (args.check or args.send):
+                if len(numbers) > 1:
+                    print(f"--- {target} ---")
+                print(body, end="" if body.endswith("\n") else "\n", flush=True)
+                continue
+            stage = "check duplicates"
+            if not args.no_check and duplicate(repo, number, body, args.check):
+                if args.check:
+                    status = 3
+                continue
+            if args.check:
+                continue
+            if not args.yes:
+                stage = "confirm comment"
+                confirm(repo, number, body)
+            stage = "POST unconfirmed, check the PR before retrying"
+            print(post(repo, number, body), flush=True)
         if not (args.check or args.send):
-            print(body, end="" if body.endswith("\n") else "\n", flush=True)
-            print(f"{repo} #{args.PR}: preview only. Use --send [--no-check] to post.",
+            label = target if len(numbers) == 1 else repo
+            print(f"{label}: preview only. Use --send [--no-check] to post.",
                   file=sys.stderr)
-            return 0
-        stage = "check duplicates"
-        if not args.no_check and duplicate(repo, args.PR, body, args.check):
-            return 3 if args.check else 0
-        if args.check:
-            return 0
-        if not args.yes:
-            stage = "confirm comment"
-            confirm(repo, args.PR, body)
-        stage = "POST unconfirmed, check the PR before retrying"
-        print(post(repo, args.PR, body))
-        return 0
+        return status
     except (KeyboardInterrupt, Exception) as exc:
         interrupted = isinstance(exc, KeyboardInterrupt)
         reason = "interrupted" if interrupted else "comment failed"
@@ -110,7 +133,7 @@ def main():
             reason = str(exc)
         elif isinstance(exc, (OSError, UnicodeError)):
             reason = "I/O or UTF-8 error"
-        print(f"{repo} #{args.PR} {stage}: {reason}", file=sys.stderr)
+        print(f"{target} {stage}: {reason}", file=sys.stderr)
         return 130 if interrupted else 1
 
 

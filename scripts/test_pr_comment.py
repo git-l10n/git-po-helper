@@ -13,12 +13,15 @@ URL = "https://github.com/org/repo/pull/42#issuecomment-123"
 
 
 class CommentTest(unittest.TestCase):
-    def invoke(self, data, responses, filename="-", *options, history=None):
+    def invoke(self, data, responses, filename="-", *options, history=None,
+               numbers=("42",), flag="-f"):
         script = Path(__file__).with_name("pr-comment.py")
+        source = [flag, filename] if flag else []
+        histories = history if isinstance(history, list) else [history or {}]
         with (patch("pr_common.repository", return_value="org/repo"),
-              patch("pr_duplicates.recent", side_effect=[history or {}]) as self.recent,
+              patch("pr_duplicates.recent", side_effect=histories) as self.recent,
               patch("pr_common.api", side_effect=responses) as self.api,
-              patch("sys.argv", [str(script), *options, "42", filename]),
+              patch("sys.argv", [str(script), *options, *source, *numbers]),
               patch("sys.stdin", io.TextIOWrapper(io.BytesIO(data))),
               patch("sys.stdout", new_callable=io.StringIO) as out,
               patch("sys.stderr", new_callable=io.StringIO) as err,
@@ -54,6 +57,44 @@ class CommentTest(unittest.TestCase):
                     call("org/repo", "pulls/42"),
                     call("org/repo", "issues/42/comments", method="POST",
                          data={"body": template.replace("{{author}}", "@alice")})])
+
+    def test_batch(self):
+        bob = {"number": 43, "user": {"login": "bob"}}
+        ids = ("42", "43", "42")
+        body = b"Hi {{author}}"
+        self.assertEqual(self.invoke(body, [PR, bob], numbers=ids, flag="--file"), 0)
+        self.assertEqual(self.out, "--- org/repo #42 ---\nHi @alice\n"
+                                   "--- org/repo #43 ---\nHi @bob\n")
+        self.recent.assert_not_called()
+        history = [{URL: "Hi @alice"}, {}]
+        self.assertEqual(self.invoke(body, [PR, bob], "-", "--check",
+                                     numbers=ids, history=history), 3)
+        self.assertIn("#43: no duplicate", self.out)
+        self.assertEqual(self.recent.call_args_list, [call("org/repo", 42), call("org/repo", 43)])
+        url = URL.replace("/42#", "/43#")
+        replies = [PR, bob, {"html_url": url}]
+        self.assertEqual(self.invoke(body, replies, "-", "--send", "--yes",
+                                     numbers=ids, history=history), 0)
+        self.assertEqual(self.out, url + "\n")
+        self.assertIn("#42: warning", self.err)
+        self.assertEqual(self.api.call_args, call("org/repo", "issues/43/comments",
+                                                 method="POST", data={"body": "Hi @bob"}))
+
+    def test_batch_cancel(self):
+        replies = [PR, {"html_url": URL}, {"number": 43}]
+        with patch("builtins.open", mock_open()) as tty:
+            tty.return_value.readline.side_effect = ["yes\n", "no\n"]
+            status = self.invoke(b"hello", replies, "-", "--send", "--no-check",
+                                 numbers=("42", "43", "44"))
+        self.assertEqual(status, 1)
+        self.assertEqual(self.out, URL + "\n")
+        self.assertIn("#43 confirm comment", self.err)
+        self.assertEqual(self.api.call_count, 3)
+
+    def test_invalid_arguments_before_post(self):
+        for args in (dict(numbers=()), dict(numbers=("42", "0")), dict(flag=None)):
+            self.assertEqual(self.invoke(b"hi", [], "-", "--send", "--yes", **args), 2)
+            self.api.assert_not_called()
 
     def test_duplicate_blocks_all_modes_before_prompt(self):
         for flags in (("--check",), ("--send",), ("--send", "--yes")):

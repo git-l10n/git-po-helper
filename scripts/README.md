@@ -56,16 +56,20 @@ results cannot confirm a run. Verification never changes the PR.
 
 ## Preview and send a PR comment
 
-Preview a UTF-8 template with `python3 scripts/pr-comment.py 42 reply.md`, or
-pipe text with `echo 'Thanks {{author}}!' | python3 scripts/pr-comment.py 42 -`.
+Supply a template with `-f FILE` or `--file FILE` and one or more PR
+numbers. The script reads the template once and renders it separately for
+each distinct PR in input order. Use `-` for stdin.
+
+Preview a UTF-8 template with `python3 scripts/pr-comment.py -f reply.md 42`, or
+pipe text with `echo 'Thanks {{author}}!' | python3 scripts/pr-comment.py -f - 42 43`.
 Each `{{author}}` becomes the creator's @login. Other text stays unchanged.
 The default command reads the PR and prints the rendered text to stdout.
-It then prints the target and a `--send [--no-check]` reminder to stderr
+Batch previews label each PR. The command prints a `--send [--no-check]` reminder to stderr
 and exits without checking for duplicates or posting.
 
-Run `python3 scripts/pr-comment.py --check 42 reply.md` to check for duplicates
+Run `python3 scripts/pr-comment.py --check -f reply.md 42` to check for duplicates
 without posting. A match reports the existing URL and score on stderr
-and exits with status 3. Otherwise it reports the count and highest score.
+and sets the final exit status to 3 after checking all PRs. Otherwise it reports the count and highest score.
 
 By default, `--send` checks before confirmation, even with `--yes`. A match
 prints a warning, score and existing URL on stderr, skips posting and
@@ -86,12 +90,14 @@ strict substring of the other or their sets of dotted versions differ
 (including release candidates such as `2.98.0-rc1`, ignoring a leading
 `v`). Texts shorter than five characters require normalized equality.
 
-Run `python3 scripts/pr-comment.py --send 42 reply.md` to review the rendered
+Run `python3 scripts/pr-comment.py --send -f reply.md 42` to review the rendered
 comment and target on the terminal. Enter `y` or `yes` to post. Any other
 answer, EOF or a missing terminal stops the command with a nonzero exit
 status. The prompt uses `/dev/tty` even when reading the template from stdin.
 
-For unattended posting, use `python3 scripts/pr-comment.py --send --yes 42 reply.md`.
+For unattended posting, use `python3 scripts/pr-comment.py --send --yes -f reply.md 42 43`.
+Without `--yes`, confirm each new comment separately. Cancellation or an
+error stops the batch. Earlier comments remain posted.
 `--yes` requires `--send`. Successful posts print the comment URL to stdout.
 If posting is interrupted or the
 response is unclear, inspect the PR before retrying to avoid duplicates.
