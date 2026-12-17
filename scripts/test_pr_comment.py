@@ -3,7 +3,7 @@ import runpy
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import call, mock_open, patch
 
 from pr_common import Error
 
@@ -13,17 +13,19 @@ URL = "https://github.com/org/repo/pull/42#issuecomment-123"
 
 
 class CommentTest(unittest.TestCase):
-    def invoke(self, data, responses, filename="-"):
+    def invoke(self, data, responses, filename="-", *options):
         script = Path(__file__).with_name("pr-comment.py")
         with (patch("pr_common.repository", return_value="org/repo"),
               patch("pr_common.api", side_effect=responses) as self.api,
-              patch("sys.argv", [str(script), "42", filename]),
+              patch("sys.argv", [str(script), *options, "42", filename]),
               patch("sys.stdin", io.TextIOWrapper(io.BytesIO(data))),
               patch("sys.stdout", new_callable=io.StringIO) as out,
               patch("sys.stderr", new_callable=io.StringIO) as err,
               self.assertRaises(SystemExit) as result):
             runpy.run_path(str(script), run_name="__main__")
-        self.assertNotIn("private", out.getvalue() + err.getvalue())
+        self.assertNotIn("private", err.getvalue())
+        if "--send" in options:
+            self.assertNotIn("private", out.getvalue())
         self.err = err.getvalue()
         self.out = out.getvalue()
         return result.exception.code
@@ -35,13 +37,51 @@ class CommentTest(unittest.TestCase):
             path = Path(directory) / "reply.md"
             path.write_bytes(data)
             for source in ("-", str(path)):
-                result = self.invoke(data if source == "-" else b"", [PR, {"html_url": URL}], source)
+                stdin = data if source == "-" else b""
+                self.assertEqual(self.invoke(stdin, [PR], source), 0)
+                self.assertEqual(self.out, template.replace("{{author}}", "@alice"))
+                self.assertIn("org/repo #42: preview only", self.err)
+                self.assertIn("--send", self.err)
+                self.api.assert_called_once_with("org/repo", "pulls/42")
+
+                with patch("builtins.open", side_effect=AssertionError("unexpected prompt")):
+                    result = self.invoke(stdin, [PR, {"html_url": URL}], source, "--send", "--yes")
                 self.assertEqual(result, 0)
                 self.assertEqual((self.out, self.err), (URL + "\n", ""))
                 self.assertEqual(self.api.call_args_list, [
                     call("org/repo", "pulls/42"),
                     call("org/repo", "issues/42/comments", method="POST",
                          data={"body": template.replace("{{author}}", "@alice")})])
+
+    def test_confirm(self):
+        for answer in ("y\n", "YES\n"):
+            tty = mock_open(read_data=answer)
+            with patch("builtins.open", tty):
+                status = self.invoke(b"Hi {{author}}", [PR, {"html_url": URL}], "-", "--send")
+            self.assertEqual(status, 0)
+            prompt = "".join(c.args[0] for c in tty().write.call_args_list)
+            self.assertIn("Hi @alice\nPost this comment to org/repo #42? [y/N]", prompt)
+            self.assertEqual(self.out, URL + "\n")
+            self.assertEqual(self.api.call_count, 2)
+            self.assertEqual(self.api.call_args.kwargs["data"], {"body": "Hi @alice"})
+
+    def test_cancel(self):
+        for answer in ("", "\n", "no\n", "maybe\n"):
+            with patch("builtins.open", mock_open(read_data=answer)):
+                self.assertEqual(self.invoke(b"yes", [PR], "-", "--send"), 1)
+            self.api.assert_called_once_with("org/repo", "pulls/42")
+            self.assertIn("cancelled", self.err)
+        for exc, code in ((OSError(), 1), (KeyboardInterrupt(), 130)):
+            with patch("builtins.open", side_effect=exc):
+                self.assertEqual(self.invoke(b"yes", [PR], "-", "--send"), code)
+            self.api.assert_called_once_with("org/repo", "pulls/42")
+            self.assertNotIn("POST unconfirmed", self.err)
+
+    def test_abbreviated_send_is_rejected(self):
+        self.assertEqual(self.invoke(b"hello", [], "-", "--yes"), 2)
+        self.api.assert_not_called()
+        self.assertEqual(self.invoke(b"hello", [PR], "-", "--s"), 2)
+        self.api.assert_not_called()
 
     def test_reject(self):
         for data in (b"", b" \n", b"\xff"):
@@ -56,7 +96,7 @@ class CommentTest(unittest.TestCase):
     def test_uncertain(self):
         for response in (Error("timeout"), KeyboardInterrupt(), RuntimeError("private"),
                          {"html_url": URL + "?private"}):
-            status = self.invoke(b"private", [{"number": 42}, response])
+            status = self.invoke(b"private", [{"number": 42}, response], "-", "--send", "--yes")
             self.assertEqual(status, 130 if isinstance(response, KeyboardInterrupt) else 1)
             self.assertEqual(self.api.call_count, 2)
             self.assertIn("org/repo #42 POST unconfirmed, check the PR", self.err)

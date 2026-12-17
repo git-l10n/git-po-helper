@@ -1,4 +1,4 @@
-"""Post a UTF-8 comment, replacing {{author}} with the PR creator's @login."""
+"""Preview a UTF-8 comment, replacing {{author}} with the PR creator's @login."""
 
 import argparse
 import re
@@ -25,6 +25,21 @@ def render(repo, number, filename):
     return body
 
 
+def confirm(repo, number, body):
+    # stdin may contain the template, and stdout is reserved for the URL.
+    try:
+        with (open("/dev/tty", "r", encoding="utf-8") as reader,
+              open("/dev/tty", "w", encoding="utf-8") as writer):
+            print(body, end="" if body.endswith("\n") else "\n", file=writer)
+            print(f"Post this comment to {repo} #{number}? [y/N] ",
+                  end="", file=writer, flush=True)
+            answer = reader.readline()
+    except OSError:
+        raise Error("cannot confirm on terminal. Use --send --yes for unattended posting.") from None
+    if answer.strip().lower() not in ("y", "yes"):
+        raise Error("cancelled, no comment posted")
+
+
 def post(repo, number, body):
     reply = api(repo, f"issues/{number}/comments", method="POST", data={"body": body})
     url = reply.get("html_url") if isinstance(reply, dict) else None
@@ -35,15 +50,29 @@ def post(repo, number, body):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--send", action="store_true",
+                        help="show the comment and ask before posting")
+    parser.add_argument("--yes", action="store_true",
+                        help="skip confirmation with --send")
     parser.add_argument("PR", type=pr_number)
     parser.add_argument("FILE", help="comment template or - for stdin")
     args = parser.parse_args()
+    if args.yes and not args.send:
+        parser.error("--yes requires --send")
     repo = "configuration"
     stage = "prepare comment"
     try:
         repo = repository()
         body = render(repo, args.PR, args.FILE)
+        if not args.send:
+            print(f"{repo} #{args.PR}: preview only. Add --send to post.",
+                  file=sys.stderr)
+            print(body, end="" if body.endswith("\n") else "\n")
+            return 0
+        if not args.yes:
+            stage = "confirm comment"
+            confirm(repo, args.PR, body)
         stage = "POST unconfirmed, check the PR before retrying"
         print(post(repo, args.PR, body))
         return 0

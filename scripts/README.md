@@ -54,10 +54,20 @@ after three seconds, reading all pages in the time window. A unique
 match returns its link even if still queued. Incomplete or ambiguous
 results cannot confirm a run. Verification never changes the PR.
 
-## Add a PR comment
+## Preview and send a PR comment
 
-Run `python3 scripts/pr-comment.py 42 reply.md` with a UTF-8 template, or
+Preview a UTF-8 template with `python3 scripts/pr-comment.py 42 reply.md`, or
 pipe text with `echo 'Thanks {{author}}!' | python3 scripts/pr-comment.py 42 -`.
 Each `{{author}}` becomes the creator's @login. Other text stays unchanged.
-The command prints the new comment URL. If posting is interrupted or the
+The default command reads the PR and prints the rendered text to stdout.
+It identifies the target on stderr and does not post anything.
+
+Run `python3 scripts/pr-comment.py --send 42 reply.md` to review the rendered
+comment and target on the terminal. Enter `y` or `yes` to post. Any other
+answer, EOF or a missing terminal stops the command with a nonzero exit
+status. The prompt uses `/dev/tty` even when reading the template from stdin.
+
+For unattended posting, use `python3 scripts/pr-comment.py --send --yes 42 reply.md`.
+`--yes` requires `--send`. Successful posts print the comment URL to stdout.
+If posting is interrupted or the
 response is unclear, inspect the PR before retrying to avoid duplicates.
