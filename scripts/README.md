@@ -99,6 +99,57 @@ after three seconds, reading all pages in the time window. A unique
 match returns its link even if still queued. Incomplete or ambiguous
 results cannot confirm a run. Verification never changes the PR.
 
+## Historical run evidence (2026-12-17 UTC)
+
+Read-only sample from `git-l10n/git-po`, newest page only, from run
+49983987918 through 48004355595. Repeat with `gh api --method GET` and
+the following path (the page moves over time).
+
+```text
+repos/git-l10n/git-po/actions/workflows/l10n.yml/runs?event=pull_request_target&per_page=100&page=1
+```
+
+Count each run ID once (98 at attempt 1 and two at attempt 2).
+A complete link identifies exactly one PR by number with nonempty
+`base.ref` and full 40-hex `base.sha` and `head.sha`.
+
+| Run classification | Count |
+| --- | ---: |
+| Complete link (K) | 0 |
+| Empty `pull_requests` array | 100 |
+| Incomplete or ambiguous | 0 |
+| Total (N) | 100 |
+
+K/N was 0%. **Zero links established an event-time baseline.** No
+complete links were available to test whether GitHub refreshes their
+SHAs after a branch moves. Report N/A for N = 0. If a required request for
+workflow runs or PR details fails, report the audit as blocked.
+
+Two independent spot checks recovered event commits from the same
+attempt's setup step. Read `actions/runs/{id}/attempts/{attempt}/logs`
+in memory under the repository API path. The workflow at `eb0087de11`
+sets `PR_BASE` and `PR_HEAD` from `github.event.pull_request.base.sha`
+and `github.event.pull_request.head.sha`. Prefixes below are for display.
+
+| Run / attempt | PR_BASE | PR_HEAD | Linked PRs |
+| --- | --- | --- | --- |
+| 49983804283 / 1 | eb0087de11 | 3223b31297 | none |
+| 49983987918 / 1 | eb0087de11 | 0afd1525a7 | none |
+
+Both sources matched the fork and branch of PR #970. GET `pulls/970`
+showed the later head and GET `commits/master` showed the same base.
+The later setup recorded the earlier head as `PUSH_BASE`. Using today's
+PR would lose that head change. Neither example demonstrated a master
+change or allowed comparison against linked SHAs.
+
+Keep historical direct verification disabled for all link shapes.
+Return `UNKNOWN` even on success. Enable a shape only after comparing
+both full linked SHAs against independent event evidence for the same
+run and attempt, including cases where each tip has since moved, with
+no unresolved contradictions. Source, time, top-level `head_sha` and
+agreement with current tips cannot establish this. Logs are only for
+the audit. Do not cache responses or use logs in routine checks.
+
 ## Preview and send a PR comment
 
 Supply a template with `-f FILE` or `--file FILE` and one or more PR
