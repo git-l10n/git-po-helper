@@ -20,6 +20,7 @@ def run(uid, **changes):
     return (
         dict(
             id=uid,
+            created_at="2026-12-15T23:56:00Z",
             run_number=uid,
             run_attempt=1,
             repository=dict(full_name="a/x"),
@@ -81,7 +82,6 @@ class HistoryTest(unittest.TestCase):
             (dict(pull_requests=[], head_repository=dict(full_name="c/x")), None),
             (dict(pull_requests=[], head_branch="next"), None),
             (dict(pull_requests=[], head_sha="c" * 40), None),
-            (dict(pull_requests=[]), "no PR association"),
             (dict(head_repository=dict(full_name="c/x")), "conflicting source"),
             (dict(pull_requests=[PR, OTHER]), "ambiguous PR association"),
             (dict(pull_requests=[PR, {}]), "ambiguous PR association"),
@@ -103,7 +103,7 @@ class HistoryTest(unittest.TestCase):
             (dict(failed, pull_requests=[OTHER]), Selection(prev)),
             (
                 dict(failed, pull_requests=[]),
-                Selection(dict(failed, pull_requests=[]), "no PR association"),
+                Selection(dict(failed, pull_requests=[])),
             ),
             (run(104, run_number=103), Selection(reason="conflicting run IDs")),
             (
@@ -193,20 +193,32 @@ class HistoryTest(unittest.TestCase):
             with self.subTest(run=bad), self.assertRaises(Error):
                 self.check_page([bad], evaluate=decide)
 
-    def test_no_verified_shapes(self):
-        for links in ([PR], [], [dict(number=3)]):
-            with self.subTest(links=links):
-                decision = self.check_page(
-                    [run(102, pull_requests=links)], evaluate=decide
-                )
-                self.assertEqual(decision.result, "UNKNOWN")
-                self.assertEqual(decision.verification, "unknown")
-                self.assertFalse(decision.skip)
+    def test_time_window(self):
+        for links in ([PR], []):
+            for created, result in [
+                ("2026-12-16T00:00:00Z", "RECENT"),
+                ("2026-12-16T07:50:00+08:00", "RECENT"),
+                ("2026-12-15T23:49:59Z", "EXPIRED"),
+                ("2026-12-16T00:00:01Z", "UNKNOWN"),
+                ("2026-12-15T23:55:00", "UNKNOWN"),
+                ("bad", "UNKNOWN"),
+                (None, "UNKNOWN"),
+            ]:
+                with self.subTest(links=links, created=created):
+                    row = run(
+                        1,
+                        pull_requests=links,
+                        created_at=created,
+                        run_attempt=2,
+                        updated_at="2026-12-16T00:00:00Z",
+                    )
+                    decision = self.check_page([row], evaluate=decide)
+                    self.assertEqual(decision.result, result)
+                    self.assertEqual(decision.skip, result == "RECENT")
 
-    @patch("pr_tools.runs._trusted_association", return_value=True)
-    def test_current_results(self, trusted):
+    def test_current_results(self):
         for status, conclusion, result, skip in [
-            ("completed", "success", "UP-TO-DATE", True),
+            ("completed", "success", "RECENT", True),
             ("in_progress", None, "IN-PROGRESS", True),
             ("queued", None, "QUEUED", True),
             ("waiting", None, "QUEUED", True),
@@ -225,25 +237,29 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual(decision.run, latest)
                 self.assertEqual(decision.result, result)
                 self.assertEqual(decision.skip, skip)
-                self.assertEqual(decision.verification, "direct")
+                self.assertEqual(decision.verification, "PR link + time")
+                unlinked = self.check_page(
+                    [dict(latest, pull_requests=[])], evaluate=decide
+                )
+                self.assertEqual((unlinked.result, unlinked.skip), (result, skip))
+                self.assertIn("base unverified", unlinked.verification)
                 self.assertTrue(decision.reason)
 
-    @patch("pr_tools.runs._trusted_association", return_value=True)
-    def test_latest_evidence(self, trusted):
+    def test_latest_evidence(self):
         old = "c" * 40
         head = dict(PR, head=dict(PR["head"], sha=old))
         base = dict(PR, base=dict(PR["base"], sha=old))
         good = run(102)
         previous = run(101, head_sha=old, pull_requests=[head])
         for latest, result, level in [
-            (run(103, pull_requests=[base]), "OUTDATED", "direct"),
-            (run(103, head_sha=old, pull_requests=[head]), "OUTDATED", "direct"),
-            (run(103, pull_requests=[OTHER]), "UP-TO-DATE", "direct"),
-            (run(103, conclusion="failure"), "FAILED", "direct"),
-            (run(102, run_attempt=2, conclusion="failure"), "FAILED", "direct"),
+            (run(103, pull_requests=[base]), "OUTDATED", "PR link"),
+            (run(103, head_sha=old, pull_requests=[head]), "OUTDATED", "PR link"),
+            (run(103, pull_requests=[OTHER]), "RECENT", "PR link + time"),
+            (run(103, conclusion="failure"), "FAILED", "PR link + time"),
+            (run(102, run_attempt=2, conclusion="failure"), "FAILED", "PR link + time"),
             (run(102, conclusion="failure"), "UNKNOWN", "unknown"),
             (run(103, run_number=102), "UNKNOWN", "unknown"),
-            (run(103, pull_requests=[]), "UNKNOWN", "unknown"),
+            (run(103, pull_requests=[]), "RECENT", "source + time (base unverified)"),
             (run(103, pull_requests=[PR, OTHER]), "UNKNOWN", "unknown"),
             (run(103, head_repository=dict(full_name="c/x")), "UNKNOWN", "unknown"),
             (run(103, pull_requests=[head]), "UNKNOWN", "unknown"),
@@ -269,13 +285,12 @@ class HistoryTest(unittest.TestCase):
                     decision = self.check_page(rows, evaluate=decide)
                     self.assertEqual(decision.result, result)
                     self.assertEqual(decision.verification, level)
-                    self.assertEqual(decision.skip, result == "UP-TO-DATE")
+                    self.assertEqual(decision.skip, result == "RECENT")
 
-    @patch("pr_tools.runs._trusted_association", return_value=True)
-    def test_history_boundary(self, trusted):
+    def test_history_boundary(self):
         rows = [run(i, pull_requests=[OTHER]) for i in range(1, 101)]
         self.assertEqual(self.check_page(rows, 100, decide).result, "NOT-FOUND")
         self.assertEqual(self.check_page(rows, 101, decide).result, "UNKNOWN")
         self.assertEqual(
-            self.check_page([run(101), *rows[1:]], 101, decide).result, "UP-TO-DATE"
+            self.check_page([run(101), *rows[1:]], 101, decide).result, "RECENT"
         )

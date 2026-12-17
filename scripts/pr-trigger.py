@@ -60,7 +60,7 @@ def skip_trigger(snap):
     if decision.skip:
         print(
             f"{snap.repo} #{snap.number} skipped: {decision.reason} "
-            f"{run_url(snap.repo, decision.run)}",
+            f"[{decision.verification}] {run_url(snap.repo, decision.run)}",
             file=sys.stderr,
         )
     return decision.skip
@@ -121,8 +121,8 @@ def main():
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
-        "History covers at most 100 runs. Event commits are currently unverified, "
-        "so UNKNOWN may trigger duplicate builds. For unattended execution use "
+        "History covers at most 100 runs. Matches within 10 minutes may skip a build. "
+        "UNKNOWN may trigger duplicate builds. For unattended execution use "
         "--trigger --yes or force with --trigger --no-check --yes. "
         "Exit 0 on success, 3 for --check alone if all PRs can be skipped, "
         "1 on failure, 2 for invalid arguments, 130 on interrupt.",
@@ -136,7 +136,7 @@ def main():
     history.add_argument(
         "--check",
         action="store_true",
-        help="report history without writing, or skip verified successful, running or queued builds with --trigger (default for triggers)",
+        help="report history without writing, or skip successful, running or queued matches up to 10 minutes old with --trigger (default for triggers)",
     )
     history.add_argument(
         "--no-check",

@@ -27,6 +27,7 @@ EXECUTE = ["--trigger", "--yes"]
 
 SUCCESS = dict(
     id=123,
+    created_at="2026-12-16T11:56:00Z",
     run_number=42,
     run_attempt=1,
     repository={"full_name": REPO},
@@ -154,8 +155,7 @@ class TriggerTest(unittest.TestCase):
             self.write.assert_called_once_with(REPO, 1)
             self.assertEqual(self.read.call_count, 3)
 
-    @patch("pr_tools.runs._trusted_association", return_value=True)
-    def test_check_batch(self, trusted):
+    def test_check_batch(self):
         second = OPEN | {"number": 2}
         for pr, runs, code in [
             (second, [SUCCESS | {"pull_requests": [second]}], 3),
@@ -169,7 +169,7 @@ class TriggerTest(unittest.TestCase):
                 baseline(runs=[SUCCESS]) + baseline(runs=runs),
             )
             self.assertEqual(status, code)
-            self.assertIn("Result: UP-TO-DATE", out)
+            self.assertIn("Result: RECENT", out)
             if code == 0:
                 self.assertIn("Result: NOT-FOUND", out)
             if code in (0, 3):
@@ -178,10 +178,41 @@ class TriggerTest(unittest.TestCase):
             self.confirm.assert_not_called()
             self.write.assert_not_called()
 
+    def test_recent_source_match(self):
+        recent = SUCCESS | {"pull_requests": []}
+        for args in (["--check"], ["--trigger"], EXECUTE):
+            status, out, err = self.invoke(
+                args + ["1"], [OPEN], baseline(runs=[recent])
+            )
+            self.assertEqual(status, 3 if args == ["--check"] else 0)
+            self.assertIn("source + time (base unverified)", out + err)
+            self.assertIn("4m 00s ago", out + err)
+            self.assertNotIn("warning", err)
+            self.confirm.assert_not_called()
+            self.write.assert_not_called()
+        for changes in (
+            {"conclusion": "failure"},
+            {"conclusion": "cancelled"},
+            {"created_at": "2026-12-16T11:49:59Z"},
+        ):
+            status, _, err = self.invoke(
+                ["--trigger", "1"],
+                [OPEN],
+                baseline(runs=[recent | changes]),
+                answers=[False],
+            )
+            self.assertEqual(status, 1)
+            self.assertNotIn("warning", err)
+            self.confirm.assert_called_once()
+            self.write.assert_not_called()
+
     def test_unverified_success(self):
         for args in [["--check"], EXECUTE]:
             status, out, err = self.invoke(
-                args + ["1"], [OPEN], baseline(runs=[SUCCESS]), [("direct", "url")]
+                args + ["1"],
+                [OPEN],
+                baseline(runs=[SUCCESS | {"created_at": None}]),
+                [("direct", "url")],
             )
             self.assertEqual(status, 0)
             self.assertIn("#1 UNKNOWN", err)
@@ -194,8 +225,7 @@ class TriggerTest(unittest.TestCase):
                 self.assertIn("Result: UNKNOWN", out)
                 self.write.assert_not_called()
 
-    @patch("pr_tools.runs._trusted_association", return_value=True)
-    def test_skip_before_confirmation(self, trusted):
+    def test_skip_before_confirmation(self):
         second = OPEN | {"number": 2}
         for flags in [[], ["--check"]]:
             with self.subTest(flags=flags):
@@ -207,7 +237,7 @@ class TriggerTest(unittest.TestCase):
                     answers=[True],
                 )
                 self.assertEqual((status, out), (0, f"#2 master={MASTER} direct url\n"))
-                self.assertIn("#1 skipped: current build succeeded", err)
+                self.assertIn("#1 skipped: recent build succeeded", err)
                 self.assertEqual(
                     self.read.call_args_list,
                     [call(REPO, f"pulls/{n}") for n in (1, 2, 2)],
@@ -216,8 +246,7 @@ class TriggerTest(unittest.TestCase):
                 self.assertIn("org/repo #2", self.confirm.call_args.args[0])
                 self.write.assert_called_once_with(REPO, 2)
 
-    @patch("pr_tools.runs._trusted_association", return_value=True)
-    def test_skip_and_continue(self, trusted):
+    def test_skip_and_continue(self):
         for flags in [[], ["--check"]]:
             for initial in [True, False]:
                 args = EXECUTE if initial else ["--trigger"]
@@ -232,7 +261,7 @@ class TriggerTest(unittest.TestCase):
                     answers=[True, True],
                 )
                 self.assertEqual((status, out), (0, f"#2 master={MASTER} direct url\n"))
-                self.assertIn("#1 skipped: current build succeeded", err)
+                self.assertIn("#1 skipped: recent build succeeded", err)
                 self.assertIn(SUCCESS["html_url"], err)
                 self.assertEqual(self.confirm.call_count, 0 if initial else 2)
                 self.write.assert_called_once_with(REPO, 2)
@@ -257,8 +286,7 @@ class TriggerTest(unittest.TestCase):
                 self.confirm.assert_called_once()
                 self.write.assert_not_called()
 
-    @patch("pr_tools.runs._trusted_association", return_value=True)
-    def test_revalidate(self, trusted):
+    def test_revalidate(self):
         other = "c" * 40
         for pr, requests in [
             (OPEN | {"state": "closed"}, []),

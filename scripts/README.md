@@ -76,15 +76,24 @@ report on stdout. Preview skips this decision. History uses only the
 first 100 `pull_request_target` runs for the workflow. A missing match
 means NOT-FOUND in a complete window or UNKNOWN in a truncated one.
 
-**Expect possible duplicate builds.** No historical PR link currently
-proves both event-time commits (see the audit below). Even a successful
-candidate gives UNKNOWN and a warning on stderr. Triggers can proceed.
-Automatic skips and exit 3 require trusted evidence unavailable today.
+Use the REST run's `pull_requests` association when available. If empty,
+require the exact source repository, branch and head SHA. A conflicting
+link cannot fall back to a source match. No logs are downloaded.
+This is a duplicate prevention rule, not proof of the historical master.
+A change to master inside the window can go undetected.
 
-`--trigger` and `--trigger --check` both check history before confirmation,
-even with `--yes`. A verified UP-TO-DATE, IN-PROGRESS or QUEUED build
-would skip that PR, printing the reason and link to stderr and continuing.
-FAILED, CANCELLED, OUTDATED and NOT-FOUND allow triggering.
+`--trigger` and `--trigger --check` check before confirmation, even with
+`--yes`. Compare the latest matching run's `created_at` against GitHub's
+response Date. A rerun or status update does not restart the window.
+
+| Result | Action |
+| --- | --- |
+| RECENT (success), IN-PROGRESS or QUEUED, at most 10 minutes old | Skip and print the reason and link |
+| FAILED (including timeout) or CANCELLED | Allow a new trigger |
+| EXPIRED (over 10 minutes old, even if still running) | Allow a new trigger |
+| OUTDATED (linked SHA differs) or NOT-FOUND | Allow a new trigger |
+| UNKNOWN (ambiguous evidence, invalid time or unknown state) | Warn and allow a new trigger |
+
 To force execution without history checks use `--trigger --no-check`.
 For the old unattended behavior use
 `python3 scripts/pr-trigger.py --trigger --no-check --yes 42 43`.
@@ -169,13 +178,9 @@ The later setup recorded the earlier head as `PUSH_BASE`. Using today's
 PR would lose that head change. Neither example demonstrated a master
 change or allowed comparison against linked SHAs.
 
-Keep historical direct verification disabled for all link shapes.
-Return `UNKNOWN` even on success. Enable a shape only after comparing
-both full linked SHAs against independent event evidence for the same
-run and attempt, including cases where each tip has since moved, with
-no unresolved contradictions. Source, time, top-level `head_sha` and
-agreement with current tips cannot establish this. Logs are only for
-the audit. Do not cache responses or use logs in routine checks.
+The audit found no reliable historical baseline in the list. The
+10-minute rule above uses a source match as a heuristic when links are
+missing. Only the audit used logs. Routine checks use the REST list alone.
 
 ## Preview and send a PR comment
 

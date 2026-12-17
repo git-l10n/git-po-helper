@@ -33,14 +33,14 @@ class ReportTest(unittest.TestCase):
 
     def test_verified(self):
         status, out, err = self.render(
-            Decision("UP-TO-DATE", "current build succeeded", RUN, "direct")
+            Decision("RECENT", "recent build succeeded", RUN, "direct")
         )
         self.assertEqual((status, err), (3, ""))
         self.assertEqual(
             out,
             f"PR: a/x #3\nMaster: {MASTER}\nHead: {HEAD}\nRun: 17\n"
             f"Status: completed\nConclusion: success\nRun base: {MASTER}\nRun head: {HEAD}\n"
-            f"Verification: direct\nResult: UP-TO-DATE\nReason: current build succeeded\nURL: {URL}\n\n",
+            f"Verification: direct\nResult: RECENT\nReason: recent build succeeded\nURL: {URL}\n\n",
         )
 
     def test_missing(self):

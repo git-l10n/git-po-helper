@@ -2,9 +2,12 @@
 
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from .actions import EVENT, INVALID, positive, run_url
 from .common import Error
+
+RECENT_WINDOW = timedelta(minutes=10)
 
 
 @dataclass(frozen=True)
@@ -72,7 +75,7 @@ def _related(snap, run):
     if not links:
         if (name, branch, head) != (expected.lower(), ref, sha):
             return None
-        return Selection(run, "no PR association")
+        return Selection(run)
     if numbers != {snap.number} or any(p != links[0] for p in links):
         return Selection(run, "ambiguous PR association")
     if name != expected.lower() or branch != ref:
@@ -113,13 +116,7 @@ class Decision:
 
     @property
     def skip(self):
-        return self.result in {"UP-TO-DATE", "IN-PROGRESS", "QUEUED"}
-
-
-def _trusted_association(run):
-    # The audit in scripts/README.md established no link shape that
-    # preserves event-time commits for the selected run and attempt.
-    return False
+        return self.result in {"RECENT", "IN-PROGRESS", "QUEUED"}
 
 
 def _consistent(snap, run, link):
@@ -149,33 +146,54 @@ def _consistent(snap, run, link):
 def _current_result(status, conclusion):
     if status == "completed":
         if conclusion == "success":
-            return "UP-TO-DATE", "current build succeeded"
+            return "RECENT", "recent build succeeded"
         if conclusion in ("failure", "timed_out"):
-            return "FAILED", "current build failed or timed out"
+            return "FAILED", "recent build failed or timed out"
         if conclusion == "cancelled":
-            return "CANCELLED", "current build was cancelled"
+            return "CANCELLED", "recent build was cancelled"
     elif conclusion is None:
         if status == "in_progress":
-            return "IN-PROGRESS", "current build is running"
+            return "IN-PROGRESS", "recent build is running"
         if status in ("queued", "waiting", "requested", "pending"):
-            return "QUEUED", "current build is queued"
+            return "QUEUED", "recent build is queued"
     return "UNKNOWN", "unrecognized run state"
 
 
+def _recent_result(snap, run, match):
+    # Use GitHub's clock. Updates and reruns must not renew the creation window.
+    try:
+        age = snap.since - datetime.fromisoformat(run["created_at"])
+    except INVALID:
+        return Decision("UNKNOWN", "invalid or missing run creation time", run)
+    if age < timedelta(0):
+        return Decision("UNKNOWN", "run creation time is in the future", run)
+
+    minutes, seconds = divmod(int(age.total_seconds()), 60)
+    age_text = f"{minutes}m {seconds:02d}s ago"
+    if age > RECENT_WINDOW:
+        return Decision(
+            "EXPIRED", f"created {age_text}, outside the 10-minute window", run, match
+        )
+    result, reason = _current_result(run.get("status"), run.get("conclusion"))
+    return Decision(
+        result, f"{reason} (created {age_text}, within 10 minutes)", run, match
+    )
+
+
 def decide(snap):
-    """Only verified event-time tips can justify skipping a trigger."""
+    """Avoid recent duplicate builds without inferring the event's master SHA."""
     selected = select(snap)
     run = selected.run
     if selected.reason:
         return Decision("UNKNOWN", selected.reason, run)
     if run is None:
         return Decision("NOT-FOUND", "no related run")
+    if not run["pull_requests"]:
+        # _related already required an exact fork, branch and commit match.
+        return _recent_result(snap, run, "source + time (base unverified)")
     link = run["pull_requests"][0]
     if not _consistent(snap, run, link):
         return Decision("UNKNOWN", "incomplete or conflicting PR evidence", run)
-    if not _trusted_association(run):
-        return Decision("UNKNOWN", "unverified event-time commits", run)
     if (link["base"]["sha"], link["head"]["sha"]) != (snap.master, snap.source[2]):
-        return Decision("OUTDATED", "master or PR head changed", run, "direct")
-    result, reason = _current_result(run.get("status"), run.get("conclusion"))
-    return Decision(result, reason, run, "direct")
+        return Decision("OUTDATED", "linked master or PR head differs", run, "PR link")
+    return _recent_result(snap, run, "PR link + time")
