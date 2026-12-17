@@ -1,11 +1,17 @@
 PKG := github.com/git-l10n/git-po-helper
 TARGET := git-po-helper
+PYTHON ?= python3
+RUFF ?= ruff
+PY_TARGETS := py-fmt py-lint py-ut py-test
+GO_GOALS := $(filter-out help $(PY_TARGETS),$(MAKECMDGOALS))
 export CGO_ENABLED ?= 0
 
+ifneq ($(GO_GOALS),)
 ifeq ($(shell go env GOOS),darwin)
     # The Go internal linker selects its own minimum. This is for clang
     # when a caller explicitly enables cgo and external linking.
     export MACOSX_DEPLOYMENT_TARGET ?= 13.0
+endif
 endif
 
 VENDOR_EXISTS=$(shell test -d vendor && echo 1 || echo 0)
@@ -47,8 +53,8 @@ all: build ## Alias for build
 VERSION-FILE: FORCE
 	$(call message,Generate version file)
 	@/bin/sh ./VERSION-GEN
-# Help needs no generated version, even in a fresh checkout.
-ifneq ($(strip $(filter-out help,$(MAKECMDGOALS))),)
+# Help and Python checks need no generated Go version.
+ifneq ($(GO_GOALS),)
 -include VERSION-FILE
 endif
 
@@ -89,6 +95,20 @@ lint: ## Run static analysis
 	$(call message,Testing using static analysis tools for better coding style)
 	go vet ./...
 	staticcheck -checks all ./...
+
+.PHONY: $(PY_TARGETS)
+py-fmt: ## Fix lint issues and format Python scripts
+	$(RUFF) check --fix scripts
+	$(RUFF) format scripts
+
+py-lint: ## Check Python scripts and formatting without editing files
+	$(RUFF) check scripts
+	$(RUFF) format --check scripts
+
+py-ut: ## Run offline Python unit tests
+	$(PYTHON) -m unittest discover -s scripts
+
+py-test: py-lint py-ut ## Run all Python checks
 
 test: $(TARGET) lint ut it ## Run lint, unit and integration tests
 
