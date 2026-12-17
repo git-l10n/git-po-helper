@@ -1,5 +1,6 @@
 """Configuration and bounded GitHub requests for PR maintenance."""
 
+import argparse
 import json
 import re
 import subprocess
@@ -9,6 +10,12 @@ from pathlib import Path
 
 CONFIG = Path(__file__).resolve().with_name("github.toml")
 DEFAULT = "git-l10n/git-po"
+
+
+def pr_number(value):
+    if not value.isascii() or not value.isdecimal() or not int(value):
+        raise argparse.ArgumentTypeError("expected a positive PR number")
+    return int(value)
 
 
 class Error(Exception):

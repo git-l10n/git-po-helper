@@ -53,3 +53,11 @@ check, requests and waits share a 60-second deadline. Checks repeat
 after three seconds, reading all pages in the time window. A unique
 match returns its link even if still queued. Incomplete or ambiguous
 results cannot confirm a run. Verification never changes the PR.
+
+## Add a PR comment
+
+Run `python3 scripts/pr-comment.py 42 reply.md` with a UTF-8 template, or
+pipe text with `echo 'Thanks {{author}}!' | python3 scripts/pr-comment.py 42 -`.
+Each `{{author}}` becomes the creator's @login. Other text stays unchanged.
+The command prints the new comment URL. If posting is interrupted or the
+response is unclear, inspect the PR before retrying to avoid duplicates.

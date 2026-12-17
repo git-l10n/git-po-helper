@@ -4,14 +4,8 @@ import argparse
 import sys
 
 from pr_actions import poll, snapshot
-from pr_common import Error, api, repository
+from pr_common import Error, api, pr_number, repository
 from pr_restore import RecoveryError, close_and_reopen
-
-
-def pr_number(value):
-    if not value.isascii() or not value.isdecimal() or not int(value):
-        raise argparse.ArgumentTypeError("expected a positive PR number")
-    return int(value)
 
 
 def preflight(repo, number):
