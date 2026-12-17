@@ -2,15 +2,31 @@ import contextlib
 import io
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-import pr_common as pr
+from pr_tools import common as pr
 
 
 class CommonTests(unittest.TestCase):
-    @patch("pr_common.subprocess.run")
+    def test_config_location(self):
+        expected = Path(__file__).resolve().parents[1] / "github.toml"
+        self.assertEqual(pr.CONFIG, expected)
+        self.assertTrue(expected.is_file())
+
+    def test_commands_from_another_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("pr-list.py", "pr-comment.py", "pr-trigger.py"):
+                with self.subTest(command=name):
+                    result = subprocess.run(
+                        [sys.executable, "-E", "-B", "-S", pr.SCRIPTS_DIR / name, "--help"],
+                        cwd=tmp, capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(name, result.stdout)
+
+    @patch("pr_tools.common.subprocess.run")
     def test_repository(self, run):
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
             self.assertEqual(pr.repository(), "git-l10n/git-po")
@@ -35,7 +51,7 @@ class CommonTests(unittest.TestCase):
                     pr.repository()
         run.assert_not_called()
 
-    @patch("pr_common.subprocess.run")
+    @patch("pr_tools.common.subprocess.run")
     def test_request(self, run):
         raw = b"HTTP/2.0 200 OK\r\nDate: now\r\n\r\n{}"
         run.return_value = subprocess.CompletedProcess([], 0, raw, b"secret")
@@ -46,7 +62,7 @@ class CommonTests(unittest.TestCase):
         pr.api("a/b", "pulls/1", timeout=2)
         self.assertEqual(run.call_args.kwargs["timeout"], 2)
 
-    @patch("pr_common.subprocess.run")
+    @patch("pr_tools.common.subprocess.run")
     def test_safe_errors(self, run):
         stream = io.StringIO()
         for failure in (FileNotFoundError("secret"), KeyboardInterrupt(),

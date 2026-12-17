@@ -3,7 +3,7 @@
 import signal
 import time
 
-from pr_common import Error, api
+from .common import Error, api
 
 _FAILED = object()
 

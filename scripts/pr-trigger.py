@@ -3,9 +3,9 @@
 import argparse
 import sys
 
-from pr_actions import poll, snapshot
-from pr_common import Error, api, pr_number, repository
-from pr_restore import RecoveryError, close_and_reopen
+from pr_tools.actions import poll, snapshot
+from pr_tools.common import Error, api, pr_number, repository
+from pr_tools.restore import RecoveryError, close_and_reopen
 
 
 def preflight(repo, number):

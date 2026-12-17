@@ -20,8 +20,21 @@ After a forced termination, network outage or loss of permissions,
 check the PR manually. If still closed and unmerged, restore access and
 run `gh pr reopen NUMBER --repo OWNER/REPO`.
 
-Run offline tests from the repository root with
-`python3 -m unittest discover -s scripts`.
+## Layout and offline tests
+
+The three `pr-*.py` commands and `github.toml` live directly under
+`scripts/`. Run the commands by path from any directory. No package
+installation or `PYTHONPATH` setting is required.
+
+The `pr_tools/` package contains configuration and GitHub API calls
+(`common.py`), workflow verification (`actions.py`), PR recovery
+(`restore.py`) and comment matching (`duplicates.py`). Tests live in
+`tests/`. Run the full suite or one module from the repository root.
+
+```sh
+python3 -m unittest discover -s scripts
+python3 -m unittest discover -s scripts -p 'test_duplicates.py'
+```
 
 ## List open pull requests
 

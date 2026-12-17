@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pr_actions import Error, poll, snapshot
+from pr_tools.actions import Error, poll, snapshot
 
 
 class ActionsTest(unittest.TestCase):
@@ -12,7 +12,7 @@ class ActionsTest(unittest.TestCase):
         self.page = (dict(total_count=1, workflow_runs=[dict(id=20, run_number=10)]),
                      {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"})
         self.workflow = dict(state="active", id=1)
-        with patch("pr_actions.api", side_effect=[self.workflow, self.page, self.master]):
+        with patch("pr_tools.actions.api", side_effect=[self.workflow, self.page, self.master]):
             self.snap = snapshot("a/x", 3, self.pr)
         self.url = "https://github.com/a/x/actions/runs/21"
         self.run = dict(id=21, workflow_id=1, event="pull_request_target",
@@ -22,10 +22,10 @@ class ActionsTest(unittest.TestCase):
                         pull_requests=[], html_url=self.url)
 
     def test_snapshot(self):
-        with patch("pr_actions.api", side_effect=Error("denied", 403)):
+        with patch("pr_tools.actions.api", side_effect=Error("denied", 403)):
             with self.assertRaises(Error):
                 snapshot("a/x", 3, self.pr)
-        with patch("pr_actions.api", return_value=self.master):
+        with patch("pr_tools.actions.api", return_value=self.master):
             self.snap.verify(self.pr, 5)
             with self.assertRaises(Error):
                 self.snap.verify(dict(self.pr, head=dict(self.pr["head"], ref="new")), 5)
@@ -53,8 +53,8 @@ class ActionsTest(unittest.TestCase):
         self.now = 0
         def sleep(seconds):
             self.now += seconds
-        self.enterContext(patch("pr_actions.time.monotonic", lambda: self.now))
-        self.enterContext(patch("pr_actions.time.sleep", sleep))
+        self.enterContext(patch("pr_tools.actions.time.monotonic", lambda: self.now))
+        self.enterContext(patch("pr_tools.actions.time.sleep", sleep))
 
     def test_poll(self):
         self.clock()
@@ -65,7 +65,7 @@ class ActionsTest(unittest.TestCase):
                        dict(total_count=0, workflow_runs=[]),
                        dict(total_count=1, workflow_runs=[run])]
             start = self.now
-            with patch("pr_actions.api", side_effect=results) as api:
+            with patch("pr_tools.actions.api", side_effect=results) as api:
                 self.assertEqual(poll(self.snap, self.pr), (mode, self.url))
             self.assertEqual(self.now - start, 9)
             self.assertIn("created=%3E%3D2026-12-16T00%3A00%3A00Z",
@@ -79,7 +79,7 @@ class ActionsTest(unittest.TestCase):
         duplicate = dict(total_count=101, workflow_runs=old[:1])
         last = dict(total_count=101, workflow_runs=[self.run])
         results = [self.master, first, duplicate, first, last]
-        with patch("pr_actions.api", side_effect=results) as api:
+        with patch("pr_tools.actions.api", side_effect=results) as api:
             self.assertEqual(poll(self.snap, self.pr), ("indirect", self.url))
             self.assertIn("page=2", api.call_args.args[1])
         self.assertEqual(self.now, 3)
@@ -92,7 +92,7 @@ class ActionsTest(unittest.TestCase):
             if path.startswith("git/"):
                 return self.master
             return dict(total_count=2, workflow_runs=[self.run])
-        with patch("pr_actions.api", side_effect=slow):
+        with patch("pr_tools.actions.api", side_effect=slow):
             with self.assertRaisesRegex(Error, "timed out"):
                 poll(self.snap, self.pr)
         self.assertEqual(self.now, 60)
@@ -102,7 +102,7 @@ class ActionsTest(unittest.TestCase):
         for failure, kind in [(Error("denied", 403), Error),
                               (KeyboardInterrupt(), KeyboardInterrupt),
                               (dict(total_count=1001, workflow_runs=[]), Error)]:
-            with patch("pr_actions.api", side_effect=[self.master, failure]):
+            with patch("pr_tools.actions.api", side_effect=[self.master, failure]):
                 with self.assertRaises(kind):
                     poll(self.snap, self.pr)
         self.assertEqual(self.now, 0)

@@ -5,7 +5,7 @@ import unicodedata
 from collections import Counter
 from typing import NamedTuple
 
-from pr_common import Error, graphql
+from .common import Error, graphql
 
 THRESHOLD = 0.8
 MIN_CONTENT = 100

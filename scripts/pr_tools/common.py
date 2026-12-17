@@ -8,7 +8,8 @@ import tomllib
 from email.parser import BytesHeaderParser
 from pathlib import Path
 
-CONFIG = Path(__file__).resolve().with_name("github.toml")
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent
+CONFIG = SCRIPTS_DIR / "github.toml"
 DEFAULT = "git-l10n/git-po"
 
 

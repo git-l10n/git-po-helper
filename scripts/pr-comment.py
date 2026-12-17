@@ -4,8 +4,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from pr_common import Error, api, pr_number, repository
-from pr_duplicates import THRESHOLD, comment_url, compare, recent
+from pr_tools.common import Error, api, pr_number, repository
+from pr_tools.duplicates import THRESHOLD, comment_url, compare, recent
 
 
 def read_template(filename):

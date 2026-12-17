@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from pr_common import Error
-from pr_duplicates import compare, content, normalize, recent
+from pr_tools.common import Error
+from pr_tools.duplicates import compare, content, normalize, recent
 
 
 def node(i, mine=True):
@@ -57,20 +57,20 @@ class DuplicateTest(unittest.TestCase):
                 self.assertGreater(result.score, 0.8)
                 self.assertEqual(result.excluded, reason)
 
-    @patch("pr_duplicates.graphql")
+    @patch("pr_tools.duplicates.graphql")
     def test_pages(self, query):
         query.side_effect = [page([node(5), node(6, False)], "older"),
                              page([node(1), node(2), node(3, False), node(4)], "stop")]
         self.assertEqual(list(recent("org/repo", 42).values()), ["5", "4", "2"])
         self.assertEqual([c.args[1]["before"] for c in query.call_args_list], [None, "older"])
 
-    @patch("pr_duplicates.graphql")
+    @patch("pr_tools.duplicates.graphql")
     def test_short_history(self, query):
         query.side_effect = [page([]), page([node(1, False), node(2)])]
         self.assertEqual(recent("org/repo", 42), {})
         self.assertEqual(list(recent("org/repo", 42).values()), ["2"])
 
-    @patch("pr_duplicates.graphql")
+    @patch("pr_tools.duplicates.graphql")
     def test_invalid_history(self, query):
         for data in ({}, page([{}]), page([dict(node(1), body=None)]),
                      page([dict(node(1), url="invalid")]), page([node(1, False)], "same")):
@@ -78,7 +78,7 @@ class DuplicateTest(unittest.TestCase):
             with self.assertRaises(Error):
                 recent("org/repo", 42)
 
-    @patch("pr_common.request", return_value={"data": page([]), "errors": [{}]})
+    @patch("pr_tools.common.request", return_value={"data": page([]), "errors": [{}]})
     def test_partial_graphql_response(self, request):
         with self.assertRaises(Error):
             recent("org/repo", 42)

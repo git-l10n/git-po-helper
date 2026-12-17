@@ -4,14 +4,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
-from pr_common import Error
+from pr_tools.common import Error
 
 
 class ListTest(unittest.TestCase):
     def invoke(self, pages, *args):
-        script = Path(__file__).with_name("pr-list.py")
-        with (patch("pr_common.repository", return_value="org/repo"),
-              patch("pr_common.api", side_effect=pages) as api,
+        script = Path(__file__).resolve().parent.parent / "pr-list.py"
+        with (patch("pr_tools.common.repository", return_value="org/repo"),
+              patch("pr_tools.common.api", side_effect=pages) as api,
               patch("sys.argv", [str(script), *args]),
               patch("sys.stdout", new_callable=io.StringIO) as out,
               patch("sys.stderr", new_callable=io.StringIO) as err,

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, mock_open, patch
 
-from pr_common import Error
+from pr_tools.common import Error
 
 
 PR = {"number": 42, "user": {"login": "alice"}}
@@ -15,12 +15,12 @@ URL = "https://github.com/org/repo/pull/42#issuecomment-123"
 class CommentTest(unittest.TestCase):
     def invoke(self, data, responses, filename="-", *options, history=None,
                numbers=("42",), flag="-f"):
-        script = Path(__file__).with_name("pr-comment.py")
+        script = Path(__file__).resolve().parent.parent / "pr-comment.py"
         source = [flag, filename] if flag else []
         histories = history if isinstance(history, list) else [history or {}]
-        with (patch("pr_common.repository", return_value="org/repo"),
-              patch("pr_duplicates.recent", side_effect=histories) as self.recent,
-              patch("pr_common.api", side_effect=responses) as self.api,
+        with (patch("pr_tools.common.repository", return_value="org/repo"),
+              patch("pr_tools.duplicates.recent", side_effect=histories) as self.recent,
+              patch("pr_tools.common.api", side_effect=responses) as self.api,
               patch("sys.argv", [str(script), *options, *source, *numbers]),
               patch("sys.stdin", io.TextIOWrapper(io.BytesIO(data))),
               patch("sys.stdout", new_callable=io.StringIO) as out,

@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from pr_common import Error, api, repository
+from pr_tools.common import Error, api, repository
 
 
 def rows(repo, quiet):

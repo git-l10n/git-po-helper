@@ -7,7 +7,7 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode
 
-from pr_common import Error, api
+from .common import Error, api
 
 WORKFLOW = "actions/workflows/l10n.yml"
 RUNS = WORKFLOW + "/runs?event=pull_request_target&per_page=100"

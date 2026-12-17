@@ -2,7 +2,7 @@ import signal
 import unittest
 from unittest.mock import call, patch
 
-from pr_restore import Error, RecoveryError, close_and_reopen
+from pr_tools.restore import Error, RecoveryError, close_and_reopen
 
 
 OPEN = {"state": "open"}
@@ -13,8 +13,8 @@ MERGED = dict(CLOSED, merged=True)
 class RecoveryTest(unittest.TestCase):
     def exercise(self, events, sequence, code=0, diagnostic=""):
         previous = signal.getsignal(signal.SIGINT)
-        with patch("pr_restore.api", side_effect=events) as api, \
-                patch("pr_restore.time.sleep") as sleep:
+        with patch("pr_tools.restore.api", side_effect=events) as api, \
+                patch("pr_tools.restore.time.sleep") as sleep:
             if code:
                 with self.assertRaisesRegex(RecoveryError, diagnostic) as caught:
                     close_and_reopen("a/b", 7)

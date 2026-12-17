@@ -5,9 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
-import pr_actions
-import pr_restore
-from pr_common import Error
+from pr_tools import actions, restore
+from pr_tools.common import Error
 
 
 OPEN = {"state": "open", "merged": False, "base": {"ref": "master"}}
@@ -15,13 +14,13 @@ OPEN = {"state": "open", "merged": False, "base": {"ref": "master"}}
 
 class TriggerTest(unittest.TestCase):
     def invoke(self, args, prs=(), snapshots=(), matches=(), recovery=None):
-        script = Path(__file__).with_name("pr-trigger.py")
-        with (patch("pr_common.repository", return_value="org/repo"),
-              patch("pr_common.api", side_effect=prs) as self.read,
-              patch.object(pr_actions, "snapshot", side_effect=snapshots) as self.snap,
-              patch.object(pr_restore, "close_and_reopen", return_value=OPEN,
+        script = Path(__file__).resolve().parent.parent / "pr-trigger.py"
+        with (patch("pr_tools.common.repository", return_value="org/repo"),
+              patch("pr_tools.common.api", side_effect=prs) as self.read,
+              patch.object(actions, "snapshot", side_effect=snapshots) as self.snap,
+              patch.object(restore, "close_and_reopen", return_value=OPEN,
                            side_effect=recovery) as self.write,
-              patch.object(pr_actions, "poll", side_effect=matches) as self.poll,
+              patch.object(actions, "poll", side_effect=matches) as self.poll,
               patch("sys.argv", [str(script), *args]),
               patch("sys.stdout", new_callable=io.StringIO) as out,
               patch("sys.stderr", new_callable=io.StringIO) as err,
@@ -64,7 +63,7 @@ class TriggerTest(unittest.TestCase):
             self.assertEqual(self.poll.call_args_list, [call(s, OPEN) for s in snaps])
 
     def test_interrupted_cleanup(self):
-        failure = pr_restore.RecoveryError("org/repo #2 possibly still closed", True)
+        failure = restore.RecoveryError("org/repo #2 possibly still closed", True)
         status, out, err = self.invoke(["2", "1"], [OPEN], [None], recovery=failure)
         self.assertEqual((status, out), (130, ""))
         self.assertIn("possibly still closed", err)
