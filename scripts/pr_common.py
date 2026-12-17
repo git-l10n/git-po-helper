@@ -48,10 +48,22 @@ def repository():
 def api(repo, endpoint, *, method="GET", data=None, timeout=15, headers=False):
     """Return decoded JSON, optionally paired with HTTP response headers."""
     stage = f"{repo} {method} {endpoint.split('?')[0]}"
+    return request(f"repos/{repo}/{endpoint}", stage, method, data, timeout, headers)
+
+
+def graphql(query, variables):
+    result = request("graphql", "GraphQL query", "POST",
+                     {"query": query, "variables": variables}, 15, False)
+    if not isinstance(result, dict) or result.get("errors") or not result.get("data"):
+        raise Error("incomplete GraphQL response")
+    return result["data"]
+
+
+def request(endpoint, stage, method, data, timeout, headers):
     if timeout <= 0:
         raise Error(f"{stage}: deadline expired")
     args = ["gh", "api", "--hostname", "github.com", "--include",
-            "--method", method, f"repos/{repo}/{endpoint}"]
+            "--method", method, endpoint]
     body = b""
     if data is not None:
         args.extend(["--input", "-"])

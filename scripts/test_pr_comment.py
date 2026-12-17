@@ -13,9 +13,10 @@ URL = "https://github.com/org/repo/pull/42#issuecomment-123"
 
 
 class CommentTest(unittest.TestCase):
-    def invoke(self, data, responses, filename="-", *options):
+    def invoke(self, data, responses, filename="-", *options, history=None):
         script = Path(__file__).with_name("pr-comment.py")
         with (patch("pr_common.repository", return_value="org/repo"),
+              patch("pr_duplicates.recent", side_effect=[history or {}]) as self.recent,
               patch("pr_common.api", side_effect=responses) as self.api,
               patch("sys.argv", [str(script), *options, "42", filename]),
               patch("sys.stdin", io.TextIOWrapper(io.BytesIO(data))),
@@ -41,7 +42,8 @@ class CommentTest(unittest.TestCase):
                 self.assertEqual(self.invoke(stdin, [PR], source), 0)
                 self.assertEqual(self.out, template.replace("{{author}}", "@alice"))
                 self.assertIn("org/repo #42: preview only", self.err)
-                self.assertIn("--send", self.err)
+                self.assertIn("Use --send [--no-check] to post.", self.err)
+                self.recent.assert_not_called()
                 self.api.assert_called_once_with("org/repo", "pulls/42")
 
                 with patch("builtins.open", side_effect=AssertionError("unexpected prompt")):
@@ -52,6 +54,60 @@ class CommentTest(unittest.TestCase):
                     call("org/repo", "pulls/42"),
                     call("org/repo", "issues/42/comments", method="POST",
                          data={"body": template.replace("{{author}}", "@alice")})])
+
+    def test_duplicate_blocks_all_modes_before_prompt(self):
+        for flags in (("--check",), ("--send",), ("--send", "--yes")):
+            with patch("builtins.open") as tty:
+                status = self.invoke(b"Hi {{author}}", [PR], "-", *flags,
+                                     history={URL: "Hi @alice"})
+            tty.assert_not_called()
+            self.assertEqual(status, 3 if "--check" in flags else 0)
+            if "--send" in flags:
+                self.assertIn("warning: skipping duplicate", self.err)
+            self.assertIn(URL, self.err)
+            self.assertIn("100.00%", self.err)
+            self.assertEqual(self.out, "")
+            self.api.assert_called_once_with("org/repo", "pulls/42")
+
+    def test_no_check(self):
+        for flags in ((), ("--check",)):
+            self.assertEqual(self.invoke(b"hi", [], "-", "--no-check", *flags), 2)
+            self.api.assert_not_called()
+        with patch("builtins.open", mock_open(read_data="no\n")):
+            self.assertEqual(self.invoke(b"hi", [PR], "-", "--send", "--no-check"), 1)
+        self.assertIn("cancelled", self.err)
+        self.recent.assert_not_called()
+        self.api.assert_called_once_with("org/repo", "pulls/42")
+        with patch("builtins.open") as tty:
+            status = self.invoke(b"hi", [PR, {"html_url": URL}], "-", "--send",
+                                 "--no-check", "--yes", history={URL: "hi"})
+        tty.assert_not_called()
+        self.recent.assert_not_called()
+        self.assertEqual(status, 0)
+        self.assertEqual(self.out, URL + "\n")
+        self.assertEqual(self.api.call_args, call("org/repo", "issues/42/comments",
+                                                  method="POST", data={"body": "hi"}))
+
+    def test_check(self):
+        for length, expected in ((13, 3), (12, 0)):
+            status = self.invoke(b"a"*length, [PR], "-", "--check",
+                                 history={URL: "a"*(length-1)+"b"})
+            self.assertEqual(status, expected)
+        text = "Please review the translation. " * 20
+        for other in (text, text + "2.99.0"):
+            status = self.invoke((text + "2.98.0").encode(), [PR], "-", "--check",
+                                 history={URL: other})
+            self.assertEqual(status, 0)
+            self.assertIn("no duplicate in 1", self.out)
+        self.assertEqual(self.invoke(b"hello", [PR], "-", "--check"), 0)
+        self.assertIn("no duplicate in 0", self.out)
+        self.api.assert_called_once_with("org/repo", "pulls/42")
+        self.assertEqual(self.invoke(b"hello", [], "-", "--check", "--send"), 2)
+        self.api.assert_not_called()
+        self.assertEqual(self.invoke(b"hello", [PR], "-", "--send", "--yes",
+                                     history=Error("timeout")), 1)
+        self.assertIn("check duplicates", self.err)
+        self.api.assert_called_once_with("org/repo", "pulls/42")
 
     def test_confirm(self):
         for answer in ("y\n", "YES\n"):

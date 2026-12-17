@@ -1,11 +1,11 @@
 """Preview a UTF-8 comment, replacing {{author}} with the PR creator's @login."""
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
 from pr_common import Error, api, pr_number, repository
+from pr_duplicates import THRESHOLD, comment_url, compare, recent
 
 
 def render(repo, number, filename):
@@ -40,24 +40,46 @@ def confirm(repo, number, body):
         raise Error("cancelled, no comment posted")
 
 
+def duplicate(repo, number, body, report):
+    history = recent(repo, number)
+    best, reason = 0.0, None
+    for url, previous in history.items():
+        score, excluded = compare(body, previous)
+        if not excluded and score >= THRESHOLD:
+            action = "duplicate found" if report else "warning: skipping duplicate comment"
+            print(f"{repo} #{number}: {action} ({score:.2%})\n{url}", file=sys.stderr)
+            return True
+        if score > best:
+            best, reason = score, excluded
+    if report:
+        detail = f" ({reason})" if reason else ""
+        print(f"{repo} #{number}: no duplicate in {len(history)} comment(s), "
+              f"highest similarity {best:.2%}{detail}")
+    return False
+
+
 def post(repo, number, body):
     reply = api(repo, f"issues/{number}/comments", method="POST", data={"body": body})
     url = reply.get("html_url") if isinstance(reply, dict) else None
-    prefix = re.escape(f"https://github.com/{repo}/pull/{number}#issuecomment-")
-    if not isinstance(url, str) or not re.fullmatch(prefix + "[0-9]+", url, re.I | re.A):
-        raise Error("invalid comment URL")
-    return url
+    return comment_url(repo, number, url)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--send", action="store_true",
-                        help="show the comment and ask before posting")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="check your last three comments without posting")
+    mode.add_argument("--send", action="store_true",
+                      help="skip duplicates by default and ask before posting")
+    parser.add_argument("--no-check", action="store_true",
+                        help="skip the duplicate check with --send")
     parser.add_argument("--yes", action="store_true",
-                        help="skip confirmation with --send")
+                        help="skip only the confirmation with --send")
     parser.add_argument("PR", type=pr_number)
     parser.add_argument("FILE", help="comment template or - for stdin")
     args = parser.parse_args()
+    if args.no_check and not args.send:
+        parser.error("--no-check requires --send")
     if args.yes and not args.send:
         parser.error("--yes requires --send")
     repo = "configuration"
@@ -65,10 +87,15 @@ def main():
     try:
         repo = repository()
         body = render(repo, args.PR, args.FILE)
-        if not args.send:
-            print(f"{repo} #{args.PR}: preview only. Add --send to post.",
+        if not (args.check or args.send):
+            print(body, end="" if body.endswith("\n") else "\n", flush=True)
+            print(f"{repo} #{args.PR}: preview only. Use --send [--no-check] to post.",
                   file=sys.stderr)
-            print(body, end="" if body.endswith("\n") else "\n")
+            return 0
+        stage = "check duplicates"
+        if not args.no_check and duplicate(repo, args.PR, body, args.check):
+            return 3 if args.check else 0
+        if args.check:
             return 0
         if not args.yes:
             stage = "confirm comment"
