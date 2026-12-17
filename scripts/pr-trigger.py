@@ -96,7 +96,9 @@ def process(repo, number, args, report, batch):
             report.start("[1/4] Checking PR state")
             snap = revalidate(repo, number, target, snap, args.max_age)
             report.finish()
-            if not args.no_check and report.skip(snap, decide(snap, args.max_age)):
+            if not args.no_check and report.skip(
+                snap, decide(snap, args.max_age), recheck=True
+            ):
                 return 0
         stage = "close and reopen"
         report.start(f"[2/4] Closing PR #{number}")
@@ -150,7 +152,7 @@ def main():
     history.add_argument(
         "--check",
         action="store_true",
-        help="report history using a shared snapshot as of the runs response Date, or skip successful, running or queued matches with --trigger (default for triggers)",
+        help="report history using a shared snapshot as of the runs response Date, or skip successful, failed, running or queued matches with --trigger (default for triggers)",
     )
     history.add_argument(
         "--no-check",

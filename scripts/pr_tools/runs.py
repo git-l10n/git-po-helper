@@ -97,7 +97,7 @@ class Decision:
 
     @property
     def skip(self):
-        return self.result in {"SUCCESS", "RECENT", "IN-PROGRESS", "QUEUED"}
+        return self.result in {"SUCCESS", "RECENT", "FAILED", "IN-PROGRESS", "QUEUED"}
 
 
 def _consistent(snap, run, link):
@@ -128,8 +128,10 @@ def _current_result(status, conclusion):
     if status == "completed":
         if conclusion == "success":
             return "SUCCESS", "build succeeded"
-        if conclusion in ("failure", "timed_out"):
-            return "FAILED", "build failed or timed out"
+        if conclusion == "failure":
+            return "FAILED", "build ran and reported failure"
+        if conclusion == "timed_out":
+            return "TIMED-OUT", "build timed out"
         if conclusion == "cancelled":
             return "CANCELLED", "build was cancelled"
     elif conclusion is None:

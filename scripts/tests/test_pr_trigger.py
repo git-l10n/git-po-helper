@@ -663,7 +663,7 @@ class TriggerTest(unittest.TestCase):
             self.confirm.assert_not_called()
             self.write.assert_not_called()
         for changes in (
-            {"conclusion": "failure"},
+            {"conclusion": "timed_out"},
             {"conclusion": "cancelled"},
             {"created_at": "2026-12-16T11:49:59Z"},
         ):
@@ -677,6 +677,54 @@ class TriggerTest(unittest.TestCase):
             self.assertNotIn("warning", err)
             self.confirm.assert_called_once()
             self.write.assert_not_called()
+
+    def test_failed_workflow_counts_as_triggered(self):
+        failed = dict(SUCCESS, conclusion="failure", pull_requests=[])
+        for flags, expected in [
+            (["--check"], 3),
+            (["--trigger", "--check"], 0),
+            (EXECUTE, 0),
+        ]:
+            status, out, err = self.invoke(
+                [*flags, "1"], [OPEN], baseline(runs=[failed]), tty=True
+            )
+            self.assertEqual(status, expected)
+            self.assertIn("failure", out + err)
+            self.assertIn(failed["html_url"], out + err)
+            self.assertIn("[FAILED] Skip" if expected else "[SKIPPED]", out + err)
+            self.confirm.assert_not_called()
+            self.write.assert_not_called()
+
+        status, _, err = self.invoke(
+            ["--trigger", "1"],
+            [OPEN, OPEN],
+            baseline() + baseline(runs=[failed]),
+            answers=[True],
+            tty=True,
+        )
+        self.assertEqual(status, 0)
+        self.assertIn("[TRIGGER]", err)
+        self.assertIn("[SKIPPED]", err)
+        self.write.assert_not_called()
+
+    def test_retrigger_reason(self):
+        for changes, result in [
+            (dict(conclusion="cancelled"), "CANCELLED"),
+            (dict(conclusion="timed_out"), "TIMED-OUT"),
+            (dict(conclusion="failure", created_at="2026-12-16T11:49:59Z"), "EXPIRED"),
+        ]:
+            status, _, err = self.invoke(
+                ["--trigger", "1"],
+                [OPEN],
+                baseline(runs=[SUCCESS | changes]),
+                answers=[False],
+                tty=True,
+            )
+            self.assertEqual(status, 0)
+            self.assertIn("[RETRIGGER]", err)
+            self.assertIn(result, err)
+            self.assertIn(SUCCESS["html_url"], err)
+            self.confirm.assert_called_once()
 
     def test_unverified_success(self):
         for args in [["--check"], EXECUTE]:
@@ -779,7 +827,7 @@ class TriggerTest(unittest.TestCase):
     def check_rounds(self, flags, rounds, endpoints):
         ready = Barrier(4, timeout=3)
         replies = requests_by_endpoint(
-            baseline(runs=[dict(SUCCESS, conclusion="failure")]) * rounds
+            baseline(runs=[dict(SUCCESS, conclusion="cancelled")]) * rounds
         )
         completed = []
 
@@ -1001,7 +1049,7 @@ class TriggerTest(unittest.TestCase):
         self.assertEqual(self.poll.call_args.args[0].latest, 100)
 
     def test_clean_page_accepts_next_run(self):
-        good = dict(SUCCESS, run_number=1614, conclusion="failure")
+        good = dict(SUCCESS, run_number=1614, conclusion="cancelled")
         code, _, err = self.invoke(
             [*EXECUTE, "1"], [OPEN], baseline(runs=[good]), [("direct", "url")]
         )

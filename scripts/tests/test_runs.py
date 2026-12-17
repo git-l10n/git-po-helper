@@ -280,7 +280,7 @@ class HistoryTest(unittest.TestCase):
                     )
                     decision = self.check_page([row], evaluate=decide)
                     self.assertEqual(decision.result, result)
-                    self.assertEqual(decision.skip, result == "RECENT")
+                    self.assertEqual(decision.skip, result in ("RECENT", "FAILED"))
 
     def test_custom_window(self):
         for links in ([PR], []):
@@ -319,8 +319,8 @@ class HistoryTest(unittest.TestCase):
             ("waiting", None, "QUEUED", True),
             ("requested", None, "QUEUED", True),
             ("pending", None, "QUEUED", True),
-            ("completed", "failure", "FAILED", False),
-            ("completed", "timed_out", "FAILED", False),
+            ("completed", "failure", "FAILED", True),
+            ("completed", "timed_out", "TIMED-OUT", False),
             ("completed", "cancelled", "CANCELLED", False),
             ("completed", "neutral", "UNKNOWN", False),
             ("queued", "failure", "UNKNOWN", False),
@@ -394,7 +394,7 @@ class HistoryTest(unittest.TestCase):
                     decision = self.check_page(rows, evaluate=decide)
                     self.assertEqual(decision.result, result)
                     self.assertEqual(decision.verification, level)
-                    self.assertEqual(decision.skip, result == "RECENT")
+                    self.assertEqual(decision.skip, result in ("RECENT", "FAILED"))
 
     def test_history_boundary(self):
         rows = [run(i, pull_requests=[OTHER]) for i in range(1, 101)]

@@ -102,10 +102,17 @@ after master changes. Use `--no-check` to bypass history entirely.
 | Result | Action |
 | --- | --- |
 | RECENT (SUCCESS without an age limit), IN-PROGRESS or QUEUED within the limit | Skip and print the reason and link |
-| FAILED (including timeout) or CANCELLED | Allow a new trigger |
+| FAILED within the limit | Skip even when the workflow reported a failure |
+| TIMED-OUT or CANCELLED | Allow a new trigger |
 | EXPIRED (older than the limit, even if still running) | Allow a new trigger |
 | OUTDATED (linked SHA differs) or NOT-FOUND | Allow a new trigger |
 | UNKNOWN (ambiguous evidence, invalid time or unknown state) | Warn and allow a new trigger |
+
+A failed workflow counts as a completed check because its purpose is to
+report problems. In a terminal, `[SKIPPED]` shows the matching run and
+its conclusion. `[RETRIGGER]` explains why a previous run allows another
+trigger. `[TRIGGER]` means the queried history had no matching run.
+A skipped failure counts as skipped in the summary, not as a CLI error.
 
 To force execution without history checks use `--trigger --no-check`.
 For the old unattended behavior use

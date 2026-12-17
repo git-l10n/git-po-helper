@@ -117,19 +117,34 @@ class TriggerReport:
             print(f"#{snap.number} master={snap.master} {mode} {url}", flush=True)
         self.triggered += 1
 
-    def skip(self, snap, decision):
+    def skip(self, snap, decision, *, recheck=False):
         warn_unknown(snap, decision)
         if not decision.skip:
+            if self.progress and not recheck and decision.result != "UNKNOWN":
+                if decision.run is None:
+                    print(
+                        "\n[TRIGGER] No matching workflow found in the checked history.",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        "\n[RETRIGGER] Previous workflow does not prevent a new run",
+                        file=sys.stderr,
+                    )
+                    print(history_fields(snap, decision), file=sys.stderr)
             return False
         if self.quiet:
             self.skipped += 1
             return True
         if self.pretty and sys.stderr.isatty():
-            kind = "Recent" if self.max_age else "Matching"
-            print(
-                f"\n{label('SKIPPED', sys.stderr)} {kind} workflow already exists",
-                file=sys.stderr,
+            title = (
+                "Recent workflow already exists"
+                if self.max_age
+                else "Matching workflow already exists"
             )
+            if decision.result == "FAILED":
+                title = "Workflow already ran and reported failure"
+            print(f"\n{label('SKIPPED', sys.stderr)} {title}", file=sys.stderr)
             print(history_fields(snap, decision), file=sys.stderr)
             print("Use --trigger --no-check to force a new build.", file=sys.stderr)
         else:
