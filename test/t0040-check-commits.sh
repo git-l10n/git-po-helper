@@ -960,6 +960,13 @@ gpgsig fixture
 		if test "$1" = verify-commit
 		then
 			test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
+			if test "$SIGNATURE" = NO_PUBKEY
+			then
+				echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
+				echo "[GNUPG:] NO_PUBKEY ABCDEF0123456789" >&2
+				echo "[GNUPG:] FAILURE gpg-exit 33554433" >&2
+				exit 1
+			fi
 			echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
 			test "$SIGNATURE" = VALIDSIG
 			exit $?
@@ -973,11 +980,21 @@ gpgsig fixture
 		range="HEAD^..$signed_oid" &&
 		for level in "" -q -qq -v
 		do
-			for record in BADSIG NO_PUBKEY ERRSIG
+			test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits \
+				$level $POT_NO "$range" >out 2>err &&
+			test_must_be_empty out &&
+			if test "$level" = -qq
+			then
+				test_grep ! "GPG signature" err &&
+				test_grep ! "public key unavailable" err
+			else
+				test 1 = "$(grep -c "^⚠️ GPG signature$" err)" &&
+				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" err)"
+			fi || return 1
+			for record in BADSIG ERRSIG
 			do
 				case $record in
 				BADSIG) code=1 reason="invalid GPG signature" ;;
-				NO_PUBKEY) code=2 reason="public key unavailable: exit status 1" ;;
 				ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" ;;
 				esac &&
 				test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \

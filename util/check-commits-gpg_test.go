@@ -12,17 +12,20 @@ import (
 
 func TestSignatureStatusOrder(t *testing.T) {
 	err := exec.Command("sh", "-c", "exit 1").Run()
-	for _, tc := range []struct{ a, b, cause string }{
-		{"ERRSIG 0123", "NO_PUBKEY 0123", "public key unavailable"},
-		{"BADSIG 0123", "FAILURE verify 1", "verification failed"},
-		{"VALIDSIG 0123", "BADSIG 0123", "inconsistent verification status"},
-		{"NO_PUBKEY 0123", "FAILURE verify 1", "verification failed"},
-		{"NO_PUBKEY 0123", "ERRSIG", "verification failed"},
+	for _, tc := range []struct {
+		a, b, cause string
+		want        CheckResult
+	}{
+		{"ERRSIG 0123", "NO_PUBKEY 0123", "public key unavailable", CheckPassed},
+		{"BADSIG 0123", "FAILURE verify 1", "verification failed", CheckError},
+		{"VALIDSIG 0123", "BADSIG 0123", "inconsistent verification status", CheckError},
+		{"NO_PUBKEY 0123", "FAILURE verify 1", "verification failed", CheckError},
+		{"NO_PUBKEY 0123", "ERRSIG", "verification failed", CheckError},
 	} {
 		first, second := "[GNUPG:] "+tc.a, "[GNUPG:] "+tc.b
 		result, reason := signatureResult(first+"\n"+second, err)
 		reversed, other := signatureResult(second+"\n"+first, err)
-		if result != CheckError || reversed != result || reason != other || !strings.Contains(reason, tc.cause) {
+		if result != tc.want || reversed != result || reason != other || !strings.Contains(reason, tc.cause) {
 			t.Errorf("%+v: got %v %q and %v %q", tc, result, reason, reversed, other)
 		}
 	}
@@ -71,7 +74,8 @@ exit "$CODE"
 		want         CheckResult
 	}{
 		{bad, "1", CheckFailed},
-		{"[GNUPG:] NO_PUBKEY 0123", "1", CheckError},
+		{"[GNUPG:] NO_PUBKEY 0123", "1", CheckPassed},
+		{"[GNUPG:] NO_PUBKEY 0123", "128", CheckError},
 		{"[GNUPG:] ERRSIG 0123", "1", CheckError},
 		{bad + "\n[GNUPG:] FAILURE verify 1", "1", CheckError},
 		{bad + "\n" + valid, "1", CheckError},

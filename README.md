@@ -197,6 +197,11 @@ and checks only the first `MAX_COMMITS` entries in Git revision
 order. The summary counts omitted commits as skipped. Raise
 `MAX_COMMITS` to include more commits in an automated check.
 
+If the signer's public key is unavailable, `check-commits` warns that
+the signature could not be verified and continues without changing the
+exit status. An invalid signature still fails the check. Use `--no-gpg`
+to skip signature verification entirely.
+
 `check-po`, `check-commits` and `update` accept `--pot-file` with
 `auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
 `false`) or `use_if_exist`. An empty value selects `auto`. Actions are

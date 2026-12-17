@@ -408,11 +408,15 @@ func (v *commitLog) checkGpg() CheckResult {
 	cmd.Stderr = &status
 	err := cmd.Run()
 	result, reason := signatureResult(status.String(), err)
-	if result != CheckPassed {
+	if reason != "" {
+		level := log.ErrorLevel
+		if result == CheckPassed {
+			level = log.WarnLevel
+		}
 		if result == CheckError && err != nil {
 			reason += ": " + err.Error()
 		}
-		ReportDiagnostic("GPG signature", log.ErrorLevel, "",
+		ReportDiagnostic("GPG signature", level, "",
 			fmt.Sprintf("commit %s: %s", v.CommitID(), reason))
 	}
 	return result
@@ -422,7 +426,7 @@ func (v *commitLog) checkGpg() CheckResult {
 // establishes a content violation. Other backends may emit no GPG status.
 func signatureResult(status string, err error) (CheckResult, string) {
 	var gpg, good, valid, bad bool
-	var missingKey, sigError, failed, malformed bool
+	var missingKey, sigError, failed, malformed, gpgExit bool
 	for _, line := range strings.Split(status, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 0 || fields[0] != "[GNUPG:]" {
@@ -450,7 +454,14 @@ func signatureResult(status string, err error) (CheckResult, string) {
 				good = true
 				valid = valid || fields[1] == "VALIDSIG"
 			}
-		case "FAILURE", "ERROR", "NODATA",
+		case "FAILURE":
+			// GnuPG can append a summary after ERRSIG and NO_PUBKEY.
+			if len(fields) == 4 && fields[2] == "gpg-exit" {
+				gpgExit = true
+			} else {
+				failed = true
+			}
+		case "ERROR", "NODATA",
 			"EXPSIG", "EXPKEYSIG", "REVKEYSIG":
 			failed = true
 		}
@@ -460,12 +471,12 @@ func signatureResult(status string, err error) (CheckResult, string) {
 	const unknown = "signature verification failed, cannot determine signature validity"
 	exit, exited := err.(*exec.ExitError)
 	switch {
-	case err != nil && (!exited || !exit.Exited()), failed, malformed:
+	case err != nil && (!exited || !exit.Exited()), failed, malformed, gpgExit && !missingKey:
 		return CheckError, unknown
 	case good && bad, (good || bad) && (missingKey || sigError), err == nil && (bad || missingKey || sigError):
 		return CheckError, "inconsistent verification status, cannot determine signature validity"
-	case missingKey:
-		return CheckError, "cannot verify signature, public key unavailable"
+	case missingKey && exited && exit.ExitCode() == 1:
+		return CheckPassed, "cannot verify signature, public key unavailable"
 	case err == nil && (!gpg || valid):
 		return CheckPassed, ""
 	case bad && exited && exit.ExitCode() == 1:
