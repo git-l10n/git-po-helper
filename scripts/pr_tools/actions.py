@@ -3,6 +3,7 @@
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -12,7 +13,9 @@ from .common import Error, api
 
 WORKFLOW = "actions/workflows/l10n.yml"
 EVENT = "pull_request_target"
-RUNS = WORKFLOW + f"/runs?event={EVENT}&per_page=100"
+RUNS_PATH = WORKFLOW + f"/runs?event={EVENT}&per_page="
+RUNS = RUNS_PATH + "100"
+LATEST = RUNS_PATH + "1"
 INVALID = (TypeError, ValueError, KeyError, AttributeError, OverflowError)
 
 
@@ -29,15 +32,21 @@ def run_url(repo, run):
     return url
 
 
-def tips(repo, number, pr, timeout):
-    master = api(repo, "git/ref/heads/master", timeout=timeout)["object"]["sha"]
+def pr_tips(pr):
+    """Validate the two advertised tips without reading any other endpoint."""
+    try:
+        return _pr_tips(pr)
+    except INVALID:
+        raise Error("invalid PR branch or commit data") from None
+
+
+def _pr_tips(pr):
+    master = pr["base"]["sha"]
     head = pr["head"]
     source = (head["repo"]["full_name"], head["ref"], head["sha"])
     if (
-        pr["number"] != number
-        or pr["state"] != "open"
+        pr["state"] != "open"
         or pr["base"]["ref"] != "master"
-        or pr["base"]["sha"] != master
         or not all(isinstance(v, str) and v for v in source)
         or not re.fullmatch("[0-9a-f]{40}", master)
         or not re.fullmatch("[0-9a-f]{40}", head["sha"])
@@ -46,12 +55,48 @@ def tips(repo, number, pr, timeout):
     return master, source
 
 
+def master_ref(repo, timeout=15):
+    return api(repo, "git/ref/heads/master", timeout=timeout)
+
+
+def tips(number, pr, ref):
+    master, source = _pr_tips(pr)
+    if pr["number"] != number or ref["object"]["sha"] != master:
+        raise ValueError
+    return master, source
+
+
 def snapshot(repo, number, pr):
+    workflow = api(repo, WORKFLOW)
+    if not isinstance(workflow, dict) or workflow.get("state") != "active":
+        raise Error(f"{repo} #{number}: inactive workflow")
+    page = api(repo, RUNS, headers=True)
+    return _snapshot(repo, number, pr, workflow, page, master_ref(repo), 100)
+
+
+def trigger_baseline(repo, number, read_pr):
+    """Read only the latest run for freshness, never for history decisions."""
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pr = pool.submit(read_pr, repo, number)
+        workflow = pool.submit(api, repo, WORKFLOW)
+        latest = pool.submit(api, repo, LATEST, headers=True)
+        master = pool.submit(master_ref, repo)
+        return _snapshot(
+            repo,
+            number,
+            pr.result(),
+            workflow.result(),
+            latest.result(),
+            master.result(),
+            1,
+        )
+
+
+def _snapshot(repo, number, pr, workflow, response, ref, limit):
     try:
-        workflow = api(repo, WORKFLOW)
         if workflow["state"] != "active":
             raise Error(f"{repo} #{number}: inactive workflow")
-        page, headers = api(repo, RUNS, headers=True)
+        page, headers = response
         since = parsedate_to_datetime(headers["Date"])
         runs = page["workflow_runs"]
         total = page["total_count"]
@@ -60,7 +105,7 @@ def snapshot(repo, number, pr):
             or type(total) is not int
             or total < 0
             or not isinstance(runs, list)
-            or len(runs) > 100
+            or len(runs) > limit
         ):
             raise ValueError
         # Repeated rows cannot fill a missing slot on the first page.
@@ -69,8 +114,16 @@ def snapshot(repo, number, pr):
         latest = max((positive(run["run_number"]) for run in runs), default=0)
         unique = {json.dumps(run, sort_keys=True): run for run in runs}
         runs = list(unique.values())
-        if len(runs) != min(100, total):
+        if len(runs) != min(limit, total):
             raise ValueError
+        if limit == 1 and runs:
+            latest_run = runs[0]
+            if (
+                positive(latest_run["workflow_id"]) != workflow["id"]
+                or latest_run["event"] != EVENT
+                or latest_run["repository"]["full_name"].lower() != repo.lower()
+            ):
+                raise ValueError
         return Snapshot(
             repo,
             number,
@@ -78,7 +131,7 @@ def snapshot(repo, number, pr):
             since,
             ids,
             latest,
-            *tips(repo, number, pr, 15),
+            *tips(number, pr, ref),
             runs,
             total,
         )
@@ -101,7 +154,10 @@ class Snapshot:
 
     def verify(self, pr, timeout):
         try:
-            if tips(self.repo, self.number, pr, timeout) == (self.master, self.source):
+            if tips(self.number, pr, master_ref(self.repo, timeout)) == (
+                self.master,
+                self.source,
+            ):
                 return
         except INVALID:
             pass

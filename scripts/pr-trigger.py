@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from pr_tools.actions import poll, snapshot
+from pr_tools.actions import poll, pr_tips, snapshot, trigger_baseline
 from pr_tools.common import Error, api, pr_number, repository
 from pr_tools.confirm import confirm
 from pr_tools.report import TriggerReport, check_status, preview, report_check
@@ -42,24 +42,41 @@ def confirm_target(repo, number, body):
         raise Error("cannot confirm on terminal") from None
 
 
-def scope(snap):
-    # Both snapshots already require base.sha to match master.
-    return snap.repo, snap.number, snap.workflow, snap.source, snap.master
+def prepare(repo, number, args, report):
+    if args.trigger:
+        report.begin(repo, number, args)
+    if args.no_check and args.yes:
+        return None, trigger_baseline(repo, number, read_pr)
+    if not args.yes:
+        report.start(f"Reading PR #{number}")
+    pr = read_pr(repo, number)
+    if args.no_check or not (args.trigger or args.check):
+        return pr, None
+    return pr, snapshot(repo, number, pr)
+
+
+def revalidate(repo, number, target, previous):
+    if previous is None:
+        current = trigger_baseline(repo, number, read_pr)
+    else:
+        current = snapshot(repo, number, read_pr(repo, number))
+        if current.workflow != previous.workflow:
+            raise Error("confirmed workflow changed")
+    if (current.master, current.source) != target:
+        raise Error("confirmed target changed")
+    return current
 
 
 def process(repo, number, args, report):
     stage = "preflight"
     try:
-        if args.trigger:
-            report.begin(repo, number, args)
-        pr = read_pr(repo, number)
-        snap = snapshot(repo, number, pr)
+        pr, snap = prepare(repo, number, args, report)
         report.finish()
         if not args.trigger:
             if args.check:
                 return report_check(snap, decide(snap))
             print(
-                preview(pr, snap, report.pretty),
+                preview(pr, repo, number, pr_tips(pr), report.pretty),
                 end="\n\n",
                 flush=True,
             )
@@ -67,14 +84,14 @@ def process(repo, number, args, report):
         if not args.no_check and report.skip(snap, decide(snap)):
             return 0
         if not args.yes:
+            target = pr_tips(pr)
             stage = "confirmation"
-            confirm_target(repo, number, preview(pr, snap, report.pretty))
+            confirm_target(
+                repo, number, preview(pr, repo, number, target, report.pretty)
+            )
             stage = "revalidation"
             report.start("[1/4] Checking PR state")
-            refreshed = snapshot(repo, number, read_pr(repo, number))
-            if scope(refreshed) != scope(snap):
-                raise Error("confirmed target changed")
-            snap = refreshed
+            snap = revalidate(repo, number, target, snap)
             report.finish()
             if not args.no_check and report.skip(snap, decide(snap)):
                 return 0
@@ -108,7 +125,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         allow_abbrev=False,
-        epilog="Preview and --check require read access to Pull requests, Actions, and Contents. "
+        epilog="Preview requires Pull requests read access. Checks also read Actions and Contents. "
         "Triggering also requires PR write access and leaves events in PR history. "
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "

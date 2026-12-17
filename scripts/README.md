@@ -72,7 +72,8 @@ operation. **Update unattended jobs** to use
 requires `--trigger` and skips only the prompt. Spell out each option.
 
 Use `python3 scripts/pr-trigger.py --check 42 43` for a read-only history
-report on stdout. Preview skips this decision. History uses only the
+report on stdout. Preview reads only the PR, including its advertised
+base and head commits. It does not check workflow availability. History uses only the
 first 100 `pull_request_target` runs for the workflow. A missing match
 means NOT-FOUND in a complete window or UNKNOWN in a truncated one.
 
@@ -108,12 +109,19 @@ cancellation exit 1, invalid arguments 2 and interrupts 130. When using
 Run `python3 scripts/pr-trigger.py --trigger 42 43` to review each PR on
 `/dev/tty`. Only `y` or `yes` accepts (case insensitive). A refusal, EOF
 or unavailable terminal stops the batch. After confirmation the script
-rechecks eligibility, workflow identity and both tips. A change to the
-confirmed target stops the batch before writing to that PR. Only then,
-if the target is stable and history checks are enabled, the script
-checks again for builds that appeared during confirmation.
+rechecks eligibility and both tips. A change to the confirmed target
+stops the batch before writing to that PR. With history checks enabled,
+it also compares workflow IDs and checks for new builds again.
 
-Preview and history checks require read access to Pull requests, Actions, and Contents.
+With `--trigger --no-check`, only the PR is fetched before the prompt.
+After confirmation (or immediately with `--yes`), four parallel reads
+refresh the PR, check that l10n.yml is active, fetch the master ref and
+request just the latest run (`per_page=1`). Its ID, number and the
+response date establish the cutoff for new runs. Verification after
+reopening still reads the full time window.
+
+Preview requires Pull requests read access. History checks and triggers
+also require Actions and Contents read access.
 Execution also needs PR write permission to close and reopen each open,
 unmerged PR once in input order. This triggers a new `pull_request_target`
 event. Use an identity allowed to trigger Actions. Duplicate numbers are

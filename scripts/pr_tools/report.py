@@ -26,11 +26,10 @@ def display(text):
     return "".join(c if c.isprintable() else " " for c in text)
 
 
-def preview(pr, snap, pretty=False):
+def preview(pr, repo, number, tips, pretty=False):
     user = pr.get("user")
     author = user.get("login") if isinstance(user, dict) else None
-    repo, number, master = snap.repo, snap.number, snap.master
-    fork, branch, head = snap.source
+    master, (fork, branch, head) = tips
     if pretty:
         return fields(
             {

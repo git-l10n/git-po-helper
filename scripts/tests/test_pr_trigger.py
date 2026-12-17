@@ -3,6 +3,7 @@ import os
 import runpy
 import unittest
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import call, patch
 
 from pr_tools import actions, restore
@@ -53,6 +54,20 @@ def baseline(workflow=WORKFLOW, master=MASTER, runs=()):
         ),
         {"object": {"sha": master}},
     ]
+
+
+def forced_requests(responses):
+    # Concurrent requests can arrive in any order.
+    endpoints = [actions.WORKFLOW, actions.LATEST, "git/ref/heads/master"]
+    replies = dict(zip(endpoints, responses, strict=True))
+
+    def get(repo, endpoint, **kwargs):
+        value = replies[endpoint]
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    return get
 
 
 class Terminal(io.StringIO):
@@ -131,7 +146,9 @@ class TriggerTest(unittest.TestCase):
                 status, out, err = self.invoke(
                     ["--trigger", *flags, "1"],
                     [OPEN] * count,
-                    baseline() * count,
+                    forced_requests(baseline())
+                    if "--no-check" in flags
+                    else baseline() * count,
                     [("indirect", SUCCESS["html_url"])],
                     reopen,
                     [True],
@@ -180,7 +197,7 @@ class TriggerTest(unittest.TestCase):
                 ["--check", "1"], [OPEN], baseline(runs=[SUCCESS]), tty=True
             )
             self.assertEqual(status, 3)
-            self.assertEqual(err, "")
+            self.assertIn("Reading PR #1", err)
             self.assertIn("[RECENT] Skip", out)
             self.assertIn("l10n.yml #42", out)
             _, _, err = self.invoke(
@@ -234,7 +251,7 @@ class TriggerTest(unittest.TestCase):
             ),
         )
         self.assertEqual(self.read.call_count, 2)
-        self.assertEqual(self.requests.call_count, 6)
+        self.requests.assert_not_called()
         self.confirm.assert_not_called()
         self.write.assert_not_called()
 
@@ -393,18 +410,87 @@ class TriggerTest(unittest.TestCase):
             status, out, err = self.invoke(
                 ["--trigger", "--no-check", *flags, "1"],
                 [OPEN],
-                baseline(runs=[SUCCESS]),
+                forced_requests(baseline(runs=[SUCCESS])),
                 [("direct", "url")],
                 answers=[False],
             )
             self.assertEqual(status, code)
             self.assertNotIn("UNKNOWN", err)
-            self.assertEqual(self.requests.call_count, 3)
+            self.assertEqual(self.requests.call_count, 3 if flags else 0)
             if flags:
                 self.confirm.assert_not_called()
                 self.write.assert_called_once_with(REPO, 1)
                 self.poll.assert_called_once()
             else:
+                self.confirm.assert_called_once()
+                self.write.assert_not_called()
+
+    def test_forced_parallel_reads(self):
+        ready = Barrier(4, timeout=3)
+        get = forced_requests(baseline())
+
+        def fetch_pr(*args):
+            ready.wait()
+            return OPEN
+
+        def fetch_snapshot(*args, **kwargs):
+            ready.wait()
+            return get(*args, **kwargs)
+
+        status, _, err = self.invoke(
+            [*EXECUTE, "--no-check", "1"], fetch_pr, fetch_snapshot, [("direct", "url")]
+        )
+        self.assertEqual((status, err), (0, ""))
+        self.read.assert_called_once_with(REPO, "pulls/1")
+        self.assertEqual(self.requests.call_count, 3)
+        self.assertEqual(self.poll.call_args.args[0].latest, 0)
+
+    def test_forced_confirmation(self):
+        replies = baseline(runs=[SUCCESS])
+        replies[1][0]["total_count"] = 200
+        status, _, err = self.invoke(
+            ["--trigger", "--no-check", "1"],
+            [OPEN, OPEN],
+            forced_requests(replies),
+            [("direct", "url")],
+            answers=[True],
+        )
+        self.assertEqual((status, err), (0, ""))
+        self.assertEqual(self.read.call_args_list, [call(REPO, "pulls/1")] * 2)
+        self.assertCountEqual(
+            [c.args[1] for c in self.requests.call_args_list],
+            [
+                actions.WORKFLOW,
+                "actions/workflows/l10n.yml/runs?event=pull_request_target&per_page=1",
+                "git/ref/heads/master",
+            ],
+        )
+        snap = self.poll.call_args.args[0]
+        self.assertEqual((snap.ids, snap.latest), ({123}, 42))
+        self.assertIsNone(snap.match([SUCCESS]))
+
+    def test_forced_revalidate(self):
+        other = "c" * 40
+        for pr, replies in [
+            (OPEN | {"state": "closed"}, baseline()),
+            (OPEN | {"head": SOURCE | {"sha": other}}, baseline()),
+            (OPEN | {"base": BASE | {"sha": other}}, baseline(master=other)),
+            (OPEN, baseline(master=other)),
+            (OPEN, baseline(workflow={"state": "disabled"})),
+            (OPEN, baseline(runs=[SUCCESS | {"workflow_id": 8}])),
+            (OPEN, baseline(runs=[SUCCESS, SUCCESS])),
+            (OPEN, [WORKFLOW, Error("timeout"), {"object": {"sha": MASTER}}]),
+        ]:
+            with self.subTest(pr=pr, replies=replies):
+                code, _, err = self.invoke(
+                    ["--trigger", "--no-check", "1"],
+                    [OPEN, pr],
+                    forced_requests(replies),
+                    answers=[True],
+                )
+                self.assertEqual(code, 1)
+                self.assertIn("revalidation", err)
+                self.assertNotIn("unexpected failure", err)
                 self.confirm.assert_called_once()
                 self.write.assert_not_called()
 
@@ -445,22 +531,19 @@ class TriggerTest(unittest.TestCase):
                     ],
                     total_count=1,
                 )
-            for flags in [[], ["--no-check"]]:
-                with self.subTest(pr=pr, requests=requests, flags=flags):
-                    status, out, err = self.invoke(
-                        ["--trigger", *flags, "1", "2"],
-                        [OPEN, pr],
-                        baseline() + requests,
-                        answers=[True],
-                    )
-                    self.assertEqual((status, out), (1, ""))
-                    self.assertIn("org/repo #1 revalidation", err)
-                    self.assertNotIn("unexpected failure", err)
-                    self.confirm.assert_called_once()
-                    self.write.assert_not_called()
-                    self.assertEqual(
-                        self.read.call_args_list, [call(REPO, "pulls/1")] * 2
-                    )
+            with self.subTest(pr=pr, requests=requests):
+                status, out, err = self.invoke(
+                    ["--trigger", "1", "2"],
+                    [OPEN, pr],
+                    baseline() + requests,
+                    answers=[True],
+                )
+                self.assertEqual((status, out), (1, ""))
+                self.assertIn("org/repo #1 revalidation", err)
+                self.assertNotIn("unexpected failure", err)
+                self.confirm.assert_called_once()
+                self.write.assert_not_called()
+                self.assertEqual(self.read.call_args_list, [call(REPO, "pulls/1")] * 2)
 
     def test_new_run_during_confirmation_is_in_verification_baseline(self):
         refreshed = baseline(runs=[SUCCESS | {"pull_requests": [OPEN | {"number": 2}]}])
