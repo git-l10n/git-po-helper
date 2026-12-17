@@ -260,7 +260,7 @@ class TriggerTest(unittest.TestCase):
             ["--trigger", "--ch", "1"],
             ["--no-check", "1"],
             ["--max-age", "0", "1"],
-            ["--trigger", "--no-check", "--max-age", "10", "1"],
+            ["--trigger", "--no-check", "--max-age", "bad", "1"],
             ["--check", "1", "--max-age"],
             *[
                 ["--trigger", "--max-age", value, "1"]
@@ -967,6 +967,22 @@ class TriggerTest(unittest.TestCase):
             html_url=url,
         )
         self.assertEqual(snap.match([fresh]), ("direct", url))
+
+    def test_force_ignores_max_age(self):
+        for flags, age in [([], "10"), (["--yes"], "0"), (["--yes"], "30s")]:
+            with self.subTest(flags=flags, age=age):
+                status, _, err = self.invoke(
+                    ["--trigger", "--max-age", age, "--no-check", *flags, "1"],
+                    [OPEN, OPEN],
+                    baseline(runs=[SUCCESS]),
+                    [("direct", "url")],
+                    answers=[True],
+                )
+                self.assertEqual((status, err), (0, ""))
+                self.assertEqual(self.confirm.call_count, 0 if flags else 1)
+                self.assertEqual(self.requests.call_count, 3)
+                self.requests.assert_any_call(REPO, actions.LATEST, headers=True)
+                self.write.assert_called_once_with(REPO, 1)
 
     def test_forced_parallel_reads(self):
         ready = Barrier(4, timeout=3)

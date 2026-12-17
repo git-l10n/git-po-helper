@@ -87,8 +87,9 @@ A change to master inside the window can go undetected.
 `--yes`. Compare the latest matching run's `created_at` against GitHub's
 response Date. A rerun or status update does not restart the window.
 
-Use `--max-age DURATION` with `--check` or a checked trigger, including
-`--trigger --yes`. Preview and `--no-check` reject this option.
+Use `--max-age DURATION` with `--check` or `--trigger`. With `--no-check`,
+the command validates the duration but ignores it. Preview still rejects
+`--max-age`.
 The default is 10 minutes (`10`, `10m` or `600s`). Use whole numbers with
 at most one lowercase suffix, e.g. `30s`, `2h` or `1d` (86400 seconds).
 A run exactly at the limit qualifies.

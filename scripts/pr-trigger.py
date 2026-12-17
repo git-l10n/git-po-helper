@@ -157,7 +157,7 @@ def main():
         "--max-age",
         type=duration,
         metavar="DURATION",
-        help="history window for --check or --trigger without --no-check. "
+        help="history window for --check or --trigger. Ignored with --no-check. "
         "Default 10 minutes (10, 10m or 600s). Examples: 30s, 2h, 1d. "
         "0 or 0s disables the age limit and may skip builds based on old runs",
     )
@@ -174,8 +174,8 @@ def main():
     args = parser.parse_args()
     if args.max_age is None:
         args.max_age = DEFAULT_MAX_AGE
-    elif args.no_check or not (args.check or args.trigger):
-        parser.error("--max-age requires --check or --trigger without --no-check")
+    elif not (args.check or args.trigger):
+        parser.error("--max-age requires --check or --trigger")
     if args.quiet and not args.trigger:
         parser.error("--quiet requires --trigger")
     if args.no_check and not args.trigger:
