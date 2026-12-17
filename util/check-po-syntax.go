@@ -123,13 +123,26 @@ func hasInvalidEntries(po *GettextPO) bool {
 }
 
 func hasNewlineConflict(entry *GettextEntry) bool {
-	if entry.MsgIDPlural != "" || entry.MsgStrSingle() == "" {
+	// msgfmt skips the whole entry when the first translation is empty.
+	if entry.MsgStrSingle() == "" {
 		return false
 	}
 	// A literal backslash followed by n is not a line break.
-	source, target := poUnescape(entry.MsgID), poUnescape(entry.MsgStrSingle())
-	return strings.HasPrefix(source, "\n") != strings.HasPrefix(target, "\n") ||
-		strings.HasSuffix(source, "\n") != strings.HasSuffix(target, "\n")
+	source := poUnescape(entry.MsgID)
+	conflicts := func(value string) bool {
+		target := poUnescape(value)
+		return strings.HasPrefix(source, "\n") != strings.HasPrefix(target, "\n") ||
+			strings.HasSuffix(source, "\n") != strings.HasSuffix(target, "\n")
+	}
+	if entry.MsgIDPlural != "" && conflicts(entry.MsgIDPlural) {
+		return true
+	}
+	for _, translation := range entry.MsgStr {
+		if conflicts(translation) {
+			return true
+		}
+	}
+	return false
 }
 
 func pluralCount(header string) int {

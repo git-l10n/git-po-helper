@@ -1,6 +1,7 @@
 package util
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,6 +53,11 @@ msgstr ""
 	const singular = "msgid \"item\"\nmsgstr \"Item\"\n"
 	const greeting = "#, c-format\nmsgid \"Hi %s\"\n"
 	const plural = "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"one\"\n"
+	// Keep the PO escapes as written, including literal backslashes.
+	pluralEntry := func(id, pluralID, first, second string) string {
+		return fmt.Sprintf("msgid \"%s\"\nmsgid_plural \"%s\"\nmsgstr[0] \"%s\"\nmsgstr[1] \"%s\"\n",
+			id, pluralID, first, second)
+	}
 	if hasPoViolation([]byte(header + singular + "#~ msgid \"item\"\n#~ msgstr \"old\"\n")) {
 		t.Fatal("obsolete entries should not count toward active duplicates")
 	}
@@ -74,6 +80,14 @@ msgstr ""
 		{"plural omission", "#, c-format\nmsgid \"%d item\"\nmsgid_plural \"%d items\"\nmsgstr[0] \"One\"\nmsgstr[1] \"%d\"\n", CheckPassed},
 		{"initial newline", "msgid \"Hi\"\nmsgstr \"\\nHallo\"\n", CheckFailed},
 		{"final newline", "msgid \"Hi\\n\"\nmsgstr \"Hallo\"\n", CheckFailed},
+		{"plural initial newline", pluralEntry("one", "many", "\\none", "many"), CheckFailed},
+		{"plural final newline", pluralEntry("one\\n", "many\\n", "one\\n", "many"), CheckFailed},
+		{"plural source newline", pluralEntry("one", "many\\n", "one", "many"), CheckFailed},
+		{"plural empty later form", pluralEntry("one\\n", "many\\n", "one\\n", ""), CheckFailed},
+		{"plural matching newlines", pluralEntry("\\none\\n", "\\nmany\\n", "\\none\\n", "\\nmany\\n"), CheckPassed},
+		{"plural literal backslash", pluralEntry("one", "many", "one", "many\\\\n"), CheckPassed},
+		{"plural untranslated", pluralEntry("one\\n", "many\\n", "", ""), CheckPassed},
+		{"plural fuzzy", "#, fuzzy\n" + pluralEntry("one", "many", "one", "many\\n"), CheckPassed},
 		{"literal backslash", "msgid \"Hi\\n\"\nmsgstr \"Hallo\\\\n\"\n", CheckFailed},
 		{"literal n", "msgid \"Hi\"\nmsgstr \"Hallo\\\\n\"\n", CheckPassed},
 		{"numeric newline", "msgid \"Hi\\012\"\nmsgstr \"Hallo\\n\"\n", CheckPassed},

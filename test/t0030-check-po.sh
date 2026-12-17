@@ -16,6 +16,23 @@ test_expect_success "setup" '
 	)
 '
 
+test_expect_success "missing final newline in a plural translation exits 1" '
+	cat >workdir/en.po <<-\EOF &&
+	msgid ""
+	msgstr ""
+	"Project-Id-Version: Git\n"
+	"Content-Type: text/plain; charset=UTF-8\n"
+	"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+	msgid "one\n"
+	msgid_plural "many\n"
+	msgstr[0] "one\n"
+	msgstr[1] "many"
+	EOF
+	test_expect_code 1 git -C workdir $HELPER check-po --no-check-filter --pot-file=no en.po >out 2>&1 &&
+	test_grep "Syntax check with msgfmt" out
+'
+
 test_expect_success "bad syntax of zh_CN.po" '
 	cat >workdir/po/zh_CN.po <<-\EOF &&
 	msgid ""
