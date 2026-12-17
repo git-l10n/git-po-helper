@@ -16,6 +16,23 @@ test_expect_success "setup" '
 	)
 '
 
+test_expect_success "missing final newline in a plural translation exits 1" '
+	cat >workdir/en.po <<-\EOF &&
+	msgid ""
+	msgstr ""
+	"Project-Id-Version: Git\n"
+	"Content-Type: text/plain; charset=UTF-8\n"
+	"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+	msgid "one\n"
+	msgid_plural "many\n"
+	msgstr[0] "one\n"
+	msgstr[1] "many"
+	EOF
+	test_expect_code 1 git -C workdir $HELPER check-po --no-check-filter --pot-file=no en.po >out 2>&1 &&
+	test_grep "Syntax check with msgfmt" out
+'
+
 test_expect_success "bad syntax of zh_CN.po" '
 	cat >workdir/po/zh_CN.po <<-\EOF &&
 	msgid ""
@@ -44,10 +61,17 @@ test_expect_success "bad syntax of zh_CN.po" '
 	msgstr "po-helper 测试：不是一个真正的本地化字符串: xyz""
 	EOF
 
-	test_must_fail git -C workdir $HELPER check-po $POT_FILE --report-file-locations=none po/zh_CN.po >out 2>&1 &&
+	test_expect_code 1 git -C workdir $HELPER check-po $POT_FILE --report-file-locations=none po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	cp "$TEST_DIRECTORY/t0030-bad-syntax.expect" expect &&
-	test_cmp expect actual
+	test_cmp "$TEST_DIRECTORY/t0030-bad-syntax.expect" actual
+'
+
+test_expect_success "after fixing syntax, report missing and obsolete translations" '
+	sed "\$s/\"\"$/\"/" workdir/po/zh_CN.po >fixed &&
+	mv fixed workdir/po/zh_CN.po &&
+	test_expect_code 1 git -C workdir $HELPER check-po $POT_FILE --report-file-locations=none po/zh_CN.po >out 2>&1 &&
+	make_user_friendly_and_stable_output <out >actual &&
+	test_cmp "$TEST_DIRECTORY/t0030-incomplete.expect" actual
 '
 
 test_expect_success "update zh_CN successfully" '

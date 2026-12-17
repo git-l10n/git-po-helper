@@ -1,0 +1,137 @@
+package util
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestMsgfmtProcessErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "valid.po")
+	if err := os.WriteFile(path, []byte("msgid \"ok\"\nmsgstr \"ok\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, script, diagnostic string
+	}{
+		{"start", "", "missing-msgfmt"},
+		{"signal", "kill -TERM $$", "fail to check po"},
+		{"unknown", "exit 1", "fail to check po"},
+		{"pipe", "printf '%0200000d' 1 >&2", "fail to read msgfmt diagnostics"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("sh", "-c", tc.script)
+			if tc.script == "" {
+				cmd = exec.Command(filepath.Join(t.TempDir(), "missing-msgfmt"))
+			}
+			msgs, result := runMsgfmt(cmd, path)
+			if result != CheckError || len(msgs) != 1 || !strings.Contains(msgs[0], tc.diagnostic) {
+				t.Fatalf("result %v, diagnostics %q", result, msgs)
+			}
+			if cmd.Process != nil && cmd.ProcessState == nil {
+				t.Fatal("msgfmt was not reaped")
+			}
+			msgs, result = runMsgfmt(exec.Command("sh", "-c", "echo statistics >&2"), path)
+			if result != CheckPassed || len(msgs) != 1 || msgs[0] != "statistics" {
+				t.Fatalf("retry result %v, diagnostics %q", result, msgs)
+			}
+		})
+	}
+}
+
+func TestMsgfmtDeclarationEvidence(t *testing.T) {
+	const header = `msgid ""
+msgstr ""
+"Project-Id-Version: Example 1\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+`
+	const singular = "msgid \"item\"\nmsgstr \"Item\"\n"
+	const greeting = "#, c-format\nmsgid \"Hi %s\"\n"
+	const plural = "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"one\"\n"
+	// Keep the PO escapes as written, including literal backslashes.
+	pluralEntry := func(id, pluralID, first, second string) string {
+		return fmt.Sprintf("msgid \"%s\"\nmsgid_plural \"%s\"\nmsgstr[0] \"%s\"\nmsgstr[1] \"%s\"\n",
+			id, pluralID, first, second)
+	}
+	if hasPoViolation([]byte(header + singular + "#~ msgid \"item\"\n#~ msgstr \"old\"\n")) {
+		t.Fatal("obsolete entries should not count toward active duplicates")
+	}
+	for _, tc := range []struct {
+		name, body string
+		want       CheckResult
+	}{
+		{"missing", "msgid \"item\"\n", CheckFailed},
+		{"quote", "msgid \"item\"\nmsgstr \"Item\n", CheckFailed},
+		{"format", "#, c-format\nmsgid \"value: %s\"\nmsgstr \"value: %d\"\n", CheckFailed},
+		{"missing argument", greeting + "msgstr \"Hallo\"\n", CheckFailed},
+		{"extra argument", greeting + "msgstr \"Hallo %s %d\"\n", CheckFailed},
+		{"position gap", greeting + "msgstr \"Hallo %2$s\"\n", CheckFailed},
+		{"mixed positions", greeting + "msgstr \"Hallo %s %1$s\"\n", CheckFailed},
+		{"mixed width", "#, c-format\nmsgid \"%*d\"\nmsgstr \"%2$*d\"\n", CheckFailed},
+		{"mixed precision", "#, c-format\nmsgid \"%.*d\"\nmsgstr \"%.*1$d\"\n", CheckFailed},
+		{"stars", "#, c-format\nmsgid \"%*.*s\"\nmsgstr \"%3$*1$.*2$s\"\n", CheckPassed},
+		{"untranslated", greeting + "msgstr \"\"\n", CheckPassed},
+		{"unknown directive", greeting + "msgstr \"Hallo %Q\"\n", CheckError},
+		{"plural omission", "#, c-format\nmsgid \"%d item\"\nmsgid_plural \"%d items\"\nmsgstr[0] \"One\"\nmsgstr[1] \"%d\"\n", CheckPassed},
+		{"initial newline", "msgid \"Hi\"\nmsgstr \"\\nHallo\"\n", CheckFailed},
+		{"final newline", "msgid \"Hi\\n\"\nmsgstr \"Hallo\"\n", CheckFailed},
+		{"plural initial newline", pluralEntry("one", "many", "\\none", "many"), CheckFailed},
+		{"plural final newline", pluralEntry("one\\n", "many\\n", "one\\n", "many"), CheckFailed},
+		{"plural source newline", pluralEntry("one", "many\\n", "one", "many"), CheckFailed},
+		{"plural empty later form", pluralEntry("one\\n", "many\\n", "one\\n", ""), CheckFailed},
+		{"plural matching newlines", pluralEntry("\\none\\n", "\\nmany\\n", "\\none\\n", "\\nmany\\n"), CheckPassed},
+		{"plural literal backslash", pluralEntry("one", "many", "one", "many\\\\n"), CheckPassed},
+		{"plural untranslated", pluralEntry("one\\n", "many\\n", "", ""), CheckPassed},
+		{"plural fuzzy", "#, fuzzy\n" + pluralEntry("one", "many", "one", "many\\n"), CheckPassed},
+		{"literal backslash", "msgid \"Hi\\n\"\nmsgstr \"Hallo\\\\n\"\n", CheckFailed},
+		{"literal n", "msgid \"Hi\"\nmsgstr \"Hallo\\\\n\"\n", CheckPassed},
+		{"numeric newline", "msgid \"Hi\\012\"\nmsgstr \"Hallo\\n\"\n", CheckPassed},
+		{"fuzzy newline", "#, fuzzy\nmsgid \"Hi\\n\"\nmsgstr \"Hallo\"\n", CheckPassed},
+		{"obsolete newline", singular + "#~ msgid \"Hi\\n\"\n#~ msgstr \"Hallo\"\n", CheckPassed},
+		{"equivalent lengths", "#, c-format\nmsgid \"%Ld %Lu\"\nmsgstr \"%lld %llu\"\n", CheckPassed},
+		{"repeated", "#, c-format\nmsgid \"%s\"\nmsgstr \"%1$s %1$s\"\n", CheckPassed},
+		{"conflicting repeat", "#, c-format\nmsgid \"%s\"\nmsgstr \"%1$s %1$d\"\n", CheckFailed},
+		{"wrong position", "#, c-format\nmsgid \"%s %d\"\nmsgstr \"%2$s %1$d\"\n", CheckFailed},
+		{"reordered", "#, c-format\nmsgid \"%s %% %d\"\nmsgstr \"%2$i %% %1$s\"\n", CheckPassed},
+		{"precision", "#, c-format\nmsgid \"%.*s %d\"\nmsgstr \"%3$d %2$.*1$s\"\n", CheckPassed},
+		{"literal", "#, c-format\nmsgid \"%%s\"\nmsgstr \"%%d\"\n", CheckPassed},
+		{"unflagged", "msgid \"%s\"\nmsgstr \"%d\"\n", CheckPassed},
+		{"fuzzy", "#, fuzzy, c-format\nmsgid \"%s\"\nmsgstr \"%d\"\n", CheckPassed},
+		{"duplicate", singular + singular, CheckFailed},
+		{"few forms", plural, CheckFailed},
+		{"index gap", plural + "msgstr[2] \"many\"\n", CheckFailed},
+		{"swapped", "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[1] \"many\"\nmsgstr[0] \"one\"\n", CheckFailed},
+		{"adjacent", "msgid \"hello\" \" world\"\nmsgstr \"hi\"\n", CheckPassed},
+		{"trailing quote", "msgid \"hello\"\nmsgstr \"hi\"\"\n", CheckFailed},
+		{"plural", plural + "msgstr[1] \"many\"\n", CheckPassed},
+		{"contexts", singular + "msgctxt \"noun\"\n" + singular, CheckPassed},
+		{"obsolete", singular + "#~ msgid \"previous\"\n#~ msgstr \"old\"\n", CheckPassed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "en.po")
+			data := []byte(header + tc.body)
+			if err := os.WriteFile(file, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if msgs, got := checkPoWithMsgfmt(file); got != tc.want {
+				t.Fatalf("got %v, want %v: %q", got, tc.want, msgs)
+			}
+			if hasPoViolation(data) != (tc.want == CheckFailed) {
+				t.Fatal("unexpected independent classification")
+			}
+			if tc.want == CheckPassed {
+				if _, got := runMsgfmt(exec.Command("sh", "-c", "exit 1"), file); got != CheckError {
+					t.Fatal("nonzero exit for valid input must remain an execution error")
+				}
+			}
+			if _, got := runMsgfmt(exec.Command("sh", "-c", "kill -TERM $$"), file); got != CheckError {
+				t.Fatal("signal must take precedence")
+			}
+		})
+	}
+}

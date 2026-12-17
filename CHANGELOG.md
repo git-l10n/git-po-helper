@@ -2,6 +2,16 @@
 
 Changes of git-po-helper.
 
+## Unreleased
+
+### Breaking changes
+
+* All commands now exit with `0` on success (including warnings), `1`
+  for confirmed check violations, failed comparison assertions or
+  unmet version constraints, and `2` for usage, input or execution
+  errors. Execution errors take precedence over findings. Update
+  scripts that expect `255`. See the [CI example](README.md#exit-status).
+
 ## 0.11.2 (2026-12-14)
 
 ### Release binaries

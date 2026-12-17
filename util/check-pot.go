@@ -66,6 +66,10 @@ func getConfigsFromOneManpage(filename string, onlyCamelCase bool) ([]string, er
 	)
 
 	f, err := os.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -88,26 +92,29 @@ func getConfigsFromOneManpage(filename string, onlyCamelCase bool) ([]string, er
 		}
 	}
 
-	return configs, err
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read %s: %w", filename, err)
+	}
+	return configs, nil
 }
 
 // CheckGitPotFile reads the POT file, verifies it is a Git project, and runs the CamelCase config variable check.
-// Returns an error for read/parse failure, missing or non-Git Project-Id-Version, or check failure.
-func CheckGitPotFile(potFile string) error {
+// Only confirmed config spelling violations are CheckFailed.
+func CheckGitPotFile(potFile string) (CheckResult, error) {
 	poData, err := os.ReadFile(potFile)
 	if err != nil {
-		return fmt.Errorf("fail to read %q: %w", potFile, err)
+		return CheckError, fmt.Errorf("fail to read %q: %w", potFile, err)
 	}
-	po, err := ParsePoEntries(poData)
+	po, err := parsePotEntries(poData)
 	if err != nil {
-		return fmt.Errorf("fail to parse %q: %w", potFile, err)
+		return CheckError, fmt.Errorf("fail to parse %q: %w", potFile, err)
 	}
 	projectName := po.GetProject()
 	if !strings.EqualFold(projectName, "Git") {
 		if projectName == "" {
-			return fmt.Errorf("do not know how to check .pot for project without Project-Id-Version: %q", potFile)
+			return CheckError, fmt.Errorf("do not know how to check .pot for project without Project-Id-Version: %q", potFile)
 		}
-		return fmt.Errorf("do not know how to check .pot for non-Git project %q: %q", projectName, potFile)
+		return CheckError, fmt.Errorf("do not know how to check .pot for non-Git project %q: %q", projectName, potFile)
 	}
 	return checkMissMatchedConfigVariableInPotFile(po, potFile)
 }
@@ -156,22 +163,22 @@ func collectConfigMismatchErrs(text string, configs []string, entryLine int, fie
 }
 
 // checkMissMatchedConfigVariableInPotFile checks CamelCase config variables using the parsed POT (po).
-func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) error {
+func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) (CheckResult, error) {
 	prompt := "[" + filepath.Base(potFile) + "]"
 	if !filepath.IsAbs(potFile) {
 		absPotFile, err := filepath.Abs(potFile)
 		if err != nil {
-			return fmt.Errorf("fail to get absolute path of %q: %w", potFile, err)
+			return CheckError, fmt.Errorf("fail to get absolute path of %q: %w", potFile, err)
 		}
 		potFile = absPotFile
 	}
 	configsDir := filepath.Join(filepath.Dir(filepath.Dir(potFile)), "Documentation", "config")
 	configs, err := getConfigsFromManpage(configsDir, false)
 	if err != nil {
-		return err
+		return CheckError, err
 	}
 	if len(configs) == 0 {
-		return fmt.Errorf("no Git config variables were scanned for checking POT msgid")
+		return CheckError, fmt.Errorf("no Git config variables were scanned for checking POT msgid")
 	}
 
 	var errs []string
@@ -184,10 +191,10 @@ func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) erro
 
 	if len(errs) > 0 {
 		ReportSection("CamelCase config variables", false, log.InfoLevel, prompt, errs...)
-		return fmt.Errorf("%d entries checked, %d config variables, %d mismatched",
+		return CheckFailed, fmt.Errorf("%d entries checked, %d config variables, %d mismatched",
 			len(po.Entries), len(configs), len(errs))
 	}
 	msg := fmt.Sprintf("checked %d entries against %d config variables", len(po.Entries), len(configs))
 	ReportSection("CamelCase config variables", true, log.InfoLevel, prompt, msg)
-	return nil
+	return CheckPassed, nil
 }

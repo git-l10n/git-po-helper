@@ -1,6 +1,7 @@
 package util
 
 import (
+	"bytes"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -398,32 +399,90 @@ func (v *commitLog) checkBody() bool {
 	return len(errs) == 0
 }
 
-func (v *commitLog) checkGpg() bool {
-	var (
-		errs []string
-	)
-
-	defer func() {
-		if len(errs) > 0 {
-			ReportSection("GPG signature", false, log.InfoLevel, "", errs...)
-		}
-	}()
-
-	if flag.NoGPG() {
-		return true
+func (v *commitLog) checkGpg() CheckResult {
+	if flag.NoGPG() || !v.hasGpgSig() {
+		return CheckPassed
 	}
-	if v.hasGpgSig() {
-		cmd := exec.Command("git",
-			"verify-commit",
-			v.CommitID())
-		if err := cmd.Run(); err != nil {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: cannot verify gpg-sig: %s",
-					v.CommitID(), err))
+	var status bytes.Buffer
+	cmd := exec.Command("git", "verify-commit", "--raw", v.oid)
+	cmd.Stderr = &status
+	err := cmd.Run()
+	result, reason := signatureResult(status.String(), err)
+	if reason != "" {
+		level := log.ErrorLevel
+		if result == CheckPassed {
+			level = log.WarnLevel
+		}
+		if result == CheckError && err != nil {
+			reason += ": " + err.Error()
+		}
+		ReportDiagnostic("GPG signature", level, "",
+			fmt.Sprintf("commit %s: %s", v.CommitID(), reason))
+	}
+	return result
+}
+
+// Only a completed verification with unambiguous BADSIG evidence
+// establishes a content violation. Other backends may emit no GPG status.
+func signatureResult(status string, err error) (CheckResult, string) {
+	var gpg, good, valid, bad bool
+	var missingKey, sigError, failed, malformed, gpgExit bool
+	for _, line := range strings.Split(status, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] != "[GNUPG:]" {
+			continue
+		}
+		gpg = true
+		if len(fields) < 2 {
+			malformed = true
+			continue
+		}
+		switch fields[1] {
+		case "GOODSIG", "VALIDSIG", "BADSIG", "NO_PUBKEY", "ERRSIG":
+			if len(fields) < 3 {
+				malformed = true
+				continue
+			}
+			switch fields[1] {
+			case "BADSIG":
+				bad = true
+			case "NO_PUBKEY":
+				missingKey = true
+			case "ERRSIG":
+				sigError = true
+			default:
+				good = true
+				valid = valid || fields[1] == "VALIDSIG"
+			}
+		case "FAILURE":
+			// GnuPG can append a summary after ERRSIG and NO_PUBKEY.
+			if len(fields) == 4 && fields[2] == "gpg-exit" {
+				gpgExit = true
+			} else {
+				failed = true
+			}
+		case "ERROR", "NODATA",
+			"EXPSIG", "EXPKEYSIG", "REVKEYSIG":
+			failed = true
 		}
 	}
-
-	return len(errs) == 0
+	// ERRSIG may precede or follow NO_PUBKEY. Resolve the full stream
+	// before choosing a cause, with independent execution failures first.
+	const unknown = "signature verification failed, cannot determine signature validity"
+	exit, exited := err.(*exec.ExitError)
+	switch {
+	case err != nil && (!exited || !exit.Exited()), failed, malformed, gpgExit && !missingKey:
+		return CheckError, unknown
+	case good && bad, (good || bad) && (missingKey || sigError), err == nil && (bad || missingKey || sigError):
+		return CheckError, "inconsistent verification status, cannot determine signature validity"
+	case missingKey && exited && exit.ExitCode() == 1:
+		return CheckPassed, "cannot verify signature, public key unavailable"
+	case err == nil && (!gpg || valid):
+		return CheckPassed, ""
+	case bad && exited && exit.ExitCode() == 1:
+		return CheckFailed, "invalid GPG signature"
+	}
+	return CheckError, unknown
 }
 
 func sameEncoding(enc1, enc2 string) bool {
@@ -499,7 +558,7 @@ func (v *commitLog) checkEncoding() bool {
 	return len(errs) == 0
 }
 
-func checkCommitLog(commit string) bool {
+func checkCommitLog(commit string) CheckResult {
 	var (
 		ok        = true
 		commitLog = newCommitLog(commit)
@@ -508,27 +567,26 @@ func checkCommitLog(commit string) bool {
 		"cat-file",
 		"commit",
 		commit)
-	stdout, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	data, err := cmd.Output()
 	if err != nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		return false
+		return CheckError
 	}
-	if !commitLog.Parse(stdout) {
+	if !commitLog.Parse(bytes.NewReader(data)) {
 		ok = false
 	}
-	if err = cmd.Wait(); err != nil {
+	if commitLog.Meta["author"] == nil || commitLog.Meta["committer"] == nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		ok = false
+		return CheckError
 	}
 
 	ok = commitLog.checkAuthorCommitter() && ok
 	ok = commitLog.checkSubject() && ok
 	ok = commitLog.checkBody() && ok
 	ok = commitLog.checkEncoding() && ok
-	ok = commitLog.checkGpg() && ok
-
-	return ok
+	result := commitLog.checkGpg()
+	if !ok {
+		return result.Merge(CheckFailed)
+	}
+	return result
 }

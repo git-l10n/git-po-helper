@@ -31,4 +31,172 @@ test_expect_success "ko.po: has untranslated strings" '
 	test_cmp expect actual
 '
 
+test_expect_success "same project in two directories uses independent templates" '
+	for dir in A B
+	do
+		mkdir "$dir" &&
+		cat >"$dir/en.po" <<-EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\\n"
+		"Content-Type: text/plain; charset=UTF-8\\n"
+
+		msgid "$dir"
+		msgstr "$dir"
+		EOF
+		cp "$dir/en.po" "$dir/git.pot" || return 1
+	done &&
+	check="git $HELPER check-po --no-check-filter --pot-file=use_if_exist" &&
+	$check A/en.po B/en.po &&
+	$check B/en.po A/en.po &&
+	mv B/git.pot saved.pot &&
+	$check A/en.po B/en.po >out 2>&1 &&
+	test_grep "WARNING.*B/en.po" out &&
+	test_grep ! "WARNING.*A/en.po" out &&
+	echo invalid >B/git.pot &&
+	test_expect_code 2 $check A/en.po B/en.po &&
+	test_expect_code 2 $check B/en.po A/en.po &&
+	mv saved.pot B/git.pot &&
+	$check A/en.po B/en.po &&
+	cp A/en.po B/en.po &&
+	git $HELPER check-po --no-check-filter --pot-file=A/git.pot A/en.po B/en.po
+'
+
+test_expect_success "required template failures skip both comparisons" '
+	check="git $HELPER check-po --no-check-filter" &&
+	for mode in "" -q -qq -v
+	do
+		test_expect_code 2 $check $mode --pot-file=missing.pot A/en.po >out 2>err &&
+		test_must_be_empty out &&
+		test_grep "Translation comparison" err &&
+		test_grep "ERROR.*A/en.po.*missing.pot does not exist" err &&
+		test_grep ! "Incomplete translations found" err &&
+		case "$mode" in
+		-q*) test_grep ! "Skipping translation" err ;;
+		*) test "$(grep -c "Skipping translation" err)" = 1 ;;
+		esac || return 1
+	done &&
+	echo invalid >required.pot &&
+	test_expect_code 2 $check --pot-file=required.pot A/en.po >out 2>err &&
+	test_grep "failed to parse POT" err &&
+	test_grep "Skipping translation completeness and entry order checks" err &&
+	test_grep ! "Incomplete translations found" err &&
+	for mode in "" -q -qq -v
+	do
+		test_expect_code 2 $check $mode --pot-file=build A/en.po >out 2>err &&
+		test "$(grep -c "fail to build pot file" err)" = 1 &&
+		test_grep "ERROR.*fail to build pot file" err &&
+		test_grep ! "Incomplete translations found" err &&
+		case "$mode" in
+		-q*) test_grep ! "Try --pot-file=download" err &&
+			test_grep ! "Skipping translation" err ;;
+		*) test_grep "INFO.*Try --pot-file=download" err &&
+			test_grep "Skipping translation" err ;;
+		esac || return 1
+	done &&
+	cp B/git.pot required.pot &&
+	test_expect_code 1 $check --pot-file=required.pot A/en.po >out 2>err &&
+	test_grep "Incomplete translations found" err &&
+	test_grep ! "Skipping translation" err &&
+	cp A/git.pot required.pot &&
+	$check --pot-file=required.pot A/en.po
+'
+
+test_expect_success "optional template absence only warns when enabled" '
+	mkdir optional &&
+	cp A/en.po optional/en.po &&
+	check="git $HELPER check-po --no-check-filter" &&
+	for mode in "" -q -qq -v
+	do
+		$check $mode --pot-file=use_if_exist optional/en.po >out 2>err &&
+		test_must_be_empty out &&
+		case "$mode" in
+		-qq)
+			test_grep ! "Translation comparison" err &&
+			test_grep ! "No POT file found" err ;;
+		*)
+			test_grep "Translation comparison" err &&
+			test_grep "WARNING.*optional/en.po.*No POT file found for project Git" err ;;
+		esac &&
+		case "$mode" in
+		-q*) test_grep ! "Skipping translation" err ;;
+		*) test "$(grep -c "Skipping translation completeness and entry order checks" err)" = 1 ;;
+		esac || return 1
+	done &&
+	test_expect_code 2 $check --pot-file=optional/git.pot optional/en.po 2>err &&
+	test_grep "does not exist" err &&
+	$check --pot-file=no optional/en.po 2>err &&
+	test_grep ! "Translation comparison" err &&
+	test_grep ! "Skipping translation" err &&
+	cp optional/en.po optional/invalid_locale.po &&
+	test_expect_code 1 $check --pot-file=use_if_exist optional/invalid_locale.po 2>err &&
+	test_grep "No POT file found" err
+'
+
+test_expect_success SYMLINKS "optional template access errors fail until recovery" '
+	check="git $HELPER check-po --no-check-filter --pot-file=use_if_exist" &&
+	ln -s git.pot optional/git.pot &&
+	test_expect_code 2 $check optional/en.po 2>err &&
+	test_grep "ERROR.*stat .*optional/git.pot" err &&
+	test_grep ! "No POT file found" err &&
+	test_grep "Skipping translation" err &&
+	rm optional/git.pot &&
+	mkdir optional/git.pot &&
+	test_expect_code 2 $check optional/en.po 2>err &&
+	test_grep "not a regular file" err &&
+	rmdir optional/git.pot &&
+	echo invalid >optional/git.pot &&
+	test_expect_code 2 $check optional/en.po 2>err &&
+	test_grep "failed to parse POT" err &&
+	cp optional/en.po optional/git.pot &&
+	$check optional/en.po 2>err &&
+	test_grep ! "Skipping translation" err
+'
+
+test_expect_success "malformed PO keeps explicit template errors and checks later files" '
+	check="git $HELPER check-po --no-check-filter" &&
+	mkdir dir.pot &&
+	>empty.pot &&
+	echo invalid >broken.pot &&
+	sed "s/^msgstr \"A\"/msgstr \"A/" A/en.po >de.po &&
+	for pot in missing.pot dir.pot empty.pot broken.pot
+	do
+		test_expect_code 2 $check --pot-file="$pot" de.po 2>err &&
+		test_grep "Syntax check with msgfmt" err &&
+		test_grep "ERROR.*de.po.*$pot" err &&
+		test 1 = "$(grep -c Skipping err)" &&
+		test_grep ! "Incomplete translations found" err || return 1
+	done &&
+	test_expect_code 1 $check --pot-file=no de.po &&
+	test_expect_code 1 $check --pot-file=A/git.pot de.po A/en.po 2>err &&
+	test_grep "INFO.*en.po.*translated message" err &&
+	cp A/en.po de.po &&
+	$check --pot-file=A/git.pot de.po
+'
+
+test_expect_success "adjacent PO literals preserve keys and escape boundaries" '
+	sed -e "s/^msgid \"A\"/msgid \"Hi there\"/" A/en.po >de.po &&
+	sed -e "s/Hi there/Hi\\\" \\\" there/" de.po >fr.po &&
+	test_grep "Hi.*\" \" there" fr.po &&
+	for po in de.po fr.po
+	do
+		cp "$po" keys.pot &&
+		git $HELPER check-po --no-check-filter --pot-file=keys.pot de.po fr.po || return 1
+	done &&
+	printf "%s\n" "msgid \"\\1\" \"2\"" "msgstr \"ok\"" >split.po &&
+	printf "%s\n" "msgid \"\\0012\"" "msgstr \"ok\"" >joined.po &&
+	printf "%s\n" "msgid \"\\12\"" "msgstr \"ok\"" >different.po &&
+	git $HELPER msg-cat -o cat.po split.po &&
+	git $HELPER msg-select -o selected.po cat.po &&
+	git $HELPER compare --assert-no-changes joined.po selected.po &&
+	git $HELPER compare --assert-changes different.po selected.po &&
+	cat >literal.po <<-\EOF &&
+	msgid "x" "\\" "n" "z"
+	msgstr "ok"
+	EOF
+	git $HELPER msg-cat -o cat.po literal.po &&
+	git $HELPER msg-select -o selected.po cat.po &&
+	git $HELPER compare --assert-no-changes literal.po selected.po
+'
+
 test_done

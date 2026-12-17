@@ -10,6 +10,32 @@ import (
 	"testing"
 )
 
+func TestPoLiteralBoundaries(t *testing.T) {
+	const data = `# "a" "b"
+msgctxt "co" "nt" "\x1" "2"
+msgid "\1" "2"
+msgid_plural "\001"
+"2" "\12"
+msgstr[0] "\\" "n"
+msgstr[1] "\"" "Q"
+`
+	for _, strict := range []bool{false, true} {
+		po, err := parsePoEntries([]byte(data), strict)
+		if err != nil || len(po.Entries) != 1 {
+			t.Fatalf("parse: %v, %v", po, err)
+		}
+		e := po.Entries[0]
+		if *e.MsgCtxt != "cont\x012" || e.MsgID != "\x012" || poUnescape(e.MsgIDPlural) != "\x012\n" ||
+			e.MsgStr[0] != `\\n` || e.MsgStr[1] != `\"Q` || e.Comments[0] != `# "a" "b"` || e.EntryLocation != 3 {
+			t.Fatalf("strict=%v: %+v", strict, e)
+		}
+		_, err = parsePoEntries([]byte(data+`"more" "broken`), strict)
+		if strict && (err == nil || !strings.Contains(err.Error(), "line 8")) || !strict && err != nil {
+			t.Fatalf("strict=%v: %v", strict, err)
+		}
+	}
+}
+
 // poRoundTripExamples are PO file contents for ParsePoEntries round-trip testing.
 // Each example is parsed, written back via BuildPoContent, and the result must match the original byte-for-byte.
 var poRoundTripExamples = []string{

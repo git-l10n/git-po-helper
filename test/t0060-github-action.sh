@@ -45,11 +45,18 @@ test_expect_success "bad syntax of zh_CN.po" '
 	msgstr "po-helper 测试：不是一个真正的本地化字符串: xyz""
 	EOF
 
-	test_must_fail git -C workdir $HELPER \
+	test_expect_code 1 git -C workdir $HELPER \
 		check-po $POT_FILE po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	cp "$TEST_DIRECTORY/t0060-bad-syntax.expect" expect &&
-	test_cmp expect actual
+	test_cmp "$TEST_DIRECTORY/t0060-bad-syntax.expect" actual
+'
+
+test_expect_success "after fixing syntax, report missing and obsolete translations" '
+	sed "\$s/\"\"$/\"/" workdir/po/zh_CN.po >fixed &&
+	mv fixed workdir/po/zh_CN.po &&
+	test_expect_code 1 git -C workdir $HELPER check-po $POT_FILE po/zh_CN.po >out 2>&1 &&
+	make_user_friendly_and_stable_output <out >actual &&
+	test_cmp "$TEST_DIRECTORY/t0060-incomplete.expect" actual
 '
 
 test_expect_success "update zh_CN (with location)" '
@@ -101,7 +108,7 @@ test_expect_success "check core update of zh_CN.po" '
 '
 
 cat >expect <<-\EOF
-❌ Changes outside po/
+❌ Team configuration
  ERROR commit <OID>: bad syntax at po/TEAMS:79 (unknown key "Respository"): Respository:    https://github.com/l10n-tw/git-po
  ERROR commit <OID>: bad syntax at po/TEAMS:80 (need two tabs between k/v): Leader:     Yi-Jyun Pan <pan93412 AT gmail.com>
 ⚠️ Author and committer

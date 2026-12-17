@@ -79,6 +79,7 @@ func (v *commitLog) Parse(r io.Reader) bool {
 			if len(kv) != 2 {
 				log.Errorf("commit %s: cannot parse commit HEADER: %s", v.CommitID(), line)
 				ret = false
+				continue
 			}
 			switch kv[0] {
 			case "author", "committer", "encoding", "tree":

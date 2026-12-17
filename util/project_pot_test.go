@@ -1,10 +1,44 @@
 package util
 
 import (
+	"errors"
+	"os"
+	"syscall"
 	"testing"
 
 	"github.com/git-l10n/git-po-helper/config"
 )
+
+func TestOptionalPotStatFailures(t *testing.T) {
+	for _, cause := range []error{syscall.ENOENT, syscall.EACCES, syscall.EIO} {
+		path, err := existingPotFile("git.pot", true, func(name string) (os.FileInfo, error) {
+			return nil, &os.PathError{Op: "stat", Path: name, Err: cause}
+		})
+		if path != "" || (cause == syscall.ENOENT && err != nil) ||
+			(cause != syscall.ENOENT && !errors.Is(err, cause)) {
+			t.Errorf("stat %v: got %q, %v", cause, path, err)
+		}
+	}
+}
+
+func TestParsePotOption(t *testing.T) {
+	for value, want := range map[string]DefaultPotAction{
+		"": DefaultPotActionAuto, "auto": DefaultPotActionAuto,
+		"no": DefaultPotActionNo, "FALSE": DefaultPotActionNo,
+		"build": DefaultPotActionBuild, "make": DefaultPotActionBuild,
+		"Update": DefaultPotActionBuild, "download": DefaultPotActionDownload,
+		"use_if_exist": DefaultPotActionUseIfExist,
+	} {
+		if action, path, err := ParsePotOption(value); err != nil || path != "" || action != want {
+			t.Errorf("ParsePotOption(%q) = %v, %q, %v", value, action, path, err)
+		}
+	}
+	for _, value := range []string{"My.POT", "po/Template"} {
+		if action, path, err := ParsePotOption(value); err != nil || path != value || action != DefaultPotActionUseIfExist {
+			t.Errorf("ParsePotOption(%q) = %v, %q, %v", value, action, path, err)
+		}
+	}
+}
 
 func TestParseDefaultPotAction(t *testing.T) {
 	tests := []struct {

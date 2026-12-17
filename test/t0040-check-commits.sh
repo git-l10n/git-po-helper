@@ -31,7 +31,7 @@ test_expect_success "new commit with changes outside of po/" '
 	# Without clearing GA env, GitHubActionEvent() is non-empty: commits with non-l10n paths and
 	# no tracked *.po/TEAMS changes take the CI-only early-break path and skip checkCommitLog(),
 	# so output no longer matches a normal local run.
-	test_must_fail env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git -C workdir $HELPER \
+	test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 
@@ -211,32 +211,61 @@ test_expect_success "too many commits to check" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	WARNING: too many commits to check (5 > 1), check args or use option --force
+	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
+	INFO: Increase MAX_COMMITS to check more commits.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
-	INFO: checking commits: 0 passed, 1 failed.
+	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
 
 	test_cmp expect actual
 '
 
-test_expect_success "too many commits to check" '
+test_expect_success "force skips the prompt but keeps the limit" '
 	test_must_fail env MAX_COMMITS=1 git -C workdir $HELPER \
 		check-commits $POT_NO --force >out 2>&1 &&
 	make_user_friendly_and_stable_output <out |
 		sed -e "s/in the future, .* from now/in the future, XX from now/g" >actual &&
 
 	cat >expect <<-\EOF &&
+	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
+	INFO: Increase MAX_COMMITS to check more commits.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
-	INFO: checking commits: 0 passed, 1 failed.
+	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
 
 	test_cmp expect actual
+'
+
+test_expect_success "commit limits and early stops count each skipped commit once" '
+	git init limits &&
+	for n in 1 2 3 4 5
+	do
+		git -C limits commit --allow-empty -s -m "l10n: check $n" || return 1
+	done &&
+	for force in "" --force
+	do
+		for mode in "" -q -qq -v
+		do
+			MAX_COMMITS=1 git -C limits $HELPER check-commits $POT_NO $force $mode HEAD >out 2>err &&
+			test_must_be_empty out &&
+			case "$mode" in
+			-qq) test_grep ! MAX_COMMITS err ;;
+			-q) test_grep "skipping 4" err && test_grep ! "Increase MAX_COMMITS" err ;;
+			*) test_grep "skipping 4" err && test_grep "1 passed, 0 failed, 4 skipped" err ;;
+			esac || return 1
+		done
+	done &&
+	echo x >limits/other &&
+	git -C limits add other &&
+	git -C limits commit -s -m "l10n: outside" &&
+	test_expect_code 1 env MAX_COMMITS=3 GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request git -C limits $HELPER check-commits $POT_NO HEAD~5..HEAD >out 2>&1 &&
+	test_grep "0 passed, 1 failed, 4 skipped" out
 '
 
 test_expect_success "long subject, exceed hard limit" '
@@ -881,7 +910,10 @@ test_expect_success "first TEAMS file requires a valid Leader for every team" '
 		git add po/TEAMS &&
 		git commit -s -m "l10n: add teams"
 	) &&
-	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_expect_code 1 git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_grep "Team configuration" out &&
+	test_grep ! "Changes outside po/" out &&
+	test_grep ! "File access" out &&
 	test_grep "po/TEAMS: new team \"zz (New)\" needs a valid Leader" out &&
 	test_grep "po/TEAMS: new team \"yy (Invalid)\" needs a valid Leader" out &&
 	test_grep "inactive and will not receive notification emails" out
@@ -896,7 +928,7 @@ test_expect_success "new team cannot repeat its Leader email in Members" '
 		printf "Members:\tTranslator <other@example.com>\n\t\tAlias <OWNER AT EXAMPLE.COM>\n" >>po/TEAMS &&
 		git commit -as -m "l10n: add another team"
 	) &&
-	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+	test_expect_code 1 git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
 	test_grep "po/TEAMS: new team \"xx (Duplicate)\" lists the Leader email" out &&
 	test_grep ! "zz (Renamed)" out
 '
@@ -913,6 +945,133 @@ test_expect_success "existing inactive team and new team with distinct members p
 		git commit -as -m "l10n: add a team member"
 	) &&
 	git -C team-workdir $HELPER check-commits $POT_NO initial-teams..HEAD
+'
+
+test_expect_success "signature evidence distinguishes bad signatures from missing keys" '
+	(
+		# GitHub Actions skips signature verification by default.
+		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+		cd team-workdir &&
+		git cat-file commit HEAD >unsigned &&
+		sed "/^committer /a\\
+gpgsig fixture
+" unsigned >signed &&
+		signed_oid=$(git hash-object -t commit -w signed) &&
+		mkdir verify-bin &&
+		write_script verify-bin/git <<-\EOF &&
+		if test "$1" = verify-commit
+		then
+			test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
+			if test "$SIGNATURE" = NO_PUBKEY
+			then
+				echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
+				echo "[GNUPG:] NO_PUBKEY ABCDEF0123456789" >&2
+				echo "[GNUPG:] FAILURE gpg-exit 33554433" >&2
+				exit 1
+			fi
+			echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
+			test "$SIGNATURE" = VALIDSIG
+			exit $?
+		fi
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/verify-bin:$PATH" &&
+		export REAL_GIT signed_oid PATH &&
+		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		range="HEAD^..$signed_oid" &&
+		for level in "" -q -qq -v
+		do
+			test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits \
+				$level $POT_NO "$range" >out 2>err &&
+			test_must_be_empty out &&
+			if test "$level" = -qq
+			then
+				test_grep ! "GPG signature" err &&
+				test_grep ! "public key unavailable" err
+			else
+				test 1 = "$(grep -c "^⚠️ GPG signature$" err)" &&
+				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" err)"
+			fi || return 1
+			for record in BADSIG ERRSIG
+			do
+				case $record in
+				BADSIG) code=1 reason="invalid GPG signature" ;;
+				ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" ;;
+				esac &&
+				test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
+					$level $POT_NO "$range" >out 2>err &&
+				test_must_be_empty out &&
+				test 1 = "$(grep -c "^❌ GPG signature$" err)" &&
+				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" err)" || return 1
+			done
+		done &&
+		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" &&
+		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range"
+	)
+'
+
+test_expect_success "unreadable TEAMS history overrides nested PO errors in either order" '
+	(
+		cd team-workdir &&
+		git switch -c mixed-results &&
+		printf "msgid \"missing translation\"\n" >po/en.po &&
+		git add po/en.po &&
+		git commit -s -m "l10n: add incomplete PO" &&
+		echo >>po/TEAMS &&
+		git commit -as -m "l10n: update teams" &&
+		mkdir history-bin &&
+		write_script history-bin/git <<-\EOF &&
+		if test "$1" = show && test "$2" = "$MISSING:po/TEAMS"
+		then
+			exit 1
+		fi
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/history-bin:$PATH" &&
+		export REAL_GIT PATH &&
+		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		for parent in HEAD^ HEAD~3
+		do
+			test_expect_code 2 env MISSING=$(git rev-parse "$parent") "$helper" check-commits \
+				--no-check-filter $POT_NO HEAD~3..HEAD >out 2>&1 &&
+			test_grep "fail to read po/TEAMS from first parent" out &&
+			test_grep "File access" out &&
+			test_grep ! "Changes outside po/" out &&
+			test 1 = "$(grep -c "Syntax check with msgfmt" out)" || return 1
+		done &&
+		test_expect_code 2 env MISSING=$(git rev-parse HEAD) "$helper" check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
+		test_grep "File access" out &&
+		test_grep "fail to checkout po/TEAMS" out &&
+		test_grep ! "Team configuration" out &&
+		test_grep ! "Changes outside po/" out &&
+		test_expect_code 1 "$helper" check-commits --no-check-filter $POT_NO HEAD~3..HEAD &&
+		test_expect_code 0 "$helper" check-commits $POT_NO HEAD^..HEAD &&
+		test_expect_code 0 "$helper" check-commits $POT_NO HEAD..HEAD &&
+		test_expect_code 2 "$helper" check-commits $POT_NO invalid-revision &&
+
+		echo "Unknown: field" >>po/TEAMS &&
+		echo outside >outside &&
+		git add outside po/TEAMS &&
+		git commit -s -m "l10n: mix team and path errors" &&
+		for mode in "" -q -qq -v
+		do
+			test_expect_code 2 env MISSING=$(git rev-parse HEAD^) "$helper" $mode check-commits \
+				$POT_NO HEAD^..HEAD >stdout 2>err &&
+			test_must_be_empty stdout &&
+			test 1 = "$(grep -c "Changes outside po/" err)" &&
+			test 1 = "$(grep -c "Team configuration" err)" &&
+			test 1 = "$(grep -c "File access" err)" &&
+			test_grep "found changes beyond" err &&
+			test_grep "commit .*: bad syntax at po/TEAMS" err &&
+			test_grep "commit .*: fail to read po/TEAMS from first parent" err &&
+			case "$mode" in
+			-q*) test_grep ! "checking commits:" err ;;
+			*) test_grep "checking commits: 0 passed, 1 failed" err ;;
+			esac || return 1
+		done
+	)
 '
 
 test_expect_success "root commit with TEAMS requires a Leader" '

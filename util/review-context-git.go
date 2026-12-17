@@ -118,6 +118,9 @@ func reviewRevisionSourceDigest(revision, file string) (string, error) {
 }
 
 func reviewGit(args ...string) (string, error) {
+	if err := repository.RequireOpened(); err != nil {
+		return "", err
+	}
 	cmd := exec.Command("git", args...)
 	cmd.Dir = repository.WorkDir()
 	output, err := cmd.Output()

@@ -158,6 +158,11 @@ the Git project.
 $ git-po-helper -h
 Helper for git l10n
 
+Exit status
+  0  Success, including warnings
+  1  Check violation or unmet assertion or version constraint
+  2  Usage, input or execution error (takes precedence over 1)
+
 Usage:
   git-po-helper [flags]
   git-po-helper [command]
@@ -185,7 +190,58 @@ Flags:
 Use "git-po-helper [command] --help" for more information about a command.
 ```
 
-The `--pot-file` option (way to get latest pot file: 'auto', 'download', 'build', 'no' or filename such as po/git.pot) is available for: `check-po`, `check-commits`, and `update` commands.
+`check-commits` prompts before checking more than `MAX_COMMITS`
+commits (default 100). Confirm to check the whole range. With
+`--force` or non-interactive input or output, it skips the prompt
+and checks only the first `MAX_COMMITS` entries in Git revision
+order. The summary counts omitted commits as skipped. Raise
+`MAX_COMMITS` to include more commits in an automated check.
+
+If the signer's public key is unavailable, `check-commits` warns that
+the signature could not be verified and continues without changing the
+exit status. An invalid signature still fails the check. Use `--no-gpg`
+to skip signature verification entirely.
+
+`check-po`, `check-commits` and `update` accept `--pot-file` with
+`auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
+`false`) or `use_if_exist`. An empty value selects `auto`. Actions are
+case-insensitive. A value containing `/` or ending in `.pot` (any case)
+selects an explicit path and preserves its spelling. Other values
+cause exit status 2 before the command processes any files or commits.
+
+## Exit status
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The command succeeded. Warnings and ignored findings do not fail a check. |
+| `1` | `check-po`, `check-commits` or `team --check` found a violation, a `compare` assertion failed, or a `version` constraint was unmet. |
+| `2` | Invalid arguments, inaccessible input, missing dependencies or other execution errors prevented completion. This takes precedence over `1` across all checked files and commits. |
+
+For example, a mismatched Git filter follows `--report-file-locations`.
+A missing stage-0 entry returns `2` even with `warn` or `none`. Use
+`--no-check-filter` to skip that check. An ordinary `compare` succeeds
+even when entries differ. A failed `update` returns `2`, including when
+final validation fails after the merged file has replaced the original.
+
+**Breaking change.** Earlier releases could return `1` for missing
+dependencies and `255` for many failures. Upgrade the binary before
+using this policy. There is no legacy mode.
+
+A publishing job that allows translation findings can capture the
+status of `check-po` directly, even with shell error handling enabled.
+The following example stops on execution errors and unknown statuses.
+
+```sh
+set -e
+rc=0
+git-po-helper check-po po/zh_CN.po || rc=$?
+case "$rc" in
+    0) ;;
+    1) echo "Warning: publishing with translation findings" >&2 ;;
+    *) exit "$rc" ;;
+esac
+# Publish here.
+```
 
 ## Commands
 

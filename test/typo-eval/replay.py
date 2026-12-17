@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -71,28 +72,116 @@ def classify(output):
     return sections
 
 
-def checked_sections(run, runner, catalog):
+def pattern_evidence(bodies):
+    # Only diagnostics before the excerpts count. Every physical line of
+    # a multiline translation has the same ERROR prefix as the diagnostic.
+    state = "start"
+    separator = False
+    for body in bodies:
+        # Blank lines also occur inside translated text. A new diagnostic
+        # after a separator starts the next excerpt pair.
+        diagnostic = re.fullmatch(r'mismatched patterns: .+|initial letter case mismatch|'
+                                  r'[^:]+: expected ".*", found ".*"', body)
+        if state == "translation" and separator and diagnostic:
+            state = "start"
+        if state in ("start", "finding"):
+            if diagnostic:
+                state = "finding"
+            elif state == "finding" and body.startswith(">> msgid:"):
+                state = "source"
+            elif state != "finding" or not body.startswith("field overlap needs review: "):
+                return False
+        elif state == "source" and body.startswith(">> msgstr:"):
+            state = "translation"
+        elif state == "translation" and body.startswith(">> msgid:"):
+            return False
+        separator = not body
+    return state == "translation" and separator
+
+
+def legacy_section(title, bodies):
+    if title == "msgid/msgstr pattern check":
+        return pattern_evidence(bodies)
+    if title == "Obsolete #~ entries":
+        return len(bodies) == 1 and re.fullmatch(
+            r"you have [1-9]\d* obsolete entries, please remove them", bodies[0])
+    if title == "Incomplete translations found":
+        evidence = (r"[1-9]\d* (?:new string\(s\) in POT file, but not in your PO file|"
+                    r"obsolete string\(s\) in your PO file, which must be removed)")
+    elif title == "Entry order mismatch":
+        evidence = r"[1-9]\d* entr\(ies\) out of order compared to the POT file"
+    else:
+        return False
+    # The historical checker also reported read and parse failures under
+    # the completeness banner. Reject any unrecognized body, even after
+    # a confirmed finding in this or another section.
+    found = False
+    for body in bodies:
+        if re.fullmatch(evidence, body):
+            found = True
+        elif not re.fullmatch(
+                r'> (?:POT file:.*|PO file:.*|\.\.\.)|'
+                r'[1-9]\d* (?:fuzzy|untranslated) string\(s\) in your PO file|'
+                r'Please run "git-po-helper update PO-FILE" to update your po file,|'
+                r'and translate the new strings in it\.|'
+                r'Please run "make po-update PO_FILE=po/XX.po" in the Git|'
+                r'project to reorder entries to match the POT file\.|', body):
+            return False
+    return found
+
+
+def legacy_evidence(lines, name, failed):
+    # These runners use LC_ALL=C and one catalog per invocation.
+    if len(lines) < 2 or lines[0] != "ℹ️ Syntax check with msgfmt":
+        return False
+    if not re.fullmatch(rf"\s*INFO\s+\[{name}\]\s+\d+ translated messages?"
+                        r"(?:, \d+ (?:fuzzy translations?|untranslated messages?))*\.", lines[1]):
+        return False
+    if not failed:
+        return len(lines) == 2
+    title, bodies = None, []
+    for line in lines[2:-1]:
+        if line.startswith("❌ "):
+            if title is not None and not legacy_section(title, bodies):
+                return False
+            title, bodies = line[2:], []
+        else:
+            match = re.fullmatch(rf"\s*ERROR\s+\[{name}\]\s*(.*)", line)
+            if title is None or not match:
+                return False
+            bodies.append(match[1].strip())
+    return legacy_section(title, bodies)
+
+
+def checked_sections(run, runner, catalog, *, legacy=False):
     output = run.stdout.decode("utf-8", "replace")
     lines = output.splitlines()
     # Frozen catalogs pass msgfmt and produce their own statistics line.
-    # A failed check-po returns os.Exit(-1) and its final command error.
+    # A completed check with findings returns 1 and its final command error.
+    name = re.escape(Path(catalog).name)
+    stats = re.compile(rf"\s*INFO\s+\[{name}\]\s+\d+ translated messages?\b")
     checked_catalog = ("ℹ️ Syntax check with msgfmt" in lines and
-                       any(line.lstrip().startswith("INFO") and
-                           f"[{Path(catalog).name}]" in line for line in lines))
+                       any(stats.match(line) for line in lines))
     failed = bool(lines and lines[-1] == "ERROR: check-po command failed")
-    if not checked_catalog or run.returncode != (255 if failed else 0):
+    failure_code = 255 if legacy else 1
+    if (not checked_catalog or run.returncode != (failure_code if failed else 0)
+            or (legacy and not legacy_evidence(lines, name, failed))):
         raise ValueError(f"{runner} did not complete check-po on {catalog} "
                          f"(exit {run.returncode}): {output[-500:]}")
     return classify(output)
 
 
-def replay(snapshot, output, baseline, candidate, revision, family_programs, cases=()):
-    manifest = verify(snapshot)
-    if output.exists():
-        raise ValueError(f"output already exists: {output}")
+def replay(snapshot, output, baseline, candidate, revision, family_programs, cases=(),
+           legacy_runners=()):
     runs = [("baseline", baseline), ("candidate", candidate)] + family_programs
     if len(dict(runs)) != len(runs):
         raise ValueError("duplicate runner name")
+    unknown = set(legacy_runners).difference(dict(runs))
+    if unknown:
+        raise ValueError("unknown legacy runner: " + ", ".join(sorted(unknown)))
+    manifest = verify(snapshot)
+    if output.exists():
+        raise ValueError(f"output already exists: {output}")
     pot = snapshot / "reference/po/git.pot"
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         home = Path(tmp)
@@ -123,22 +212,27 @@ def replay(snapshot, output, baseline, candidate, revision, family_programs, cas
                 log = result / label / (name + ".log")
                 log.parent.mkdir(parents=True, exist_ok=True)
                 log.write_bytes(run.stdout)
+                legacy = label in legacy_runners
                 catalog["runs"][label] = {"exit_code": run.returncode, "seconds": elapsed,
-                                          "sections": checked_sections(run, label, name)}
+                                          "legacy_exit_code": legacy,
+                                          "sections": checked_sections(run, label, name, legacy=legacy)}
         if cases:
-            report["labeled"] = evaluate(cases, snapshot, result, runs, env, checked_sections)
+            report["labeled"] = evaluate(cases, snapshot, result, runs, env, checked_sections,
+                                         legacy_runners)
         (result / "report.json").write_text(json.dumps(report, ensure_ascii=False,
                                                        sort_keys=True, indent=2), encoding="utf-8")
         os.rename(result, output)
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--candidate-revision", required=True)
+    parser.add_argument("--legacy-exit-code", metavar="RUNNER", action="append", default=[],
+                        help="verify historical exit 255 for baseline, candidate or a named family (repeatable)")
     parser.add_argument("--cases", type=Path, help="JSON array of annotated target fields")
     parser.add_argument("--family", nargs=2, action="append", default=[], metavar=("NAME", "BINARY"),
                         help="also run an offline check-po build with this candidate family enabled")
@@ -149,6 +243,11 @@ if __name__ == "__main__":
         replay(args.snapshot.resolve(), args.output.resolve(), args.baseline.resolve(),
                args.candidate.resolve(), args.candidate_revision,
                [(name, Path(program).resolve()) for name, program in args.family],
-               json.loads(args.cases.read_text(encoding="utf-8")) if args.cases else [])
+               json.loads(args.cases.read_text(encoding="utf-8")) if args.cases else [],
+               args.legacy_exit_code)
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"replay: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

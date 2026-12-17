@@ -16,7 +16,7 @@ test_expect_success "setup" '
 '
 
 test_expect_success "check syntax of po/TEAMS" '
-	test_must_fail git -C workdir $HELPER team --check >out 2>&1 &&
+	test_expect_code 1 git -C workdir $HELPER team --check >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-EOF &&

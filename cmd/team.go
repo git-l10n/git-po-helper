@@ -51,10 +51,7 @@ func (v *teamCommand) Command() *cobra.Command {
 }
 
 func (v teamCommand) Execute(args []string) error {
-	if !util.ShowTeams(args...) {
-		return NewStandardError("team command failed")
-	}
-	return nil
+	return checkResultError(util.ShowTeams(args...), NewStandardError("team command failed"))
 }
 
 var teamCmd = teamCommand{}

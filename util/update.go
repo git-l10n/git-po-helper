@@ -119,7 +119,10 @@ func CmdUpdate(fileName string) bool {
 		return false
 	}
 
-	msgs, ok := checkPoWithMsgfmt(poFile)
-	ReportSection("Syntax check with msgfmt", ok, log.InfoLevel, fmt.Sprintf("[%s.po]", locale), msgs...)
-	return ok
+	// The merged file is already installed. Even a confirmed content
+	// violation means the update failed to produce a usable catalog.
+	msgs, syntax := checkPoWithMsgfmt(poFile)
+	updated := syntax == CheckPassed
+	ReportSection("Syntax check with msgfmt", updated, log.InfoLevel, fmt.Sprintf("[%s.po]", locale), msgs...)
+	return updated
 }

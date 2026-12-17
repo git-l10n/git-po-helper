@@ -1,11 +1,13 @@
 package util
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/git-l10n/git-po-helper/flag"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -13,24 +15,93 @@ var (
 	PotFileURL = "https://github.com/git-l10n/pot-changes/raw/pot/master/po/git.pot"
 )
 
+func reportComparisonFailure(commit, poFile string, messages ...string) CheckResult {
+	reportSkippedComparison(commit, poFile, log.ErrorLevel, messages...)
+	return CheckError
+}
+
+func reportSkippedComparison(commit, poFile string, level log.Level, messages ...string) {
+	if commit != "" && commit != "HEAD" {
+		poFile += "@" + AbbrevCommit(commit)
+	}
+	prompt := "[" + poFile + "]"
+	ReportDiagnostic("Translation comparison", level, prompt, messages...)
+	ReportDiagnostic("", log.InfoLevel, prompt, "Skipping translation completeness and entry order checks.")
+}
+
 // CheckWithPotFile checks a single po file for incomplete translations and
 // entry order consistency against the POT template.
 // When commit is "HEAD" or empty, uses the file from disk; otherwise checkouts
 // the file from the given commit. projectName is from Project-Id-Version meta.
-func CheckWithPotFile(commit, projectName, poFile string) bool {
+func CheckWithPotFile(commit, projectName, poFile string) CheckResult {
+	return templateLoader(loadTemplate).checkWithPotFile(commit, projectName, poFile)
+}
+
+// A nil template without an error means an optional template is absent.
+type templateLoader func(*ProjectPotConfig, string, string) (*GettextJSON, error)
+
+type templateKey struct {
+	action                           DefaultPotAction
+	project, dir, command, pathOrURL string
+	explicit                         bool
+}
+
+// Each PO supplies a fresh config. Resolve the key before acquisition
+// writes the actual path (possibly a short-lived download) into it.
+func (c *ProjectPotConfig) templateKey() (templateKey, error) {
+	key := templateKey{action: c.GetEffectiveAction()}
+	switch key.action {
+	case DefaultPotActionBuild:
+		key.project, key.dir, key.pathOrURL = c.ProjectName, c.buildDir, c.potFilename
+		key.command = strings.Join(c.BuildCmd, "\x00")
+	case DefaultPotActionDownload:
+		key.pathOrURL = c.DownloadURL
+	case DefaultPotActionUseIfExist:
+		key.pathOrURL = c.potFilename
+		if path := c.GetActualPotFile(); path != "" {
+			abs, err := filepath.Abs(path)
+			if err != nil {
+				return key, err
+			}
+			key.explicit, key.pathOrURL = true, abs
+		}
+	}
+	return key, nil
+}
+
+// Cache validated catalogs for one sequential batch. Comparison treats
+// them as read-only, so a PO failure does not invalidate its template.
+func (load templateLoader) cached() templateLoader {
+	catalogs := make(map[templateKey]*GettextJSON)
+	return func(cfg *ProjectPotConfig, project, file string) (*GettextJSON, error) {
+		key, err := cfg.templateKey()
+		if err != nil {
+			return nil, err
+		}
+		if pot := catalogs[key]; pot != nil {
+			return pot, nil
+		}
+		pot, err := load(cfg, project, file)
+		if err == nil && pot != nil {
+			catalogs[key] = pot
+		}
+		return pot, err
+	}
+}
+
+func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) CheckResult {
 	cfg := GetProjectPotConfig(projectName, poFile)
-	action := cfg.GetEffectiveAction()
-	if action == DefaultPotActionNo {
-		return true
+	if cfg.GetEffectiveAction() == DefaultPotActionNo {
+		return CheckPassed
 	}
-	poTemplate, err := cfg.AcquirePotFile(projectName, poFile)
+	potJ, err := load(cfg, projectName, poFile)
 	if err != nil {
-		log.Error(err)
-		return false
+		return reportComparisonFailure(commit, poFile, err.Error())
 	}
-	if poTemplate == "" {
-		log.Warnf("no pot file found for project %s and po file %s", projectName, poFile)
-		return true
+	if potJ == nil {
+		reportSkippedComparison(commit, poFile, log.WarnLevel,
+			fmt.Sprintf("No POT file found for project %s.", projectName))
+		return CheckPassed
 	}
 
 	prompt := ""
@@ -44,12 +115,11 @@ func CheckWithPotFile(commit, projectName, poFile string) bool {
 		}
 		defer tmpFile.Cleanup()
 		path, err := tmpFile.GetFile()
-		if err != nil || path == "" {
-			ReportSection("Incomplete translations found", false, log.WarnLevel,
-				fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit)),
-				fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %s",
-					AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err))
-			return false
+		if err != nil {
+			return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to check out PO file: %v", err))
+		}
+		if path == "" {
+			return reportComparisonFailure(commit, poFile, "failed to check out PO file: empty path")
 		}
 		fileToCheck = path
 		prompt = fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit))
@@ -57,10 +127,13 @@ func CheckWithPotFile(commit, projectName, poFile string) bool {
 		prompt = fmt.Sprintf("[%s]", filepath.Base(poFile))
 	}
 
-	potJ, poJ, loadMsgs, loadOK := loadPotAndPoJSON(poTemplate, fileToCheck)
-	if !loadOK {
-		ReportSection("Incomplete translations found", false, log.WarnLevel, prompt, loadMsgs...)
-		return false
+	poData, err := os.ReadFile(fileToCheck)
+	if err != nil {
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to read PO file: %v", err))
+	}
+	poJ, err := LoadFileToGettextJSON(poData, fileToCheck)
+	if err != nil {
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to parse PO file: %v", err))
 	}
 
 	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, projectName, poFile)
@@ -68,44 +141,52 @@ func CheckWithPotFile(commit, projectName, poFile string) bool {
 
 	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ)
 	ReportSection("Entry order mismatch", orderOK, log.WarnLevel, prompt, orderMsgs...)
-	return unfinishedOK && orderOK
+	if !unfinishedOK || !orderOK {
+		return CheckFailed
+	}
+	return CheckPassed
 }
 
-func CheckUnfinishedPoFiles(commit string, poFiles []string) bool {
-	ok := true
-	projectName := ""
-	if len(poFiles) > 0 {
-		projectName = getProjectNameFromPoFile(poFiles[0], commit)
+// CheckUnfinishedPoFiles resolves the template independently for each project.
+func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
+	switch strings.ToLower(flag.GetPotFileRaw()) {
+	case "no", "false":
+		return CheckPassed
 	}
+	result := CheckPassed
+	load := templateLoader(loadTemplate).cached()
 	for _, poFile := range poFiles {
-		if !CheckWithPotFile(commit, projectName, poFile) {
-			ok = false
+		projectName, err := getProjectNameFromPoFile(poFile, commit)
+		if err != nil {
+			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err))
+			continue
 		}
+		result = result.Merge(load.checkWithPotFile(commit, projectName, poFile))
 	}
-	return ok
+	return result
 }
 
 // getProjectNameFromPoFile reads Project-Id-Version from a PO file.
-func getProjectNameFromPoFile(poFile, commit string) string {
+func getProjectNameFromPoFile(poFile, commit string) (string, error) {
 	fileToRead := poFile
 	if commit != "" && commit != "HEAD" {
 		tmpFile := FileRevision{Revision: commit, File: poFile}
 		defer tmpFile.Cleanup()
 		path, err := tmpFile.GetFile()
-		if err != nil || path == "" {
-			return ""
+		if err != nil {
+			return "", err
 		}
 		fileToRead = path
 	}
 	data, err := os.ReadFile(fileToRead)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	po, err := ParsePoEntries(data)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return po.GetProject()
+	return po.GetProject(), nil
 }
 
 const maxMsgidSampleLen = 30
@@ -121,26 +202,44 @@ func truncateMsgid(msgid string, maxLen int) string {
 	return s[:maxLen] + "..."
 }
 
-// loadPotAndPoJSON reads and parses POT and PO files once for shared checks.
-func loadPotAndPoJSON(poTemplate, fileToCheck string) (potJ, poJ *GettextJSON, msgs []string, ok bool) {
-	potData, err := os.ReadFile(poTemplate)
-	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to read POT file: %v", err)}, false
+// A partial parse would make translations look obsolete or hide missing entries.
+func loadRequiredTemplate(data []byte, path string) (*GettextJSON, error) {
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+		return ParseGettextJSONBytesForCompare(data, path)
 	}
-	poData, err := os.ReadFile(fileToCheck)
+	po, err := parsePotEntries(data)
 	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to read PO file: %v", err)}, false
+		return nil, fmt.Errorf("parse POT %s: %w", path, err)
 	}
+	return GettextJSONFromGettextPO(po), nil
+}
 
-	potJ, err = LoadFileToGettextJSON(potData, poTemplate)
-	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to parse POT file: %v", err)}, false
+func parsePotEntries(data []byte) (*GettextPO, error) {
+	return parsePoEntries(data, true)
+}
+
+// loadTemplate owns the download. Only the validated, read-only catalog
+// is needed after parsing, even when checking multiple translations.
+func loadTemplate(cfg *ProjectPotConfig, projectName, poFile string) (*GettextJSON, error) {
+	path, err := cfg.AcquirePotFile(projectName, poFile)
+	if err != nil || path == "" {
+		return nil, err
 	}
-	poJ, err = LoadFileToGettextJSON(poData, fileToCheck)
-	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("failed to parse PO file: %v", err)}, false
+	if cfg.GetEffectiveAction() == DefaultPotActionDownload {
+		defer os.Remove(path)
 	}
-	return potJ, poJ, nil, true
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read POT file: %w", err)
+	}
+	pot, err := loadRequiredTemplate(data, path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse POT file %s: %w", path, err)
+	}
+	if len(pot.Entries) == 0 && pot.HeaderMeta == "" {
+		return nil, fmt.Errorf("no catalog data in POT file: %s", path)
+	}
+	return pot, nil
 }
 
 func checkUnfinishedPoFile(potJ, poJ *GettextJSON, projectName, poFilePath string) ([]string, bool) {

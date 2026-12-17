@@ -6,21 +6,150 @@ import unittest
 from unittest.mock import patch
 
 import replay
+import remaining
 
 
 class ReplayTests(unittest.TestCase):
+    def test_mixed_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "fixed/po").mkdir(parents=True)
+            old, new = root / "old", root / "new"
+            for program, code in [(old, 255), (new, 1)]:
+                program.write_text("""#!/bin/sh
+case "$*" in *--legacy-exit-code*) exit 2 ;; esac
+if test "$1" = msg-select; then echo '{}'; exit 0; fi
+echo 'ℹ️ Syntax check with msgfmt'
+echo '    INFO [bg.po] 1 translated message.'
+echo '❌ msgid/msgstr pattern check'
+echo '    ERROR [bg.po] mismatched patterns: --force'
+echo '    ERROR [bg.po] >> msgid: A'
+echo '    ERROR [bg.po] >> msgstr: B'
+echo '    ERROR [bg.po] '
+echo 'ERROR: check-po command failed'
+""" + f"exit {code}\n")
+                program.chmod(0o755)
+            case = dict(id="one", locale="bg", catalog="fixed", field="value", error_type="typo",
+                        rule="flag", rationale="test", truth="error", field_literal="B",
+                        target_diagnostics=["mismatched patterns: --force"], plural_index=0)
+            (root / "cases").write_text(json.dumps([case]))
+            argv = ["replay.py", tmp, str(root / "output"), "--baseline", str(old),
+                    "--candidate", str(new), "--candidate-revision", "example",
+                    "--cases", str(root / "cases"), "--family", "previous", str(old)]
+            valid = argv + ["--legacy-exit-code", "baseline", "--legacy-exit-code", "previous"]
+            with patch("replay.verify", return_value={"files": ["fixed/po/bg.po"]}) as verify, \
+                    patch("replay.entries", return_value=[]), \
+                    patch("score.isolate", return_value=(root / "bg.po", {"msgid": "A", "msgstr": ["B"]})):
+                with patch("sys.argv", valid + ["--legacy-exit-code", "missing"]), \
+                        patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    replay.main()
+                self.assertEqual(error.exception.code, 1)
+                verify.assert_not_called()
+                self.assertFalse((root / "output").exists())
+                with patch("sys.argv", argv + ["--legacy-exit-code", "candidate"]), \
+                        patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    replay.main()
+                self.assertEqual(error.exception.code, 1)
+                self.assertFalse((root / "output").exists())
+                with patch("sys.argv", valid):
+                    replay.main()
+            report = json.loads((root / "output/report.json").read_text())
+            for runs in [report["catalogs"]["fixed/po/bg.po"]["runs"],
+                         report["labeled"]["cases"]["one"]["runs"]]:
+                for runner, code in [("baseline", 255), ("candidate", 1), ("previous", 255)]:
+                    self.assertEqual(runs[runner]["exit_code"], code)
+                    self.assertEqual(runs[runner]["legacy_exit_code"], code == 255)
+
+    def test_remaining_cli(self):
+        def check(args, **kwargs):
+            self.assertNotIn("--legacy-exit-code", args)
+            source, target = args[-1].read_text().splitlines()[-2:]
+            output = "ℹ️ Syntax check with msgfmt\n    INFO [zh_TW.po] 1 translated message.\n"
+            if "arbre" not in target:
+                return subprocess.CompletedProcess(args, 0, output.encode())
+            output += "❌ msgid/msgstr pattern check\n"
+            for body in ['revision: expected "^{tree}", found "^{arbre}"',
+                         ">> msgid: " + source[7:-1], ">> msgstr: " + target[8:-1], ""]:
+                output += "    ERROR [zh_TW.po] " + body + "\n"
+            return subprocess.CompletedProcess(args, 255, (output + "ERROR: check-po command failed\n").encode())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "fixed/po").mkdir(parents=True)
+            (root / "fixed/po/zh_TW.po").write_text("header\n\n")
+            argv = ["remaining.py", "old", tmp, str(root / "out"), "--legacy-exit-code"]
+            with patch("sys.argv", argv), patch("sys.stdout"), patch("remaining.verify"), \
+                    patch("remaining.replay_fields") as fields, patch("subprocess.run", check):
+                remaining.main()
+                self.assertTrue(fields.call_args.args[-1])
+            result = json.loads((root / "out/controls.json").read_text())
+            self.assertEqual(result["zh_TW-peel-error"]["exit"], 255)
+            self.assertTrue(result["zh_TW-peel-error"]["legacy_exit_code"])
+
+    def test_legacy_evidence(self):
+        stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
+        failure = "ERROR: check-po command failed\n"
+
+        def section(title, *bodies):
+            return "❌ " + title + "\n" + "".join("    ERROR [bg.po] " + s + "\n" for s in bodies)
+
+        def check(code, output, legacy=True):
+            run = subprocess.CompletedProcess([], code, output.encode())
+            return replay.checked_sections(run, "old", "fixed/po/bg.po", legacy=legacy)
+
+        typo = "msgid/msgstr pattern check"
+        missing = "Incomplete translations found"
+        excerpts = [">> msgid: A", "B", ">> msgstr: failed to read POT file: example", "", "B", "", ""]
+        pattern = section(typo, "mismatched patterns: --force", *excerpts)
+        count = "1 new string(s) in POT file, but not in your PO file"
+        incomplete = section(missing, count, "", "> POT file:failed to parse PO file")
+        order = section("Entry order mismatch", "1 entr(ies) out of order compared to the POT file")
+        obsolete = section("Obsolete #~ entries", "you have 7 obsolete entries, please remove them")
+        self.assertEqual(check(0, stats), replay.classify(stats))
+        for body in [pattern, incomplete, order, obsolete, pattern + incomplete + order,
+                     section(typo, 'revision: expected "A", found "B"', *excerpts)]:
+            output = stats + body + failure
+            self.assertEqual(check(255, output), replay.classify(output))
+            with self.assertRaises(ValueError):
+                check(255, output, legacy=False)
+            for code in [0, 1, 2, -9, 3]:
+                with self.assertRaises(ValueError):
+                    check(code, output)
+
+        read = "failed to read POT file: no such file"
+        fault = section(missing, read)
+        for body in ["", section(missing), section(typo, *excerpts), section(typo, *excerpts, count),
+                     section(typo, "mismatched patterns: --force", ">> msgid: A"),
+                     section(missing, "> PO file:" + count), fault, section(missing, "failed to parse PO file"),
+                     section(missing, count, read), section(missing, read, count),
+                     pattern + fault, fault + pattern, incomplete + "ERROR: unknown failure\n",
+                     pattern.replace("bg.po", "fr.po")]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                check(255, stats + body + failure)
+        for output in [pattern + failure, stats + pattern, stats.replace("bg.po", "fr.po") + pattern + failure]:
+            with self.assertRaises(ValueError):
+                check(255, output)
+        with self.assertRaises(ValueError):
+            check(0, stats + pattern)
+
     def test_run_qualification(self):
         stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
         def completed(code, output):
             return subprocess.CompletedProcess([], code, output.encode())
 
-        for code, output in [(0, ""), (-9, stats), (255, "ERROR: check-po command failed"),
-                             (1, "usage: probe"), (255, stats)]:
+        failure = "ERROR: check-po command failed\n"
+        failed = stats + failure
+        no_stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] unrelated\n"
+        for code, output in [(0, ""), (1, failure), (1, stats), (0, failed),
+                             (0, no_stats), (1, no_stats + failure),
+                             (-9, failed), (2, failed), (255, failed), (1, "usage: probe")]:
             with self.subTest(code=code, output=output):
                 with self.assertRaisesRegex(ValueError, "candidate .*reference/po/bg.po"):
                     replay.checked_sections(completed(code, output), "candidate", "reference/po/bg.po")
         self.assertEqual(replay.checked_sections(completed(0, stats), "candidate", "bg.po"),
                          replay.classify(stats))
+        self.assertEqual(replay.checked_sections(completed(1, failed), "candidate", "bg.po"),
+                         replay.classify(failed))
 
     def test_coverage(self):
         template = [{"msgid": "same"}, {"msgid": "same", "msgctxt": ""},
@@ -43,7 +172,7 @@ class ReplayTests(unittest.TestCase):
                                "echo '    INFO [bg.po] 1 translated message.'\n"
                                "echo 'msgid/msgstr pattern check'\n"
                                "echo '    mismatched patterns: --force' >&2\n"
-                               "echo 'ERROR: check-po command failed' >&2\nexit 255\n")
+                               "echo 'ERROR: check-po command failed' >&2\nexit 1\n")
             program.chmod(0o755)
             reports = []
             with patch("replay.verify", return_value={"files": ["reference/po/bg.po"]}), \
@@ -53,7 +182,7 @@ class ReplayTests(unittest.TestCase):
                     report = json.loads((root / name / "report.json").read_text())
                     for label, run in report["catalogs"]["reference/po/bg.po"]["runs"].items():
                         run.pop("seconds")
-                        self.assertEqual(run["exit_code"], 255)
+                        self.assertEqual(run["exit_code"], 1)
                         self.assertEqual(run["sections"]["pattern"][-1], "    mismatched patterns: --force")
                         self.assertIn("ERROR: check-po command failed", run["sections"]["other"])
                         self.assertTrue((root / name / label / "reference/po/bg.po.log").is_file())

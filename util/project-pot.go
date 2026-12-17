@@ -49,8 +49,15 @@ func (a DefaultPotAction) String() string {
 
 // ParseDefaultPotAction converts a string (e.g. from YAML "default_action") to DefaultPotAction.
 func ParseDefaultPotAction(s string) DefaultPotAction {
-	opt := strings.ToLower(strings.TrimSpace(s))
-	switch opt {
+	action := potAction(strings.TrimSpace(s))
+	if action == DefaultPotActionUndefined {
+		return DefaultPotActionNo
+	}
+	return action
+}
+
+func potAction(s string) DefaultPotAction {
+	switch strings.ToLower(s) {
 	case "auto":
 		return DefaultPotActionAuto
 	case "no", "false":
@@ -62,8 +69,22 @@ func ParseDefaultPotAction(s string) DefaultPotAction {
 	case "use_if_exist":
 		return DefaultPotActionUseIfExist
 	default:
-		return DefaultPotActionNo
+		return DefaultPotActionUndefined
 	}
+}
+
+// ParsePotOption recognizes CLI actions and preserves explicit path spelling.
+func ParsePotOption(value string) (DefaultPotAction, string, error) {
+	if value == "" {
+		return DefaultPotActionAuto, "", nil
+	}
+	if action := potAction(value); action != DefaultPotActionUndefined {
+		return action, "", nil
+	}
+	if strings.Contains(value, "/") || strings.HasSuffix(strings.ToLower(value), ".pot") {
+		return DefaultPotActionUseIfExist, value, nil
+	}
+	return DefaultPotActionUndefined, "", fmt.Errorf("invalid --pot-file value %q: expected auto, build, download, no, use_if_exist or a POT file path", value)
 }
 
 // ProjectPotConfig holds project-specific POT file defaults.
@@ -87,7 +108,7 @@ type ProjectPotConfig struct {
 	// Empty means skip compatibility checks.
 	MinGettextVersion string
 
-	// actualPotFile is the path from --pot-file=path when user specifies an explicit file.
+	// actualPotFile is the explicit or acquired path for this instance.
 	actualPotFile string
 	// buildDir is the working directory for executing build cmd (inferred from poFile).
 	// E.g. repo root when poFile is "po/zh_CN.po".
@@ -124,7 +145,7 @@ var defaultProjectPotConfig = &ProjectPotConfig{
 	DefaultAction: DefaultPotActionNo,
 }
 
-// cloneProjectPotConfig returns a copy of c with only exported fields copied (used when merging overlays).
+// cloneProjectPotConfig copies project defaults without per-file state.
 func cloneProjectPotConfig(c *ProjectPotConfig) *ProjectPotConfig {
 	clone := &ProjectPotConfig{
 		ProjectName:       c.ProjectName,
@@ -260,44 +281,22 @@ func (c *ProjectPotConfig) Init(poFile string) {
 			}
 		}
 	}
-	opt := ""
+	opt := c.DefaultAction.String()
 	if flag.IsPotFileSet() {
-		opt = strings.ToLower(flag.GetPotFileRaw())
-	} else {
-		opt = c.DefaultAction.String()
+		opt = flag.GetPotFileRaw()
 	}
-	if opt == "" {
-		opt = "auto"
-	}
-	switch opt {
-	case "auto":
+	// The CLI validates the option once before processing any files.
+	c.effectiveAction, c.actualPotFile, _ = ParsePotOption(opt)
+	if c.effectiveAction == DefaultPotActionAuto {
 		if flag.GitHubActionEvent() != "" {
 			c.effectiveAction = DefaultPotActionDownload
 		} else {
 			c.effectiveAction = DefaultPotActionBuild
 		}
-	case "no", "false":
-		c.effectiveAction = DefaultPotActionNo
-	case "build", "make", "update":
-		c.effectiveAction = DefaultPotActionBuild
-	case "download":
-		c.effectiveAction = DefaultPotActionDownload
-	case "use_if_exist":
-		c.effectiveAction = DefaultPotActionUseIfExist
-	default:
-		if strings.Contains(opt, "/") || strings.HasSuffix(opt, ".pot") {
-			c.actualPotFile = flag.GetPotFileRaw()
-			c.effectiveAction = DefaultPotActionUseIfExist
-		} else {
-			log.Warnf("unknown --pot-file option: %s, using default action: %s",
-				opt, c.DefaultAction.String())
-			c.effectiveAction = DefaultPotActionNo
-		}
 	}
 }
 
-// SetActualPotFile sets the actual POT file path (from --pot-file=path) for use_if_exist.
-// The path is global (from --pot-file flag), so it is stored on all configs.
+// SetActualPotFile records the resolved path for this PO file.
 func (c *ProjectPotConfig) SetActualPotFile(path string) {
 	c.actualPotFile = path
 }
@@ -351,15 +350,8 @@ func (c *ProjectPotConfig) BuildPotFile() (string, error) {
 	reportSectionStart(log.InfoLevel, "Build pot template")
 	log.Infof("update pot file by running: %s (in %s)", strings.Join(args, " "), buildDir)
 	if err := cmd.Run(); err != nil {
-		for _, msg := range []string{
-			"fail to build the pot file from source",
-			"",
-			fmt.Sprintf("\t%s", err),
-			"",
-			"you can use option '--pot-file=download' to download pot file from",
-			"the l10n coordinator's repository",
-		} {
-			log.Error(msg)
+		if c.DownloadURL != "" {
+			log.Info("Try --pot-file=download to use the coordinator's template")
 		}
 		return "", fmt.Errorf("fail to build pot file: %w", err)
 	}
@@ -394,15 +386,29 @@ func (c *ProjectPotConfig) DownloadPotFile() (string, error) {
 	return path, nil
 }
 
+func existingPotFile(path string, optional bool, stat func(string) (os.FileInfo, error)) (string, error) {
+	info, err := stat(path)
+	if os.IsNotExist(err) {
+		if optional {
+			return "", nil
+		}
+		return "", fmt.Errorf("pot file %s does not exist", path)
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("POT path %s is not a regular file", path)
+	}
+	return path, nil
+}
+
 // AcquirePotFile acquires the POT file by building, downloading, or using existing.
 // On success, sets actualPotFile and returns the path. On error, returns the error.
 func (c *ProjectPotConfig) AcquirePotFile(projectName string, poFile string) (string, error) {
 	action := c.GetEffectiveAction()
 	if path := c.GetActualPotFile(); path != "" {
-		if !Exist(path) {
-			return "", fmt.Errorf("pot file %s does not exist", path)
-		}
-		return path, nil
+		return existingPotFile(path, false, os.Stat)
 	}
 	var path string
 	switch action {
@@ -421,9 +427,10 @@ func (c *ProjectPotConfig) AcquirePotFile(projectName string, poFile string) (st
 	case DefaultPotActionNo:
 		return "", nil
 	case DefaultPotActionUseIfExist:
-		path = c.potFilename
-		if !Exist(path) {
-			return "", nil
+		var err error
+		path, err = existingPotFile(c.potFilename, true, os.Stat)
+		if err != nil || path == "" {
+			return "", err
 		}
 	default:
 		return "", fmt.Errorf("unknown pot action: %s", action.String())
@@ -441,6 +448,8 @@ func GetProjectPotConfig(projectName string, poFile string) *ProjectPotConfig {
 	if cfg == nil {
 		cfg = defaultProjectPotConfig
 	}
-	cfg.Init(poFile)
-	return cfg
+	// Init and template acquisition must never mutate shared defaults.
+	instance := cloneProjectPotConfig(cfg)
+	instance.Init(poFile)
+	return instance
 }

@@ -28,7 +28,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	v.cmd.Flags().BoolP("force",
 		"f",
 		false,
-		"run even too many commits")
+		"skip confirmation and check at most MAX_COMMITS commits")
 	v.cmd.Flags().String("report-typos",
 		"",
 		"way to display typos (none, warn, error)")
@@ -50,10 +50,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 }
 
 func (v checkCommitsCommand) Execute(args []string) error {
-	if !util.CmdCheckCommits(args...) {
-		return NewStandardError("check-commits command failed")
-	}
-	return nil
+	return checkResultError(util.CmdCheckCommits(args...), NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}

@@ -95,6 +95,55 @@ cat >expect <<-\EOF
 INFO: checking commits: 1 passed.
 EOF
 
+check_prefetch_fallback () {
+	git clone --mirror --filter=blob:none --no-local bare.git "retry$1.git" &&
+	(
+		cd "retry$1.git" &&
+		mkdir bin &&
+		write_script bin/git <<-\EOF &&
+		case "$1:$2:$3" in
+		-c:fetch.negotiationAlgorithm=noop:fetch)
+			exit 1 ;;
+		cat-file:-e:*:po/zh_CN.po)
+			test "$BLOCK_PO" = yes && exit 1 ;;
+		esac
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/bin:$PATH" &&
+		export REAL_GIT PATH &&
+		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		for block in yes no
+		do
+			if test "$block" = yes
+			then
+				code=2
+			else
+				code=0
+			fi &&
+			test_expect_code "$code" env BLOCK_PO="$block" "$helper" check-commits $1 $POT_NO \
+				--no-check-filter --report-typos=warn v1..v2 >out 2>err &&
+			test_must_be_empty out &&
+			test "$2" = "$(grep -c "^WARNING: fail to fetch missing blob in batch" err)" &&
+			test "$3" = "$(grep -c "^INFO: Continuing with on-demand object retrieval" err)" &&
+			if test "$block" = yes
+			then
+				test_grep "fail to checkout" err
+			elif test "$3" = 1
+			then
+				test_grep "checking commits: 1 passed" err
+			fi || return 1
+		done
+	)
+}
+
+test_expect_success "batch fetch failure permits lazy recovery but not an unreadable PO" '
+	check_prefetch_fallback "" 1 1 &&
+	check_prefetch_fallback -q 1 0 &&
+	check_prefetch_fallback -qq 0 0 &&
+	check_prefetch_fallback -v 1 1
+'
+
 test_expect_success "check-commits show typos" '
 	git -C partial-clone.git $HELPER \
 		check-commits $POT_NO --no-check-filter v1..v2 >out 2>&1 &&
@@ -141,7 +190,7 @@ test_expect_success "update po/TEAMS" '
 '
 
 cat >expect <<-\EOF
-❌ Changes outside po/
+❌ Team configuration
  ERROR commit <OID>: bad syntax at po/TEAMS:79 (unknown key "Respository"): Respository:    https://github.com/l10n-tw/git-po
  ERROR commit <OID>: bad syntax at po/TEAMS:80 (need two tabs between k/v): Leader:     Yi-Jyun Pan <pan93412 AT gmail.com>
 ⚠️ Author and committer

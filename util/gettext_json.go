@@ -873,7 +873,20 @@ func writeGettextEntryToPO(w io.Writer, entry GettextEntry) error {
 // writePoStringWithPrefix writes a keyword and value with optional prefix (e.g. "#~ " for obsolete).
 // Value is in PO format; multi-line uses literal \n (backslash+n) as separator.
 func writePoStringWithPrefix(w io.Writer, prefix, keyword, value string) error {
-	parts := strings.Split(value, "\\n")
+	// Consume escape pairs so a literal backslash before n stays intact.
+	var parts []string
+	start := 0
+	for i := 0; i+1 < len(value); i++ {
+		if value[i] != '\\' {
+			continue
+		}
+		if value[i+1] == 'n' {
+			parts = append(parts, value[start:i])
+			start = i + 2
+		}
+		i++
+	}
+	parts = append(parts, value[start:])
 	if len(parts) == 1 {
 		_, err := io.WriteString(w, prefix+keyword+" \""+poEscape(value)+"\"\n")
 		return err

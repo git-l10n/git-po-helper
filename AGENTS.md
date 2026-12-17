@@ -300,6 +300,7 @@ Fix any failures and rerun the affected checks before committing.
    versions. Use the generator to update generated Go files.
 2. Run `make lint` for static analysis.
 3. Run `make ut` for unit tests.
+4. Run `make gh-it` for integration tests with GitHub Actions defaults.
 
 Before releasing a version, run `make gh-ut` to exercise unit tests with
 GitHub Actions defaults, and `make it` for integration tests. Fix any

@@ -51,16 +51,9 @@ func getCommitChanges(commit string) ([]string, bool) {
 		"--no-renames",
 		"--name-only",
 		commit)
-	stdout, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	buffer, err := cmd.Output()
 	if err != nil {
 		log.Errorf("commit %s: fail to run git-diff-tree: %s", AbbrevCommit(commit), err)
-		return nil, false
-	}
-	buffer, err := io.ReadAll(stdout)
-	if err != nil {
 		return nil, false
 	}
 	for i, file := range strings.Split(string(buffer), "\000") {
@@ -68,10 +61,6 @@ func getCommitChanges(commit string) ([]string, bool) {
 			continue
 		}
 		changes = append(changes, file)
-	}
-	if err = cmd.Wait(); err != nil {
-		log.Errorf("commit %s: fail to run git-diff-tree: %s", AbbrevCommit(commit), err)
-		return nil, false
 	}
 	if len(buffer) == 0 {
 		// The default diff omits merge and root commits. Check TEAMS in
@@ -127,10 +116,12 @@ func checkCommitNotL10nChanges(commit string, notL10nChanges, l10nChanges []stri
 	return errs, warns, false
 }
 
-// checkCommitL10nFile checks one path under po/ (TEAMS or *.po) at the given commit.
-// ok is false when PO checks fail; errs holds checkout or TEAMS parse errors.
-func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
-	ok = true
+// Collect per-commit diagnostics by origin. The PO checker prints its own.
+type commitFileDiagnostics struct {
+	teams, access []string
+}
+
+func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) CheckResult {
 	tmpFile := &FileRevision{
 		Revision: commit,
 		File:     fileName,
@@ -138,24 +129,13 @@ func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	defer tmpFile.Cleanup()
 	filePath, err := tmpFile.GetFile()
 	if err != nil || filePath == "" {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %s",
-				AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err))
-		return ok, errs
+		d.access = append(d.access, fmt.Sprintf("commit %s: fail to checkout %s of revision %s: %v",
+			AbbrevCommit(commit), tmpFile.File, tmpFile.Revision, err))
+		return CheckError
 	}
 
 	if fileName == "po/TEAMS" {
-		teams, teamErrors := parseTeams(filePath, true)
-		existingLanguages, err := previousTeamLanguages(commit, fileName)
-		if err != nil {
-			teamErrors = append(teamErrors, fmt.Errorf("fail to read %s from first parent: %w", fileName, err))
-		} else {
-			teamErrors = append(teamErrors, checkNewTeams(teams, existingLanguages)...)
-		}
-		for _, err := range teamErrors {
-			errs = append(errs, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
-		}
-		return ok, errs
+		return d.checkCommitTeams(commit, fileName, filePath)
 	}
 	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	prompt := fmt.Sprintf("[%s@%s]",
@@ -164,73 +144,76 @@ func checkCommitL10nFile(commit, fileName string) (ok bool, errs []string) {
 	// Do not compare with POT template for tmpFile, because:
 	// 1. we only know path of tmpfile, not the real PO file, fail to build POT,
 	// 2. the temporary PO file is translated based on a history POT template.
-	if !CheckPoFileWithPrompt(locale, false, prompt, tmpFile) {
-		// Error errs in CheckPoFileWithPrompt() have been output already,
-		// mark ok as false
-		ok = false
-	}
-	return ok, errs
+	return CheckPoFileWithPrompt(locale, false, prompt, tmpFile)
 }
 
-func fetchBlobsInPartialClone(args []string) error {
-	var (
-		maxCommits int
-		blobList   []string
-		cmd        *exec.Cmd
-		scanner    *bufio.Scanner
-		out        []byte
-	)
+func (d *commitFileDiagnostics) checkCommitTeams(commit, fileName, filePath string) CheckResult {
+	teams, findings, readErr := parseTeams(filePath, true)
+	existing, parentErr := previousTeamLanguages(commit, fileName)
+	if readErr != nil {
+		d.access = append(d.access, fmt.Sprintf("commit %s: fail to read %s: %v", AbbrevCommit(commit), fileName, readErr))
+	}
+	if parentErr != nil {
+		d.access = append(d.access, fmt.Sprintf("commit %s: fail to read %s from first parent: %v", AbbrevCommit(commit), fileName, parentErr))
+	} else if readErr == nil {
+		findings = append(findings, checkNewTeams(teams, existing)...)
+	}
+	for _, err := range findings {
+		d.teams = append(d.teams, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
+	}
+	if readErr != nil || parentErr != nil {
+		return CheckError
+	}
+	if len(findings) > 0 {
+		return CheckFailed
+	}
+	return CheckPassed
+}
 
-	// Check if repo is partial clone
-	if !repository.Config().GetBool("remote.origin.promisor", false) {
+// scanRevisions closes the reader on scan failure before waiting, so a
+// producer blocked on a full pipe can terminate.
+func scanRevisions(cmd *exec.Cmd, prefix string) ([]string, error) {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	var lines []string
+	scanner := bufio.NewScanner(stdout)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line != "" && strings.HasPrefix(line, prefix) {
+			lines = append(lines, line[len(prefix):])
+		}
+	}
+	_ = stdout.Close()
+	waitErr := cmd.Wait()
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if waitErr != nil {
+		return nil, waitErr
+	}
+	return lines, nil
+}
+
+func fetchBlobsInPartialClone(commits []string) error {
+	if len(commits) == 0 || !repository.Config().GetBool("remote.origin.promisor", false) {
 		return nil
 	}
 
-	cmdArgs := []string{
-		"git",
-		"rev-list",
-		"--objects",
-		"--missing=print",
-	}
-
-	if max, err := strconv.ParseInt(os.Getenv("MAX_COMMITS"), 10, 32); err == nil {
-		maxCommits = int(max)
-	} else {
-		maxCommits = defaultMaxCommits
-	}
-	cmdArgs = append(cmdArgs, fmt.Sprintf("--max-count=%d", maxCommits))
-
-	if len(args) > 0 {
-		re := regexp.MustCompile(`^(0{40,}\.\.)`)
-		for _, arg := range args {
-			if re.MatchString(arg) {
-				arg = re.ReplaceAllString(arg, "")
-			}
-			cmdArgs = append(cmdArgs, arg)
-		}
-	} else {
-		cmdArgs = append(cmdArgs, "HEAD@{u}..HEAD")
-	}
-	cmdArgs = append(cmdArgs, "--", "po/")
-	cmd = exec.Command(cmdArgs[0], cmdArgs[1:]...)
+	// Restrict traversal to the selected snapshots. Keep commits even
+	// when they did not change po/, and avoid argv limits for large ranges.
+	cmd := exec.Command("git", "rev-list", "--objects", "--missing=print",
+		"--no-walk=unsorted", "--sparse", "--stdin", "--", "po/")
+	cmd.Dir = repository.GitDir()
+	cmd.Stdin = strings.NewReader(strings.Join(commits, "\n") + "\n")
 	var fetchRevListStderr bytes.Buffer
 	cmd.Stderr = &fetchRevListStderr
-	stdout, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	blobList, err := scanRevisions(cmd, "?")
 	if err != nil {
-		return err
-	}
-
-	scanner = bufio.NewScanner(stdout)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if strings.HasPrefix(line, "?") {
-			blobList = append(blobList, line[1:])
-		}
-	}
-	if err = cmd.Wait(); err != nil {
 		if msg := strings.TrimSpace(fetchRevListStderr.String()); msg != "" {
 			return fmt.Errorf("%w\n%s", err, msg)
 		}
@@ -250,51 +233,57 @@ func fetchBlobsInPartialClone(args []string) error {
 		"--filter=blob:none",
 		"--stdin",
 	)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return err
-	}
-
-	go func() {
-		defer stdin.Close()
-		for _, blob := range blobList {
-			if _, err := io.WriteString(stdin, blob); err != nil {
-				log.Fatalf("fail to write blob id to git-fetch: %s", err)
-			}
-			if _, err := io.WriteString(stdin, "\n"); err != nil {
-				log.Fatalf("fail to write blob id to git-fetch: %s", err)
-			}
-		}
-	}()
-
-	out, err = cmd.CombinedOutput()
+	out, err := sendBlobIDs(cmd, blobList)
 	if err != nil {
 		return err
 	}
 	log.Debugf("successfully fetched %d missing blob(s) in a batch from partial clone",
 		len(blobList))
-	scanner = bufio.NewScanner(bytes.NewReader(out))
+	scanner := bufio.NewScanner(bytes.NewReader(out))
 	for scanner.Scan() {
 		log.Info(scanner.Text())
 	}
-	return nil
+	return scanner.Err()
+}
+
+func sendBlobIDs(cmd *exec.Cmd, blobs []string) ([]byte, error) {
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	for _, blob := range blobs {
+		if _, err = io.WriteString(stdin, blob+"\n"); err != nil {
+			break
+		}
+	}
+	closeErr := stdin.Close()
+	if waitErr := cmd.Wait(); waitErr != nil {
+		return nil, waitErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("fail to write blob id to git-fetch: %w", err)
+	}
+	return out.Bytes(), closeErr
 }
 
 // CmdCheckCommits implements check-commits sub command.
-func CmdCheckCommits(args ...string) bool {
+func CmdCheckCommits(args ...string) CheckResult {
 	if err := repository.RequireOpened(); err != nil {
 		log.Errorf("check-commits requires a git repository: %s", err)
-		return false
+		return CheckError
 	}
 
 	var (
-		commits = []string{}
 		cmdArgs = []string{
 			"git",
 			"rev-list",
 		}
 		maxCommits  int
-		err         error
 		hasDashDash = false
 	)
 
@@ -327,62 +316,51 @@ func CmdCheckCommits(args ...string) bool {
 	cmd.Dir = repository.GitDir()
 	var revListStderr bytes.Buffer
 	cmd.Stderr = &revListStderr
-	stdout, err := cmd.StdoutPipe()
+	commits, err := scanRevisions(cmd, "")
 	if err != nil {
 		logRevListError(err, revListStderr.Bytes())
-		return false
-	}
-	if err = cmd.Start(); err != nil {
-		logRevListError(err, revListStderr.Bytes())
-		return false
-	}
-	reader := bufio.NewReader(stdout)
-	for {
-		line, err := reader.ReadString('\n')
-		line = strings.TrimSpace(line)
-		if line != "" {
-			commits = append(commits, line)
-		}
-		if err != nil {
-			break
-		}
-	}
-	err = cmd.Wait()
-	if err != nil {
-		logRevListError(err, revListStderr.Bytes())
-		return false
+		return CheckError
 	}
 	nr := len(commits)
 	if nr == 0 {
 		log.Infoln("no commit checked.")
-		return true
+		return CheckPassed
 	}
+	if maxCommits <= 0 {
+		log.Error("MAX_COMMITS must be positive")
+		return CheckError
+	}
+	interactive := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
+	return checkCommitRange(commits, maxCommits, interactive, GetUserInput)
+}
+
+func checkCommitRange(commits []string, maxCommits int, interactive bool, ask func(string, string) string) CheckResult {
+	nr := len(commits)
 	if nr > maxCommits {
-		if flag.Force() {
-			nr = maxCommits
-		} else if !isatty.IsTerminal(os.Stdin.Fd()) || !isatty.IsTerminal(os.Stdout.Fd()) {
-			log.Warnf("too many commits to check (%d > %d), check args or use option --force",
-				len(commits), maxCommits)
-			nr = maxCommits
+		if flag.Force() || !interactive {
+			log.Warnf("checking only the first %d of %d commits (MAX_COMMITS=%d), skipping %d",
+				maxCommits, nr, maxCommits, nr-maxCommits)
+			log.Info("Increase MAX_COMMITS to check more commits.")
+			commits = commits[:maxCommits]
 		} else {
-			answer := GetUserInput(fmt.Sprintf("too many commits to check (%d > %d), continue to run? (y/N)",
-				len(commits), maxCommits),
-				"no")
-			if !AnswerIsTrue(answer) {
-				return false
+			prompt := fmt.Sprintf("too many commits to check (%d > %d), continue to run? (y/N)", nr, maxCommits)
+			if !AnswerIsTrue(ask(prompt, "no")) {
+				return CheckError
 			}
 		}
 	}
 
 	// Fetch missing objects ("po/*") in partial clone
-	if err = fetchBlobsInPartialClone(args); err != nil {
+	if err := fetchBlobsInPartialClone(commits); err != nil {
 		log.Warnf("fail to fetch missing blob in batch from partial clone: %s", err)
+		log.Info("Continuing with on-demand object retrieval.")
 	}
 
-	return checkCommits(commits[0:nr]...)
+	return checkCommits(nr, commits)
 }
 
-func checkCommits(commits ...string) bool {
+func checkCommits(total int, commits []string) CheckResult {
+	result := CheckPassed
 	var (
 		pass      = 0
 		fail      = 0
@@ -398,12 +376,12 @@ func checkCommits(commits ...string) bool {
 			notL10nChanges []string
 			l10nChanges    []string
 			ok             bool
-			brk            bool
 		)
 
 		// Get file changes of the commit
 		changes, ok = getCommitChanges(commit)
 		if !ok {
+			result = CheckError
 			fail++
 			break
 		}
@@ -418,63 +396,38 @@ func checkCommits(commits ...string) bool {
 			}
 		}
 
-		// Per-commit file checks (inlined from former checkCommitChanges) so callers can
-		// extend logic, e.g. comparing the same po path across commits. A closure keeps
-		// defer scoped to this commit instead of the whole checkCommits loop.
-		ok, brk = func() (ok bool, brk bool) {
-			var (
-				errs  []string
-				warns []string
-			)
-			ok = true
-			brk = false
-			defer func() {
-				const title = "Changes outside po/"
-				if len(warns) > 0 {
-					ReportSection(title, true, log.WarnLevel, "", warns...)
-				}
-				if len(errs) > 0 {
-					ok = false
-					ReportSection(title, false, log.InfoLevel, "", errs...)
-				}
-			}()
-
-			nErrs, nWarns, nBrk := checkCommitNotL10nChanges(commit, notL10nChanges, l10nChanges)
-			errs = append(errs, nErrs...)
-			warns = append(warns, nWarns...)
-			brk = nBrk
-			if brk {
-				return ok, brk
-			}
-			for _, fileName := range l10nChanges {
-				fileOk, fe := checkCommitL10nFile(commit, fileName)
-				errs = append(errs, fe...)
-				if !fileOk {
-					ok = false
-				}
-			}
-			return ok, brk
-		}()
-
-		if !brk {
-			ok = checkCommitLog(commit) && ok
+		errs, warns, stop := checkCommitNotL10nChanges(commit, notL10nChanges, l10nChanges)
+		current := CheckPassed
+		if len(errs) > 0 {
+			current = CheckFailed
 		}
-		if brk {
-			if !ok {
-				fail++
+		var files commitFileDiagnostics
+		if !stop {
+			for _, fileName := range l10nChanges {
+				current = current.Merge(files.checkCommitL10nFile(commit, fileName))
 			}
+		}
+		const title = "Changes outside po/"
+		ReportDiagnostic(title, log.WarnLevel, "", warns...)
+		ReportDiagnostic(title, log.ErrorLevel, "", errs...)
+		ReportDiagnostic("Team configuration", log.ErrorLevel, "", files.teams...)
+		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
+		if !stop {
+			current = current.Merge(checkCommitLog(commit))
+		}
+		result = result.Merge(current)
+		if current != CheckPassed {
+			fail++
+		} else if !stop {
+			pass++
+		}
+		if stop {
 			break
-		} else {
-			if ok {
-				pass++
-			} else {
-				fail++
-			}
 		}
 	}
 
-	if nr > pass+fail {
-		log.Infof("checking commits: %d passed, %d failed, %d skipped.", pass, fail, nr-pass-fail)
+	if total > pass+fail {
+		log.Infof("checking commits: %d passed, %d failed, %d skipped.", pass, fail, total-pass-fail)
 	} else if fail != 0 {
 		log.Infof("checking commits: %d passed, %d failed.", pass, fail)
 	} else {
@@ -483,23 +436,8 @@ func checkCommits(commits ...string) bool {
 
 	// We can disable this check using "--pot-file=no".
 	poFiles := []string{}
-	potAction := DefaultPotActionUndefined
 	for file := range poMaps {
 		poFiles = append(poFiles, file)
-		if potAction == DefaultPotActionUndefined {
-			projectName := getProjectNameFromPoFile(file, tipCommit)
-			if projectName == "" {
-				continue
-			}
-			cfg := GetProjectPotConfig(projectName, file)
-			potAction = cfg.GetEffectiveAction()
-		}
 	}
-	if len(poFiles) > 0 && potAction != DefaultPotActionNo {
-		if ok := CheckUnfinishedPoFiles(tipCommit, poFiles); !ok {
-			return false
-		}
-	}
-
-	return fail == 0
+	return result.Merge(CheckUnfinishedPoFiles(tipCommit, poFiles))
 }

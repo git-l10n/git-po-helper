@@ -199,7 +199,7 @@ func checkPoNoObsoleteEntries(po *GettextPO) ([]string, bool) {
 
 // CheckPoFile checks syntax of "po/xx.po".
 // When compareWithPot is true, also checks incomplete translations against the POT template.
-func CheckPoFile(locale, poFile string, compareWithPot bool) bool {
+func CheckPoFile(locale, poFile string, compareWithPot bool) CheckResult {
 	fr := &FileRevision{File: poFile}
 	return CheckPoFileWithPrompt(locale, compareWithPot, "", fr)
 }
@@ -213,16 +213,14 @@ func CheckPoFile(locale, poFile string, compareWithPot bool) bool {
 // path to the .po file. When Revision is non-empty, File must be repo-relative (e.g. "po/zh_CN.po")
 // for git check-attr; attributes use git check-attr --source=Revision.
 // The receiver is cleaned up on return (Cleanup).
-func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) bool {
-	var (
-		ret  = true
-		ok   bool
-		errs []string
-	)
+func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
+	return templateLoader(loadTemplate).checkPoFileWithPrompt(locale, compareWithPot, prompt, fileRev)
+}
 
+func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
 	if fileRev == nil {
 		log.Errorf("CheckPoFileWithPrompt: fileRev is nil")
-		return false
+		return CheckError
 	}
 	defer fileRev.Cleanup()
 
@@ -233,21 +231,23 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 	poFile, err := fileRev.GetFile()
 	if err != nil {
 		log.Errorf(`%s\tfail to materialize PO file: %v`, prompt, err)
-		return false
+		return CheckError
 	}
 
 	if !Exist(poFile) {
 		log.Errorf(`%s\tfail to check "%s", does not exist`, prompt, poFile)
-		return false
+		return CheckError
 	}
 
 	// Run msgfmt to check syntax of a .po file
-	errs, ok = checkPoWithMsgfmt(poFile)
-	ReportSection("Syntax check with msgfmt", ok, log.InfoLevel, prompt, errs...)
-	ret = ret && ok
+	errs, syntax := checkPoWithMsgfmt(poFile)
+	result := syntax
+	ReportSection("Syntax check with msgfmt", result == CheckPassed, log.InfoLevel, prompt, errs...)
 	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {
 		ReportSection(title, ok, level, prompt, msgs...)
-		ret = ret && ok
+		if !ok {
+			result = result.Merge(CheckFailed)
+		}
 	}
 
 	// Get pretty locale name, and validate locale name.
@@ -264,16 +264,40 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 	poData, err := os.ReadFile(poFile)
 	if err != nil {
 		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
-		return false
+		return CheckError
+	}
+	// Do not turn a confirmed syntax violation into a load failure
+	// by asking downstream checks to parse the same malformed input.
+	if syntax == CheckFailed {
+		if _, err := parsePotEntries(poData); err != nil {
+			writeReportLine(log.InfoLevel, prompt,
+				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.", true, false)
+			// A different stage-0 blob can still be checked independently.
+			if fileRev.Revision == "" && !flag.NoCheckFilter() {
+				msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)
+				result = result.Merge(reportPoFilter(fileRev, prompt, msgs, filter))
+			}
+			// Explicit templates can be validated without a project name.
+			if compareWithPot && flag.IsPotFileSet() {
+				cfg := GetProjectPotConfig("", poFile)
+				if cfg.GetActualPotFile() != "" {
+					if _, err := load(cfg, "", poFile); err != nil {
+						ReportDiagnostic("Translation comparison", log.ErrorLevel, prompt, err.Error())
+						result = result.Merge(CheckError)
+					}
+				}
+			}
+			return result
+		}
 	}
 	po, err := ParsePoEntries(poData)
 	if err != nil {
 		log.Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, err)
-		return false
+		return CheckError
 	}
 
 	// Check header meta for abnormal newline sequences (e.g. literal \n).
-	errs, ok = checkPoMetaEscapeChars(po)
+	errs, ok := checkPoMetaEscapeChars(po)
 	reportCheck("Syntax of PO header meta lines", ok, log.InfoLevel, errs...)
 
 	// Compatibility checks (only when project sets MinGettextVersion): 0.15+ msgctxt/#|/#~ msgctxt, 0.16+ #~|.
@@ -291,21 +315,8 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 	}
 
 	if !flag.NoCheckFilter() {
-		title := "PO filter (.gitattributes, index)"
-		if fileRev.Revision != "" {
-			title = "PO filter (.gitattributes, commit)"
-		}
-		errs := checkPoFilterFormat(fileRev, po)
-		level := log.InfoLevel
-		ok = len(errs) == 0
-		switch flag.ReportFileLocations() {
-		case flag.ReportIssueNone:
-			ok = true
-		case flag.ReportIssueWarn:
-			level = log.WarnLevel
-			ok = true
-		}
-		reportCheck(title, ok, level, errs...)
+		msgs, filter := checkPoFilterFormat(fileRev, po)
+		result = result.Merge(reportPoFilter(fileRev, prompt, msgs, filter))
 	}
 
 	// Check possible typos in a .po file (Git project only).
@@ -321,23 +332,42 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 	}
 
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).
-	if compareWithPot && !CheckWithPotFile("HEAD", projectName, poFile) {
-		ret = false
+	if compareWithPot {
+		result = result.Merge(load.checkWithPotFile("HEAD", projectName, poFile))
 	}
 
-	return ret
+	return result
+}
+
+func reportPoFilter(fileRev *FileRevision, prompt string, errs []string, filterResult CheckResult) CheckResult {
+	title := "PO filter (.gitattributes, index)"
+	if fileRev.Revision != "" {
+		title = "PO filter (.gitattributes, commit)"
+	}
+	level := log.InfoLevel
+	if filterResult == CheckFailed {
+		switch flag.ReportFileLocations() {
+		case flag.ReportIssueNone:
+			filterResult = CheckPassed
+		case flag.ReportIssueWarn:
+			level = log.WarnLevel
+			filterResult = CheckPassed
+		}
+	}
+	ReportSection(title, filterResult == CheckPassed, level, prompt, errs...)
+	return filterResult
 }
 
 // CmdCheckPo implements check-po sub command.
 // Args must be non-empty. Each arg is either a directory (scan for *.po in it, no recursion)
 // or a file (.po or .pot). All found/listed .po files are checked; .pot files are checked
 // for CamelCase config variables when Project-Id-Version indicates Git.
-func CmdCheckPo(args ...string) bool {
-	ret := true
+func CmdCheckPo(args ...string) CheckResult {
+	result := CheckPassed
 
 	if len(args) == 0 {
 		log.Errorf("no arguments given; specify .po/.pot files or directories containing them")
-		return false
+		return CheckError
 	}
 
 	type checkItem struct{ locale, poFile string }
@@ -348,14 +378,14 @@ func CmdCheckPo(args ...string) bool {
 		info, err := os.Stat(arg)
 		if err != nil {
 			log.Errorf("cannot access %q: %v", arg, err)
-			ret = false
+			result = CheckError
 			continue
 		}
 		if info.IsDir() {
 			entries, err := os.ReadDir(arg)
 			if err != nil {
 				log.Errorf("cannot read directory %q: %v", arg, err)
-				ret = false
+				result = CheckError
 				continue
 			}
 			for _, e := range entries {
@@ -379,7 +409,7 @@ func CmdCheckPo(args ...string) bool {
 		}
 		if ext != ".po" {
 			log.Errorf("not a .po or .pot file: %q", arg)
-			ret = false
+			result = CheckError
 			continue
 		}
 		poFile := arg
@@ -389,25 +419,23 @@ func CmdCheckPo(args ...string) bool {
 
 	if len(toCheck) == 0 && len(potFilesToCheck) == 0 {
 		log.Errorf("no .po or .pot files to check (specify .po/.pot files or directories containing them)")
-		return false
+		return CheckError
 	}
 
+	load := templateLoader(loadTemplate).cached()
 	for _, item := range toCheck {
-		if !CheckPoFile(item.locale, item.poFile, true) {
-			ret = false
-		}
+		result = result.Merge(load.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
 		if flag.Core() {
-			if !CheckCorePoFile(item.locale, item.poFile) {
-				ret = false
-			}
+			result = result.Merge(CheckCorePoFile(item.locale, item.poFile))
 		}
 	}
 
 	for _, potFile := range potFilesToCheck {
-		if err := CheckGitPotFile(potFile); err != nil {
+		potResult, err := CheckGitPotFile(potFile)
+		if err != nil {
 			log.Errorf("%v", err)
-			ret = false
 		}
+		result = result.Merge(potResult)
 	}
-	return ret
+	return result
 }

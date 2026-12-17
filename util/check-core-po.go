@@ -12,7 +12,7 @@ import (
 )
 
 // CheckCorePoFile checks syntax of "po/xx.po" against "po/git-core.pot"
-func CheckCorePoFile(locale, poFile string) bool {
+func CheckCorePoFile(locale, poFile string) CheckResult {
 	var (
 		prompt = fmt.Sprintf("[%s.po (core)]", locale)
 		errs   []string
@@ -34,13 +34,13 @@ func CheckCorePoFile(locale, poFile string) bool {
 		errs = append(errs, e.Error())
 	}
 	if len(localeErrs) > 0 {
-		return false
+		return CheckFailed
 	}
 
 	msgs, ok := genCorePot()
 	if !ok {
 		errs = append(errs, msgs...)
-		return false
+		return CheckError
 	}
 	if len(msgs) > 0 {
 		infos = append(infos, msgs...)
@@ -49,21 +49,25 @@ func CheckCorePoFile(locale, poFile string) bool {
 	fin, err := os.Open(poFile)
 	if err != nil {
 		errs = append(errs, err.Error())
-		return false
+		return CheckError
 	}
+	defer fin.Close()
 
 	fout, err := os.CreateTemp("", "tmp-core-po")
 	if err != nil {
 		errs = append(errs,
 			fmt.Sprintf("fail to create tmpfile: %s", err))
-		return false
+		return CheckError
 	}
 	defer os.Remove(fout.Name())
 	_, err = io.Copy(fout, fin)
+	if closeErr := fout.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil {
 		errs = append(errs,
 			fmt.Sprintf("fail to copy %s to tmpfile: %s", poFile, err))
-		return false
+		return CheckError
 	}
 
 	cmd := exec.Command("msgmerge",
@@ -75,27 +79,16 @@ func CheckCorePoFile(locale, poFile string) bool {
 	if err = cmd.Run(); err != nil {
 		errs = append(errs,
 			fmt.Sprintf("fail to update core po file: %s", err))
-		// ShowExecError(err)
-		return false
+		return CheckError
 	}
 
-	tmpPoFile := fout.Name()
-	if !Exist(tmpPoFile) {
-		errs = append(errs,
-			fmt.Sprintf(`fail to check "%s", does not exist`, tmpPoFile))
-		return false
+	msgs, syntax := checkPoWithMsgfmt(fout.Name())
+	if syntax == CheckPassed {
+		infos = append(infos, msgs...)
+	} else {
+		errs = append(errs, msgs...)
 	}
-
-	// Run msgfmt to check syntax of a .po file
-	msgs, ret := checkPoWithMsgfmt(tmpPoFile)
-	for _, msg := range msgs {
-		if !ret {
-			errs = append(errs, msg)
-		} else {
-			infos = append(infos, msg)
-		}
-	}
-	return ret
+	return syntax
 }
 
 // genCorePot will generate "po/git-core.pot"

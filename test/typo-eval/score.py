@@ -97,7 +97,7 @@ def score(case, entry, lines):
             "diagnostics": messages, "other": [m for m in messages if m in other]}
 
 
-def evaluate(cases, snapshot, output, runs, env, checked_sections):
+def evaluate(cases, snapshot, output, runs, env, checked_sections, legacy_runners=()):
     catalogs = {}
     results = {}
     counts = defaultdict(Counter)
@@ -122,8 +122,10 @@ def evaluate(cases, snapshot, output, runs, env, checked_sections):
                                   "--report-typos=error", po], env=env, cwd=directory,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             (directory / (label + ".log")).write_bytes(run.stdout)
-            section = checked_sections(run, label, po)["pattern"]
+            legacy = label in legacy_runners
+            section = checked_sections(run, label, po, legacy=legacy)["pattern"]
             result = score(case, entry, section)
+            result.update(exit_code=run.returncode, legacy_exit_code=legacy)
             results[name]["runs"][label] = result
             group = (label, locale, case["rule"], "injected" if "replacement" in case else "real")
             counts[group][result["outcome"]] += 1

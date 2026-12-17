@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -56,22 +57,21 @@ type exitWithoutMessageError struct{}
 
 func (e exitWithoutMessageError) Error() string { return "" }
 
-// NewExitWithoutMessage returns an error that exits with status -1 and no
-// further message from main.
+// NewExitWithoutMessage suppresses an additional error message from main.
 func NewExitWithoutMessage() error {
 	return exitWithoutMessageError{}
 }
 
 // IsExitWithoutMessage reports whether err is an exitWithoutMessageError.
 func IsExitWithoutMessage(err error) bool {
-	_, ok := err.(exitWithoutMessageError)
-	return ok
+	var silent exitWithoutMessageError
+	return errors.As(err, &silent)
 }
 
 // IsErrorWithUsage returns true if the error should display command usage.
 func IsErrorWithUsage(err error) bool {
-	_, ok := err.(errorWithUsage)
-	return ok
+	var usage errorWithUsage
+	return errors.As(err, &usage)
 }
 
 // Response wraps error for subcommand, and is returned from cmd package.
@@ -106,12 +106,6 @@ func (v *rootCommand) initRepository() {
 	repository.OpenRepository("")
 }
 
-func (v *rootCommand) preCheck() {
-	if err := util.CheckPrereq(); err != nil {
-		log.Fatal(err)
-	}
-}
-
 // Command represents the base command when called without any subcommands
 func (v *rootCommand) Command() *cobra.Command {
 	if v.cmd != nil {
@@ -121,9 +115,23 @@ func (v *rootCommand) Command() *cobra.Command {
 	v.cmd = &cobra.Command{
 		Use:   "git-po-helper",
 		Short: "Helper for git l10n",
+		Long: `Helper for git l10n
+
+Exit status
+  0  Success, including warnings
+  1  Check violation or unmet assertion or version constraint
+  2  Usage, input or execution error (takes precedence over 1)`,
 		// Let main.go handle error output; do not show usage on every error
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if potFileVisibleCommands[cmd.Name()] && flag.IsPotFileSet() {
+				if _, _, err := util.ParsePotOption(flag.GetPotFileRaw()); err != nil {
+					return err
+				}
+			}
+			return util.CheckPrereq()
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
 		},
@@ -148,7 +156,7 @@ func (v *rootCommand) Command() *cobra.Command {
 		"no check using gettext 0.14 for back compatible")
 	v.cmd.PersistentFlags().String("pot-file",
 		"auto",
-		"way to get latest pot file: 'auto', 'download', 'build', 'no' or filename such as po/git.pot")
+		"template source: auto, download, build (make/update), no (false), use_if_exist or a POT path such as po/git.pot")
 	v.cmd.PersistentFlags().String("config",
 		"",
 		"load agent configuration from this file (overrides ~/.git-po-helper.yaml and repo git-po-helper.yaml)")
@@ -217,7 +225,6 @@ func Execute() Response {
 func init() {
 	cobra.OnInitialize(rootCmd.initLog)
 	cobra.OnInitialize(rootCmd.initRepository)
-	cobra.OnInitialize(rootCmd.preCheck)
 }
 
 // setSilenceErrorsRecursive sets SilenceErrors on c and all its descendants.

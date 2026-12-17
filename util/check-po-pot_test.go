@@ -1,9 +1,405 @@
 package util
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/spf13/viper"
 )
+
+func TestTemplateCacheKeys(t *testing.T) {
+	calls := 0
+	var load templateLoader = func(*ProjectPotConfig, string, string) (*GettextJSON, error) {
+		calls++
+		return &GettextJSON{}, nil
+	}
+	cache := load.cached()
+	cfg := ProjectPotConfig{effectiveAction: DefaultPotActionBuild, ProjectName: "Git",
+		buildDir: "/a", BuildCmd: []string{"make", "pot"}, potFilename: "/a/git.pot"}
+	check := func(want int) {
+		t.Helper()
+		first, err := cache(&cfg, cfg.ProjectName, "en.po")
+		second, other := cache(&cfg, cfg.ProjectName, "de.po")
+		if err != nil || other != nil || first != second || calls != want {
+			t.Fatalf("expected %d loads, got %d (%v, %v)", want, calls, err, other)
+		}
+	}
+	check(1)
+	cfg.buildDir = "/b"
+	check(2)
+	cfg.potFilename = "/b/git.pot"
+	check(3)
+	cfg.BuildCmd = []string{"make pot"}
+	check(4)
+	cfg.ProjectName = "Other"
+	check(5)
+	cfg.effectiveAction = DefaultPotActionUseIfExist
+	check(6)
+	cfg.SetActualPotFile(cfg.potFilename)
+	check(7)
+	cfg.effectiveAction, cfg.DownloadURL = DefaultPotActionDownload, "http://localhost/a"
+	check(8)
+	cfg.DownloadURL = "http://localhost/b"
+	check(9)
+}
+
+func TestCheckPoTemplateBatch(t *testing.T) {
+	for _, key := range []string{"pot-file", "check--no-check-filter"} {
+		defer viper.Set(key, viper.Get(key))
+	}
+	viper.Set("check--no-check-filter", true)
+	const entry = "msgid \"A\"\nmsgstr \"a\"\n"
+	data := potCheckPOHeader(entry)
+	a, b, tmp := t.TempDir(), t.TempDir(), t.TempDir()
+	setTestEnv(t, "TMPDIR", tmp)
+	write := func(dir, name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	en, de, fr := write(a, "en.po", data), write(a, "de.po", data), write(b, "fr.po", data)
+	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
+	old := *cfg
+	defer func() { *cfg = old }()
+	viper.Set("pot-file", "build")
+	cfg.BuildDirRel = "."
+	cfg.BuildCmd = []string{"sh", "-c", "echo run >>count"}
+	for _, dir := range []string{a, b} {
+		write(dir, "git.pot", data)
+	}
+	if CmdCheckPo(fr, en, de, en) != CheckPassed {
+		t.Fatal("build batch failed")
+	}
+	for _, dir := range []string{a, b} {
+		count, err := os.ReadFile(filepath.Join(dir, "count"))
+		pot, readErr := os.ReadFile(filepath.Join(dir, "git.pot"))
+		if err != nil || readErr != nil || string(count) != "run\n" || string(pot) != data {
+			t.Fatalf("build count or template changed in %s: %q %v %v", dir, count, err, readErr)
+		}
+	}
+	viper.Set("pot-file", "download")
+	setTestEnv(t, "GITHUB_ACTIONS", "true") // Suppress the progress timer.
+	var calls int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		switch atomic.AddInt32(&calls, 1) {
+		case 1:
+			_, _ = w.Write([]byte("<html>bad response</html>"))
+		default:
+			_, _ = w.Write([]byte(data))
+		}
+	}))
+	defer server.Close()
+	cfg.DownloadURL = server.URL
+	check := func(want CheckResult, total int32) {
+		t.Helper()
+		got := CmdCheckPo(en, de, fr)
+		if n := atomic.LoadInt32(&calls); n != total || got != want {
+			t.Fatalf("got %v after %d requests, want %v after %d", got, n, want, total)
+		}
+		if files, err := os.ReadDir(tmp); err != nil || len(files) != 0 {
+			t.Fatalf("temporary files: %v (%v)", files, err)
+		}
+	}
+	check(CheckError, 2)
+	check(CheckPassed, 3)
+	write(a, "en.po", potCheckPOHeader(""))
+	check(CheckFailed, 4)
+}
+
+func TestCommitTemplateBatch(t *testing.T) {
+	const revision = "HEAD~0"
+	data := potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n")
+	other := strings.ReplaceAll(potCheckPOHeader("msgid \"B\"\nmsgstr \"b\"\n"), "Git", "Gitk")
+	preparePoFilterTestRepo(t, data)
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := []string{"po/test.po", "po/de.po", "po/fr.po"}
+	write(files[1], data)
+	write(files[2], data)
+	write("po/it.po", other)
+	for _, args := range [][]string{{"add", "po"}, {"commit", "-m", "l10n: add translations"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Env = gitTestEnv()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	// The working copy should not determine the project at the tip.
+	write(files[1], other)
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	tmp := t.TempDir()
+	setTestEnv(t, "TMPDIR", tmp)
+	setTestEnv(t, "GITHUB_ACTIONS", "true")
+	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
+	gitk := findProjectByName(getMergedProjectPotConfigs(), "Gitk")
+	old, oldOther := *cfg, *gitk
+	defer func() { *cfg, *gitk = old, oldOther }()
+	cfg.BuildCmd = []string{"sh", "-c", "echo run >>count"}
+	write("po/git.pot", data)
+	viper.Set("pot-file", "build")
+	if CheckUnfinishedPoFiles(revision, files) != CheckPassed {
+		t.Fatal("build batch failed")
+	}
+	for path, want := range map[string]string{"count": "run\n", "po/git.pot": data, files[1]: other} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatalf("%s: got %q, %v", path, got, err)
+		}
+	}
+
+	var calls, otherCalls int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/gitk" {
+			atomic.AddInt32(&otherCalls, 1)
+			_, _ = w.Write([]byte(other))
+		} else if atomic.AddInt32(&calls, 1) == 1 {
+			http.Error(w, "retry", http.StatusServiceUnavailable)
+		} else {
+			_, _ = w.Write([]byte(data))
+		}
+	}))
+	defer server.Close()
+	cfg.DownloadURL, gitk.DownloadURL = server.URL, server.URL+"/gitk"
+	check := func(paths []string, want CheckResult, requests, others int32) {
+		t.Helper()
+		got := CheckUnfinishedPoFiles(revision, paths)
+		n, m := atomic.LoadInt32(&calls), atomic.LoadInt32(&otherCalls)
+		if got != want || n != requests || m != others {
+			t.Fatalf("got %v, requests %d/%d, want %v, %d/%d", got, n, m, want, requests, others)
+		}
+		if entries, err := os.ReadDir(tmp); err != nil || len(entries) > 0 {
+			t.Fatalf("temporary files: %v (%v)", entries, err)
+		}
+	}
+	viper.Set("pot-file", "download")
+	check(nil, CheckPassed, 0, 0)
+	check(files, CheckError, 2, 0) // retry succeeds, third translation reuses it
+	check(files, CheckPassed, 3, 0)
+	check(append([]string{"po/it.po"}, files...), CheckPassed, 4, 1)
+	check([]string{"po/missing.po", files[0], "po/it.po"}, CheckError, 5, 2)
+	viper.Set("pot-file", "no")
+	check(files, CheckPassed, 5, 2)
+}
+
+func TestExplicitTemplateLoad(t *testing.T) {
+	for _, key := range []string{"pot-file", "check--no-check-filter"} {
+		defer viper.Set(key, viper.Get(key))
+	}
+	viper.Set("check--no-check-filter", true)
+	dir := t.TempDir()
+	po, pot := filepath.Join(dir, "en.po"), filepath.Join(dir, "test.pot")
+	data := []byte(potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n"))
+	for _, path := range []string{po, pot} {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(option string, compare, failRead bool, want CheckResult, calls int) {
+		t.Helper()
+		viper.Set("pot-file", option)
+		count := 0
+		var load templateLoader = func(cfg *ProjectPotConfig, project, file string) (*GettextJSON, error) {
+			count++
+			if failRead {
+				return nil, &os.PathError{Op: "read", Path: pot, Err: os.ErrPermission}
+			}
+			return loadTemplate(cfg, project, file)
+		}
+		got := load.checkPoFileWithPrompt("en", compare, "", &FileRevision{File: po})
+		if got != want || count != calls {
+			t.Fatalf("%s: result %v, loads %d, want %v/%d", option, got, count, want, calls)
+		}
+	}
+	check(pot, true, false, CheckPassed, 1)
+	if err := os.WriteFile(po, data[:len(data)-2], 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(pot, true, true, CheckError, 1)
+	check(pot, true, false, CheckFailed, 1)
+	check(pot, false, false, CheckFailed, 0)
+	for _, opt := range []string{"no", "auto", "build", "download", "use_if_exist"} {
+		check(opt, true, false, CheckFailed, 0)
+	}
+}
+
+func TestProjectPotIsolation(t *testing.T) {
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+	viper.Set("pot-file", "use_if_exist")
+	a, b := t.TempDir(), t.TempDir()
+	for _, project := range []string{"Git", "UnknownProject"} {
+		first := GetProjectPotConfig(project, filepath.Join(a, "en.po"))
+		first.SetActualPotFile(filepath.Join(a, "git.pot"))
+		second := GetProjectPotConfig(project, filepath.Join(b, "fr.po"))
+		if first.GetActualPotFile() != filepath.Join(a, "git.pot") || second.GetActualPotFile() != "" {
+			t.Errorf("%s: paths after second lookup: %q, %q", project, first.GetActualPotFile(), second.GetActualPotFile())
+		}
+		if project == "Git" && (first.potFilename != filepath.Join(a, "git.pot") || second.potFilename != filepath.Join(b, "git.pot")) {
+			t.Errorf("inferred paths: %q, %q", first.potFilename, second.potFilename)
+		}
+	}
+}
+
+func TestDownloadedPotCleanup(t *testing.T) {
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+	dir := t.TempDir()
+	po := filepath.Join(dir, "fr.po")
+	data := []byte(potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n"))
+	if err := os.WriteFile(po, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(data)
+	}))
+	defer server.Close()
+	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
+	oldURL := cfg.DownloadURL
+	defer func() { cfg.DownloadURL = oldURL }()
+	cfg.DownloadURL = server.URL
+	tmp := t.TempDir()
+	setTestEnv(t, "TMPDIR", tmp)
+	viper.Set("pot-file", "download")
+	for file, want := range map[string]CheckResult{po: CheckPassed, po + ".missing": CheckError} {
+		if got := CheckWithPotFile("HEAD", "Git", file); got != want {
+			t.Fatalf("%s: got %v, want %v", file, got, want)
+		}
+		if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
+			t.Fatalf("temporary files after checking %s: %v, %v", file, entries, err)
+		}
+	}
+	pot := filepath.Join(tmp, "explicit.pot")
+	if err := os.WriteFile(pot, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	viper.Set("pot-file", pot)
+	if CheckWithPotFile("HEAD", "Git", po) != CheckPassed || !Exist(pot) {
+		t.Fatal("explicit template must survive comparison")
+	}
+}
+
+func TestComparisonDiagnostics(t *testing.T) {
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+	const po, absent = "po/test.po", "po/missing.po"
+	const entry = "msgid \"A\"\nmsgstr \"a\"\n\n"
+	preparePoFilterTestRepo(t, potCheckPOHeader(entry))
+	viper.Set("pot-file", "required.pot")
+	write := func(body string) {
+		if err := os.WriteFile("required.pot", []byte(potCheckPOHeader(body)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(entry + "msgid \"B\"\nmsgstr \"\"\n")
+	verify := func(run func() CheckResult, reason string, missing bool) {
+		t.Helper()
+		file, err := os.CreateTemp(t.TempDir(), "stderr")
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		defer func() { os.Stderr = old; refreshReportColors() }()
+		os.Stderr = file
+		got := run()
+		file.Close()
+		data, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := string(data)
+		if got != CheckError || !strings.Contains(out, reason) ||
+			strings.Count(out, "Skipping translation completeness and entry order checks") != 1 ||
+			strings.Contains(out, "Incomplete translations found") != missing {
+			t.Fatalf("result %v, diagnostics %q", got, out)
+		}
+	}
+	for _, files := range [][]string{{po, absent}, {absent, po}} {
+		verify(func() CheckResult { return CheckUnfinishedPoFiles("HEAD~0", files) },
+			"[po/missing.po@HEAD~0]", true)
+	}
+	verify(func() CheckResult { return CheckWithPotFile("HEAD~0", "Git", absent) }, "failed to check out", false)
+	verify(func() CheckResult { return CheckWithPotFile("HEAD", "Git", absent) }, "failed to read PO", false)
+	if CheckUnfinishedPoFiles("HEAD~0", []string{po}) != CheckFailed {
+		t.Fatal("expected missing entry")
+	}
+	write(entry)
+	if CheckUnfinishedPoFiles("HEAD~0", []string{po}) != CheckPassed {
+		t.Fatal("expected recovery")
+	}
+}
+
+func TestPotCheckResults(t *testing.T) {
+	var prior interface{}
+	if viper.IsSet("pot-file") {
+		prior = viper.Get("pot-file")
+	}
+	defer viper.Set("pot-file", prior)
+
+	dir := t.TempDir()
+	pot := filepath.Join(dir, "required.pot")
+	po := filepath.Join(dir, "fr.po")
+	absent := filepath.Join(dir, "missing.po")
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want CheckResult, files ...string) {
+		t.Helper()
+		if got := CheckUnfinishedPoFiles("HEAD", files); got != want {
+			t.Fatalf("%v: got %v, want %v", files, got, want)
+		}
+	}
+	const a = "msgid \"A\"\nmsgstr \"a\"\n\n"
+	const b = "msgid \"B\"\nmsgstr \"b\"\n\n"
+	write(po, potCheckPOHeader(a))
+	viper.Set("pot-file", "no")
+	check(CheckPassed, absent)
+	viper.Set("pot-file", "use_if_exist")
+	check(CheckPassed, po)
+	viper.Set("pot-file", pot)
+	check(CheckError, po)
+	write(pot, "{invalid")
+	check(CheckError, po)
+	for _, tail := range []string{"not-a-declaration\n", `msgid "B"`, `msgid "unfinished`} {
+		write(pot, potCheckPOHeader(a+tail))
+		check(CheckError, po)
+	}
+	write(pot, potCheckPOHeader(a))
+	check(CheckPassed, po)
+	write(pot, potCheckPOHeader("msgid \"A\" \"\"\nmsgstr \"\"\n"))
+	check(CheckPassed, po)
+	write(pot, potCheckPOHeader(a+b))
+	check(CheckFailed, po)
+	check(CheckError, po, absent)
+	check(CheckError, absent, po)
+	write(po, potCheckPOHeader(b+a))
+	check(CheckFailed, po)
+	write(po, potCheckPOHeader(a+b))
+	check(CheckPassed, po)
+}
 
 func mustParsePOJSON(t *testing.T, content string) *GettextJSON {
 	t.Helper()
