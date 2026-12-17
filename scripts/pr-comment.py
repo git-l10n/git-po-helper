@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from pr_tools.common import Error, api, pr_number, repository
+from pr_tools.confirm import confirm
 from pr_tools.duplicates import THRESHOLD, comment_url, compare, recent
 
 
@@ -29,26 +30,14 @@ def render(repo, number, body):
     return body
 
 
-def confirm(repo, number, body):
-    # stdin may contain the template, and stdout is reserved for the URL.
+def confirm_comment(repo, number, body):
     try:
-        with (
-            open("/dev/tty", encoding="utf-8") as reader,
-            open("/dev/tty", "w", encoding="utf-8") as writer,
-        ):
-            print(body, end="" if body.endswith("\n") else "\n", file=writer)
-            print(
-                f"Post this comment to {repo} #{number}? [y/N] ",
-                end="",
-                file=writer,
-                flush=True,
-            )
-            answer = reader.readline()
+        accepted = confirm(body, f"Post this comment to {repo} #{number}?")
     except OSError:
         raise Error(
             "cannot confirm on terminal. Use --send --yes for unattended posting."
         ) from None
-    if answer.strip().lower() not in ("y", "yes"):
+    if not accepted:
         raise Error("cancelled, no comment posted")
 
 
@@ -168,7 +157,7 @@ def main():
                 continue
             if not args.yes:
                 stage = "confirm comment"
-                confirm(repo, number, body)
+                confirm_comment(repo, number, body)
             stage = "POST unconfirmed, check the PR before retrying"
             print(post(repo, number, body), flush=True)
         if not (args.check or args.send):

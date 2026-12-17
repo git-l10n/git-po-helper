@@ -257,26 +257,41 @@ class CommentTest(unittest.TestCase):
             tty = mock_open(read_data=answer)
             with patch("builtins.open", tty):
                 status = self.invoke(
-                    b"Hi {{author}}", [PR, {"html_url": URL}], "-", "--send"
+                    b"private Hi {{author}}", [PR, {"html_url": URL}], "-", "--send"
                 )
             self.assertEqual(status, 0)
             prompt = "".join(c.args[0] for c in tty().write.call_args_list)
-            self.assertIn("Hi @alice\nPost this comment to org/repo #42? [y/N]", prompt)
-            self.assertEqual(self.out, URL + "\n")
+            self.assertEqual(
+                prompt, "private Hi @alice\nPost this comment to org/repo #42? [y/N] "
+            )
+            self.assertEqual((self.out, self.err), (URL + "\n", ""))
             self.assertEqual(self.api.call_count, 2)
-            self.assertEqual(self.api.call_args.kwargs["data"], {"body": "Hi @alice"})
+            self.assertEqual(
+                self.api.call_args.kwargs["data"], {"body": "private Hi @alice"}
+            )
 
     def test_cancel(self):
         for answer in ("", "\n", "no\n", "maybe\n"):
             with patch("builtins.open", mock_open(read_data=answer)):
-                self.assertEqual(self.invoke(b"yes", [PR], "-", "--send"), 1)
+                self.assertEqual(self.invoke(b"private", [PR], "-", "--send"), 1)
             self.api.assert_called_once_with("org/repo", "pulls/42")
-            self.assertIn("cancelled", self.err)
-        for exc, code in ((OSError(), 1), (KeyboardInterrupt(), 130)):
+            self.assertEqual(self.out, "")
+            self.assertEqual(
+                self.err, "org/repo #42 confirm comment: cancelled, no comment posted\n"
+            )
+        for exc, code, reason in (
+            (
+                OSError(),
+                1,
+                "cannot confirm on terminal. Use --send --yes for unattended posting.",
+            ),
+            (KeyboardInterrupt(), 130, "interrupted"),
+        ):
             with patch("builtins.open", side_effect=exc):
-                self.assertEqual(self.invoke(b"yes", [PR], "-", "--send"), code)
+                self.assertEqual(self.invoke(b"private", [PR], "-", "--send"), code)
             self.api.assert_called_once_with("org/repo", "pulls/42")
-            self.assertNotIn("POST unconfirmed", self.err)
+            self.assertEqual(self.out, "")
+            self.assertEqual(self.err, f"org/repo #42 confirm comment: {reason}\n")
 
     def test_abbreviated_send_is_rejected(self):
         self.assertEqual(self.invoke(b"hello", [], "-", "--yes"), 2)
