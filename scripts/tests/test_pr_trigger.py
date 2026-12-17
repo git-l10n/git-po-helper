@@ -25,6 +25,23 @@ WORKFLOW = {"state": "active", "id": 7}
 EXECUTE = ["--trigger", "--yes"]
 
 
+SUCCESS = dict(
+    id=123,
+    run_number=42,
+    run_attempt=1,
+    repository={"full_name": REPO},
+    workflow_id=7,
+    event="pull_request_target",
+    head_repository=SOURCE["repo"],
+    head_branch="topic",
+    head_sha=HEAD,
+    pull_requests=[OPEN],
+    status="completed",
+    conclusion="success",
+    html_url=f"https://github.com/{REPO}/actions/runs/123",
+)
+
+
 def baseline(workflow=WORKFLOW, master=MASTER, runs=()):
     return [
         workflow,
@@ -59,15 +76,25 @@ class TriggerTest(unittest.TestCase):
     def test_preview_help(self):
         status, out, err = self.invoke(["--help"])
         self.assertEqual((status, err), (0, ""))
-        for flag in ("--trigger", "--yes"):
+        for flag in ("--trigger", "--yes", "--check", "--no-check"):
             self.assertIn(flag, out)
-        for flag in ("--check", "--no-check"):
-            self.assertNotIn(flag, out)
+        self.assertIn("UNKNOWN", out)
 
     def test_invalid_batch(self):
         for args in [
             ["1", arg] for arg in ["0", "-1", "1_2", "x", "--yes", "--t", "--trig"]
-        ] + [["--trigger", "--y", "1"], ["--t", "--yes", "1"]]:
+        ] + [
+            ["--trigger", "--y", "1"],
+            ["--t", "--yes", "1"],
+            ["--ch", "1"],
+            ["--no", "1"],
+            ["--t", "--n", "--y", "979"],
+            ["--trigger", "--no-ch", "1"],
+            ["--trigger", "--ch", "1"],
+            ["--no-check", "1"],
+            ["--check", "--yes", "1"],
+            ["--trigger", "--check", "--no-check", "1"],
+        ]:
             with self.subTest(args=args):
                 status, out, err = self.invoke(args)
                 self.assertEqual((status, out), (2, ""))
@@ -82,7 +109,7 @@ class TriggerTest(unittest.TestCase):
             ["2", "02", "1"], [OPEN | {"number": 2}, OPEN], baseline() * 2
         )
         self.assertEqual(status, 0)
-        self.assertIn("--trigger", err)
+        self.assertIn("--trigger [--no-check]", err)
         self.assertEqual(
             out,
             "".join(
@@ -127,7 +154,111 @@ class TriggerTest(unittest.TestCase):
             self.write.assert_called_once_with(REPO, 1)
             self.assertEqual(self.read.call_count, 3)
 
-    def test_revalidate(self):
+    @patch("pr_tools.runs._trusted_association", return_value=True)
+    def test_check_batch(self, trusted):
+        second = OPEN | {"number": 2}
+        for pr, runs, code in [
+            (second, [SUCCESS | {"pull_requests": [second]}], 3),
+            (second, [], 0),
+            (Error("timeout"), [], 1),
+            (KeyboardInterrupt(), [], 130),
+        ]:
+            status, out, err = self.invoke(
+                ["--check", "1", "2"],
+                [OPEN, pr],
+                baseline(runs=[SUCCESS]) + baseline(runs=runs),
+            )
+            self.assertEqual(status, code)
+            self.assertIn("Result: UP-TO-DATE", out)
+            if code == 0:
+                self.assertIn("Result: NOT-FOUND", out)
+            if code in (0, 3):
+                self.assertEqual(err, "")
+                self.assertEqual(out.count("PR: "), 2)
+            self.confirm.assert_not_called()
+            self.write.assert_not_called()
+
+    def test_unverified_success(self):
+        for args in [["--check"], EXECUTE]:
+            status, out, err = self.invoke(
+                args + ["1"], [OPEN], baseline(runs=[SUCCESS]), [("direct", "url")]
+            )
+            self.assertEqual(status, 0)
+            self.assertIn("#1 UNKNOWN", err)
+            self.assertIn("duplicate", err)
+            self.confirm.assert_not_called()
+            if args == EXECUTE:
+                self.write.assert_called_once_with(REPO, 1)
+                self.assertIn("direct url", out)
+            else:
+                self.assertIn("Result: UNKNOWN", out)
+                self.write.assert_not_called()
+
+    @patch("pr_tools.runs._trusted_association", return_value=True)
+    def test_skip_before_confirmation(self, trusted):
+        second = OPEN | {"number": 2}
+        for flags in [[], ["--check"]]:
+            with self.subTest(flags=flags):
+                status, out, err = self.invoke(
+                    ["--trigger", *flags, "1", "2"],
+                    [OPEN, second, second],
+                    baseline(runs=[SUCCESS]) + baseline() * 2,
+                    [("direct", "url")],
+                    answers=[True],
+                )
+                self.assertEqual((status, out), (0, f"#2 master={MASTER} direct url\n"))
+                self.assertIn("#1 skipped: current build succeeded", err)
+                self.assertEqual(
+                    self.read.call_args_list,
+                    [call(REPO, f"pulls/{n}") for n in (1, 2, 2)],
+                )
+                self.confirm.assert_called_once()
+                self.assertIn("org/repo #2", self.confirm.call_args.args[0])
+                self.write.assert_called_once_with(REPO, 2)
+
+    @patch("pr_tools.runs._trusted_association", return_value=True)
+    def test_skip_and_continue(self, trusted):
+        for flags in [[], ["--check"]]:
+            for initial in [True, False]:
+                args = EXECUTE if initial else ["--trigger"]
+                second = OPEN | {"number": 2}
+                status, out, err = self.invoke(
+                    args + flags + ["1", "2"],
+                    [OPEN, second] if initial else [OPEN, OPEN, second, second],
+                    ([] if initial else baseline())
+                    + baseline(runs=[SUCCESS])
+                    + baseline() * (1 if initial else 2),
+                    [("direct", "url")],
+                    answers=[True, True],
+                )
+                self.assertEqual((status, out), (0, f"#2 master={MASTER} direct url\n"))
+                self.assertIn("#1 skipped: current build succeeded", err)
+                self.assertIn(SUCCESS["html_url"], err)
+                self.assertEqual(self.confirm.call_count, 0 if initial else 2)
+                self.write.assert_called_once_with(REPO, 2)
+
+    def test_force(self):
+        for flags, code in [([], 1), (["--yes"], 0)]:
+            status, out, err = self.invoke(
+                ["--trigger", "--no-check", *flags, "1"],
+                [OPEN],
+                baseline(runs=[SUCCESS]),
+                [("direct", "url")],
+                answers=[False],
+            )
+            self.assertEqual(status, code)
+            self.assertNotIn("UNKNOWN", err)
+            self.assertEqual(self.requests.call_count, 3)
+            if flags:
+                self.confirm.assert_not_called()
+                self.write.assert_called_once_with(REPO, 1)
+                self.poll.assert_called_once()
+            else:
+                self.confirm.assert_called_once()
+                self.write.assert_not_called()
+
+    @patch("pr_tools.runs._trusted_association", return_value=True)
+    def test_revalidate(self, trusted):
         other = "c" * 40
         for pr, requests in [
             (OPEN | {"state": "closed"}, []),
@@ -150,22 +281,39 @@ class TriggerTest(unittest.TestCase):
             (Error("timeout"), []),
             (OPEN, [Error("timeout")]),
         ]:
-            with self.subTest(pr=pr, requests=requests):
-                status, out, err = self.invoke(
-                    ["--trigger", "1", "2"],
-                    [OPEN, pr],
-                    baseline() + requests,
-                    answers=[True],
+            if len(requests) == 3:
+                requests[1][0].update(
+                    workflow_runs=[
+                        SUCCESS
+                        | {
+                            "workflow_id": requests[0].get("id", 7),
+                            "pull_requests": [pr],
+                            "head_sha": pr["head"]["sha"],
+                            "head_branch": pr["head"]["ref"],
+                            "head_repository": pr["head"]["repo"],
+                        }
+                    ],
+                    total_count=1,
                 )
-                self.assertEqual((status, out), (1, ""))
-                self.assertIn("org/repo #1 revalidation", err)
-                self.assertNotIn("unexpected failure", err)
-                self.confirm.assert_called_once()
-                self.write.assert_not_called()
-                self.assertEqual(self.read.call_args_list, [call(REPO, "pulls/1")] * 2)
+            for flags in [[], ["--no-check"]]:
+                with self.subTest(pr=pr, requests=requests, flags=flags):
+                    status, out, err = self.invoke(
+                        ["--trigger", *flags, "1", "2"],
+                        [OPEN, pr],
+                        baseline() + requests,
+                        answers=[True],
+                    )
+                    self.assertEqual((status, out), (1, ""))
+                    self.assertIn("org/repo #1 revalidation", err)
+                    self.assertNotIn("unexpected failure", err)
+                    self.confirm.assert_called_once()
+                    self.write.assert_not_called()
+                    self.assertEqual(
+                        self.read.call_args_list, [call(REPO, "pulls/1")] * 2
+                    )
 
     def test_new_run_during_confirmation_is_in_verification_baseline(self):
-        refreshed = baseline(runs=[{"id": 123, "run_number": 42}])
+        refreshed = baseline(runs=[SUCCESS | {"pull_requests": [OPEN | {"number": 2}]}])
         status, out, err = self.invoke(
             ["--trigger", "1"],
             [OPEN, OPEN],

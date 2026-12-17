@@ -64,20 +64,47 @@ drafts and all base branches in API order. Output stays empty if there
 are no open PRs or if a page fails. Check the exit status before using
 the results.
 
-## Checking a new localization run
+## Preview, check or trigger localization runs
 
 Running `python3 scripts/pr-trigger.py 42 43` now only previews the
 operation. **Update unattended jobs** to use
 `python3 scripts/pr-trigger.py --trigger --yes 42 43`. The `--yes` flag
 requires `--trigger` and skips only the prompt. Spell out each option.
 
+Use `python3 scripts/pr-trigger.py --check 42 43` for a read-only history
+report on stdout. Preview skips this decision. History uses only the
+first 100 `pull_request_target` runs for the workflow. A missing match
+means NOT-FOUND in a complete window or UNKNOWN in a truncated one.
+
+**Expect possible duplicate builds.** No historical PR link currently
+proves both event-time commits (see the audit below). Even a successful
+candidate gives UNKNOWN and a warning on stderr. Triggers can proceed.
+Automatic skips and exit 3 require trusted evidence unavailable today.
+
+`--trigger` and `--trigger --check` both check history before confirmation,
+even with `--yes`. A verified UP-TO-DATE, IN-PROGRESS or QUEUED build
+would skip that PR, printing the reason and link to stderr and continuing.
+FAILED, CANCELLED, OUTDATED and NOT-FOUND allow triggering.
+To force execution without history checks use `--trigger --no-check`.
+For the old unattended behavior use
+`python3 scripts/pr-trigger.py --trigger --no-check --yes 42 43`.
+`--no-check` requires `--trigger` and conflicts with `--check`.
+All triggers retain eligibility checks, recovery and new run verification.
+
+Standalone `--check` exits 3 if every PR can be skipped and 0 otherwise.
+Successful previews and triggers (including skips) exit 0. Errors or
+cancellation exit 1, invalid arguments 2 and interrupts 130. When using
+`pr-list.py -q`, filter out PRs targeting branches other than master first.
+
 Run `python3 scripts/pr-trigger.py --trigger 42 43` to review each PR on
 `/dev/tty`. Only `y` or `yes` accepts (case insensitive). A refusal, EOF
 or unavailable terminal stops the batch. After confirmation the script
 rechecks eligibility, workflow identity and both tips. A change to the
-confirmed target stops the batch before writing to that PR.
+confirmed target stops the batch before writing to that PR. Only then,
+if the target is stable and history checks are enabled, the script
+checks again for builds that appeared during confirmation.
 
-Preview requires read access to Pull requests, Actions, and Contents.
+Preview and history checks require read access to Pull requests, Actions, and Contents.
 Execution also needs PR write permission to close and reopen each open,
 unmerged PR once in input order. This triggers a new `pull_request_target`
 event. Use an identity allowed to trigger Actions. Duplicate numbers are

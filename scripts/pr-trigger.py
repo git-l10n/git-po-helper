@@ -3,10 +3,12 @@
 import argparse
 import sys
 
-from pr_tools.actions import poll, snapshot
+from pr_tools.actions import poll, run_url, snapshot
 from pr_tools.common import Error, api, pr_number, repository
 from pr_tools.confirm import confirm
+from pr_tools.report import check_status, report_check, warn_unknown
 from pr_tools.restore import RecoveryError, close_and_reopen
+from pr_tools.runs import decide
 
 
 def preflight(repo, number):
@@ -52,12 +54,28 @@ def scope(snap):
     return snap.repo, snap.number, snap.workflow, snap.source, snap.master
 
 
+def skip_trigger(snap):
+    decision = decide(snap)
+    warn_unknown(snap, decision)
+    if decision.skip:
+        print(
+            f"{snap.repo} #{snap.number} skipped: {decision.reason} "
+            f"{run_url(snap.repo, decision.run)}",
+            file=sys.stderr,
+        )
+    return decision.skip
+
+
 def process(repo, number, args):
     stage = "preflight"
     try:
         pr, snap = preflight(repo, number)
         if not args.trigger:
+            if args.check:
+                return report_check(snap, decide(snap))
             print(preview(pr, snap), end="\n\n", flush=True)
+            return 0
+        if not args.no_check and skip_trigger(snap):
             return 0
         if not args.yes:
             stage = "confirmation"
@@ -74,6 +92,8 @@ def process(repo, number, args):
             if scope(refreshed) != scope(snap):
                 raise Error("confirmed target changed")
             snap = refreshed
+            if not args.no_check and skip_trigger(snap):
+                return 0
         stage = "close and reopen"
         reopened = close_and_reopen(repo, number)
         stage = "PR restored, run unconfirmed"
@@ -96,42 +116,57 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         allow_abbrev=False,
-        epilog="Preview requires read access to Pull requests, Actions, and Contents. "
+        epilog="Preview and --check require read access to Pull requests, Actions, and Contents. "
         "Triggering also requires PR write access and leaves events in PR history. "
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
-        "For unattended execution use --trigger --yes.",
+        "History covers at most 100 runs. Event commits are currently unverified, "
+        "so UNKNOWN may trigger duplicate builds. For unattended execution use "
+        "--trigger --yes or force with --trigger --no-check --yes. "
+        "Exit 0 on success, 3 for --check alone if all PRs can be skipped, "
+        "1 on failure, 2 for invalid arguments, 130 on interrupt.",
     )
     parser.add_argument(
         "--trigger",
         action="store_true",
         help="confirm each PR on /dev/tty before closing and reopening it",
     )
+    history = parser.add_mutually_exclusive_group()
+    history.add_argument(
+        "--check",
+        action="store_true",
+        help="report history without writing, or skip verified successful, running or queued builds with --trigger (default for triggers)",
+    )
+    history.add_argument(
+        "--no-check",
+        action="store_true",
+        help="force --trigger without checking history, still verifying the new run",
+    )
     parser.add_argument(
         "--yes", action="store_true", help="skip confirmation with --trigger"
     )
     parser.add_argument("PR", nargs="+", type=pr_number)
     args = parser.parse_args()
+    if args.no_check and not args.trigger:
+        parser.error("--no-check requires --trigger")
     if args.yes and not args.trigger:
         parser.error("--yes requires --trigger")
     try:
         repo = repository()
-        if not args.trigger:
+        if not args.trigger and not args.check:
             print(
-                "Preview only. Use --trigger to close and reopen each PR.",
+                "Preview only. Use --trigger [--no-check] to close and reopen each PR.",
                 file=sys.stderr,
             )
-        for number in dict.fromkeys(args.PR):
-            status = process(repo, number, args)
-            if status:
-                return status
+        return check_status(
+            process(repo, number, args) for number in dict.fromkeys(args.PR)
+        )
     except Error as exc:
         print(exc, file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130
-    return 0
 
 
 if __name__ == "__main__":
