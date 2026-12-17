@@ -1,5 +1,6 @@
 """Snapshot the localization workflow and identify a fresh run."""
 
+import json
 import re
 import time
 from dataclasses import dataclass
@@ -10,7 +11,8 @@ from urllib.parse import urlencode
 from .common import Error, api
 
 WORKFLOW = "actions/workflows/l10n.yml"
-RUNS = WORKFLOW + "/runs?event=pull_request_target&per_page=100"
+EVENT = "pull_request_target"
+RUNS = WORKFLOW + f"/runs?event={EVENT}&per_page=100"
 INVALID = (TypeError, ValueError, KeyError, AttributeError, OverflowError)
 
 
@@ -18,6 +20,13 @@ def positive(value):
     if type(value) is not int or value <= 0:
         raise ValueError
     return value
+
+
+def run_url(repo, run):
+    url = f"https://github.com/{repo}/actions/runs/{positive(run['id'])}"
+    if run["html_url"].lower() != url.lower():
+        raise ValueError
+    return url
 
 
 def tips(repo, number, pr, timeout):
@@ -45,14 +54,23 @@ def snapshot(repo, number, pr):
         page, headers = api(repo, RUNS, headers=True)
         since = parsedate_to_datetime(headers["Date"])
         runs = page["workflow_runs"]
+        total = page["total_count"]
         if (
             not since.tzinfo
+            or type(total) is not int
+            or total < 0
             or not isinstance(runs, list)
-            or len(runs) != min(100, page["total_count"])
+            or len(runs) > 100
         ):
             raise ValueError
+        # Repeated rows cannot fill a missing slot on the first page.
+        # JSON distinguishes booleans, integers and floats even in nested links.
         ids = {positive(run["id"]) for run in runs}
         latest = max((positive(run["run_number"]) for run in runs), default=0)
+        unique = {json.dumps(run, sort_keys=True): run for run in runs}
+        runs = list(unique.values())
+        if len(runs) != min(100, total):
+            raise ValueError
         return Snapshot(
             repo,
             number,
@@ -61,6 +79,8 @@ def snapshot(repo, number, pr):
             ids,
             latest,
             *tips(repo, number, pr, 15),
+            runs,
+            total,
         )
     except INVALID:
         raise Error(f"{repo} #{number}: invalid baseline snapshot") from None
@@ -76,6 +96,8 @@ class Snapshot:
     latest: int
     master: str
     source: tuple
+    runs: list
+    total: int
 
     def verify(self, pr, timeout):
         try:
@@ -92,7 +114,7 @@ class Snapshot:
             or positive(run["run_number"]) <= self.latest
             or positive(run["run_attempt"]) != 1
             or run["workflow_id"] != self.workflow
-            or run["event"] != "pull_request_target"
+            or run["event"] != EVENT
             or run["repository"]["full_name"].lower() != self.repo.lower()
             or datetime.fromisoformat(run["created_at"]) < self.since
             or (
@@ -104,8 +126,8 @@ class Snapshot:
         ):
             return
         links = run["pull_requests"]
-        url = f"https://github.com/{self.repo}/actions/runs/{uid}"
-        if not isinstance(links, list) or run["html_url"].lower() != url.lower():
+        url = run_url(self.repo, run)
+        if not isinstance(links, list):
             raise ValueError
         if not links:
             return "indirect", url

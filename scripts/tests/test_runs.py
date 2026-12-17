@@ -1,0 +1,189 @@
+import unittest
+from unittest.mock import call, patch
+
+from pr_tools.actions import RUNS, WORKFLOW, snapshot
+from pr_tools.common import Error
+from pr_tools.runs import Selection, select
+
+MASTER = "a" * 40
+HEAD = "b" * 40
+PR = dict(
+    number=3,
+    state="open",
+    base=dict(ref="master", sha=MASTER),
+    head=dict(ref="topic", sha=HEAD, repo=dict(full_name="b/x")),
+)
+OTHER = dict(PR, number=4)
+
+
+def run(uid, **changes):
+    return (
+        dict(
+            id=uid,
+            run_number=uid,
+            run_attempt=1,
+            repository=dict(full_name="a/x"),
+            workflow_id=1,
+            event="pull_request_target",
+            head_repository=dict(full_name="b/x"),
+            head_branch="topic",
+            head_sha=HEAD,
+            pull_requests=[PR],
+            status="completed",
+            conclusion="success",
+            html_url=f"https://github.com/a/x/actions/runs/{uid}",
+        )
+        | changes
+    )
+
+
+class HistoryTest(unittest.TestCase):
+    def check_page(self, rows, total=None):
+        page = dict(
+            workflow_runs=rows, total_count=len(rows) if total is None else total
+        )
+        responses = [
+            dict(id=1, state="active"),
+            (page, {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"}),
+            dict(object=dict(sha=MASTER)),
+        ]
+        with (
+            patch("pr_tools.actions.api", side_effect=responses) as api,
+            patch(
+                "builtins.open", side_effect=AssertionError("unexpected file access")
+            ),
+        ):
+            snap = snapshot("a/x", 3, PR)
+            result = select(snap)
+            self.assertEqual(
+                api.call_args_list,
+                [
+                    call("a/x", WORKFLOW),
+                    call("a/x", RUNS, headers=True),
+                    call("a/x", "git/ref/heads/master", timeout=15),
+                ],
+            )
+            return result
+
+    def test_ownership(self):
+        old = run(
+            101,
+            head_sha="c" * 40,
+            pull_requests=[dict(PR, head=dict(PR["head"], sha="c" * 40))],
+        )
+        self.assertEqual(self.check_page([old]), Selection(old))
+        good = run(102, updated_at="2026-12-17T00:00:00Z")
+        for change, reason in [
+            (dict(repository=dict(full_name="c/x")), None),
+            (dict(workflow_id=2), None),
+            (dict(event="push"), None),
+            (dict(pull_requests=[OTHER]), None),
+            (dict(pull_requests=[], head_repository=dict(full_name="c/x")), None),
+            (dict(pull_requests=[], head_branch="next"), None),
+            (dict(pull_requests=[], head_sha="c" * 40), None),
+            (dict(pull_requests=[]), "no PR association"),
+            (dict(head_repository=dict(full_name="c/x")), "conflicting source"),
+            (dict(pull_requests=[PR, OTHER]), "ambiguous PR association"),
+            (dict(pull_requests=[PR, {}]), "ambiguous PR association"),
+            (
+                dict(pull_requests=[PR, old["pull_requests"][0]]),
+                "ambiguous PR association",
+            ),
+        ]:
+            with self.subTest(change=change):
+                latest = run(103, updated_at="2026-12-16T00:00:00Z", **change)
+                expected = Selection(latest, reason) if reason else Selection(good)
+                self.assertEqual(self.check_page([good, latest, old]), expected)
+
+    def test_reruns_and_conflicts(self):
+        prev, first = run(102), run(103)
+        failed = run(103, run_attempt=2, conclusion="failure")
+        for row, expected in [
+            (failed, Selection(failed)),
+            (dict(failed, pull_requests=[OTHER]), Selection(prev)),
+            (
+                dict(failed, pull_requests=[]),
+                Selection(dict(failed, pull_requests=[]), "no PR association"),
+            ),
+            (run(104, run_number=103), Selection(reason="conflicting run IDs")),
+            (
+                run(103, conclusion="failure"),
+                Selection(reason="conflicting attempt data"),
+            ),
+            (
+                run(103, pull_requests=[OTHER]),
+                Selection(reason="conflicting attempt data"),
+            ),
+        ]:
+            for rows in ([row, prev, first], [first, prev, row]):
+                with self.subTest(row=row):
+                    self.assertEqual(self.check_page(rows), expected)
+        self.assertEqual(self.check_page([first, first], 1), Selection(first))
+
+    def test_attempt_identity(self):
+        for change in [
+            dict(event="push"),
+            dict(workflow_id=2),
+            dict(repository=dict(full_name="c/x")),
+        ]:
+            later = run(1, run_attempt=2, **change)
+            for rows in ([run(1), later], [later, run(1)]):
+                with self.subTest(rows=rows), self.assertRaises(Error):
+                    self.check_page(rows)
+
+    def test_invalid_rows_before_filtering(self):
+        for rows in [
+            [run(1, head_sha=False, pull_requests=[OTHER])],
+            [run(1, head_sha=False, event="push")],
+            [run(1, head_sha=False), run(1, run_attempt=2)],
+        ]:
+            with self.subTest(rows=rows), self.assertRaises(Error):
+                self.check_page(rows)
+        for bad in [
+            run(1, run_attempt=True),
+            run(1, workflow_id=1.0),
+            run(1, pull_requests=[dict(PR, number=3.0)]),
+        ]:
+            for rows in ([run(1), bad], [bad, run(1)]):
+                with self.subTest(rows=rows), self.assertRaises(Error):
+                    self.check_page(rows, 1)
+
+    def test_limit(self):
+        rows = [run(i, pull_requests=[OTHER]) for i in range(1, 101)]
+        self.assertEqual(self.check_page([]), Selection())
+        self.assertEqual(self.check_page(rows), Selection())
+        self.assertEqual(
+            self.check_page(rows, 101), Selection(reason="truncated history")
+        )
+        self.assertEqual(
+            self.check_page([run(101), *rows[1:]], 101), Selection(run(101))
+        )
+
+    def test_errors(self):
+        for rows, count in [
+            ([], -1),
+            ([run(1)], True),
+            ([run(1)], 1.0),
+            ([], 1),
+            ([run(1), run(1)], 2),
+            ([run(1)], 101),
+            ({}, 0),
+            ([run(1, html_url=run(2)["html_url"])], 1),
+            ([run(1, html_url=run(1)["html_url"] + "?bad"), run(2)], 2),
+            ([run(1, run_attempt=False)], 1),
+            ([run(1, head_sha=False)], 1),
+            ([run(1, head_branch=[])], 1),
+            ([run(1, pull_requests=None)], 1),
+        ]:
+            with self.subTest(rows=rows, count=count), self.assertRaises(Error):
+                self.check_page(rows, count)
+        for error in (Error("denied", 403), Error("timeout"), Error("network", 503)):
+            with (
+                patch(
+                    "pr_tools.actions.api",
+                    side_effect=[dict(id=1, state="active"), error],
+                ) as api,
+                self.assertRaises(Error),
+            ):
+                snapshot("a/x", 3, PR)
+            self.assertEqual(api.call_count, 2)
