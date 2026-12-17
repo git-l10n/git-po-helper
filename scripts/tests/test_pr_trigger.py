@@ -3,6 +3,7 @@ import os
 import runpy
 import sys
 import unittest
+from datetime import datetime
 from pathlib import Path
 from threading import Barrier, Condition, current_thread
 from unittest.mock import Mock, call, patch
@@ -25,6 +26,8 @@ OPEN = {
     "user": {"login": "a\u202eb"},
 }
 WORKFLOW = {"state": "active", "id": 7}
+NOW = datetime.fromisoformat("2026-12-16T12:00:00.999Z")
+FILTERED = actions.RUNS + "&created=%3E%3D2026-12-16T11%3A49%3A00Z"
 EXECUTE = ["--trigger", "--yes"]
 
 
@@ -67,12 +70,28 @@ def requests_by_endpoint(responses, forced=False):
     replies = {endpoint: iter(responses[i::3]) for i, endpoint in enumerate(endpoints)}
 
     def get(repo, endpoint, **kwargs):
+        if endpoint == actions.LATEST and not forced:
+            return baseline()[1]
+        if endpoint.startswith(actions.RUNS + "&created="):
+            endpoint = actions.RUNS
         value = next(replies[endpoint])
         if isinstance(value, Exception):
             raise value
         return value
 
     return get
+
+
+def empty_history(latest, fallback):
+    pages = {
+        FILTERED: baseline()[1],
+        actions.LATEST: baseline(runs=latest)[1],
+        actions.WORKFLOW: WORKFLOW,
+        "git/ref/heads/master": baseline()[2],
+    }
+    if fallback is not None:
+        pages[actions.RUNS] = baseline(runs=fallback)[1]
+    return lambda repo, endpoint, **kwargs: pages[endpoint]
 
 
 class Terminal(io.StringIO):
@@ -105,6 +124,7 @@ class TriggerTest(unittest.TestCase):
             patch("pr_tools.common.repository", return_value=REPO),
             patch("pr_tools.common.api", self.read),
             patch.object(actions, "api", fetch),
+            patch.object(actions, "_utcnow", return_value=NOW),
             patch("pr_tools.confirm.confirm", side_effect=answers) as self.confirm,
             patch.object(
                 restore, "close_and_reopen", return_value=OPEN, side_effect=recovery
@@ -313,6 +333,38 @@ class TriggerTest(unittest.TestCase):
                 self.confirm.assert_not_called()
                 self.write.assert_not_called()
 
+    def history_calls(self):
+        return [
+            c.args[1]
+            for c in self.requests.call_args_list
+            if c.args[1].startswith(actions.RUNS_PATH)
+        ]
+
+    def test_filter_duration(self):
+        for value, endpoint in [
+            ("1h", actions.RUNS + "&created=%3E%3D2026-12-16T10%3A59%3A00Z"),
+            ("60m", actions.RUNS + "&created=%3E%3D2026-12-16T10%3A59%3A00Z"),
+            ("999999999d", actions.RUNS),
+        ]:
+            row = (
+                SUCCESS
+                if value != "999999999d"
+                else dict(SUCCESS, created_at="2000-01-01T00:00:00Z")
+            )
+            status, _, err = self.invoke(
+                [*EXECUTE, "--max-age", value, "1"], [OPEN], baseline(runs=[row])
+            )
+            self.assertEqual(status, 0, err)
+            self.assertIn("recent build succeeded", err)
+            self.assertEqual(self.history_calls(), [endpoint])
+            self.write.assert_not_called()
+        status, out, _ = self.invoke(
+            ["--check", "--max-age", "30s", "1"], [OPEN], baseline(runs=[SUCCESS])
+        )
+        self.assertEqual(status, 0)
+        self.assertIn("EXPIRED", out)
+        self.assertEqual(self.history_calls(), [actions.RUNS])
+
     def test_unlimited_history(self):
         for value in ("0", "0s", "0m", "0h", "0d"):
             for flags in (["--check"], ["--trigger"], [*EXECUTE, "--check"]):
@@ -325,6 +377,7 @@ class TriggerTest(unittest.TestCase):
                     if out:
                         self.assertIn("Result: SUCCESS", out)
                     self.assertIn("no age limit", out + err)
+                    self.assertEqual(self.history_calls(), [actions.RUNS])
                     self.assertEqual(self.requests.call_count, 3)
                     self.confirm.assert_not_called()
                     self.write.assert_not_called()
@@ -339,6 +392,10 @@ class TriggerTest(unittest.TestCase):
         )
         self.assertEqual((status, out), (0, ""))
         self.assertIn("within 30 seconds", err)
+        self.assertEqual(
+            self.history_calls(),
+            [actions.RUNS + "&created=%3E%3D2026-12-16T11%3A58%3A30Z"] * 2,
+        )
         self.confirm.assert_called_once()
         self.write.assert_not_called()
 
@@ -540,11 +597,20 @@ class TriggerTest(unittest.TestCase):
             (["--trigger", "--check", "-q"], 2),
         ]:
             with self.subTest(flags=flags):
-                self.check_rounds(flags, rounds, endpoints)
+                self.check_rounds(
+                    flags,
+                    rounds,
+                    [
+                        FILTERED if e == actions.RUNS and "--trigger" in flags else e
+                        for e in endpoints
+                    ],
+                )
 
     def check_rounds(self, flags, rounds, endpoints):
         ready = Barrier(4, timeout=3)
-        replies = requests_by_endpoint(baseline() * rounds)
+        replies = requests_by_endpoint(
+            baseline(runs=[dict(SUCCESS, conclusion="failure")]) * rounds
+        )
         completed = []
 
         def fetch(repo, endpoint, **kwargs):
@@ -568,7 +634,7 @@ class TriggerTest(unittest.TestCase):
             self.assertCountEqual(completed[start : start + 4], endpoints)
 
     def test_parallel_failure_joins_workers(self):
-        endpoints = ["pulls/1", actions.WORKFLOW, actions.RUNS, "git/ref/heads/master"]
+        endpoints = ["pulls/1", actions.WORKFLOW, FILTERED, "git/ref/heads/master"]
         for failed, error in zip(
             endpoints,
             [
@@ -659,6 +725,110 @@ class TriggerTest(unittest.TestCase):
                         )
                         self.assertEqual(self.requests.call_count, 3 * rounds)
                         self.write.assert_not_called()
+
+            for probe, fallback in [
+                ([bad], None),
+                ([good], [good, bad]),
+                ([good], [bad, good]),
+            ]:
+                with self.subTest(probe=probe, fallback=fallback):
+                    code, out, err = self.invoke(
+                        [*EXECUTE, "1", "2"], [OPEN], empty_history(probe, fallback)
+                    )
+                    self.assertEqual((code, out), (1, ""))
+                    self.assertIn("invalid baseline snapshot", err)
+                    self.assertEqual(
+                        self.history_calls(),
+                        [FILTERED, actions.LATEST]
+                        + ([actions.RUNS] if fallback else []),
+                    )
+                    self.read.assert_called_once_with(REPO, "pulls/1")
+                    self.write.assert_not_called()
+
+    def test_conflicting_fallback(self):
+        recent = dict(SUCCESS, run_number=1615, created_at="2026-12-16T12:00:00Z")
+        other = dict(
+            SUCCESS, id=124, html_url=f"https://github.com/{REPO}/actions/runs/124"
+        )
+        for rows in (
+            [],
+            [dict(other, run_number=1614)],
+            [dict(other, run_number=1615)],
+            [dict(recent, run_number=1616)],
+        ):
+            with self.subTest(rows=rows):
+                code, out, err = self.invoke(
+                    [*EXECUTE, "1", "2"], [OPEN], empty_history([recent], rows)
+                )
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("conflicting baseline snapshots", err)
+                self.assertEqual(
+                    self.history_calls(), [FILTERED, actions.LATEST, actions.RUNS]
+                )
+                self.read.assert_called_once_with(REPO, "pulls/1")
+                self.write.assert_not_called()
+
+    def test_old_probe_is_only_a_cutoff(self):
+        old = dict(
+            SUCCESS, created_at="2026-12-16T11:49:59Z", pull_requests=[{"number": 2}]
+        )
+        get = empty_history([old], None)
+        get(REPO, actions.LATEST)[0]["total_count"] = 101
+        code, _, err = self.invoke([*EXECUTE, "1"], [OPEN], get, [("direct", "url")])
+        self.assertEqual((code, err), (0, ""))
+        snap = self.poll.call_args.args[0]
+        self.assertEqual((snap.latest, snap.ids), (42, {123}))
+        self.assertEqual((snap.runs, snap.total), ([], 0))
+
+    def test_empty_filtered_page(self):
+        for latest, retry in [
+            ([], False),
+            ([dict(SUCCESS, created_at="2026-12-16T11:49:59Z")], False),
+            ([dict(SUCCESS, created_at="2026-12-16T11:50:00Z")], True),
+            ([SUCCESS], True),
+            ([dict(SUCCESS, created_at=None)], True),
+        ]:
+            with self.subTest(latest=latest):
+                code, _, err = self.invoke(
+                    ["--trigger", "1"],
+                    [OPEN, OPEN],
+                    empty_history(latest, [SUCCESS]),
+                    [("direct", "url")],
+                    answers=[True],
+                )
+                self.assertEqual(code, 0, err)
+                calls = [FILTERED, FILTERED, actions.LATEST]
+                if retry:
+                    calls.append(actions.RUNS)
+                    self.write.assert_not_called()
+                    self.assertIn("recent build succeeded", err)
+                else:
+                    snap = self.poll.call_args.args[0]
+                    self.assertEqual(snap.latest, 42 if latest else 0)
+                    self.assertEqual(snap.ids, {123} if latest else set())
+                self.assertEqual(self.history_calls(), calls)
+                self.assertEqual(self.requests.call_count, 4 + len(calls))
+
+    def test_truncated_filtered_history(self):
+        rows = [
+            dict(
+                SUCCESS,
+                id=i,
+                run_number=i,
+                html_url=f"https://github.com/{REPO}/actions/runs/{i}",
+                pull_requests=[{"number": 2}],
+            )
+            for i in range(100, 0, -1)
+        ]
+        replies = baseline(runs=rows)
+        replies[1][0]["total_count"] = 101
+        code, _, err = self.invoke(
+            [*EXECUTE, "1"], [OPEN], replies, [("direct", "url")]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("truncated history", err)
+        self.assertEqual(self.history_calls(), [FILTERED])
+        self.assertEqual(self.poll.call_args.args[0].latest, 100)
 
     def test_clean_page_accepts_next_run(self):
         good = dict(SUCCESS, run_number=1614, conclusion="failure")

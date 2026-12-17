@@ -4,8 +4,8 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode
 
@@ -30,6 +30,28 @@ def run_url(repo, run):
     if run["html_url"].lower() != url.lower():
         raise ValueError
     return url
+
+
+def validate_history_run(repo, run):
+    run_url(repo, run)
+    positive(run["run_attempt"])
+    for field in ("status", "conclusion"):
+        if run.get(field) is not None and not isinstance(run[field], str):
+            raise ValueError
+    links = run["pull_requests"]
+    if not isinstance(links, list):
+        raise ValueError
+    for link in links:
+        if link.get("number") is not None:
+            positive(link["number"])
+    fork = run["head_repository"]
+    if fork is not None and not isinstance(fork["full_name"], str):
+        raise ValueError
+    branch = run["head_branch"]
+    if (branch is not None and not isinstance(branch, str)) or not re.fullmatch(
+        "[0-9a-f]{40}", run["head_sha"]
+    ):
+        raise ValueError
 
 
 def pr_tips(pr):
@@ -88,13 +110,29 @@ def validate_pr(repo, number, pr):
     return pr
 
 
-def snapshot(repo, number, *, history=True):
+def _utcnow():
+    return datetime.now(UTC)
+
+
+def _history_query(max_age):
+    if not max_age:
+        return RUNS, None
+    try:
+        start = (_utcnow() - timedelta(seconds=max_age + 60)).replace(microsecond=0)
+    except OverflowError:
+        return RUNS, None
+    stamp = start.isoformat().replace("+00:00", "Z")
+    return RUNS + "&" + urlencode({"created": ">=" + stamp}), start
+
+
+def snapshot(repo, number, *, history=True, max_age=0, writing=False):
     """Join four independent reads before validating either side of the snapshot."""
+    endpoint, start = _history_query(max_age) if history else (LATEST, None)
     pool = ThreadPoolExecutor(max_workers=4)
     try:
         pull = pool.submit(api, repo, f"pulls/{number}")
         workflow = pool.submit(api, repo, WORKFLOW)
-        page = pool.submit(api, repo, RUNS if history else LATEST, headers=True)
+        page = pool.submit(api, repo, endpoint, headers=True)
         ref = pool.submit(master_ref, repo)
         for future in as_completed((pull, workflow, page, ref)):
             future.result()
@@ -102,15 +140,60 @@ def snapshot(repo, number, *, history=True):
         pool.shutdown(wait=True, cancel_futures=True)
 
     pr = validate_pr(repo, number, pull.result())
-    baseline = _repository_snapshot(
-        repo,
-        number,
-        workflow.result(),
-        page.result(),
-        ref.result(),
-        100 if history else 1,
-    )
-    return pr, baseline.for_pr(number, pr)
+
+    def parse(response, limit):
+        baseline = _repository_snapshot(
+            repo, number, workflow.result(), response, ref.result(), limit
+        )
+        return baseline.for_pr(number, pr)
+
+    snap = parse(page.result(), 100 if history else 1)
+    if start is None:
+        return pr, snap
+
+    window = timedelta(seconds=max_age)
+    covered = snap.since - start >= window
+    if covered:
+        if snap.runs or not writing:
+            return pr, snap
+        # A filtered empty list says nothing about the last sequence number.
+        snap = parse(api(repo, LATEST, headers=True), 1)
+        if not snap.runs:
+            return pr, snap
+
+    # Even a row used only for the sequence cutoff must be valid.
+    try:
+        for run in snap.runs:
+            validate_history_run(repo, run)
+    except INVALID:
+        raise Error(f"{repo} #{number}: invalid run history") from None
+
+    if covered:
+        try:
+            age = snap.since - datetime.fromisoformat(snap.runs[0]["created_at"])
+        except INVALID:
+            pass
+        else:
+            if age > window:
+                return pr, replace(snap, runs=[], total=0)
+
+    # Clock skew or a possible new build requires a full first page.
+    fallback = parse(api(repo, RUNS, headers=True), 100)
+    sequences = {run["id"]: run["run_number"] for run in fallback.runs}
+    # Only runs pushed off a truncated page can legitimately disappear.
+    oldest = min(sequences.values()) if fallback.total > 100 else 0
+    if (
+        fallback.since < snap.since
+        or fallback.latest < snap.latest
+        or any(
+            sequences.get(run["id"]) != run["run_number"]
+            for run in snap.runs
+            if run["id"] in sequences or run["run_number"] >= oldest
+        )
+    ):
+        raise Error(f"{repo} #{number}: conflicting baseline snapshots")
+    fallback.ids.update(snap.ids)
+    return pr, fallback
 
 
 @dataclass

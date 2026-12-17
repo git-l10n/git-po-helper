@@ -43,11 +43,19 @@ def prepare(repo, number, args, report):
         report.start(f"Reading PR #{number}")
     if not (args.trigger or args.check) or (args.no_check and not args.yes):
         return validate_pr(repo, number, api(repo, f"pulls/{number}")), None
-    return snapshot(repo, number, history=not args.no_check)
+    return snapshot(
+        repo,
+        number,
+        history=not args.no_check,
+        max_age=args.max_age if args.trigger else 0,
+        writing=args.yes,
+    )
 
 
-def revalidate(repo, number, target, previous):
-    _, current = snapshot(repo, number, history=previous is not None)
+def revalidate(repo, number, target, previous, max_age):
+    _, current = snapshot(
+        repo, number, history=previous is not None, max_age=max_age, writing=True
+    )
     if previous is not None and current.workflow != previous.workflow:
         raise Error("confirmed workflow changed")
     if (current.master, current.source) != target:
@@ -79,7 +87,7 @@ def process(repo, number, args, report):
             )
             stage = "revalidation"
             report.start("[1/4] Checking PR state")
-            snap = revalidate(repo, number, target, snap)
+            snap = revalidate(repo, number, target, snap, args.max_age)
             report.finish()
             if not args.no_check and report.skip(snap, decide(snap, args.max_age)):
                 return 0

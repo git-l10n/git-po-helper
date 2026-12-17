@@ -1,7 +1,8 @@
 import unittest
+from datetime import datetime
 from unittest.mock import patch
 
-from pr_tools.actions import RUNS, WORKFLOW, Error, poll, snapshot
+from pr_tools.actions import LATEST, RUNS, WORKFLOW, Error, poll, snapshot
 
 
 class ActionsTest(unittest.TestCase):
@@ -56,6 +57,61 @@ class ActionsTest(unittest.TestCase):
             pull_requests=[],
             html_url=self.url,
         )
+
+    def filtered_snapshot(self, filtered, extras, now):
+        endpoint = RUNS + "&created=%3E%3D2026-12-15T23%3A59%3A30Z"
+        replies = {
+            "pulls/3": self.pr,
+            WORKFLOW: self.workflow,
+            "git/ref/heads/master": self.master,
+            endpoint: filtered,
+            **extras,
+        }
+        with (
+            patch(
+                "pr_tools.actions.api",
+                side_effect=lambda repo, path, **kw: replies[path],
+            ) as api,
+            patch("pr_tools.actions._utcnow", return_value=datetime.fromisoformat(now)),
+        ):
+            _, snap = snapshot("a/x", 3, max_age=30, writing=True)
+        self.assertCountEqual([c.args[1] for c in api.call_args_list], replies.keys())
+        return snap
+
+    def test_clock_skew(self):
+        empty = dict(total_count=0, workflow_runs=[])
+        # Ahead by 61 seconds, so the filtered result misses one second.
+        snap = self.filtered_snapshot(
+            (empty, {"Date": "Tue, 15 Dec 2026 23:59:59 GMT"}),
+            {RUNS: self.page},
+            "2026-12-16T00:01:00Z",
+        )
+        self.assertEqual(snap.since, self.snap.since)
+        self.assertEqual(snap.latest, 10)
+
+    def test_probe_cutoff(self):
+        old = dict(self.run, created_at="2026-12-15T23:00:00Z")
+        page = (
+            dict(total_count=50, workflow_runs=[old]),
+            {"Date": "Wed, 16 Dec 2026 00:00:01 GMT"},
+        )
+        snap = self.filtered_snapshot(
+            (dict(total_count=0, workflow_runs=[]), self.page[1]),
+            {LATEST: page},
+            "2026-12-16T00:01:00.999Z",
+        )
+        self.assertEqual(snap.since, datetime.fromisoformat(self.run["created_at"]))
+        fresh = dict(self.run, id=22, run_number=12, html_url=self.url[:-1] + "2")
+        self.assertIsNone(snap.match([dict(fresh, id=21), dict(fresh, run_number=11)]))
+        self.assertEqual(snap.match([fresh]), ("indirect", fresh["html_url"]))
+        old["html_url"] = "unsafe"
+        old["created_at"] = self.run["created_at"]
+        with self.assertRaisesRegex(Error, "invalid run history"):
+            self.filtered_snapshot(
+                (dict(total_count=0, workflow_runs=[]), self.page[1]),
+                {LATEST: page},
+                "2026-12-16T00:01:00Z",
+            )
 
     def test_snapshot(self):
         with patch("pr_tools.actions.api", side_effect=Error("denied", 403)):

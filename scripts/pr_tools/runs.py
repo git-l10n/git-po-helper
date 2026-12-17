@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .actions import EVENT, INVALID, positive, run_url
+from .actions import EVENT, INVALID, positive, validate_history_run
 from .common import Error
 
 DEFAULT_MAX_AGE = 600  # seconds
@@ -22,17 +22,13 @@ def _attempts(snap):
     groups = {}
     identities = {}
     for run in snap.runs:
-        run_url(snap.repo, run)
-        attempt = positive(run["run_attempt"])
+        validate_history_run(snap.repo, run)
+        attempt = run["run_attempt"]
         repo = run["repository"]["full_name"]
         event = run["event"]
         workflow = positive(run["workflow_id"])
         if not isinstance(event, str) or not event or not repo:
             raise ValueError
-        for field in ("status", "conclusion"):
-            if run.get(field) is not None and not isinstance(run[field], str):
-                raise ValueError
-        _validate_source(run)
         identity = repo.lower(), workflow, event
         if identities.setdefault(run["id"], identity) != identity:
             raise ValueError
@@ -41,23 +37,6 @@ def _attempts(snap):
     for uid, attempts in groups.items():
         if identities[uid] == (snap.repo.lower(), snap.workflow, EVENT):
             yield attempts[max(attempts)]
-
-
-def _validate_source(run):
-    links = run["pull_requests"]
-    if not isinstance(links, list):
-        raise ValueError
-    for link in links:
-        if link.get("number") is not None:
-            positive(link["number"])
-    fork = run["head_repository"]
-    if fork is not None and not isinstance(fork["full_name"], str):
-        raise ValueError
-    branch = run["head_branch"]
-    if (branch is not None and not isinstance(branch, str)) or not re.fullmatch(
-        "[0-9a-f]{40}", run["head_sha"]
-    ):
-        raise ValueError
 
 
 def _related(snap, run):

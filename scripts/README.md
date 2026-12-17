@@ -125,6 +125,19 @@ run against the target repository, active workflow ID and
 `pull_request_target` event. A mismatch or failed read stops the batch
 before this PR can be skipped or closed.
 
+For a positive age limit, each checked trigger round asks GitHub for
+runs created since the local UTC time minus the limit and an extra
+60 seconds. The extra minute guards against clock skew. GitHub's response
+Date determines the actual age. If the query misses part of the window
+or the date is out of range, the script uses the unfiltered first 100
+runs. Standalone `--check` and zero age limits always use that page.
+
+An empty filtered page rules out recent matches only. Before writing,
+the script then reads the latest unfiltered run to record its ID, sequence
+number and response Date. If that run could be recent, it rechecks the
+unfiltered first page. Only an empty unfiltered list gives a sequence
+cutoff of zero. Verification after reopening uses its own full window.
+
 Run `python3 scripts/pr-trigger.py --trigger 42 43` to review each PR on
 `/dev/tty`. Only `y` or `yes` accepts (case insensitive). A refusal, EOF
 or unavailable terminal stops the batch. After confirmation the script
