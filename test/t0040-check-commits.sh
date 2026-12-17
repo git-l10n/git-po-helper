@@ -949,6 +949,8 @@ test_expect_success "existing inactive team and new team with distinct members p
 
 test_expect_success "signature evidence distinguishes bad signatures from missing keys" '
 	(
+		# GitHub Actions skips signature verification by default.
+		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
 		cd team-workdir &&
 		git cat-file commit HEAD >unsigned &&
 		sed "/^committer /a\\
