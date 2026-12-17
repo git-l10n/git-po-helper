@@ -3,7 +3,7 @@ from unittest.mock import call, patch
 
 from pr_tools.actions import RUNS, WORKFLOW, snapshot
 from pr_tools.common import Error
-from pr_tools.runs import Selection, select
+from pr_tools.runs import Selection, decide, select
 
 MASTER = "a" * 40
 HEAD = "b" * 40
@@ -38,7 +38,7 @@ def run(uid, **changes):
 
 
 class HistoryTest(unittest.TestCase):
-    def check_page(self, rows, total=None):
+    def check_page(self, rows, total=None, evaluate=select):
         page = dict(
             workflow_runs=rows, total_count=len(rows) if total is None else total
         )
@@ -54,7 +54,7 @@ class HistoryTest(unittest.TestCase):
             ),
         ):
             snap = snapshot("a/x", 3, PR)
-            result = select(snap)
+            result = evaluate(snap)
             self.assertEqual(
                 api.call_args_list,
                 [
@@ -187,3 +187,95 @@ class HistoryTest(unittest.TestCase):
             ):
                 snapshot("a/x", 3, PR)
             self.assertEqual(api.call_count, 2)
+
+    def test_invalid_state_before_trust(self):
+        for bad in [run(1, status={}), run(1, conclusion=[])]:
+            with self.subTest(run=bad), self.assertRaises(Error):
+                self.check_page([bad], evaluate=decide)
+
+    def test_no_verified_shapes(self):
+        for links in ([PR], [], [dict(number=3)]):
+            with self.subTest(links=links):
+                decision = self.check_page(
+                    [run(102, pull_requests=links)], evaluate=decide
+                )
+                self.assertEqual(decision.result, "UNKNOWN")
+                self.assertEqual(decision.verification, "unknown")
+                self.assertFalse(decision.skip)
+
+    @patch("pr_tools.runs._trusted_association", return_value=True)
+    def test_current_results(self, trusted):
+        for status, conclusion, result, skip in [
+            ("completed", "success", "UP-TO-DATE", True),
+            ("in_progress", None, "IN-PROGRESS", True),
+            ("queued", None, "QUEUED", True),
+            ("waiting", None, "QUEUED", True),
+            ("requested", None, "QUEUED", True),
+            ("pending", None, "QUEUED", True),
+            ("completed", "failure", "FAILED", False),
+            ("completed", "timed_out", "FAILED", False),
+            ("completed", "cancelled", "CANCELLED", False),
+            ("completed", "neutral", "UNKNOWN", False),
+            ("queued", "failure", "UNKNOWN", False),
+            ("other", None, "UNKNOWN", False),
+        ]:
+            with self.subTest(status=status, conclusion=conclusion):
+                latest = run(103, status=status, conclusion=conclusion)
+                decision = self.check_page([latest, run(102)], evaluate=decide)
+                self.assertEqual(decision.run, latest)
+                self.assertEqual(decision.result, result)
+                self.assertEqual(decision.skip, skip)
+                self.assertEqual(decision.verification, "direct")
+                self.assertTrue(decision.reason)
+
+    @patch("pr_tools.runs._trusted_association", return_value=True)
+    def test_latest_evidence(self, trusted):
+        old = "c" * 40
+        head = dict(PR, head=dict(PR["head"], sha=old))
+        base = dict(PR, base=dict(PR["base"], sha=old))
+        good = run(102)
+        previous = run(101, head_sha=old, pull_requests=[head])
+        for latest, result, level in [
+            (run(103, pull_requests=[base]), "OUTDATED", "direct"),
+            (run(103, head_sha=old, pull_requests=[head]), "OUTDATED", "direct"),
+            (run(103, pull_requests=[OTHER]), "UP-TO-DATE", "direct"),
+            (run(103, conclusion="failure"), "FAILED", "direct"),
+            (run(102, run_attempt=2, conclusion="failure"), "FAILED", "direct"),
+            (run(102, conclusion="failure"), "UNKNOWN", "unknown"),
+            (run(103, run_number=102), "UNKNOWN", "unknown"),
+            (run(103, pull_requests=[]), "UNKNOWN", "unknown"),
+            (run(103, pull_requests=[PR, OTHER]), "UNKNOWN", "unknown"),
+            (run(103, head_repository=dict(full_name="c/x")), "UNKNOWN", "unknown"),
+            (run(103, pull_requests=[head]), "UNKNOWN", "unknown"),
+            (run(103, pull_requests=[dict(number=3)]), "UNKNOWN", "unknown"),
+            (
+                run(103, pull_requests=[dict(PR, base=dict(ref="next", sha=MASTER))]),
+                "UNKNOWN",
+                "unknown",
+            ),
+            (
+                run(
+                    103,
+                    pull_requests=[
+                        dict(PR, head=dict(PR["head"], repo=dict(full_name="c/x")))
+                    ],
+                ),
+                "UNKNOWN",
+                "unknown",
+            ),
+        ]:
+            for rows in ([good, latest, previous], [latest, previous, good]):
+                with self.subTest(rows=rows):
+                    decision = self.check_page(rows, evaluate=decide)
+                    self.assertEqual(decision.result, result)
+                    self.assertEqual(decision.verification, level)
+                    self.assertEqual(decision.skip, result == "UP-TO-DATE")
+
+    @patch("pr_tools.runs._trusted_association", return_value=True)
+    def test_history_boundary(self, trusted):
+        rows = [run(i, pull_requests=[OTHER]) for i in range(1, 101)]
+        self.assertEqual(self.check_page(rows, 100, decide).result, "NOT-FOUND")
+        self.assertEqual(self.check_page(rows, 101, decide).result, "UNKNOWN")
+        self.assertEqual(
+            self.check_page([run(101), *rows[1:]], 101, decide).result, "UP-TO-DATE"
+        )

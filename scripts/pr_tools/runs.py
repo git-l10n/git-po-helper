@@ -26,6 +26,9 @@ def _attempts(snap):
         workflow = positive(run["workflow_id"])
         if not isinstance(event, str) or not event or not repo:
             raise ValueError
+        for field in ("status", "conclusion"):
+            if run.get(field) is not None and not isinstance(run[field], str):
+                raise ValueError
         _validate_source(run)
         identity = repo.lower(), workflow, event
         if identities.setdefault(run["id"], identity) != identity:
@@ -99,3 +102,80 @@ def select(snap):
         return Selection()
     except INVALID:
         raise Error(f"{snap.repo} #{snap.number}: invalid run history") from None
+
+
+@dataclass(frozen=True)
+class Decision:
+    result: str
+    reason: str
+    run: dict | None = None
+    verification: str = "unknown"
+
+    @property
+    def skip(self):
+        return self.result in {"UP-TO-DATE", "IN-PROGRESS", "QUEUED"}
+
+
+def _trusted_association(run):
+    # The audit in scripts/README.md established no link shape that
+    # preserves event-time commits for the selected run and attempt.
+    return False
+
+
+def _consistent(snap, run, link):
+    base, head = link.get("base"), link.get("head")
+    if not isinstance(base, dict) or not isinstance(head, dict):
+        return False
+    for side, repo in ((base, snap.repo), (head, snap.source[0])):
+        sha = side.get("sha")
+        if not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{40}", sha):
+            return False
+        if "repo" in side:
+            linked = side["repo"]
+            if not isinstance(linked, dict):
+                return False
+            name = linked.get("full_name")
+            if name is not None and (
+                not isinstance(name, str) or name.lower() != repo.lower()
+            ):
+                return False
+    return (
+        base.get("ref") == "master"
+        and head.get("ref", run["head_branch"]) == run["head_branch"]
+        and head["sha"] == run["head_sha"]
+    )
+
+
+def _current_result(status, conclusion):
+    if status == "completed":
+        if conclusion == "success":
+            return "UP-TO-DATE", "current build succeeded"
+        if conclusion in ("failure", "timed_out"):
+            return "FAILED", "current build failed or timed out"
+        if conclusion == "cancelled":
+            return "CANCELLED", "current build was cancelled"
+    elif conclusion is None:
+        if status == "in_progress":
+            return "IN-PROGRESS", "current build is running"
+        if status in ("queued", "waiting", "requested", "pending"):
+            return "QUEUED", "current build is queued"
+    return "UNKNOWN", "unrecognized run state"
+
+
+def decide(snap):
+    """Only verified event-time tips can justify skipping a trigger."""
+    selected = select(snap)
+    run = selected.run
+    if selected.reason:
+        return Decision("UNKNOWN", selected.reason, run)
+    if run is None:
+        return Decision("NOT-FOUND", "no related run")
+    link = run["pull_requests"][0]
+    if not _consistent(snap, run, link):
+        return Decision("UNKNOWN", "incomplete or conflicting PR evidence", run)
+    if not _trusted_association(run):
+        return Decision("UNKNOWN", "unverified event-time commits", run)
+    if (link["base"]["sha"], link["head"]["sha"]) != (snap.master, snap.source[2]):
+        return Decision("OUTDATED", "master or PR head changed", run, "direct")
+    result, reason = _current_result(run.get("status"), run.get("conclusion"))
+    return Decision(result, reason, run, "direct")
