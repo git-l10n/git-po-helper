@@ -171,13 +171,17 @@ def checked_sections(run, runner, catalog, *, legacy=False):
     return classify(output)
 
 
-def replay(snapshot, output, baseline, candidate, revision, family_programs, cases=()):
-    manifest = verify(snapshot)
-    if output.exists():
-        raise ValueError(f"output already exists: {output}")
+def replay(snapshot, output, baseline, candidate, revision, family_programs, cases=(),
+           legacy_runners=()):
     runs = [("baseline", baseline), ("candidate", candidate)] + family_programs
     if len(dict(runs)) != len(runs):
         raise ValueError("duplicate runner name")
+    unknown = set(legacy_runners).difference(dict(runs))
+    if unknown:
+        raise ValueError("unknown legacy runner: " + ", ".join(sorted(unknown)))
+    manifest = verify(snapshot)
+    if output.exists():
+        raise ValueError(f"output already exists: {output}")
     pot = snapshot / "reference/po/git.pot"
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         home = Path(tmp)
@@ -208,22 +212,27 @@ def replay(snapshot, output, baseline, candidate, revision, family_programs, cas
                 log = result / label / (name + ".log")
                 log.parent.mkdir(parents=True, exist_ok=True)
                 log.write_bytes(run.stdout)
+                legacy = label in legacy_runners
                 catalog["runs"][label] = {"exit_code": run.returncode, "seconds": elapsed,
-                                          "sections": checked_sections(run, label, name)}
+                                          "legacy_exit_code": legacy,
+                                          "sections": checked_sections(run, label, name, legacy=legacy)}
         if cases:
-            report["labeled"] = evaluate(cases, snapshot, result, runs, env, checked_sections)
+            report["labeled"] = evaluate(cases, snapshot, result, runs, env, checked_sections,
+                                         legacy_runners)
         (result / "report.json").write_text(json.dumps(report, ensure_ascii=False,
                                                        sort_keys=True, indent=2), encoding="utf-8")
         os.rename(result, output)
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--candidate-revision", required=True)
+    parser.add_argument("--legacy-exit-code", metavar="RUNNER", action="append", default=[],
+                        help="verify historical exit 255 for baseline, candidate or a named family (repeatable)")
     parser.add_argument("--cases", type=Path, help="JSON array of annotated target fields")
     parser.add_argument("--family", nargs=2, action="append", default=[], metavar=("NAME", "BINARY"),
                         help="also run an offline check-po build with this candidate family enabled")
@@ -234,6 +243,11 @@ if __name__ == "__main__":
         replay(args.snapshot.resolve(), args.output.resolve(), args.baseline.resolve(),
                args.candidate.resolve(), args.candidate_revision,
                [(name, Path(program).resolve()) for name, program in args.family],
-               json.loads(args.cases.read_text(encoding="utf-8")) if args.cases else [])
+               json.loads(args.cases.read_text(encoding="utf-8")) if args.cases else [],
+               args.legacy_exit_code)
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"replay: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

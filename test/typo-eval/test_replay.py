@@ -6,9 +6,86 @@ import unittest
 from unittest.mock import patch
 
 import replay
+import remaining
 
 
 class ReplayTests(unittest.TestCase):
+    def test_mixed_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "fixed/po").mkdir(parents=True)
+            old, new = root / "old", root / "new"
+            for program, code in [(old, 255), (new, 1)]:
+                program.write_text("""#!/bin/sh
+case "$*" in *--legacy-exit-code*) exit 2 ;; esac
+if test "$1" = msg-select; then echo '{}'; exit 0; fi
+echo 'ℹ️ Syntax check with msgfmt'
+echo '    INFO [bg.po] 1 translated message.'
+echo '❌ msgid/msgstr pattern check'
+echo '    ERROR [bg.po] mismatched patterns: --force'
+echo '    ERROR [bg.po] >> msgid: A'
+echo '    ERROR [bg.po] >> msgstr: B'
+echo '    ERROR [bg.po] '
+echo 'ERROR: check-po command failed'
+""" + f"exit {code}\n")
+                program.chmod(0o755)
+            case = dict(id="one", locale="bg", catalog="fixed", field="value", error_type="typo",
+                        rule="flag", rationale="test", truth="error", field_literal="B",
+                        target_diagnostics=["mismatched patterns: --force"], plural_index=0)
+            (root / "cases").write_text(json.dumps([case]))
+            argv = ["replay.py", tmp, str(root / "output"), "--baseline", str(old),
+                    "--candidate", str(new), "--candidate-revision", "example",
+                    "--cases", str(root / "cases"), "--family", "previous", str(old)]
+            valid = argv + ["--legacy-exit-code", "baseline", "--legacy-exit-code", "previous"]
+            with patch("replay.verify", return_value={"files": ["fixed/po/bg.po"]}) as verify, \
+                    patch("replay.entries", return_value=[]), \
+                    patch("score.isolate", return_value=(root / "bg.po", {"msgid": "A", "msgstr": ["B"]})):
+                with patch("sys.argv", valid + ["--legacy-exit-code", "missing"]), \
+                        patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    replay.main()
+                self.assertEqual(error.exception.code, 1)
+                verify.assert_not_called()
+                self.assertFalse((root / "output").exists())
+                with patch("sys.argv", argv + ["--legacy-exit-code", "candidate"]), \
+                        patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    replay.main()
+                self.assertEqual(error.exception.code, 1)
+                self.assertFalse((root / "output").exists())
+                with patch("sys.argv", valid):
+                    replay.main()
+            report = json.loads((root / "output/report.json").read_text())
+            for runs in [report["catalogs"]["fixed/po/bg.po"]["runs"],
+                         report["labeled"]["cases"]["one"]["runs"]]:
+                for runner, code in [("baseline", 255), ("candidate", 1), ("previous", 255)]:
+                    self.assertEqual(runs[runner]["exit_code"], code)
+                    self.assertEqual(runs[runner]["legacy_exit_code"], code == 255)
+
+    def test_remaining_cli(self):
+        def check(args, **kwargs):
+            self.assertNotIn("--legacy-exit-code", args)
+            source, target = args[-1].read_text().splitlines()[-2:]
+            output = "ℹ️ Syntax check with msgfmt\n    INFO [zh_TW.po] 1 translated message.\n"
+            if "arbre" not in target:
+                return subprocess.CompletedProcess(args, 0, output.encode())
+            output += "❌ msgid/msgstr pattern check\n"
+            for body in ['revision: expected "^{tree}", found "^{arbre}"',
+                         ">> msgid: " + source[7:-1], ">> msgstr: " + target[8:-1], ""]:
+                output += "    ERROR [zh_TW.po] " + body + "\n"
+            return subprocess.CompletedProcess(args, 255, (output + "ERROR: check-po command failed\n").encode())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "fixed/po").mkdir(parents=True)
+            (root / "fixed/po/zh_TW.po").write_text("header\n\n")
+            argv = ["remaining.py", "old", tmp, str(root / "out"), "--legacy-exit-code"]
+            with patch("sys.argv", argv), patch("sys.stdout"), patch("remaining.verify"), \
+                    patch("remaining.replay_fields") as fields, patch("subprocess.run", check):
+                remaining.main()
+                self.assertTrue(fields.call_args.args[-1])
+            result = json.loads((root / "out/controls.json").read_text())
+            self.assertEqual(result["zh_TW-peel-error"]["exit"], 255)
+            self.assertTrue(result["zh_TW-peel-error"]["legacy_exit_code"])
+
     def test_legacy_evidence(self):
         stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
         failure = "ERROR: check-po command failed\n"

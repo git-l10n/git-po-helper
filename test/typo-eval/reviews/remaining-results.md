@@ -134,8 +134,10 @@ jq -s add test/typo-eval/reviews/*.cases.json >"$work/cases.json"
 python3 -B test/typo-eval/replay.py "$work/snapshot" "$work/final-results" \
   --baseline "$work/baseline" --candidate "$work/final" \
   --candidate-revision "$current" --family previous "$work/previous" \
+  --legacy-exit-code baseline --legacy-exit-code candidate \
+  --legacy-exit-code previous \
   --cases "$work/cases.json"
-python3 -B test/typo-eval/remaining.py "$work/final" "$work/snapshot" \
+python3 -B test/typo-eval/remaining.py --legacy-exit-code "$work/final" "$work/snapshot" \
   "$work/controls" >"$work/recovered.tsv"
 cat "$work/controls/controls.json"
 (cd "$work/final-src" && make test)
@@ -145,3 +147,22 @@ The replay writes per-case input and CLI logs under `final-results/cases/`
 and raw catalog logs under `final-results/{previous,candidate}/`.
 `final-results/report.json` contains both sides’ field outcomes,
 diagnostics, pending reasons, catalog sections and exit codes.
+
+All three binaries above predate the CLI exit status change. The replay
+tools accept 255 only for explicitly selected runners with corroborating
+findings. They record the raw status and `legacy_exit_code` in catalog
+and field results, including `controls/fields.json` and
+`controls/controls.json`. The flags apply only to the Python tools.
+
+To compare the historical baseline with a current clean checkout using
+the same snapshot and cases, select only the baseline for legacy checks.
+
+```sh
+go build -o "$work/candidate" .
+python3 -B test/typo-eval/replay.py "$work/snapshot" "$work/mixed" \
+  --baseline "$work/baseline" --candidate "$work/candidate" \
+  --candidate-revision "$(git rev-parse HEAD)" --legacy-exit-code baseline \
+  --cases "$work/cases.json"
+python3 -B test/typo-eval/remaining.py "$work/candidate" "$work/snapshot" \
+  "$work/current-controls" >"$work/current.tsv"
+```

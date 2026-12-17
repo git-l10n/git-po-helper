@@ -13,7 +13,7 @@ from replay import checked_sections, verify
 from score import diagnostic_messages, evaluate
 
 
-def replay_fields(binary, snapshot, output, env, writer):
+def replay_fields(binary, snapshot, output, env, writer, legacy=False):
     reviews = Path(__file__).parent / "reviews"
     with (reviews / "combined.tsv").open(encoding="utf-8") as stream:
         missed = [row for row in csv.DictReader(stream, delimiter="\t") if row["default"] == "FN"]
@@ -26,7 +26,9 @@ def replay_fields(binary, snapshot, output, env, writer):
     if len({row["id"] for row in missed}) != 36 or len(missed) != 36:
         raise ValueError("expected 36 distinct fields in the historical ledger")
     cases = [annotations[row["id"]][1] for row in missed]
-    result = evaluate(cases, snapshot, output, [("baseline", binary)], env, checked_sections)
+    result = evaluate(cases, snapshot, output, [("baseline", binary)], env, checked_sections,
+                      ("baseline",) if legacy else ())
+    (output / "fields.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     for row, case in zip(missed, cases):
         family = annotations[row["id"]][0]
         identity = (family, case["locale"], case["catalog"], case["field"], case["error_type"],
@@ -37,7 +39,7 @@ def replay_fields(binary, snapshot, output, env, writer):
         writer.writerow([row["id"], *identity, row["default"], outcome])
 
 
-def replay_controls(binary, snapshot, output, env):
+def replay_controls(binary, snapshot, output, env, legacy=False):
     controls = [
         ("action", "Run git worktree add --orphan", "執行 git worktree add --orphan",
          "add", "ajouter", 'git worktree action: expected "add", found "ajouter"'),
@@ -59,18 +61,20 @@ def replay_controls(binary, snapshot, output, env):
                                   "--report-typos=error", po], cwd=directory, env=env,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             (directory / "check.log").write_bytes(run.stdout)
-            pattern = checked_sections(run, name, po)["pattern"]
+            pattern = checked_sections(run, name, po, legacy=legacy)["pattern"]
             messages, verified = diagnostic_messages({"msgid": source, "msgstr": [translation]}, pattern)
-            if not verified or messages not in ([], [diagnostic]) or run.returncode != (1 if messages else 0):
+            if not verified or messages not in ([], [diagnostic]) or bool(run.returncode) != bool(messages):
                 raise ValueError(f"{name}: unexpected check output, see {directory}")
-            outcomes[name] = {"exit": run.returncode, "findings": messages,
+            outcomes[name] = {"exit": run.returncode, "legacy_exit_code": legacy, "findings": messages,
                               "outcome": ("TP" if messages else "FN") if variant == "error"
                               else ("FP" if messages else "TN")}
     (output / "controls.json").write_text(json.dumps(outcomes, indent=2) + "\n", encoding="utf-8")
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy-exit-code", action="store_true",
+                        help="verify historical exit 255 for this binary")
     for argument in ("binary", "snapshot", "output"):
         parser.add_argument(argument, type=Path)
     args = parser.parse_args()
@@ -81,5 +85,9 @@ if __name__ == "__main__":
         env = {"HOME": home, "PATH": os.environ["PATH"], "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1"}
         writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
         writer.writerow(["id", "family", "locale", "catalog", "field", "error_type", "input", "eece854", "observed"])
-        replay_fields(binary, snapshot, output, env, writer)
-        replay_controls(binary, snapshot, output, env)
+        replay_fields(binary, snapshot, output, env, writer, args.legacy_exit_code)
+        replay_controls(binary, snapshot, output, env, args.legacy_exit_code)
+
+
+if __name__ == "__main__":
+    main()
