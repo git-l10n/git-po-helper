@@ -1,6 +1,6 @@
 import signal
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from pr_tools.restore import Error, RecoveryError, close_and_reopen
 
@@ -70,10 +70,26 @@ class RecoveryTest(unittest.TestCase):
                 [CLOSED] + [OPEN, failure] * 4,
                 "closed" + " open get" * 4,
                 code,
-                f"(?=.*{reason})(?=.*gh pr reopen 7 --repo a/b)",
+                f"(?s)(?=.*{reason})(?=.*gh pr reopen 7 --repo a/b)",
             )
         self.exercise([CLOSED, KeyboardInterrupt(), OPEN], "closed open get", 130)
         self.exercise([CLOSED, RuntimeError("secret"), OPEN], "closed open get", 1)
+
+    def test_reopen_progress(self):
+        for broken in (False, True):
+            progress = Mock(side_effect=BrokenPipeError if broken else None)
+            with (
+                patch(
+                    "pr_tools.restore.api",
+                    side_effect=[CLOSED, OPEN, CLOSED, OPEN, OPEN],
+                ),
+                patch("pr_tools.restore.time.sleep"),
+            ):
+                self.assertEqual(close_and_reopen("a/b", 7, progress), OPEN)
+            self.assertEqual(
+                progress.call_args_list,
+                [call(7, 0, False), call(7, 1, False)][: 1 if broken else 2],
+            )
 
     def test_deferred_interrupts(self):
         replies = iter([CLOSED, OPEN, OPEN])

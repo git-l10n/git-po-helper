@@ -1,4 +1,5 @@
 import io
+import os
 import runpy
 import unittest
 from pathlib import Path
@@ -54,8 +55,22 @@ def baseline(workflow=WORKFLOW, master=MASTER, runs=()):
     ]
 
 
+class Terminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
 class TriggerTest(unittest.TestCase):
-    def invoke(self, args, prs=(), snapshots=(), matches=(), recovery=None, answers=()):
+    def invoke(
+        self,
+        args,
+        prs=(),
+        snapshots=(),
+        matches=(),
+        recovery=None,
+        answers=(),
+        tty=False,
+    ):
         script = Path(__file__).resolve().parent.parent / "pr-trigger.py"
         with (
             patch("pr_tools.common.repository", return_value=REPO),
@@ -67,12 +82,111 @@ class TriggerTest(unittest.TestCase):
             ) as self.write,
             patch.object(actions, "poll", side_effect=matches) as self.poll,
             patch("sys.argv", [str(script), *args]),
-            patch("sys.stdout", new_callable=io.StringIO) as out,
-            patch("sys.stderr", new_callable=io.StringIO) as err,
+            patch("sys.stdout", new_callable=Terminal if tty else io.StringIO) as out,
+            patch("sys.stderr", new_callable=Terminal if tty else io.StringIO) as err,
             self.assertRaises(SystemExit) as result,
         ):
             runpy.run_path(str(script), run_name="__main__")
         return result.exception.code, out.getvalue(), err.getvalue()
+
+    def test_terminal_output(self):
+        def reopen(repo, number, progress):
+            progress(number, 0, False)
+            progress(number, 1, False)
+            return OPEN
+
+        with patch.dict(os.environ, {"NO_COLOR": "1"}):
+            status, out, err = self.invoke(
+                ["--trigger", "1", "2", "3", "4"],
+                [OPEN, OPEN, OPEN | {"number": 2}, Error("timeout")],
+                baseline() * 2 + baseline(runs=[SUCCESS | {"pull_requests": []}]),
+                [("indirect", SUCCESS["html_url"])],
+                reopen,
+                [True],
+                tty=True,
+            )
+        self.assertEqual(status, 1)
+        self.assertIn("[SUCCESS] GitHub Actions triggered", out)
+        self.assertIn("INDIRECT", out)
+        self.assertIn(MASTER[:12], out)
+        self.assertNotIn(MASTER, out)
+        self.assertIn(SUCCESS["html_url"], out)
+        self.assertNotIn("\x1b", out + err)
+        for step in range(1, 5):
+            self.assertIn(f"[{step}/4]", err)
+        for token in ("Retrying (1/3)", "FAILED", "[SKIPPED]", "[ERROR]", "Summary"):
+            self.assertIn(token, err)
+        for key in ("Triggered", "Skipped", "Failed", "Not attempted"):
+            self.assertRegex(err, key + r"\s*: 1")
+        self.confirm.assert_called_once()
+
+    def test_terminal_trigger_flags(self):
+        def reopen(repo, number, progress):
+            progress(number, 0, False)
+            return OPEN
+
+        for flags in (["--yes"], ["--no-check"], ["--no-check", "--yes"]):
+            with self.subTest(flags=flags):
+                count = 1 if "--yes" in flags else 2
+                status, out, err = self.invoke(
+                    ["--trigger", *flags, "1"],
+                    [OPEN] * count,
+                    baseline() * count,
+                    [("indirect", SUCCESS["html_url"])],
+                    reopen,
+                    [True],
+                    tty=True,
+                )
+                self.assertEqual(status, 0)
+                self.assertEqual(self.confirm.call_count, count - 1)
+                self.assertEqual(self.read.call_count, count)
+                for flag in ("--yes", "--no-check"):
+                    self.assertEqual(f"Skipped ({flag})" in err, flag in flags)
+                for step in range(1, 5):
+                    self.assertEqual(err.count(f"[{step}/4]"), 1)
+                self.assertIn("[SUCCESS]", out)
+                self.assertIn("INDIRECT", out)
+                self.assertIn(SUCCESS["html_url"], out)
+                self.assertNotIn(MASTER, out)
+
+    def test_quiet(self):
+        for flag in ("-q", "--quiet"):
+            status, out, err = self.invoke(
+                ["--trigger", flag, "1"],
+                [OPEN, OPEN],
+                baseline() * 2,
+                [("direct", SUCCESS["html_url"])],
+                answers=[True],
+                tty=True,
+            )
+            self.assertEqual((status, out, err), (0, SUCCESS["html_url"] + "\n", ""))
+            self.confirm.assert_called_once()
+        self.assertEqual(
+            self.invoke(
+                [*EXECUTE, "-q", "1"], [OPEN], baseline(runs=[SUCCESS]), tty=True
+            ),
+            (0, "", ""),
+        )
+        self.write.assert_not_called()
+        status, out, err = self.invoke(
+            [*EXECUTE, "-q", "1"], [Error("timeout")], tty=True
+        )
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("timeout", err)
+
+    def test_terminal_check(self):
+        with patch.dict(os.environ, {}, clear=True):
+            status, out, err = self.invoke(
+                ["--check", "1"], [OPEN], baseline(runs=[SUCCESS]), tty=True
+            )
+            self.assertEqual(status, 3)
+            self.assertEqual(err, "")
+            self.assertIn("[RECENT] Skip", out)
+            self.assertIn("l10n.yml #42", out)
+            _, _, err = self.invoke(
+                ["--trigger", "1"], [OPEN], baseline(runs=[SUCCESS]), tty=True
+            )
+            self.assertIn("\x1b[1;33m[SKIPPED]", err)
 
     def test_preview_help(self):
         status, out, err = self.invoke(["--help"])
@@ -125,17 +239,25 @@ class TriggerTest(unittest.TestCase):
         self.write.assert_not_called()
 
     def test_preflight(self):
-        for pr in [
-            {},
-            OPEN | {"merged": True},
-            OPEN | {"state": "closed"},
-            OPEN | {"base": BASE | {"ref": "next"}},
-            OPEN,
+        for pr, reason in [
+            ({}, "could not verify the PR number and repository"),
+            (OPEN | {"state": "closed", "merged": True}, "already been merged"),
+            (OPEN | {"state": "closed"}, "closed and unmerged"),
+            (OPEN | {"merged": None}, "could not verify the PR state"),
+            (
+                OPEN | {"base": BASE | {"ref": "next"}},
+                "does not target the master branch",
+            ),
+            (OPEN, "inactive"),
         ]:
-            status, out, err = self.invoke(EXECUTE + ["1"], [pr], [Error("inactive")])
+            status, out, err = self.invoke(
+                ["--trigger", "1"], [pr], [Error("inactive")]
+            )
             self.assertEqual((status, out), (1, ""))
-            self.assertIn("org/repo #1 preflight", err)
+            self.assertIn("org/repo #1 build not triggered:", err)
+            self.assertIn(reason, err)
             self.assertEqual(self.requests.call_count, int(pr == OPEN))
+            self.confirm.assert_not_called()
             self.write.assert_not_called()
 
     def test_confirmation_stops_batch(self):

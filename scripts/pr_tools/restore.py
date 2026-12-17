@@ -15,7 +15,8 @@ class RecoveryError(Error):
 
 
 class _Recovery:
-    def __init__(self, repo, number):
+    def __init__(self, repo, number, progress):
+        self.progress = progress
         self.repo = repo
         self.number = number
         self.interrupted = False
@@ -56,7 +57,15 @@ class _Recovery:
             current = self.attempt(self.request)
             if self.check(current) in ("open", "merged"):
                 return current
-        for delay in (0, 1, 2, 4):
+        for retry, delay in enumerate((0, 1, 2, 4)):
+            # A failed terminal must never prevent recovery.
+            if self.progress:
+                try:
+                    self.progress(self.number, retry, uncertain)
+                except KeyboardInterrupt:
+                    self.interrupt()
+                except Exception:
+                    self.progress = None
             if delay:
                 self.attempt(time.sleep, delay)
             merged = self.check(self.attempt(self.request, "open")) == "merged"
@@ -97,9 +106,9 @@ class _Recovery:
             reason = f"interrupted ({reason})"
         if self.last not in ("merged", "open", "close rejected"):
             reason = (
-                f"possibly still closed ({self.last}), "
-                f"check before running gh pr reopen {self.number} "
-                f"--repo {self.repo}. {reason}"
+                f"possibly still closed after 4 attempts ({self.last}). {reason}\n"
+                f"Check https://github.com/{self.repo}/pull/{self.number}\n"
+                f"If closed and unmerged, run:\n  gh pr reopen {self.number} --repo {self.repo}"
             )
         elif self.last == "open" and not (self.interrupted or self.failure):
             return
@@ -109,9 +118,9 @@ class _Recovery:
         )
 
 
-def close_and_reopen(repo, number):
+def close_and_reopen(repo, number, progress=None):
     """Main thread only. Return the verified open PR or raise RecoveryError."""
-    recovery = _Recovery(repo, number)
+    recovery = _Recovery(repo, number, progress)
     previous = signal.signal(signal.SIGINT, recovery.interrupt)
     try:
         result = recovery.run()

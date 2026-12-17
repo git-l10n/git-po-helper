@@ -117,8 +117,22 @@ Preview and history checks require read access to Pull requests, Actions, and Co
 Execution also needs PR write permission to close and reopen each open,
 unmerged PR once in input order. This triggers a new `pull_request_target`
 event. Use an identity allowed to trigger Actions. Duplicate numbers are
-ignored. Each successful line gives the PR number, master SHA, verification
-mode and run URL. This confirms neither completion nor a passing build.
+ignored. After confirmation the terminal shows the preflight, close,
+reopen (including retries), and workflow verification on stderr.
+The success report on stdout shows the restored PR state, 12-character
+commit IDs, verification mode and run URL. SUCCESS confirms a new run,
+not completion or a passing build. Terminal batches summarize triggered,
+skipped, failed and unattempted PRs on stderr. Set NO_COLOR to disable color.
+
+In a terminal, `--yes` keeps the progress and full result. The header
+shows when `--yes` skips confirmation or `--no-check` skips history.
+Both options still verify the restored PR and the new workflow run.
+With redirected stdout, successful triggers keep the compact
+`#NUMBER master=FULL_SHA MODE URL` format. For only new run URLs, use
+`python3 scripts/pr-trigger.py --trigger -q 42 43` (`--quiet`). Skipped
+PRs produce no URL. Quiet mode preserves warnings, errors and confirmation.
+Use `--yes` separately for unattended execution.
+
 The first failure stops the batch and keeps earlier output. If the PR
 was restored but verification failed, inspect Actions before retrying.
 

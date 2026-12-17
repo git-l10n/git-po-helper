@@ -3,50 +3,43 @@
 import argparse
 import sys
 
-from pr_tools.actions import poll, run_url, snapshot
+from pr_tools.actions import poll, snapshot
 from pr_tools.common import Error, api, pr_number, repository
 from pr_tools.confirm import confirm
-from pr_tools.report import check_status, report_check, warn_unknown
+from pr_tools.report import TriggerReport, check_status, preview, report_check
 from pr_tools.restore import RecoveryError, close_and_reopen
 from pr_tools.runs import decide
 
 
-def preflight(repo, number):
+def read_pr(repo, number):
     pr = api(repo, f"pulls/{number}")
     if (
         not isinstance(pr, dict)
         or type(pr.get("number")) is not int
         or pr["number"] != number
-        or pr.get("state") != "open"
-        or pr.get("merged") is not False
-        or pr.get("merged_at") is not None
         or not isinstance(pr.get("base"), dict)
         or not isinstance(pr["base"].get("repo"), dict)
         or not isinstance(pr["base"]["repo"].get("full_name"), str)
         or pr["base"]["repo"]["full_name"].lower() != repo.lower()
-        or pr["base"].get("ref") != "master"
     ):
-        raise Error("expected an open, unmerged PR targeting master")
-    return pr, snapshot(repo, number, pr)
+        raise Error("could not verify the PR number and repository")
+    if pr.get("merged") is True or pr.get("merged_at") is not None:
+        raise Error("PR has already been merged")
+    if pr.get("merged") is not False or pr.get("state") not in ("open", "closed"):
+        raise Error("could not verify the PR state")
+    if pr["state"] == "closed":
+        raise Error("PR is closed and unmerged. Only open PRs can be triggered.")
+    if pr["base"].get("ref") != "master":
+        raise Error("PR does not target the master branch")
+    return pr
 
 
-def display(text):
-    if not isinstance(text, str) or not text.strip():
-        raise Error("invalid PR details")
-    return "".join(c if c.isprintable() else " " for c in text)
-
-
-def preview(pr, snap):
-    user = pr.get("user")
-    author = user.get("login") if isinstance(user, dict) else None
-    fork, branch, head = snap.source
-    return (
-        f"{snap.repo} #{snap.number} (open) {display(pr.get('title'))}\n"
-        f"  Author: @{display(author)}\n"
-        f"  Target: master {snap.master}\n"
-        f"  Source: {display(fork)}:{display(branch)} {head}\n"
-        "  Action: close and reopen to trigger l10n.yml"
-    )
+def confirm_target(repo, number, body):
+    try:
+        if not confirm(body, f"Close and reopen {repo} #{number}?"):
+            raise Error("cancelled")
+    except OSError:
+        raise Error("cannot confirm on terminal") from None
 
 
 def scope(snap):
@@ -54,61 +47,60 @@ def scope(snap):
     return snap.repo, snap.number, snap.workflow, snap.source, snap.master
 
 
-def skip_trigger(snap):
-    decision = decide(snap)
-    warn_unknown(snap, decision)
-    if decision.skip:
-        print(
-            f"{snap.repo} #{snap.number} skipped: {decision.reason} "
-            f"[{decision.verification}] {run_url(snap.repo, decision.run)}",
-            file=sys.stderr,
-        )
-    return decision.skip
-
-
-def process(repo, number, args):
+def process(repo, number, args, report):
     stage = "preflight"
     try:
-        pr, snap = preflight(repo, number)
+        if args.trigger:
+            report.begin(repo, number, args)
+        pr = read_pr(repo, number)
+        snap = snapshot(repo, number, pr)
+        report.finish()
         if not args.trigger:
             if args.check:
                 return report_check(snap, decide(snap))
-            print(preview(pr, snap), end="\n\n", flush=True)
+            print(
+                preview(pr, snap, report.pretty),
+                end="\n\n",
+                flush=True,
+            )
             return 0
-        if not args.no_check and skip_trigger(snap):
+        if not args.no_check and report.skip(snap, decide(snap)):
             return 0
         if not args.yes:
             stage = "confirmation"
-            try:
-                accepted = confirm(
-                    preview(pr, snap), f"Close and reopen {repo} #{number}?"
-                )
-            except OSError:
-                raise Error("cannot confirm on terminal") from None
-            if not accepted:
-                raise Error("cancelled")
+            confirm_target(repo, number, preview(pr, snap, report.pretty))
             stage = "revalidation"
-            _, refreshed = preflight(repo, number)
+            report.start("[1/4] Checking PR state")
+            refreshed = snapshot(repo, number, read_pr(repo, number))
             if scope(refreshed) != scope(snap):
                 raise Error("confirmed target changed")
             snap = refreshed
-            if not args.no_check and skip_trigger(snap):
+            report.finish()
+            if not args.no_check and report.skip(snap, decide(snap)):
                 return 0
         stage = "close and reopen"
-        reopened = close_and_reopen(repo, number)
+        report.start(f"[2/4] Closing PR #{number}")
+        if report.progress:
+            reopened = close_and_reopen(repo, number, report.reopening)
+        else:
+            reopened = close_and_reopen(repo, number)
         stage = "PR restored, run unconfirmed"
+        report.finish()
+        report.start("[4/4] Waiting for workflow")
         mode, url = poll(snap, reopened)
-        print(f"#{number} master={snap.master} {mode} {url}", flush=True)
+        report.success(snap, mode, url)
         return 0
     except RecoveryError as exc:
-        print(exc, file=sys.stderr)
+        report.error(exc)
         return exc.exit_code
     except KeyboardInterrupt:
-        print(f"{repo} #{number} {stage}: interrupted", file=sys.stderr)
+        report.error(f"{repo} #{number} {stage}: interrupted")
         return 130
     except Exception as exc:
         reason = str(exc) if isinstance(exc, Error) else "unexpected failure"
-        print(f"{repo} #{number} {stage}: {reason}", file=sys.stderr)
+        if args.trigger and stage == "preflight":
+            stage = "build not triggered"
+        report.error(f"{repo} #{number} {stage}: {reason}")
         return 1
 
 
@@ -146,8 +138,16 @@ def main():
     parser.add_argument(
         "--yes", action="store_true", help="skip confirmation with --trigger"
     )
+    parser.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="with --trigger, print only new run URLs (keep confirmations and errors)",
+    )
     parser.add_argument("PR", nargs="+", type=pr_number)
     args = parser.parse_args()
+    if args.quiet and not args.trigger:
+        parser.error("--quiet requires --trigger")
     if args.no_check and not args.trigger:
         parser.error("--no-check requires --trigger")
     if args.yes and not args.trigger:
@@ -159,9 +159,12 @@ def main():
                 "Preview only. Use --trigger [--no-check] to close and reopen each PR.",
                 file=sys.stderr,
             )
-        return check_status(
-            process(repo, number, args) for number in dict.fromkeys(args.PR)
-        )
+        numbers = dict.fromkeys(args.PR)
+        report = TriggerReport(args)
+        code = check_status(process(repo, number, args, report) for number in numbers)
+        if args.trigger:
+            report.summary(len(numbers), code)
+        return code
     except Error as exc:
         print(exc, file=sys.stderr)
         return 1
