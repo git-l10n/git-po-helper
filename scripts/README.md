@@ -66,7 +66,19 @@ the results.
 
 ## Checking a new localization run
 
-Run `python3 scripts/pr-trigger.py 42 43` to close and reopen each open,
+Running `python3 scripts/pr-trigger.py 42 43` now only previews the
+operation. **Update unattended jobs** to use
+`python3 scripts/pr-trigger.py --trigger --yes 42 43`. The `--yes` flag
+requires `--trigger` and skips only the prompt. Spell out each option.
+
+Run `python3 scripts/pr-trigger.py --trigger 42 43` to review each PR on
+`/dev/tty`. Only `y` or `yes` accepts (case insensitive). A refusal, EOF
+or unavailable terminal stops the batch. After confirmation the script
+rechecks eligibility, workflow identity and both tips. A change to the
+confirmed target stops the batch before writing to that PR.
+
+Preview requires read access to Pull requests, Actions, and Contents.
+Execution also needs PR write permission to close and reopen each open,
 unmerged PR once in input order. This triggers a new `pull_request_target`
 event. Use an identity allowed to trigger Actions. Duplicate numbers are
 ignored. Each successful line gives the PR number, master SHA, verification
@@ -74,7 +86,7 @@ mode and run URL. This confirms neither completion nor a passing build.
 The first failure stops the batch and keeps earlier output. If the PR
 was restored but verification failed, inspect Actions before retrying.
 
-Checks require an active `l10n.yml` workflow and Contents read access.
+Checks require an active `l10n.yml` workflow.
 The PR must target master and both tips must stay unchanged across the
 reopen. A direct match checks the run's linked PR and base commit.
 If GitHub lists no linked PRs, indirect verification requires a unique
