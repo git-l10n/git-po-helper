@@ -123,7 +123,7 @@ class TriggerReport:
             if self.progress and not recheck and decision.result != "UNKNOWN":
                 if decision.run is None:
                     print(
-                        "\n[TRIGGER] No matching workflow found in the checked history.",
+                        f"\n[TRIGGER] {decision.reason.capitalize()}",
                         file=sys.stderr,
                     )
                 else:

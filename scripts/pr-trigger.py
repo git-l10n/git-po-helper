@@ -70,7 +70,7 @@ def process(repo, number, args, report, batch):
     try:
         if batch is not None:
             report.start(f"Reading PR #{number}")
-            snap, decision = batch.check(number, args.max_age)
+            snap, decision = batch.check(number)
             report.finish()
             return report_check(snap, decision)
         pr, snap = prepare(repo, number, args, report)
@@ -152,7 +152,7 @@ def main():
     history.add_argument(
         "--check",
         action="store_true",
-        help="report history using a shared snapshot as of the runs response Date, or skip successful, failed, running or queued matches with --trigger (default for triggers)",
+        help="check PRs in parallel using a shared history window, or skip successful, failed, running or queued matches with --trigger (default for triggers)",
     )
     history.add_argument(
         "--no-check",
@@ -197,7 +197,11 @@ def main():
             )
         numbers = dict.fromkeys(args.PR)
         report = TriggerReport(args)
-        batch = CheckBatch(repo) if args.check and not args.trigger else None
+        batch = (
+            CheckBatch(repo, numbers, args.max_age)
+            if args.check and not args.trigger
+            else None
+        )
         code = check_status(
             process(repo, number, args, report, batch) for number in numbers
         )

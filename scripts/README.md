@@ -126,30 +126,29 @@ Successful previews and triggers (including skips) exit 0. Errors or
 cancellation exit 1, invalid arguments 2 and interrupts 130. When using
 `pr-list.py -q`, filter out PRs targeting branches other than master first.
 
-History checks read the PR, workflow, first page of runs and master ref
-in parallel (up to four concurrent GETs). Interactive triggers repeat all four
-reads after confirmation. `--yes` needs only one round. Before using any
-run as evidence or a sequence cutoff, the script checks every returned
-run against the target repository, active workflow ID and
-`pull_request_target` event. A mismatch or failed read stops the batch
-before this PR can be skipped or closed.
+Before confirmation, a checked trigger reads the PR, active workflow
+and runs in parallel. After confirmation it reads all three again plus
+the master ref and checks for changes to the workflow ID, target and
+source before acting on the refreshed history. With `--yes` the script
+starts with the full preflight. Every run must belong to the target
+repository, workflow ID and `pull_request_target` event.
 
-Standalone `--check` shares the workflow, runs and master ref within one
-invocation. Each distinct PR is checked in input order against its own
-source. Ages use the displayed snapshot time (the runs response Date),
-even for a long batch. There is no time-based refresh. New builds may
-be missed until the next invocation. Five distinct PRs take eight GETs.
-If an eligible PR advertises a different master SHA, the script repeats
-all four reads once for that PR and uses the validated snapshot for
-subsequent PRs. A second mismatch or an error stops the batch and keeps
-earlier output. Triggers never share snapshots between PRs.
+Standalone `--check` reads the workflow and runs once, with no separate
+master request. It fetches up to four PRs at a time with a total limit
+of four concurrent GETs. Five different PRs normally take seven GETs.
+Results follow input order. An error stops reporting and prevents the
+next group from starting. Other PRs in the current group may already
+have been read. Ages use the shared snapshot time (the runs response
+Date). New runs may be missed until the next invocation. Triggers
+always check each PR separately.
 
-For a positive age limit, each checked trigger round asks GitHub for
-runs created since the local UTC time minus the limit and an extra
-60 seconds. The extra minute guards against clock skew. GitHub's response
-Date determines the actual age. If the query misses part of the window
-or the date is out of range, the script uses the unfiltered first 100
-runs. Standalone `--check` and zero age limits always use that page.
+With a positive age limit, both modes ask GitHub for runs created
+since the local UTC time minus the limit and a 60-second margin for
+clock skew. GitHub's response Date determines the actual age. Runs
+outside the query may be absent, so NOT-FOUND can replace EXPIRED.
+If the query misses part of the window or the date is out of range,
+the script uses the unfiltered first 100 runs. A zero age limit always
+uses that unfiltered page.
 
 An empty filtered page rules out recent matches only. Before writing,
 the script then reads the latest unfiltered run to record its ID, sequence
@@ -220,7 +219,7 @@ failure, cancellation, permission error, rate limit,
 interrupt, malformed response, ambiguous match or window larger than
 1,000 runs stops verification. Verification never changes the PR.
 
-## Read-only timing sample for #978
+## Earlier read-only timing sample for #978 (before parallel batch checks)
 
 Two rounds on open, eligible `git-l10n/git-po` PR #978 at helper commit
 `268df359a175`. Times in seconds from entry to `main` include real GitHub

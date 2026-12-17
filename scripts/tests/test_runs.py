@@ -85,55 +85,44 @@ class HistoryTest(unittest.TestCase):
             )
             return result
 
-    def test_batch_source_and_failed_refresh(self):
-        first = run(1, pull_requests=[])
+    def test_batch_sources_share_validated_history(self):
         other = dict(OTHER, head=dict(PR["head"], repo=dict(full_name="c/x")))
-        second = run(
-            2,
-            pull_requests=[],
-            head_repository=other["head"]["repo"],
-            conclusion="failure",
-        )
-        snap = self.check_page([first, second], evaluate=lambda s: s)
-        original = deepcopy(snap)
-        batch = CheckBatch("a/x")
+        rows = [
+            run(1, pull_requests=[]),
+            run(
+                2,
+                pull_requests=[],
+                head_repository=other["head"]["repo"],
+                conclusion="failure",
+            ),
+        ]
+        original = deepcopy(rows)
+        replies = {
+            "pulls/3": PR,
+            "pulls/4": other,
+            WORKFLOW: dict(id=1, state="active"),
+            RUNS: (
+                dict(total_count=2, workflow_runs=rows),
+                {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"},
+            ),
+        }
+        batch = CheckBatch("a/x", [3, 4], 0)
         with (
-            patch("pr_tools.actions.snapshot", return_value=(PR, snap)),
-            patch("pr_tools.actions.api", return_value=other),
+            patch(
+                "pr_tools.actions.api",
+                side_effect=lambda repo, path, **kw: replies[path],
+            ),
             patch(
                 "pr_tools.runs.validate_history_run", wraps=validate_history_run
             ) as validate,
         ):
-            self.assertEqual(batch.check(3, 600)[1].result, "RECENT")
-            shared, decision = batch.check(4, 600)
-            self.assertEqual(decision.result, "FAILED")
-            self.assertIs(shared.runs, snap.runs)
+            first, successful = batch.check(3)
+            second, failed = batch.check(4)
+            self.assertEqual(successful.result, "SUCCESS")
+            self.assertEqual(failed.result, "FAILED")
+            self.assertIs(first.runs, second.runs)
             self.assertEqual(validate.call_count, 2)
-            self.assertEqual(original, snap)
-
-        new = "d" * 40
-        responses = {
-            "pulls/4": dict(other, base=dict(PR["base"], sha=new)),
-            WORKFLOW: dict(id=1, state="active"),
-            "git/ref/heads/master": dict(object=dict(sha=new)),
-        }
-        for bad in [
-            dict(second, event="push"),
-            dict(second, workflow_id=2),
-            dict(second, repository=dict(full_name="b/x")),
-        ]:
-            responses[RUNS] = (
-                dict(total_count=2, workflow_runs=[first, bad]),
-                {"Date": "Wed, 16 Dec 2026 00:01:00 GMT"},
-            )
-            with patch(
-                "pr_tools.actions.api",
-                side_effect=lambda repo, path, **kw: responses[path],
-            ):
-                with self.assertRaisesRegex(Error, "invalid baseline"):
-                    batch.check(4, 600)
-            self.assertIs(batch.snapshot, shared)
-            self.assertEqual(original, snap)
+            self.assertEqual(original, rows)
 
     def test_ownership(self):
         old = run(

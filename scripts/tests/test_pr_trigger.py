@@ -2,7 +2,6 @@ import io
 import os
 import runpy
 import sys
-import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -345,7 +344,7 @@ class TriggerTest(unittest.TestCase):
                 self.assertEqual((status, err), (3, ""))
                 self.assertIn("Result: RECENT", out)
                 self.assertIn("within " + limit, out)
-                self.assertEqual(self.requests.call_count, 3)
+                self.assertEqual(self.requests.call_count, 2)
                 self.confirm.assert_not_called()
                 self.write.assert_not_called()
 
@@ -379,7 +378,10 @@ class TriggerTest(unittest.TestCase):
         )
         self.assertEqual(status, 0)
         self.assertIn("EXPIRED", out)
-        self.assertEqual(self.history_calls(), [actions.RUNS])
+        self.assertEqual(
+            self.history_calls(),
+            [actions.RUNS + "&created=%3E%3D2026-12-16T11%3A58%3A30Z"],
+        )
 
     def test_unlimited_history(self):
         for value in ("0", "0s", "0m", "0h", "0d"):
@@ -394,7 +396,9 @@ class TriggerTest(unittest.TestCase):
                         self.assertIn("Result: SUCCESS", out)
                     self.assertIn("no age limit", out + err)
                     self.assertEqual(self.history_calls(), [actions.RUNS])
-                    self.assertEqual(self.requests.call_count, 3)
+                    self.assertEqual(
+                        self.requests.call_count, 3 if "--yes" in flags else 2
+                    )
                     self.confirm.assert_not_called()
                     self.write.assert_not_called()
 
@@ -452,7 +456,7 @@ class TriggerTest(unittest.TestCase):
             self.assertEqual((status, out), (1, ""))
             self.assertIn("org/repo #1 build not triggered:", err)
             self.assertIn(reason, err)
-            self.assertEqual(self.requests.call_count, 3)
+            self.assertEqual(self.requests.call_count, 2)
             self.confirm.assert_not_called()
             self.write.assert_not_called()
 
@@ -529,7 +533,7 @@ class TriggerTest(unittest.TestCase):
         ]:
             status, out, err = self.invoke(
                 ["--check", "1", "2"],
-                [OPEN, pr],
+                self.batch_reader({1: OPEN, 2: pr}),
                 baseline(runs=[SUCCESS, *runs]),
             )
             self.assertEqual(status, code)
@@ -542,113 +546,103 @@ class TriggerTest(unittest.TestCase):
             self.confirm.assert_not_called()
             self.write.assert_not_called()
 
+    @staticmethod
+    def batch_reader(prs):
+        def read(repo, endpoint):
+            value = prs[int(endpoint.split("/")[1])]
+            if isinstance(value, BaseException):
+                raise value
+            return value
+
+        return read
+
     def test_shared_history(self):
         order = [3, 1, 5, 2, 4]
         args = ["--check", "--max-age", "30s", "3", "1", "3", "5", "2", "4", "1"]
         row = dict(SUCCESS, pull_requests=[], created_at="2026-12-16T11:59:30Z")
-        refreshed = dict(
-            row,
-            id=124,
-            run_number=43,
-            html_url=f"https://github.com/{REPO}/actions/runs/124",
+        prs = {n: dict(OPEN, number=n, base=dict(BASE, sha=str(n) * 40)) for n in order}
+        code, out, err = self.invoke(args, self.batch_reader(prs), baseline(runs=[row]))
+        self.assertEqual((code, err), (3, ""))
+        self.assertCountEqual(
+            self.read.call_args_list, [call(REPO, f"pulls/{n}") for n in order]
         )
-        for refresh in [False, True]:
-            master = "c" * 40 if refresh else MASTER
-            page = baseline(master=master, runs=[refreshed])
-            page[1][1]["Date"] = "Wed, 16 Dec 2026 12:01:00 GMT"
-            reads = [3, 1, 1, 5, 2, 4] if refresh else order
-            with patch.object(time, "time", return_value=0) as clock:
+        self.assertEqual(self.requests.call_count, 2)
+        self.assertEqual(
+            [x for x in out.splitlines() if x.startswith("PR: ")],
+            [f"PR: {REPO} #{n}" for n in order],
+        )
+        self.assertEqual(
+            [x for x in out.splitlines() if x.startswith("Master: ")],
+            ["Master: " + str(n) * 40 for n in order],
+        )
+        self.assertEqual(out.count("Result: RECENT"), 5)
+        self.assertEqual(out.count("Snapshot: 2026-12-16T12:00:00"), 5)
+        self.write.assert_not_called()
+        self.confirm.assert_not_called()
 
-                def fetch(repo, endpoint, master=master):
-                    clock.return_value += 45
-                    number = int(endpoint.split("/")[1])
-                    base = BASE if number == 3 else dict(BASE, sha=master)
-                    return dict(OPEN, number=number, base=base)
-
+    def test_history_ignores_base_sha(self):
+        for flags in (["--check"], ["--trigger"], EXECUTE):
+            for base in (dict(BASE, sha="f" * 40), {"ref": "master"}):
+                row = dict(SUCCESS, pull_requests=[dict(OPEN, base=base)])
                 code, out, err = self.invoke(
-                    args, fetch, baseline(runs=[row]) + (page if refresh else [])
+                    [*flags, "1"], [OPEN], baseline(runs=[row])
                 )
-            self.assertEqual((code, err), (0 if refresh else 3, ""))
-            self.assertEqual(
-                self.read.call_args_list, [call(REPO, f"pulls/{n}") for n in reads]
-            )
-            self.assertEqual(
-                self.requests.call_count + self.read.call_count, 12 if refresh else 8
-            )
-            self.assertEqual(
-                [x for x in out.splitlines() if x.startswith("PR: ")],
-                [f"PR: {REPO} #{n}" for n in order],
-            )
-            expected = [row] + [refreshed if refresh else row] * (len(order) - 1)
-            self.assertEqual(
-                [
-                    line
-                    for line in out.splitlines()
-                    if line.startswith(("Run: ", "URL: "))
-                ],
-                [
-                    line
-                    for run in expected
-                    for line in (f"Run: {run['run_number']}", f"URL: {run['html_url']}")
-                ],
-            )
-            self.assertEqual(out.count("Result: RECENT"), 1 if refresh else 5)
-            self.assertEqual(out.count("Result: EXPIRED"), 4 if refresh else 0)
-            self.assertEqual(
-                out.count("Snapshot: 2026-12-16T12:01:00"), 4 if refresh else 0
-            )
-            self.write.assert_not_called()
-            self.confirm.assert_not_called()
+                self.assertEqual(code, 3 if flags == ["--check"] else 0, err)
+                self.assertIn("recent build succeeded", out + err)
+                self.assertEqual(self.requests.call_count, 3 if "--yes" in flags else 2)
+                self.confirm.assert_not_called()
+                self.write.assert_not_called()
 
-    def test_check_refresh_failure(self):
-        new = "c" * 40
-        changed = dict(OPEN, number=2, base=dict(BASE, sha=new))
-        for page, reason in [
-            (baseline(), "invalid baseline"),
-            (baseline(workflow=Error("timeout")), "timeout"),
-            (
-                baseline(master=new, runs=[dict(SUCCESS, event="push")]),
-                "invalid baseline",
-            ),
-            (
-                baseline(master=new, runs=[dict(SUCCESS, run_attempt=None)]),
-                "invalid run history",
-            ),
-        ]:
-            code, out, err = self.invoke(
-                ["--check", "1", "2", "3"],
-                [OPEN, changed, changed],
-                baseline(runs=[SUCCESS]) + page,
-            )
-            self.assertEqual(code, 1)
-            self.assertIn(reason, err)
-            self.assertEqual(out.count("Result:"), 1)
-            self.assertIn("Result: RECENT", out)
-            expected = [
-                call(REPO, "pulls/1"),
-                call(REPO, "pulls/2"),
-                call(REPO, "pulls/2"),
-            ]
-            if reason == "timeout":
-                # A failed workflow request may cancel a pending PR read.
-                self.assertIn(self.read.call_args_list, [expected[:2], expected])
-                self.assertLessEqual(self.requests.call_count, 6)
-            else:
-                self.assertEqual(self.read.call_args_list, expected)
-                self.assertEqual(self.requests.call_count, 6)
-            self.write.assert_not_called()
+    def test_check_window_fallback(self):
+        page = baseline()
+        page[1][1]["Date"] = "Wed, 16 Dec 2026 11:58:00 GMT"
+        code, out, err = self.invoke(
+            ["--check", "1"], [OPEN], page + baseline(runs=[SUCCESS])
+        )
+        self.assertEqual((code, err), (3, ""))
+        self.assertIn("RECENT", out)
+        self.assertEqual(self.history_calls(), [FILTERED, actions.RUNS])
+        self.assertEqual(self.requests.call_count, 3)
 
+    def test_parallel_check_order(self):
+        ready = Barrier(4, timeout=3)
+        get = requests_by_endpoint(baseline())
+
+        def fetch(repo, endpoint, **kwargs):
+            ready.wait()
+            if endpoint.startswith("pulls/"):
+                return dict(OPEN, number=int(endpoint.split("/")[1]))
+            return get(repo, endpoint, **kwargs)
+
+        code, out, err = self.invoke(["--check", "980", "978"], fetch, fetch)
+        self.assertEqual((code, err), (0, ""))
+        self.assertLess(out.index("#980"), out.index("#978"))
+        self.assertEqual(self.history_calls(), [FILTERED])
+
+    def test_check_batch_invalid_pr(self):
+        changed = dict(OPEN, number=2)
         for invalid in [
             dict(changed, merged=True),
             dict(changed, state="closed"),
-            dict(changed, base=dict(BASE, ref="next", sha=new)),
+            dict(changed, base=dict(BASE, ref="next")),
         ]:
-            code, _, _ = self.invoke(
-                ["--check", "1", "2", "3"], [OPEN, invalid], baseline()
+            code, out, _ = self.invoke(
+                ["--check", "1", "2", "3", "4", "5"],
+                self.batch_reader(
+                    {
+                        1: OPEN,
+                        2: invalid,
+                        3: dict(OPEN, number=3),
+                        4: dict(OPEN, number=4),
+                    }
+                ),
+                baseline(),
             )
             self.assertEqual(code, 1)
-            self.assertEqual(self.read.call_count, 2)
-            self.assertEqual(self.requests.call_count, 3)
+            self.assertEqual(out.count("Result:"), 1)
+            self.assertEqual(self.read.call_count, 4)
+            self.assertEqual(self.requests.call_count, 2)
+            self.write.assert_not_called()
 
     def test_recent_source_match(self):
         recent = SUCCESS | {"pull_requests": []}
@@ -703,7 +697,7 @@ class TriggerTest(unittest.TestCase):
             tty=True,
         )
         self.assertEqual(status, 0)
-        self.assertIn("[TRIGGER]", err)
+        self.assertIn("[TRIGGER] No matching workflow within 10m", err)
         self.assertIn("[SKIPPED]", err)
         self.write.assert_not_called()
 
@@ -807,25 +801,20 @@ class TriggerTest(unittest.TestCase):
                 self.write.assert_not_called()
 
     def test_parallel_preflight(self):
-        endpoints = ["pulls/1", actions.WORKFLOW, actions.RUNS, "git/ref/heads/master"]
-        for flags, rounds in [
-            (["--check"], 1),
-            (EXECUTE, 1),
-            (["--trigger"], 2),
-            (["--trigger", "--check", "-q"], 2),
+        light = ["pulls/1", actions.WORKFLOW, FILTERED]
+        full = light + ["git/ref/heads/master"]
+        for flags, endpoints in [
+            (["--check"], [light]),
+            (EXECUTE, [full]),
+            (["--trigger"], [light, full]),
+            (["--trigger", "--check", "-q"], [light, full]),
         ]:
             with self.subTest(flags=flags):
-                self.check_rounds(
-                    flags,
-                    rounds,
-                    [
-                        FILTERED if e == actions.RUNS and "--trigger" in flags else e
-                        for e in endpoints
-                    ],
-                )
+                self.check_rounds(flags, endpoints)
 
-    def check_rounds(self, flags, rounds, endpoints):
-        ready = Barrier(4, timeout=3)
+    def check_rounds(self, flags, endpoints):
+        rounds = len(endpoints)
+        ready = Barrier(len(endpoints[0]), timeout=3)
         replies = requests_by_endpoint(
             baseline(runs=[dict(SUCCESS, conclusion="cancelled")]) * rounds
         )
@@ -839,7 +828,9 @@ class TriggerTest(unittest.TestCase):
             return replies(repo, endpoint, **kwargs)
 
         def accept(*args):
-            self.assertCountEqual(completed, endpoints)
+            nonlocal ready
+            self.assertCountEqual(completed, endpoints[0])
+            ready = Barrier(len(endpoints[1]), timeout=3)
             return True
 
         code, _, err = self.invoke(
@@ -847,9 +838,10 @@ class TriggerTest(unittest.TestCase):
         )
         self.assertEqual(code, 0, err)
         self.assertEqual(self.confirm.call_count, rounds - 1)
-        self.assertEqual(len(completed), 4 * rounds)
-        for start in range(0, len(completed), 4):
-            self.assertCountEqual(completed[start : start + 4], endpoints)
+        for group in endpoints:
+            self.assertCountEqual(completed[: len(group)], group)
+            del completed[: len(group)]
+        self.assertEqual(completed, [])
 
     def test_parallel_failure_joins_workers(self):
         endpoints = ["pulls/1", actions.WORKFLOW, FILTERED, "git/ref/heads/master"]
@@ -938,10 +930,19 @@ class TriggerTest(unittest.TestCase):
                         self.assertEqual((code, out), (1, ""))
                         self.assertIn("invalid baseline snapshot", err)
                         self.assertEqual(self.confirm.call_count, int(refresh))
+                        if flags == ["--check"]:
+                            self.assertIn(
+                                call(REPO, "pulls/1"), self.read.call_args_list
+                            )
+                        else:
+                            self.assertEqual(
+                                self.read.call_args_list,
+                                [call(REPO, "pulls/1")] * rounds,
+                            )
                         self.assertEqual(
-                            self.read.call_args_list, [call(REPO, "pulls/1")] * rounds
+                            self.requests.call_count,
+                            3 * rounds - int("--yes" not in flags),
                         )
-                        self.assertEqual(self.requests.call_count, 3 * rounds)
                         self.write.assert_not_called()
 
             for probe, fallback in [
@@ -1025,7 +1026,7 @@ class TriggerTest(unittest.TestCase):
                     self.assertEqual(snap.latest, 42 if latest else 0)
                     self.assertEqual(snap.ids, {123} if latest else set())
                 self.assertEqual(self.history_calls(), calls)
-                self.assertEqual(self.requests.call_count, 4 + len(calls))
+                self.assertEqual(self.requests.call_count, 3 + len(calls))
 
     def test_truncated_filtered_history(self):
         rows = [
@@ -1188,10 +1189,14 @@ class TriggerTest(unittest.TestCase):
                     total_count=1,
                 )
             with self.subTest(pr=pr, requests=requests):
+                initial = baseline()
+                if requests:
+                    initial[2] = requests[2]
                 status, out, err = self.invoke(
                     ["--trigger", "1", "2"],
                     [OPEN, pr],
-                    baseline() + (requests or baseline()),
+                    # Only the post-confirmation round reads the master ref.
+                    initial + (requests or baseline()),
                     answers=[True],
                 )
                 self.assertEqual((status, out), (1, ""))

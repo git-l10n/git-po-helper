@@ -1,9 +1,16 @@
-"""Select historical evidence from the baseline page without further I/O."""
+"""Match workflow history to PR sources and share reads across checks."""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import islice
 
-from .actions import EVENT, INVALID, check_snapshot, positive, validate_history_run
+from .actions import (
+    EVENT,
+    INVALID,
+    positive,
+    read_batch,
+    validate_history_run,
+)
 from .common import Error
 
 DEFAULT_MAX_AGE = 600  # seconds
@@ -174,6 +181,13 @@ def _matched_result(snap, run, max_age):
     )
 
 
+def _duration(seconds):
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "m")):
+        if seconds % size == 0:
+            return f"{seconds // size}{unit}"
+    return f"{seconds}s"
+
+
 def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
     """Avoid recent duplicate builds without inferring the event's master SHA."""
     selected = select(snap, attempts)
@@ -181,7 +195,10 @@ def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
     if selected.reason:
         return Decision("UNKNOWN", selected.reason, run)
     if run is None:
-        return Decision("NOT-FOUND", "no related run")
+        reason = "no matching workflow in the checked history"
+        if max_age:
+            reason = f"no matching workflow within {_duration(max_age)}"
+        return Decision("NOT-FOUND", reason)
     if not run["pull_requests"]:
         # _related already required an exact fork, branch and commit match.
         return _matched_result(snap, run, max_age)
@@ -196,19 +213,25 @@ def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
 class CheckBatch:
     """Keep the validated first page and rerun groups for one --check invocation."""
 
-    def __init__(self, repo):
+    def __init__(self, repo, numbers, max_age):
         self.repo = repo
-        self.snapshot = None
+        self.numbers = iter(numbers)
+        self.max_age = max_age
+        self.shared = None
         self.attempts = None
+        self.pulls = {}
 
-    def check(self, number, max_age):
-        snap = check_snapshot(self.repo, number, self.snapshot)
-        attempts = self.attempts
-        if self.snapshot is None or snap.runs is not self.snapshot.runs:
+    def check(self, number):
+        if not self.pulls:
+            group = list(islice(self.numbers, 4))
+            self.shared, self.pulls = read_batch(
+                self.repo, group, max_age=self.max_age, shared=self.shared
+            )
+        pr = self.pulls.pop(number).result()
+        snap = self.shared.for_pr(number, pr)
+        if self.attempts is None:
             try:
-                attempts = tuple(_attempts(snap))
+                self.attempts = tuple(_attempts(snap))
             except INVALID:
                 raise Error(f"{self.repo} #{number}: invalid run history") from None
-        decision = decide(snap, max_age, attempts=attempts)
-        self.snapshot, self.attempts = snap, attempts
-        return snap, decision
+        return snap, decide(snap, self.max_age, attempts=self.attempts)

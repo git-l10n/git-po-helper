@@ -125,23 +125,44 @@ def _history_query(max_age):
     return RUNS + "&" + urlencode({"created": ">=" + stamp}), start
 
 
-def check_snapshot(repo, number, previous):
-    """Reuse a read-only baseline unless a valid PR advertises a new master."""
-    if previous is not None and previous.repo == repo:
-        pr = validate_pr(repo, number, api(repo, f"pulls/{number}"))
-        master, source = pr_tips(pr)
-        if master == previous.master:
-            return replace(previous, number=number, source=source)
-    # One full round also verifies the PR against the freshly read ref.
-    return snapshot(repo, number)[1]
+def _fetch_pr(repo, number):
+    return validate_pr(repo, number, api(repo, f"pulls/{number}"))
 
 
-def snapshot(repo, number, *, history=True, max_age=0, writing=False):
-    """Join four independent reads before validating either side of the snapshot."""
+def read_batch(repo, numbers, *, max_age, shared=None):
+    """Prefetch a group of read-only PRs and surface their errors in input order."""
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        if shared is None:
+            endpoint, start = _history_query(max_age)
+            workflow = pool.submit(api, repo, WORKFLOW)
+            page = pool.submit(api, repo, endpoint, headers=True)
+        pulls = {n: pool.submit(_fetch_pr, repo, n) for n in numbers}
+    if shared is None:
+        pulls[numbers[0]].result()
+        shared = _history_page(
+            repo,
+            numbers[0],
+            workflow.result(),
+            page.result(),
+            start,
+            max_age,
+            history=True,
+            writing=False,
+        )
+    return shared, pulls
+
+
+def snapshot(repo, number, *, history=True, max_age=0, writing=True):
+    """Only full preflight independently verifies the target ref."""
+    if not writing:
+        baseline, pulls = read_batch(repo, [number], max_age=max_age)
+        pr = pulls[number].result()
+        return pr, baseline.for_pr(number, pr)
+
     endpoint, start = _history_query(max_age) if history else (LATEST, None)
     pool = ThreadPoolExecutor(max_workers=4)
     try:
-        pull = pool.submit(api, repo, f"pulls/{number}")
+        pull = pool.submit(_fetch_pr, repo, number)
         workflow = pool.submit(api, repo, WORKFLOW)
         page = pool.submit(api, repo, endpoint, headers=True)
         ref = pool.submit(master_ref, repo)
@@ -150,27 +171,43 @@ def snapshot(repo, number, *, history=True, max_age=0, writing=False):
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
 
-    pr = validate_pr(repo, number, pull.result())
+    pr = pull.result()
+    try:
+        tips(number, pr, ref.result())
+    except INVALID:
+        raise Error(f"{repo} #{number}: invalid baseline snapshot") from None
+    baseline = _history_page(
+        repo,
+        number,
+        workflow.result(),
+        page.result(),
+        start,
+        max_age,
+        history=history,
+        writing=True,
+    )
+    return pr, baseline.for_pr(number, pr)
 
+
+def _history_page(
+    repo, number, workflow, response, start, max_age, *, history, writing
+):
     def parse(response, limit):
-        baseline = _repository_snapshot(
-            repo, number, workflow.result(), response, ref.result(), limit
-        )
-        return baseline.for_pr(number, pr)
+        return _repository_snapshot(repo, number, workflow, response, limit)
 
-    snap = parse(page.result(), 100 if history else 1)
+    snap = parse(response, 100 if history else 1)
     if start is None:
-        return pr, snap
+        return snap
 
     window = timedelta(seconds=max_age)
     covered = snap.since - start >= window
     if covered:
         if snap.runs or not writing:
-            return pr, snap
+            return snap
         # A filtered empty list says nothing about the last sequence number.
         snap = parse(api(repo, LATEST, headers=True), 1)
         if not snap.runs:
-            return pr, snap
+            return snap
 
     # Even a row used only for the sequence cutoff must be valid.
     try:
@@ -186,7 +223,7 @@ def snapshot(repo, number, *, history=True, max_age=0, writing=False):
             pass
         else:
             if age > window:
-                return pr, replace(snap, runs=[], total=0)
+                return replace(snap, runs=[], total=0)
 
     # Clock skew or a possible new build requires a full first page.
     fallback = parse(api(repo, RUNS, headers=True), 100)
@@ -204,7 +241,7 @@ def snapshot(repo, number, *, history=True, max_age=0, writing=False):
     ):
         raise Error(f"{repo} #{number}: conflicting baseline snapshots")
     fallback.ids.update(snap.ids)
-    return pr, fallback
+    return fallback
 
 
 @dataclass
@@ -214,18 +251,15 @@ class RepositorySnapshot:
     since: datetime
     ids: set
     latest: int
-    master: str
     runs: list
     total: int
 
     def for_pr(self, number, pr):
         master, source = pr_tips(pr)
-        if master != self.master:
-            raise Error(f"{self.repo} #{number}: invalid baseline snapshot")
-        return Snapshot(**vars(self), number=number, source=source)
+        return Snapshot(**vars(self), number=number, source=source, master=master)
 
 
-def _repository_snapshot(repo, number, workflow, response, ref, limit):
+def _repository_snapshot(repo, number, workflow, response, limit):
     try:
         if workflow["state"] != "active":
             raise Error(f"{repo} #{number}: inactive workflow")
@@ -257,15 +291,14 @@ def _repository_snapshot(repo, number, workflow, response, ref, limit):
                 raise ValueError
         ids = {positive(run["id"]) for run in runs}
         latest = max((positive(run["run_number"]) for run in runs), default=0)
-        return RepositorySnapshot(
-            repo, workflow_id, since, ids, latest, ref["object"]["sha"], runs, total
-        )
+        return RepositorySnapshot(repo, workflow_id, since, ids, latest, runs, total)
     except INVALID:
         raise Error(f"{repo} #{number}: invalid baseline snapshot") from None
 
 
 @dataclass
 class Snapshot(RepositorySnapshot):
+    master: str
     number: int
     source: tuple
 
