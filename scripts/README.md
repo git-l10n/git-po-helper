@@ -68,8 +68,11 @@ Batch previews label each PR. The command prints a `--send [--no-check]` reminde
 and exits without checking for duplicates or posting.
 
 Run `python3 scripts/pr-comment.py --check -f reply.md 42` to check for duplicates
-without posting. A match reports the existing URL and score on stderr
-and sets the final exit status to 3 after checking all PRs. Otherwise it reports the count and highest score.
+without posting. Each report starts with `[DUPLICATE]` or `[NO DUPLICATE]`
+and the target PR. The count shows how many comments were compared before
+the first match or the end of the search. Matches include the existing URL
+on stderr and set the final exit status to 3 after checking all PRs.
+Other reports go to stdout.
 
 By default, `--send` checks before confirmation, even with `--yes`. A match
 prints a warning, score and existing URL on stderr, skips posting and
@@ -82,11 +85,19 @@ comments on this PR via GitHub GraphQL, paging past other authors.
 It excludes inline review comments. An incomplete query blocks posting.
 Only the rendered text is compared locally. Preview mode skips this query.
 
-After Unicode NFKC normalization, case folding and whitespace folding,
-identical comments match. Otherwise, compare overlapping five-character
+The check reports raw and content similarity for the first match or the
+closest candidate. Both scores use Unicode NFKC normalization, case folding
+and whitespace folding. The content score also removes introductory email
+headers and greetings, Markdown headings and GitHub folding markup, and
+reduces linked commit IDs to their labels. Fenced code retains its markup.
+If either cleaned text has fewer than 100 characters, only the raw score
+counts. Unavailable scores appear as N/A.
+
+Identical normalized comments match. Otherwise, compare overlapping five-character
 sequences by weighted Jaccard (sum of minimum counts divided by sum of
-maximum counts). A score of at least 0.80 matches unless one text is a
-strict substring of the other or their sets of dotted versions differ
+maximum counts). The higher score must reach 0.80. Exclude strict excerpts
+and compare dotted version sets before removing any headings or links.
+Different version sets prevent a match
 (including release candidates such as `2.98.0-rc1`, ignoring a leading
 `v`). Texts shorter than five characters require normalized equality.
 

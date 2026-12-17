@@ -69,7 +69,8 @@ class CommentTest(unittest.TestCase):
         history = [{URL: "Hi @alice"}, {}]
         self.assertEqual(self.invoke(body, [PR, bob], "-", "--check",
                                      numbers=ids, history=history), 3)
-        self.assertIn("#43: no duplicate", self.out)
+        self.assertIn("[DUPLICATE] org/repo #42", self.err)
+        self.assertIn("[NO DUPLICATE] org/repo #43", self.out)
         self.assertEqual(self.recent.call_args_list, [call("org/repo", 42), call("org/repo", 43)])
         url = URL.replace("/42#", "/43#")
         replies = [PR, bob, {"html_url": url}]
@@ -110,6 +111,21 @@ class CommentTest(unittest.TestCase):
             self.assertEqual(self.out, "")
             self.api.assert_called_once_with("org/repo", "pulls/42")
 
+    def test_content_duplicate(self):
+        text = "Keep the heading HUNKS SUMMARY. " * 5
+        mail = "Subject: Patch help\nHi everyone,\n" + text
+        history = {URL: "<details>\n<summary>Instructions</summary>\n" + text + "\n</details>"}
+        for flags, expected in [(("--check",), 3), (("--send", "--yes"), 0)]:
+            status = self.invoke(mail.encode(), [PR], "-", *flags, history=history)
+            self.assertEqual(status, expected)
+            self.api.assert_called_once_with("org/repo", "pulls/42")
+            if "--check" in flags:
+                self.assertEqual(self.err.splitlines()[0], "[DUPLICATE] org/repo #42")
+                self.assertIn("  Raw similarity:     ", self.err)
+                self.assertIn("  Content similarity: 100.00%", self.err)
+                self.assertIn("  Threshold:          80.00%", self.err)
+                self.assertIn("  Existing comment:   " + URL, self.err)
+
     def test_no_check(self):
         for flags in ((), ("--check",)):
             self.assertEqual(self.invoke(b"hi", [], "-", "--no-check", *flags), 2)
@@ -139,9 +155,14 @@ class CommentTest(unittest.TestCase):
             status = self.invoke((text + "2.98.0").encode(), [PR], "-", "--check",
                                  history={URL: other})
             self.assertEqual(status, 0)
-            self.assertIn("no duplicate in 1", self.out)
+            self.assertIn("[NO DUPLICATE] org/repo #42", self.out)
+            self.assertIn("Comments checked:   1", self.out)
+            self.assertIn("Excluded:", self.out)
+            self.assertIn("Raw similarity:", self.out)
+            self.assertIn("Content similarity:", self.out)
         self.assertEqual(self.invoke(b"hello", [PR], "-", "--check"), 0)
-        self.assertIn("no duplicate in 0", self.out)
+        self.assertIn("Comments checked:   0", self.out)
+        self.assertIn("No prior comments by this account", self.out)
         self.api.assert_called_once_with("org/repo", "pulls/42")
         self.assertEqual(self.invoke(b"hello", [], "-", "--check", "--send"), 2)
         self.api.assert_not_called()

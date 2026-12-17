@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from pr_common import Error
-from pr_duplicates import compare, recent
+from pr_duplicates import compare, content, normalize, recent
 
 
 def node(i, mine=True):
@@ -18,13 +18,34 @@ def page(nodes, cursor=None):
 
 class DuplicateTest(unittest.TestCase):
     def test_similarity(self):
-        self.assertEqual(compare("ＧＩＴ  中文\n", "git 中文"), (1, None))
-        self.assertEqual(compare("好", "好"), (1, None))
-        self.assertEqual(compare("好", "好的")[0], 0)
+        self.assertEqual(compare("ＧＩＴ  中文\n", "git 中文").score, 1)
+        self.assertEqual(compare("好", "好").score, 1)
+        self.assertEqual(compare("好", "好的").score, 0)
         # Nine occurrences each, eight shared and ten in the union.
-        self.assertEqual(compare("a"*13, "a"*12+"b"), (0.8, None))
-        self.assertLess(compare("a"*12, "a"*11+"b")[0], 0.8)
-        self.assertEqual(compare("你好，世界！", "hello world")[0], 0)
+        self.assertEqual(compare("a"*13, "a"*12+"b").score, 0.8)
+        self.assertLess(compare("a"*12, "a"*11+"b").score, 0.8)
+        self.assertEqual(compare("你好，世界！", "hello world").score, 0)
+
+    def test_content(self):
+        body = "Please check the interactive patch help. " * 4
+        mail = "Subject: Git 2.98.0\nCc: team\nHi everyone,\n### Fix\n" + body + "417b181f99"
+        pr = ("Hi @alice, thanks for updating the translation!\n<details>\n"
+              "<summary>Git 2.98.0</summary>\n" + body +
+              "[417b181f99](https://github.com/git/git/commit/417b181f99)\n</details>")
+        result = compare(mail, pr)
+        self.assertLess(result.raw, 0.8)
+        self.assertEqual(result.content, 1)
+        self.assertIsNone(result.excluded)
+        self.assertEqual(compare(mail, pr.replace("2.98", "2.99")).excluded, "different versions")
+        self.assertEqual(compare(mail, pr + "\nend").excluded,
+                         "excerpt")
+        self.assertLess(compare(mail, pr.replace(body, "Different content. " * 10)).score, 0.8)
+        self.assertIsNone(compare("### A\nThanks", "### B\nThanks").content)
+
+    def test_code(self):
+        for fence in ("~~~", "\x60" * 3):
+            code = f"{fence}md\n### Keep\n<details>\n[abcdef1](https://example.org)\n{fence}"
+            self.assertEqual(content(code + "\n### Drop"), normalize(code))
 
     def test_exclusions(self):
         text = "请检查翻译中的占位符。" * 50
@@ -32,9 +53,9 @@ class DuplicateTest(unittest.TestCase):
                              (text + " Git 2.98.0", text + " Git 2.99.0", "different versions"),
                              (text + " v2.98.0-rc1", text + " v2.98.0-rc2", "different versions")]:
             for pair in ((a, b), (b, a)):
-                score, excluded = compare(*pair)
-                self.assertGreater(score, 0.8)
-                self.assertEqual(excluded, reason)
+                result = compare(*pair)
+                self.assertGreater(result.score, 0.8)
+                self.assertEqual(result.excluded, reason)
 
     @patch("pr_duplicates.graphql")
     def test_pages(self, query):

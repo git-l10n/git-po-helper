@@ -46,20 +46,42 @@ def confirm(repo, number, body):
 
 def duplicate(repo, number, body, report):
     history = recent(repo, number)
-    best, reason = 0.0, None
-    for url, previous in history.items():
-        score, excluded = compare(body, previous)
-        if not excluded and score >= THRESHOLD:
-            action = "duplicate found" if report else "warning: skipping duplicate comment"
-            print(f"{repo} #{number}: {action} ({score:.2%})\n{url}", file=sys.stderr)
+    best = None
+    for checked, (url, previous) in enumerate(history.items(), 1):
+        result = compare(body, previous)
+        if not result.excluded and result.score >= THRESHOLD:
+            if report:
+                print_check(repo, number, checked, result, url)
+            else:
+                print(f"{repo} #{number}: warning: skipping duplicate comment "
+                      f"({result.score:.2%})\n{url}", file=sys.stderr)
             return True
-        if score > best:
-            best, reason = score, excluded
+        if best is None or result.score > best.score:
+            best = result
     if report:
-        detail = f" ({reason})" if reason else ""
-        print(f"{repo} #{number}: no duplicate in {len(history)} comment(s), "
-              f"highest similarity {best:.2%}{detail}")
+        print_check(repo, number, len(history), best)
     return False
+
+
+def print_check(repo, number, checked, result, url=None):
+    verdict = "DUPLICATE" if url else "NO DUPLICATE"
+    lines = [f"[{verdict}] {repo} #{number}"]
+    fields = [("Comments checked", checked)]
+    if result:
+        content = f"{result.content:.2%}" if result.content is not None else "N/A (short text)"
+        fields.extend([
+            ("Raw similarity", f"{result.raw:.2%}"),
+            ("Content similarity", content),
+            ("Threshold", f"{THRESHOLD:.2%}"),
+        ])
+        if result.excluded:
+            fields.append(("Excluded", result.excluded))
+        if url:
+            fields.append(("Existing comment", url))
+    else:
+        fields.append(("Reason", "No prior comments by this account"))
+    lines.extend(f"  {label + ':':<20}{value}" for label, value in fields)
+    print("\n".join(lines), file=sys.stderr if url else sys.stdout, flush=True)
 
 
 def post(repo, number, body):
