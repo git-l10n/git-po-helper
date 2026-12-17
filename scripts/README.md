@@ -13,6 +13,13 @@ Each gh invocation has a 15 second timeout or less if a polling deadline
 is near. A timed-out write may already have succeeded. Inspect the PR
 before repeating a command. Diagnostics omit response bodies and secrets.
 
+Closing a PR leaves an event in its history. Recovery verifies the open
+state after every reopen attempt, retrying up to three times after 1, 2
+and 4 seconds. Ctrl+C is deferred during cleanup and exits with code 130.
+After a forced termination, network outage or loss of permissions,
+check the PR manually. If still closed and unmerged, restore access and
+run `gh pr reopen NUMBER --repo OWNER/REPO`.
+
 Run offline tests from the repository root with
 `python3 -m unittest discover -s scripts`.
 
