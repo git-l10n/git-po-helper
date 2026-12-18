@@ -145,9 +145,15 @@ test_expect_success "show errors of commit-date drift" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
+	 Possible cause: An incorrect clock or an explicitly set date.
+	 Fix: Check the clock and recorded dates.
+	 git show --no-patch --format=fuller <OID>
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
+	 Possible cause: An incorrect clock or an explicitly set date.
+	 Fix: Check the clock and recorded dates.
+	 git show --no-patch --format=fuller <OID>
 	INFO: checking commits: 0 passed, 2 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -165,6 +171,9 @@ test_expect_success "suppress errors of commit-date drift for github actions" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
+	 Possible cause: An incorrect clock or an explicitly set date.
+	 Fix: Check the clock and recorded dates.
+	 git show --no-patch --format=fuller <OID>
 	INFO: checking commits: 1 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -214,7 +223,9 @@ test_expect_success "new commit with bad email address" '
 	cat >expect <<-EOF &&
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	EOF
 	personal_email_advice >>expect &&
 	cat >>expect <<-\EOF &&
@@ -234,7 +245,9 @@ test_expect_success "too many commits to check" '
 	INFO: Increase MAX_COMMITS to check more commits.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	EOF
 	personal_email_advice >>expect &&
 	cat >>expect <<-\EOF &&
@@ -256,7 +269,9 @@ test_expect_success "force skips the prompt but keeps the limit" '
 	INFO: Increase MAX_COMMITS to check more commits.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	EOF
 	personal_email_advice >>expect &&
 	cat >>expect <<-\EOF &&

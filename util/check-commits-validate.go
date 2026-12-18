@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -44,24 +45,36 @@ func getDuration(s int64) string {
 	return d.String()
 }
 
-func (v *commitLog) checkCommitDate(date string) error {
+func (v *commitLog) checkCommitDate(role, date string, oldDates *[]diagnostic) diagnostic {
+	problem := diagnostic{}
+	prefix := fmt.Sprintf("commit %s: bad %s date: ", v.CommitID(), role)
 	// Timestamp of a commit is in UTC
 	ts, err := strconv.ParseInt(date, 10, 64)
 	if err != nil {
-		return fmt.Errorf("bad timestamp: %s", date)
+		return diagnostic{prefix + "bad timestamp: " + date, []diagnosticDetail{
+			{"Fix", []string{"Inspect the raw timestamp with git cat-file commit " + v.CommitID()}},
+		}}
 	}
 	currentTS := time.Now().UTC().Unix()
 	if ts > currentTS {
 		// Allow 15 minutes' drift for github actions
 		if flag.GitHubActionEvent() == "" || ts-currentTS > 900 {
-			return fmt.Errorf("date is in the future, %s from now",
-				getDuration(ts-currentTS))
+			problem.Message = prefix + "date is in the future, " + getDuration(ts-currentTS) + " from now"
+			problem.Details = []diagnosticDetail{
+				{"Possible cause", []string{"An incorrect clock or an explicitly set date."}}, v.inspectDates(),
+			}
 		}
 	} else if currentTS-ts > 3600*24*180 /* a half year earlier */ {
-		log.Warnf("commit %s: too old commit date (%s earlier). Please check your system clock!",
-			v.CommitID(), getDuration(currentTS-ts))
+		*oldDates = append(*oldDates, diagnostic{
+			Message: fmt.Sprintf("commit %s: too old commit date (%s date)", v.CommitID(), role),
+			Details: []diagnosticDetail{{"Age", []string{getDuration(currentTS - ts)}}},
+		})
 	}
-	return nil
+	return problem
+}
+
+func (v *commitLog) inspectDates() diagnosticDetail {
+	return diagnosticDetail{"Fix", []string{"Check the clock and recorded dates.", "git show --no-patch --format=fuller " + v.CommitID()}}
 }
 
 type commitIdentity struct {
@@ -75,37 +88,51 @@ type commitInfo struct {
 
 var commitIdentityRE = regexp.MustCompile(`^(\S[^<>]+ <(\S+@.+\.\S+)>) ([0-9]+)( [+-][0-9]+)?$`)
 
-func (v *commitLog) checkIdentity(role string) (commitIdentity, string) {
+func (v *commitLog) checkIdentity(role string, oldDates *[]diagnostic) (commitIdentity, diagnostic) {
 	value, ok := v.Meta[role].(string)
 	if !ok {
-		return commitIdentity{}, fmt.Sprintf("commit %s: cannot find %s field in commit", v.CommitID(), role)
+		return commitIdentity{}, diagnostic{Message: fmt.Sprintf("commit %s: cannot find %s field in commit", v.CommitID(), role)}
 	}
 	m := commitIdentityRE.FindStringSubmatch(value)
 	if m == nil {
-		return commitIdentity{}, fmt.Sprintf("commit %s: bad format for %s field: %s", v.CommitID(), role, value)
+		return commitIdentity{}, diagnostic{
+			Message: fmt.Sprintf("commit %s: bad format for %s field: %s", v.CommitID(), role, value),
+			Details: []diagnosticDetail{{"Expected", []string{"Name <email> timestamp timezone"}}},
+		}
 	}
 	id := commitIdentity{raw: m[1], email: m[2]}
-	if err := v.checkCommitDate(m[3]); err != nil {
-		return id, fmt.Sprintf("commit %s: bad %s date: %s", v.CommitID(), role, err)
-	}
-	return id, ""
+	return id, v.checkCommitDate(role, m[3], oldDates)
 }
 
 func (v *commitLog) checkAuthorCommitter(advice *emailAdvice) (commitInfo, bool) {
 	const title = "Author and committer"
-	author, authorErr := v.checkIdentity("author")
-	committer, committerErr := v.checkIdentity("committer")
+	var oldDates []diagnostic
+	author, authorErr := v.checkIdentity("author", &oldDates)
+	committer, committerErr := v.checkIdentity("committer", &oldDates)
+	// Only parsed identities can have date errors. Keep both messages
+	// but print matching guidance once, after the second date.
+	if author.raw != "" && committer.raw != "" && len(authorErr.Details) > 0 &&
+		reflect.DeepEqual(authorErr.Details, committerErr.Details) {
+		authorErr.Details = nil
+	}
+	reportDiagnostics("Commit date", log.WarnLevel, reportFiltered, "", oldDates,
+		diagnosticDetail{"Note", []string{"This can be expected when checking older history."}}, v.inspectDates())
 	info := commitInfo{author: author, committer: committer, isMerge: v.isMergeCommit()}
 	if author.raw != committer.raw {
-		ReportSection(title, true, log.WarnLevel, "",
-			fmt.Sprintf("commit %s: author (%s) and committer (%s) are different",
-				v.CommitID(), author.raw, committer.raw))
+		reportDiagnostics(title, log.WarnLevel, reportAlways, "", []diagnostic{{
+			Message: fmt.Sprintf("commit %s: author and committer are different", v.CommitID()),
+			Details: []diagnosticDetail{
+				{"Author", []string{author.raw}},
+				{"Committer", []string{committer.raw}},
+				{"Note", []string{"Applying patches can explain this. Verify both identities if unexpected."}},
+			},
+		}})
 	}
-	var errs []string
-	if authorErr != "" {
+	var errs []diagnostic
+	if authorErr.Message != "" {
 		errs = append(errs, authorErr)
 	}
-	if committerErr != "" {
+	if committerErr.Message != "" {
 		errs = append(errs, committerErr)
 	}
 	return info, advice.checkIdentities(v, info, errs)

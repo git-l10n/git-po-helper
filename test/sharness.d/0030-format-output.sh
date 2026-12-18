@@ -7,7 +7,8 @@
 # redundant to the more machine-readable output the tests already assert.
 make_user_friendly_and_stable_output () {
 	sed \
-		-e "/Please check your system clock/d" \
+		-e "/^⚠️ Commit date$/,/git show --no-patch --format=fuller/d" \
+		-e "s/--format=fuller [0-9a-f][0-9a-f]*$/--format=fuller <OID>/" \
 		-e "s/  */ /g" \
 		-e "s/	/    /g" \
 		-e "s/\\\\t/    /g" \
@@ -23,7 +24,11 @@ make_user_friendly_and_stable_output () {
 		-e "/^[.]\{78,80\}$/s/.*/------------------------------------------------------------------------------/" \
 		-e "/^[=]\{78,80\}$/s/.*/------------------------------------------------------------------------------/" \
 		-e "/^[-]\{78,80\}$/s/.*/------------------------------------------------------------------------------/" |
-	perl -pe "s/\e\[[0-9;]*m//g"
+	perl -pe "s/\e\[[0-9;]*m//g" |
+	# Fold only the exact fixture identity block shared by the commit tests.
+	perl -0pe '
+		s/author and committer are different\n Author: (A U Thor <author\@example\.com>)\n Committer: (C O Mitter <committer\@example\.com>)\n Note: Applying patches can explain this\. Verify both identities if unexpected\./author ($1) and committer ($2) are different/g
+	'
 
 }
 

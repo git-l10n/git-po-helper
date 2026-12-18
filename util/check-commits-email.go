@@ -74,7 +74,7 @@ func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blockin
 	return message, blocking
 }
 
-func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []string) bool {
+func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, items []diagnostic) bool {
 	var personal, hosted bool
 	var github string
 	addHint := func(email string, isPlatform bool) {
@@ -103,7 +103,7 @@ func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []stri
 			return
 		}
 		if problem := emailProblem(id.email); problem != "" {
-			errs = append(errs, fmt.Sprintf("commit %s: %s %s <%s>", v.CommitID(), role, problem, id.email))
+			items = append(items, diagnostic{Message: fmt.Sprintf("commit %s: %s %s <%s>", v.CommitID(), role, problem, id.email)})
 			addHint(id.email, isPlatform)
 		}
 	}
@@ -116,12 +116,8 @@ func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []stri
 		check("author", info.author, false)
 		check("committer", info.committer, platform)
 	}
-	if len(errs) == 0 {
+	if len(items) == 0 {
 		return true
-	}
-	var items []diagnostic
-	for _, err := range errs {
-		items = append(items, diagnostic{Message: err})
 	}
 	var hints []string
 	if github != "" {
@@ -130,7 +126,8 @@ func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []stri
 	if hosted {
 		hints = append(hints, "Fix: Commit locally and preserve the original author. GitHub may have committed on your behalf.")
 	}
-	items[len(items)-1].Details = []diagnosticDetail{{Lines: hints}}
+	last := &items[len(items)-1]
+	last.Details = append(last.Details, diagnosticDetail{Lines: hints})
 	const title = "Author and committer"
 	if !personal {
 		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items)

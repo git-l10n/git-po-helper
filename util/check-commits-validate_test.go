@@ -109,6 +109,42 @@ func TestEmailProblem(t *testing.T) {
 	}
 }
 
+func TestIdentityAdvice(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	v.Meta["author"] = "Alice <noreply@example.com> 99999999999999999999 +0000"
+	v.Meta["committer"] = "Bob <bob@example.com> 1234567890 +0000"
+	out := adviceOutput(t, func() {
+		if _, ok := v.checkAuthorCommitter(&emailAdvice{}); ok {
+			t.Error("invalid timestamp and email accepted")
+		}
+	})
+	for _, want := range []string{
+		"Author: Alice <noreply@example.com>", "Committer: Bob <bob@example.com>",
+		"Verify both identities if unexpected", "bad author date: bad timestamp",
+		"git cat-file commit abcdef0", "too old commit date (committer date",
+		"git show --no-patch --format=fuller abcdef0", "Fix: Amend your commit",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
+
+func TestSharedDateAdvice(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	const overflow = "99999999999999999999"
+	v.Meta["author"] = "Alice <alice@example.com> " + overflow + " +0000"
+	for _, date := range []string{overflow, strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)} {
+		v.Meta["committer"] = "Bob <bob@example.com> " + date + " +0000"
+		out := adviceOutput(t, func() { v.checkAuthorCommitter(&emailAdvice{}) })
+		if !strings.Contains(out, "bad author date") || !strings.Contains(out, "bad committer date") ||
+			strings.Count(out, "git cat-file commit abcdef0") != 1 ||
+			strings.Contains(out, "git show --no-patch") != (date != overflow) {
+			t.Errorf("unexpected date guidance for %s:\n%s", date, out)
+		}
+	}
+}
+
 func TestCommitIdentities(t *testing.T) {
 	v := newCommitLog("abcdef0")
 	now := strconv.FormatInt(time.Now().Unix(), 10)
