@@ -2,6 +2,21 @@
 
 Changes of git-po-helper.
 
+## 0.12.2 (2026-12-18)
+
+### Pull request maintenance
+
+* [PR triggers](scripts/README.md#preview-check-or-trigger-localization-runs)
+  now use the `l10n-retest` label. Create it once in the target repository.
+  The script removes any stale copy from the PR, adds the label and
+  immediately posts `/retest` unless you specify `--no-comment`.
+* Trigger checks on any PR target branch. Both the label and
+  `--use-close-reopen` modes use the PR event's base commit without
+  querying the current branch tip.
+* Check recent `pull_request_target` runs for duplicate builds. Ignore
+  skipped checks from unrelated label events and stop if GitHub denies
+  access to job history.
+
 ## 0.12.1 (2026-12-18)
 
 ### Localization checks
