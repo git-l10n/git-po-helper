@@ -15,17 +15,33 @@ var (
 	PotFileURL = "https://github.com/git-l10n/pot-changes/raw/pot/master/po/git.pot"
 )
 
-func reportComparisonFailure(commit, poFile string, messages ...string) CheckResult {
-	reportSkippedComparison(commit, poFile, log.ErrorLevel, messages...)
+func templateFix(cfg *ProjectPotConfig) string {
+	switch cfg.GetEffectiveAction() {
+	case DefaultPotActionBuild:
+		return "Check the template build command and the POT file it generates."
+	case DefaultPotActionDownload:
+		return "Check the template URL, network access and downloaded POT content."
+	default:
+		return "Check the POT path, read permissions and template syntax."
+	}
+}
+
+func reportComparison(prompt string, level log.Level, message, fix string) {
+	reportDiagnostics("Translation comparison", level, reportFiltered, prompt,
+		[]diagnostic{{Message: message}}, diagnosticDetail{"Fix", []string{fix}})
+}
+
+func reportComparisonFailure(commit, poFile, message, fix string) CheckResult {
+	reportSkippedComparison(commit, poFile, log.ErrorLevel, message, fix)
 	return CheckError
 }
 
-func reportSkippedComparison(commit, poFile string, level log.Level, messages ...string) {
+func reportSkippedComparison(commit, poFile string, level log.Level, message, fix string) {
 	if commit != "" && commit != "HEAD" {
 		poFile += "@" + AbbrevCommit(commit)
 	}
-	prompt := "[" + poFile + "]"
-	ReportDiagnostic("Translation comparison", level, prompt, messages...)
+	prompt := diagnosticLine("[" + poFile + "]")
+	reportComparison(prompt, level, message, fix)
 	ReportDiagnostic("", log.InfoLevel, prompt, "Skipping translation completeness and entry order checks.")
 }
 
@@ -96,11 +112,12 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 	}
 	potJ, err := load(cfg, projectName, poFile)
 	if err != nil {
-		return reportComparisonFailure(commit, poFile, err.Error())
+		return reportComparisonFailure(commit, poFile, err.Error(), templateFix(cfg))
 	}
 	if potJ == nil {
 		reportSkippedComparison(commit, poFile, log.WarnLevel,
-			fmt.Sprintf("No POT file found for project %s.", projectName))
+			fmt.Sprintf("No POT file found for project %s.", projectName),
+			"Provide a matching template with --pot-file=<path>.")
 		return CheckPassed
 	}
 
@@ -115,11 +132,12 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 		}
 		defer tmpFile.Cleanup()
 		path, err := tmpFile.GetFile()
+		const fix = "Check the revision and verify that it contains the PO file."
 		if err != nil {
-			return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to check out PO file: %v", err))
+			return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to check out PO file: %v", err), fix)
 		}
 		if path == "" {
-			return reportComparisonFailure(commit, poFile, "failed to check out PO file: empty path")
+			return reportComparisonFailure(commit, poFile, "failed to check out PO file: empty path", fix)
 		}
 		fileToCheck = path
 		prompt = fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit))
@@ -129,11 +147,13 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 
 	poData, err := os.ReadFile(fileToCheck)
 	if err != nil {
-		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to read PO file: %v", err))
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to read PO file: %v", err),
+			"Check the PO path and read permissions.")
 	}
 	poJ, err := LoadFileToGettextJSON(poData, fileToCheck)
 	if err != nil {
-		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to parse PO file: %v", err))
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to parse PO file: %v", err),
+			"Correct the PO syntax and retry the comparison.")
 	}
 
 	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, projectName, poFile)
@@ -158,7 +178,8 @@ func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
 	for _, poFile := range poFiles {
 		projectName, err := getProjectNameFromPoFile(poFile, commit)
 		if err != nil {
-			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err))
+			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err),
+				"Check that the PO file is accessible and its project header is readable.")
 			continue
 		}
 		result = result.Merge(load.checkWithPotFile(commit, projectName, poFile))
@@ -321,7 +342,7 @@ func checkUnfinishedPoFile(potJ, poJ *GettextJSON, projectName, poFilePath strin
 			errs = append(errs,
 				fmt.Sprintf(
 					"You can download the latest POT file from:\n\n\t%s\n",
-					downloadURL),
+					diagnosticLine(downloadURL)),
 				"Please rebase your branch to the latest upstream branch,",
 				"run \"git-po-helper update PO-FILE\" to update your po file,",
 				"and translate the new strings in it.",

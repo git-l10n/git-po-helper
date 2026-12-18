@@ -47,7 +47,8 @@ func httpDownload(URL string, fileName string, showProgress bool) error {
 		wg   sync.WaitGroup
 	)
 
-	log.Debugf("will download %s to %s", URL, fileName)
+	displayURL := diagnosticLine(URL)
+	log.Debugf("will download %s to %s", displayURL, fileName)
 
 	client := httpClient()
 	req, err := http.NewRequest("GET", URL, nil)
@@ -62,7 +63,7 @@ func httpDownload(URL string, fileName string, showProgress bool) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("cannot access %s (status: %d)", URL, resp.StatusCode)
+		return fmt.Errorf("cannot access %s (status: %d)", displayURL, resp.StatusCode)
 	}
 
 	f, err := os.OpenFile(fileName, os.O_CREATE|os.O_WRONLY, 0644)
@@ -77,7 +78,7 @@ func httpDownload(URL string, fileName string, showProgress bool) error {
 			log.Debugf("fail to get content-length: %s", err)
 			contentLength = 0
 		} else {
-			log.Debugf("content-length for %s: %d", URL, contentLength)
+			log.Debugf("content-length for %s: %d", displayURL, contentLength)
 		}
 
 		wg.Add(1)
@@ -86,7 +87,7 @@ func httpDownload(URL string, fileName string, showProgress bool) error {
 				maxWidth = 60
 				percent  float64
 				stop     bool
-				name     = filepath.Base(URL)
+				name     = filepath.Base(displayURL)
 			)
 
 			defer wg.Done()

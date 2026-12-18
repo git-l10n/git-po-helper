@@ -1,6 +1,7 @@
 package util
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -317,6 +318,28 @@ func (c *ProjectPotConfig) GetEffectiveAction() DefaultPotAction {
 	return c.effectiveAction
 }
 
+// A URL can span multiple writes from the builder. Redact complete lines
+// and flush the final unterminated line after the command exits.
+type buildStderr struct {
+	line strings.Builder
+}
+
+func (w *buildStderr) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 {
+		i := bytes.IndexByte(p, '\n')
+		if i < 0 {
+			w.line.Write(p)
+			break
+		}
+		w.line.Write(p[:i])
+		fmt.Fprintln(os.Stderr, diagnosticLine(w.line.String()))
+		w.line.Reset()
+		p = p[i+1:]
+	}
+	return n, nil
+}
+
 // BuildPotFile builds POT from source using BuildDir and BuildCmd.
 // If actualPotFile is already set and exists, returns it without executing the command.
 // On success, sets actualPotFile and returns the path.
@@ -346,10 +369,15 @@ func (c *ProjectPotConfig) BuildPotFile() (string, error) {
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = buildDir
-	cmd.Stderr = os.Stderr
+	var stderr buildStderr
+	cmd.Stderr = &stderr
 	reportBanner(log.InfoLevel, "Build pot template")
-	log.Infof("update pot file by running: %s (in %s)", strings.Join(args, " "), buildDir)
-	if err := cmd.Run(); err != nil {
+	log.Infof("update pot file by running: %s (in %s)", diagnosticLine(strings.Join(args, " ")), diagnosticLine(buildDir))
+	err := cmd.Run()
+	if stderr.line.Len() > 0 {
+		fmt.Fprintln(os.Stderr, diagnosticLine(stderr.line.String()))
+	}
+	if err != nil {
 		if c.DownloadURL != "" {
 			log.Info("Try --pot-file=download to use the coordinator's template")
 		}
@@ -378,7 +406,7 @@ func (c *ProjectPotConfig) DownloadPotFile() (string, error) {
 	path := tmpfile.Name()
 	showProgress := flag.GitHubActionEvent() == ""
 	reportBanner(log.InfoLevel, "Download pot template")
-	log.Infof("downloading pot file from %s", url)
+	log.Infof("downloading pot file from %s", diagnosticLine(url))
 	if err := httpDownload(url, path, showProgress); err != nil {
 		os.Remove(path)
 		return "", fmt.Errorf("fail to download: %w", err)

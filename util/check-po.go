@@ -283,7 +283,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 				cfg := GetProjectPotConfig("", poFile)
 				if cfg.GetActualPotFile() != "" {
 					if _, err := load(cfg, "", poFile); err != nil {
-						ReportDiagnostic("Translation comparison", log.ErrorLevel, prompt, err.Error())
+						reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
 						result = result.Merge(CheckError)
 					}
 				}

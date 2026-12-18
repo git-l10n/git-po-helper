@@ -1,6 +1,7 @@
 package util
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,8 +11,119 @@ import (
 	"sync/atomic"
 	"testing"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 )
+
+func TestComparisonAdvice(t *testing.T) {
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	defer log.SetLevel(log.GetLevel())
+	po := filepath.Join(t.TempDir(), "fr.po")
+	var load templateLoader = func(cfg *ProjectPotConfig, _, _ string) (*GettextJSON, error) {
+		switch cfg.GetEffectiveAction() {
+		case DefaultPotActionNo:
+			t.Fatal("disabled comparison invoked the loader")
+		case DefaultPotActionBuild:
+			return nil, errors.New("build failed")
+		case DefaultPotActionDownload:
+			return nil, errors.New("download failed at https://SENTINEL@host/a?token=SENTINEL#SENTINEL")
+		}
+		if cfg.GetActualPotFile() != "" {
+			return nil, os.ErrPermission
+		}
+		return nil, nil
+	}
+	check := func(mode string, want CheckResult, expected ...string) {
+		t.Helper()
+		viper.Set("pot-file", mode)
+		var got CheckResult
+		out := adviceOutput(t, func() { got = load.checkWithPotFile("HEAD", "Git", po) })
+		if got != want || strings.Contains(out, "SENTINEL") {
+			t.Fatalf("%s: wrong result or leaked URL components", mode)
+		}
+		if len(expected) == 0 {
+			if out != "" {
+				t.Fatal("unexpected comparison diagnostic")
+			}
+			return
+		}
+		for _, s := range expected {
+			if !strings.Contains(out, s) {
+				t.Errorf("missing %q in %q", s, out)
+			}
+		}
+		if strings.Count(out, "Fix:") != 1 || strings.Contains(out, "Skipping translation") != log.IsLevelEnabled(log.InfoLevel) {
+			t.Errorf("wrong advice visibility: %s", out)
+		}
+	}
+	log.SetLevel(log.InfoLevel)
+	check("no", CheckPassed)
+	check("use_if_exist", CheckPassed, "WARNING", "--pot-file=<path>")
+	check("explicit.pot", CheckError, "ERROR", "permission denied", "Fix: Check the POT path")
+	check("build", CheckError, "build failed", "build command")
+	log.SetLevel(log.ErrorLevel)
+	check("use_if_exist", CheckPassed)
+	check("download", CheckError, "download failed at https://host/a", "network access")
+	load = func(*ProjectPotConfig, string, string) (*GettextJSON, error) {
+		return &GettextJSON{}, nil
+	}
+	check("build", CheckError, "failed to read PO", "PO path")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(po, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`msgstr[bad] "invalid"`)
+	check("build", CheckError, "failed to parse PO", "Correct the PO syntax")
+	write(potCheckPOHeader(""))
+	check("build", CheckPassed)
+}
+
+func TestTemplateBuildRedaction(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.ErrorLevel)
+	cfg := ProjectPotConfig{
+		buildDir: t.TempDir(),
+		BuildCmd: []string{"sh", "-c", `printf 'fetch https://SENTINEL@host/a?token=SENTINEL\nfailed https://host/b#SENTINEL' >&2; exit 7`},
+	}
+	out := adviceOutput(t, func() {
+		_, err := cfg.BuildPotFile()
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 7 {
+			t.Fatal("builder failure was lost")
+		}
+	})
+	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "fetch https://host/a\nfailed https://host/b") {
+		t.Fatal("builder diagnostics leaked credentials or lost context")
+	}
+}
+
+func TestTemplateDownloadRedaction(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("token") != "SENTINEL" {
+			t.Error("request URL was modified")
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	cfg := ProjectPotConfig{DownloadURL: strings.Replace(server.URL, "://", "://SENTINEL:SENTINEL@", 1) + "/a?token=SENTINEL#SENTINEL"}
+	defer log.SetLevel(log.GetLevel())
+	defer log.SetOutput(log.StandardLogger().Out)
+	log.SetLevel(log.DebugLevel)
+	out := adviceOutput(t, func() {
+		log.SetOutput(os.Stderr)
+		_, err := cfg.DownloadPotFile()
+		if err == nil {
+			t.Fatal("expected HTTP failure")
+		}
+		reportComparisonFailure("HEAD", "fr.po", err.Error(), "Retry")
+	})
+	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "will download "+server.URL+"/a") ||
+		!strings.Contains(out, "status: 403") {
+		t.Fatal("download logs leaked credentials or omitted failure context")
+	}
+}
 
 func TestTemplateCacheKeys(t *testing.T) {
 	calls := 0
