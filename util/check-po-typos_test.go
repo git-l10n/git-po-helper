@@ -32,6 +32,72 @@ func assertTypoDiagnostic(t *testing.T, msgs []string, prefix string) {
 	t.Errorf("missing diagnostic %q in %q", prefix, msgs)
 }
 
+func TestTypoGroupExcerpts(t *testing.T) {
+	form := typoForm{
+		source: "git worktree add\ndescription",
+		target: "git worktree ajouter\nExpected: \"fake\"\n\nERROR [fr.po] mismatched patterns: fake",
+	}
+	group := groupTypoFindings(form, []typoFinding{
+		{rule: "git worktree action", expected: "add", observed: "ajouter"},
+	})
+	if !reflect.DeepEqual(group.issues, []typoIssue{{"git worktree action", `"add"`, `"ajouter"`}}) {
+		t.Fatalf("unexpected diagnostic fields: %+v", group.issues)
+	}
+	want := []string{
+		`git worktree action: expected "add", found "ajouter"`,
+		">> msgid: " + form.source, ">> msgstr: " + form.target, "",
+	}
+	if got := group.legacyMessages(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("legacy output: %q", got)
+	}
+}
+
+func TestTypoGroupLegacyOrder(t *testing.T) {
+	group := groupTypoFindings(typoForm{source: "A", target: "b"}, []typoFinding{
+		{rule: "initial-case"},
+		{rule: "keep-word", expected: "--a", reviewOverlap: true},
+		{rule: "field", expected: "a\n\"b\\"},
+		{rule: "keep-word", observed: "--b"},
+	})
+	want := []string{
+		"initial letter case mismatch",
+		`field: expected "a\n\"b\\", found ""`,
+		"mismatched patterns: --a, --b",
+		"field overlap needs review: --a",
+		">> msgid: A", ">> msgstr: b", "",
+	}
+	if got := group.legacyMessages(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("legacy output: %q", got)
+	}
+}
+
+func TestTypoGroupsByEntryAndForm(t *testing.T) {
+	context := "usage"
+	const source = "git worktree add <path>"
+	const target = "git worktree ajouter <chemin>"
+	po := &GettextPO{Entries: []GettextEntry{
+		{MsgID: source, MsgStr: []string{target}, Obsolete: true},
+		{MsgID: source, MsgStr: []string{"git worktree add <chemin>"}},
+		{MsgID: "git worktree add", MsgIDPlural: source, MsgCtxt: &context,
+			MsgStr: []string{"git worktree ajouter", target, target}},
+		{MsgID: source, MsgStr: []string{target}},
+	}}
+	groups := typoGroups("fr", po, false)
+	if len(groups) != 4 {
+		t.Fatalf("got %d groups, want 4", len(groups))
+	}
+	for i, group := range groups {
+		entry, index := &po.Entries[2], i
+		if i == 3 {
+			entry, index = &po.Entries[3], 0
+		}
+		if group.form != newTypoForm("fr", entry, index) {
+			t.Fatalf("group %d: %+v", i, group.form)
+		}
+		assertTypoDiagnostic(t, group.legacyMessages(), `git worktree action: expected "add", found "ajouter"`)
+	}
+}
+
 func TestOptionListPunctuation(t *testing.T) {
 	source := "cannot overwrite multiple values with a single value\n       Use --value=<pattern>, --append or --all to change %s."
 	target := "無法用一個值覆蓋多個值\n       使用 --value=<pattern>、--append 或 --all 來變更 %s。"

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -61,8 +62,15 @@ func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
 	if mode == flag.ReportIssueNone {
 		return nil, true
 	}
-	checkCase := flag.CheckInitialLetterCase()
 	var msgs []string
+	for _, group := range typoGroups(locale, po, flag.CheckInitialLetterCase()) {
+		msgs = append(msgs, group.legacyMessages()...)
+	}
+	return msgs, len(msgs) == 0 || mode != flag.ReportIssueError
+}
+
+func typoGroups(locale string, po *GettextPO, checkCase bool) []typoGroup {
+	var groups []typoGroup
 	for i := range po.Entries {
 		entry := &po.Entries[i]
 		if entry.Obsolete {
@@ -71,10 +79,12 @@ func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
 		for i := range entry.MsgStr {
 			form := newTypoForm(locale, entry, i)
 			findings := evaluateTypoForm(form, checkCase, activeTypoFieldRules...)
-			msgs = append(msgs, renderTypoFindings(form, findings)...)
+			if len(findings) != 0 {
+				groups = append(groups, groupTypoFindings(form, findings))
+			}
 		}
 	}
-	return msgs, len(msgs) == 0 || mode != flag.ReportIssueError
+	return groups
 }
 
 /*
@@ -256,31 +266,62 @@ func evaluateTypoForm(form typoForm, checkCase bool, rules ...typoFieldRule) []t
 	return append(findings, compareTypoFields(form, fields, legacy)...)
 }
 
-func renderTypoFindings(form typoForm, findings []typoFinding) []string {
-	if len(findings) == 0 {
-		return nil
-	}
-	var msgs, words, overlaps []string
+// Each affected form owns one excerpt pair, regardless of the number of
+// findings. Keep excerpts separate from diagnostics even for multiline text.
+type typoGroup struct {
+	form   typoForm
+	issues []typoIssue
+}
+
+type typoIssue struct {
+	message string
+	// Field values are Go-quoted so even an empty value differs from
+	// an absent comparison, and the original score signature is reversible.
+	expected, found string
+}
+
+func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
+	var issues []typoIssue
+	var words, overlaps []string
 	for _, finding := range findings {
 		switch finding.rule {
 		case "initial-case":
-			msgs = append(msgs, "initial letter case mismatch")
+			issues = append(issues, typoIssue{message: "initial letter case mismatch"})
 		case "keep-word":
 			words = append(words, finding.word())
 			if finding.reviewOverlap {
 				overlaps = append(overlaps, finding.word())
 			}
 		default:
-			msgs = append(msgs, fmt.Sprintf("%s: expected %q, found %q", finding.rule, finding.expected, finding.observed))
+			issues = append(issues, typoIssue{
+				message:  finding.rule,
+				expected: strconv.Quote(finding.expected),
+				found:    strconv.Quote(finding.observed),
+			})
 		}
 	}
 	if len(words) > 0 {
-		msgs = append(msgs, "mismatched patterns: "+strings.Join(words, ", "))
+		issues = append(issues, typoIssue{message: "mismatched patterns: " + strings.Join(words, ", ")})
 	}
 	if len(overlaps) > 0 {
-		msgs = append(msgs, "field overlap needs review: "+strings.Join(overlaps, ", "))
+		issues = append(issues, typoIssue{message: "field overlap needs review: " + strings.Join(overlaps, ", ")})
 	}
-	return append(msgs, ">> msgid: "+form.source, ">> msgstr: "+form.target, "")
+	return typoGroup{form: form, issues: issues}
+}
+
+func (g typoGroup) legacyMessages() []string {
+	if len(g.issues) == 0 {
+		return nil
+	}
+	msgs := make([]string, 0, len(g.issues)+3)
+	for _, issue := range g.issues {
+		msg := issue.message
+		if issue.expected != "" {
+			msg += ": expected " + issue.expected + ", found " + issue.found
+		}
+		msgs = append(msgs, msg)
+	}
+	return append(msgs, ">> msgid: "+g.form.source, ">> msgstr: "+g.form.target, "")
 }
 
 func initialLetterCaseMismatch(source, target byte) bool {
