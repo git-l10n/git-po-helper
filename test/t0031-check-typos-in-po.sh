@@ -285,12 +285,12 @@ test_expect_success "report initial letter case mismatches by severity" '
 	EOF
 	git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=warn po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	grep "^ WARNING " actual >diagnostics &&
+	sed -n "/^ WARNING /,/^ Fix: /p" actual >diagnostics &&
 	test_cmp expect diagnostics &&
 
 	test_must_fail git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=error po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	grep "^ ERROR " actual >diagnostics &&
+	sed -n "/^ ERROR /,/^ Fix: /p" actual >diagnostics &&
 	sed "s/^ WARNING / ERROR /" expect >expect-error &&
 	test_cmp expect-error diagnostics
 '
@@ -322,9 +322,9 @@ test_expect_success "both checkers apply the report mode to a changed config val
 		git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=none "$input" >out 2>&1 &&
 		! grep "msgid/msgstr pattern check" out &&
 		git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=warn "$input" >out 2>&1 &&
-		test_grep "WARNING.*checkout.defaultRemote value:" out &&
+		test_grep "WARNING.*checkout.defaultRemote value$" out &&
 		test_must_fail git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=error "$input" >out 2>&1 &&
-		test_grep "ERROR.*checkout.defaultRemote value:" out || return 1
+		test_grep "ERROR.*checkout.defaultRemote value$" out || return 1
 	done
 '
 

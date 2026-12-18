@@ -16,7 +16,7 @@ test_expect_success "check typos in pt_PT.po" '
 	test_must_fail git -C workdir $HELPER check-po $POT_NO \
 		po/pt_PT.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	cp "$TEST_DIRECTORY/t0033-typos-in-pt_PT.expect" expect &&
+	expect_typo_report "$TEST_DIRECTORY/t0033-typos-in-pt_PT.expect" >expect &&
 	test_cmp expect actual
 '
 
@@ -26,7 +26,8 @@ test_expect_success "report the reversed config boolean in master branch" '
 		check-po $POT_NO --report-typos=error \
 		po/pt_PT.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	test_cmp "$TEST_DIRECTORY/t0033-typos-in-pt_PT-master.expect" actual
+	expect_typo_report "$TEST_DIRECTORY/t0033-typos-in-pt_PT-master.expect" >expect &&
+	test_cmp expect actual
 '
 
 test_done

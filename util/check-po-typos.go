@@ -11,6 +11,7 @@ import (
 
 	"github.com/git-l10n/git-po-helper/dict"
 	"github.com/git-l10n/git-po-helper/flag"
+	log "github.com/sirupsen/logrus"
 )
 
 type CheckPoEntryFunc func(string, string, string) ([]string, bool)
@@ -57,16 +58,21 @@ func (f typoFinding) word() string {
 	return f.observed
 }
 
-func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
+func reportTypos(locale, prompt string, po *GettextPO) CheckResult {
 	mode := flag.ReportTypos()
 	if mode == flag.ReportIssueNone {
-		return nil, true
+		return CheckPassed
 	}
-	var msgs []string
+	var items []diagnostic
 	for _, group := range typoGroups(locale, po, flag.CheckInitialLetterCase()) {
-		msgs = append(msgs, group.legacyMessages()...)
+		items = append(items, group.diagnostics()...)
 	}
-	return msgs, len(msgs) == 0 || mode != flag.ReportIssueError
+	level, result := log.WarnLevel, CheckPassed
+	if len(items) != 0 && mode == flag.ReportIssueError {
+		level, result = log.ErrorLevel, CheckFailed
+	}
+	reportDiagnostics("msgid/msgstr pattern check", level, reportAlways, prompt, items)
+	return result
 }
 
 func typoGroups(locale string, po *GettextPO, checkCase bool) []typoGroup {
@@ -309,19 +315,27 @@ func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
 	return typoGroup{form: form, issues: issues}
 }
 
-func (g typoGroup) legacyMessages() []string {
-	if len(g.issues) == 0 {
-		return nil
-	}
-	msgs := make([]string, 0, len(g.issues)+3)
-	for _, issue := range g.issues {
-		msg := issue.message
+func (g typoGroup) diagnostics() []diagnostic {
+	items := make([]diagnostic, len(g.issues))
+	fix := "Check whether the highlighted patterns changed unintentionally."
+	for i, issue := range g.issues {
+		items[i].Message = issue.message
 		if issue.expected != "" {
-			msg += ": expected " + issue.expected + ", found " + issue.found
+			items[i].Details = []diagnosticDetail{
+				{"Expected", []string{issue.expected}},
+				{"Found", []string{issue.found}},
+			}
+			fix = "Restore the expected literals and review any other mismatches."
+		} else if issue.message == "initial letter case mismatch" {
+			fix = "Check whether the change in capitalization was intentional."
 		}
-		msgs = append(msgs, msg)
 	}
-	return append(msgs, ">> msgid: "+g.form.source, ">> msgstr: "+g.form.target, "")
+	last := &items[len(items)-1]
+	last.Details = append(last.Details,
+		diagnosticDetail{"Source", strings.Split("\n"+g.form.source, "\n")},
+		diagnosticDetail{"Translation", strings.Split("\n"+g.form.target, "\n")},
+		diagnosticDetail{"Fix", []string{fix}})
+	return items
 }
 
 func initialLetterCaseMismatch(source, target byte) bool {

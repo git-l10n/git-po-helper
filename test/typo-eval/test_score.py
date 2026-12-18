@@ -82,6 +82,20 @@ class ScoreTests(unittest.TestCase):
                         lines[:10] + lines[11:], lines + [prefix + other]):
                 self.assertEqual(score(case, entry, bad)["outcome"], "pending", bad)
 
+    def test_structured_excerpts_across_unicode_versions(self):
+        entry = dict(self.entry, msgid="--force", msgstr=["--frce \U0001faea\t"])
+        issue = self.case["other_diagnostics"][0]
+        case = dict(self.case, target_diagnostics=[issue], other_diagnostics=[],
+                    field_literal="--frce")
+        prefix = "    ERROR    [fr.po]     "
+        pad = " " * len(prefix)
+        lines = [prefix + issue, pad + "Source:", pad + "  --force", pad + "Translation:"]
+        for suffix, expected in [("\U0001faea\\t", "TP"), (r"\U0001faea\t", "TP"),
+                                 ("\U0001faeb\\t", "pending"), (r"\U0001faeb\t", "pending"),
+                                 ("\U0001faea\t", "pending"), (r"\U0001faea\tX", "pending")]:
+            result = score(case, entry, lines + [pad + "  --frce " + suffix])
+            self.assertEqual(result["outcome"], expected, suffix)
+
     def test_structured_excerpts_match_only_the_redacted_url(self):
         entry = dict(self.entry, msgid="--force https://example.org/doc#topic",
                      msgstr=["--frce https://user@example.org/doc?q=demo"])

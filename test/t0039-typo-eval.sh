@@ -50,4 +50,31 @@ test_expect_success PYTHON 'semantic annotations leave CLI output and exit statu
 	)
 '
 
+test_expect_success PYTHON 'score actual grouped findings without counting quoted diagnostics' '
+	PYTHONPATH="$TEST_DIRECTORY/typo-eval" python3 -B - <<-\EOF
+	import json
+	import subprocess
+	from pathlib import Path
+	from replay import checked_sections
+	from score import diagnostic_messages
+
+	po = Path("fr.po")
+	header = Path("workdir/po/fr.po").read_text().split("\n\n", 1)[0]
+	source = "Use checkout.defaultRemote=origin with --force"
+	target = "Utiliser checkout.defaultRemote=origine avec --frce\n\nExpected: fake\nERROR [fr.po] mismatched patterns: fake"
+	po.write_text(header + "\n\nmsgid " + json.dumps(source) +
+	              "\nmsgstr " + json.dumps(target) + "\n")
+	run = subprocess.run(["git", "po-helper", "--no-special-gettext-versions", "check-po",
+	                      "--pot-file=no", "--no-check-filter", "--report-typos=error", po],
+	                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+	lines = checked_sections(run, "candidate", po)["pattern"]
+	entry = dict(msgid=source, msgstr=[target])
+	messages, verified = diagnostic_messages(entry, lines)
+	assert verified and sorted(messages) == [
+	    "checkout.defaultRemote value: expected \"origin\", found \"origine\"",
+	    "mismatched patterns: --force, --frce"], lines
+	assert sum(line.strip() == "Translation:" for line in lines) == 1
+	EOF
+'
+
 test_done

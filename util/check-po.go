@@ -322,8 +322,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 
 	// Check possible typos in a .po file (Git project only).
 	if strings.EqualFold(projectName, "Git") {
-		errs, ok = checkTyposInPo(locale, po)
-		reportCheck("msgid/msgstr pattern check", ok, log.WarnLevel, errs...)
+		result = result.Merge(reportTypos(locale, prompt, po))
 	}
 
 	// Check that Project-Id-Version defines a project name.

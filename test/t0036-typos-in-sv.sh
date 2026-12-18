@@ -16,7 +16,7 @@ test_expect_success "check typos in sv.po" '
 	test_must_fail git -C workdir $HELPER check-po $POT_NO \
 		po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	cp "$TEST_DIRECTORY/t0036-typos-in-sv.expect" expect &&
+	expect_typo_report "$TEST_DIRECTORY/t0036-typos-in-sv.expect" >expect &&
 	test_cmp expect actual
 '
 
@@ -26,7 +26,7 @@ test_expect_success "typos in master branch" '
 		check-po $POT_NO --report-typos=error \
 		po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	cp "$TEST_DIRECTORY/t0036-typos-master.expect" expect &&
+	expect_typo_report "$TEST_DIRECTORY/t0036-typos-master.expect" >expect &&
 	test_cmp expect actual
 '
 

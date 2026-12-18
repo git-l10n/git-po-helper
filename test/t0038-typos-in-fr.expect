@@ -18,7 +18,7 @@
  ERROR [fr.po]
  ERROR [fr.po] Neither worked, so we gave up. You must fully qualify the ref.
  ERROR [fr.po] >> msgstr: La destination que vous avez fournie n'est pas un nom de référence complète
- ERROR [fr.po] (c'est-à-dire commençant par "ref/"). Essai d'approximation par :
+ ERROR [fr.po] (c'est-à-dire commençant par "ref/"). Essai d'approximation par\u00a0:
  ERROR [fr.po]
  ERROR [fr.po] - Recherche d'une référence qui correspond à '%s' sur le serveur distant.
  ERROR [fr.po] - Vérification si la <source> en cours de poussée ('%s')

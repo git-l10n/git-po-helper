@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 import json
 import re
 import subprocess
+import unicodedata
 
 
 def identity(entry):
@@ -46,24 +47,37 @@ REPORT_URL = re.compile(r'[a-zA-Z][a-zA-Z0-9+.-]*://[^ \t\n\f\r<>"]+')
 REPORT_USERINFO = re.compile(r'://[^/?# \t\n\f\r<>"]*@')
 
 
-def displayed_line(line):
+def redacted_line(line):
     # Redact before escaping non-printable characters, as diagnosticLine does.
     def redact(match):
         public = re.split(r"[?#]", match[0], maxsplit=1)[0]
         return REPORT_USERINFO.sub("://", public)
 
-    line = REPORT_URL.sub(redact, line)
+    return REPORT_URL.sub(redact, line)
+
+
+def matches_display(expected, actual):
+    # Go and Python may disagree on whether a rune is already assigned.
+    # Match only that rune or its exact Go escape. Never allow raw controls.
     escapes = dict(zip("\a\b\f\r\t\v", "abfrtv"))
-    def display(c):
-        if c.isprintable():
-            return c
-        if c in escapes:
-            return "\\" + escapes[c]
+    offset = 0
+    for c in expected:
         n = ord(c)
-        if n < 32 or n == 127:
-            return f"\\x{n:02x}"
-        return f"\\u{n:04x}" if n <= 65535 else f"\\U{n:08x}"
-    return "".join(map(display, line))
+        if (c.isprintable() or unicodedata.category(c) == "Cn") and actual.startswith(c, offset):
+            offset += 1
+            continue
+        if c in escapes:
+            token = "\\" + escapes[c]
+        elif n < 32 or n == 127:
+            token = f"\\x{n:02x}"
+        elif n < 128:
+            return False
+        else:
+            token = f"\\u{n:04x}" if n <= 65535 else f"\\U{n:08x}"
+        if not actual.startswith(token, offset):
+            return False
+        offset += len(token)
+    return offset == len(actual)
 
 
 def excerpt_blocks(entry, indent):
@@ -73,7 +87,7 @@ def excerpt_blocks(entry, indent):
         block = []
         for label, value in (("Source:", source), ("Translation:", target)):
             block.append(indent + label)
-            block.extend(indent + "  " + displayed_line(s) if s else ""
+            block.extend(indent + "  " + redacted_line(s) if s else ""
                          for s in value.split("\n"))
         yield block
 
@@ -126,7 +140,8 @@ def structured_messages(entry, lines):
                 if start == i:
                     return messages, False
         else:
-            pair = next((p for p in pairs if lines[i:i + len(p)] == p), None)
+            pair = next((p for p in pairs if i + len(p) <= len(lines)
+                         and all(matches_display(s, lines[i+j]) for j, s in enumerate(p))), None)
             if pair is None:
                 return messages, False
             i += len(pair)

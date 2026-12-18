@@ -5,8 +5,37 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/git-l10n/git-po-helper/flag"
 	"github.com/spf13/viper"
 )
+
+// Preserve the canonical one-line signatures for rule-level assertions.
+func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
+	mode := flag.ReportTypos()
+	if mode == flag.ReportIssueNone {
+		return nil, true
+	}
+	var msgs []string
+	for _, group := range typoGroups(locale, po, flag.CheckInitialLetterCase()) {
+		msgs = append(msgs, group.legacyMessages()...)
+	}
+	return msgs, len(msgs) == 0 || mode != flag.ReportIssueError
+}
+
+func (g typoGroup) legacyMessages() []string {
+	if len(g.issues) == 0 {
+		return nil
+	}
+	msgs := make([]string, 0, len(g.issues)+3)
+	for _, issue := range g.issues {
+		msg := issue.message
+		if issue.expected != "" {
+			msg += ": expected " + issue.expected + ", found " + issue.found
+		}
+		msgs = append(msgs, msg)
+	}
+	return append(msgs, ">> msgid: "+g.form.source, ">> msgstr: "+g.form.target, "")
+}
 
 func checkTyposInPoEntry(locale, source, target string) ([]string, bool) {
 	return checkTyposInPo(locale, &GettextPO{Entries: []GettextEntry{{MsgID: source, MsgStr: []string{target}}}})
