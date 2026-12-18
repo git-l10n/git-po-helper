@@ -148,6 +148,8 @@ func TestWorkflowSubject(t *testing.T) {
 		workflowOnly, valid bool
 	}{
 		{"ci: check translations", true, true},
+		{"", false, false},
+		{"l10n: test\tcontrol", false, false},
 		{"l10n: check translations", true, true},
 		{"ci: check translations", false, false},
 		{"ci:x", true, false},

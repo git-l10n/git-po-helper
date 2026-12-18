@@ -142,104 +142,94 @@ func abbrevMsg(line string) string {
 }
 
 func (v *commitLog) checkSubject(workflowOnly bool) bool {
-	var (
-		nr      = len(v.Msg)
-		subject string
-		width   int
-		errs    []string
-		warns   []string
-	)
-
+	var errs, warns []diagnostic
 	defer func() {
-		const title = "Commit subject"
-		if len(warns) > 0 {
-			ReportSection(title, true, log.WarnLevel, "", warns...)
-		}
-		if len(errs) > 0 {
-			ReportSection(title, false, log.InfoLevel, "", errs...)
-		}
+		reportDiagnostics("Commit subject", log.WarnLevel, reportAlways, "", warns)
+		reportDiagnostics("Commit subject", log.ErrorLevel, reportAlways, "", errs)
 	}()
-
-	if nr == 0 {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: do not have any commit message",
-				v.CommitID()))
-		return false
-	} else if nr > 1 && v.Msg[1] != "" {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: no blank line between subject and body of commit message",
-				v.CommitID()))
+	add := func(message, fix string, example ...string) {
+		details := []diagnosticDetail{{"Fix", []string{fix}}}
+		if len(example) > 0 {
+			details = append(details, diagnosticDetail{"Example", example})
+		}
+		errs = append(errs, diagnostic{"commit " + v.CommitID() + ": " + message, details})
 	}
-
-	subject = v.Msg[0]
-	width = commitMsgDisplayWidth(subject)
-
+	if len(v.Msg) == 0 {
+		add("do not have any commit message", "Write a subject describing the change.")
+		return false
+	}
+	subject := v.Msg[0]
+	preview := abbrevMsg(diagnosticLine(subject))
+	example := "l10n: zh_CN: update translation"
 	if v.isMergeCommit() {
-		if !strings.HasPrefix(subject, "Merge ") {
-			errs = append(errs,
-				fmt.Sprintf(`commit %s: merge commit does not have prefix "Merge" in subject`,
-					v.CommitID()))
-		}
-	} else if !strings.HasPrefix(subject, commitSubjectPrefix+" ") {
-		if !workflowOnly {
-			errs = append(errs, fmt.Sprintf(`commit %s: subject ("%s") does not have prefix "%s"`,
-				v.CommitID(), abbrevMsg(subject), commitSubjectPrefix))
-		} else if !strings.HasPrefix(subject, "ci: ") {
-			errs = append(errs, fmt.Sprintf(`commit %s: subject ("%s") must start with "ci:" or "%s" followed by a space`,
-				v.CommitID(), abbrevMsg(subject), commitSubjectPrefix))
-		}
+		example = "Merge translations"
+	}
+	if len(v.Msg) > 1 && v.Msg[1] != "" {
+		add("no blank line between subject and body of commit message",
+			"Separate the subject and body with one blank line.", "", example, "", "Update translations for the new release.")
 	}
 
-	if width > subjectWidthHardLimit {
-		errs = append(errs,
-			fmt.Sprintf(`commit %s: subject ("%s") is too long: %d > %d`,
-				v.CommitID(),
-				abbrevMsg(subject),
-				width,
-				subjectWidthHardLimit))
-	}
-	for _, info := range []struct {
-		Width   int
-		Percent int
-	}{
-		{72, 98},
-		{64, 90},
-		{50, 63},
-	} {
-		if width > info.Width {
-			warns = append(warns,
-				fmt.Sprintf(`commit %s: subject length %d > %d, about %d%% commits have a subject less than %d characters`,
-					v.CommitID(),
-					width,
-					info.Width,
-					info.Percent,
-					info.Width))
-			break
+	const space = " followed by an ASCII space."
+	switch {
+	case v.isMergeCommit():
+		if !strings.HasPrefix(subject, "Merge ") {
+			add(`merge commit does not have prefix "Merge" in subject`, `Start with "Merge"`+space, example)
 		}
+	case strings.HasPrefix(subject, commitSubjectPrefix+" "):
+	case workflowOnly:
+		if !strings.HasPrefix(subject, "ci: ") {
+			add(fmt.Sprintf(`subject ("%s") must start with "ci:" or "%s" followed by a space`, preview, commitSubjectPrefix),
+				`Use lowercase "ci:" or "l10n:"`+space, "ci: adjust checks")
+		}
+	default:
+		add(fmt.Sprintf(`subject ("%s") does not have prefix "%s"`, preview, commitSubjectPrefix),
+			`Start with lowercase "l10n:"`+space, example)
 	}
+
+	width := commitMsgDisplayWidth(subject)
 	if width == 0 {
-		errs = append(errs,
-			fmt.Sprintf(`commit %s: subject is empty`,
-				v.CommitID()))
+		add("subject is empty", "Write a nonempty subject on the first line.")
 		return false
 	}
-
-	if subject[width-1] == '.' {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: subject should not end with period",
-				v.CommitID()))
+	if finding, ok := v.subjectLength(width, preview); ok {
+		if width > subjectWidthHardLimit {
+			errs = append(errs, finding)
+		} else {
+			warns = append(warns, finding)
+		}
 	}
-
+	if subject[width-1] == '.' {
+		add("subject should not end with period", "Remove the final period.")
+	}
 	for _, c := range subject {
 		if c > unicode.MaxASCII || !unicode.IsPrint(c) {
-			errs = append(errs,
-				fmt.Sprintf(`commit %s: subject has non-ascii character "%c"`,
-					v.CommitID(), c))
+			add(fmt.Sprintf(`subject has non-ascii character "%c"`, c), "Use only printable ASCII characters in the subject.")
 			break
 		}
 	}
-
 	return len(errs) == 0
+}
+
+func (v *commitLog) subjectLength(width int, preview string) (diagnostic, bool) {
+	for _, band := range []struct{ limit, percent int }{{subjectWidthHardLimit, 98}, {64, 90}, {50, 63}} {
+		if width <= band.limit {
+			continue
+		}
+		message := fmt.Sprintf("commit %s: subject length %d > %d", v.CommitID(), width, band.limit)
+		fix := "Consider shortening the subject to 50 characters or fewer."
+		var details []diagnosticDetail
+		if width > subjectWidthHardLimit {
+			message = fmt.Sprintf("commit %s: subject is too long (%d > %d)", v.CommitID(), width, band.limit)
+			details = append(details, diagnosticDetail{"Subject", []string{preview}})
+			fix = fmt.Sprintf("Shorten the subject to %d characters or fewer. Prefer 50 and move details into the body.", band.limit)
+		}
+		details = append(details, diagnosticDetail{"Reason", []string{
+			"Long subjects make commit history harder to scan.",
+			fmt.Sprintf("About %d%% of commits have subjects shorter than %d characters.", band.percent, band.limit),
+		}}, diagnosticDetail{"Fix", []string{fix}})
+		return diagnostic{message, details}, true
+	}
+	return diagnostic{}, false
 }
 
 func (v *commitLog) checkBody(advice *emailAdvice) bool {

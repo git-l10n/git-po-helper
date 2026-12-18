@@ -290,6 +290,33 @@ test_expect_success "commit limits and early stops count each skipped commit onc
 	test_grep "0 passed, 1 failed, 4 skipped" out
 '
 
+test_expect_success "subject width selects only the highest matching band" '
+	git init subjects &&
+	(
+		cd subjects &&
+		git commit --allow-empty -s -m "l10n: base" &&
+		for width in 50 51 64 65 72 73
+		do
+			code=0 &&
+			case $width in
+			50) percent= ;;
+			51|64) percent=63 ;;
+			65|72) percent=90 ;;
+			73) percent=98 code=1 ;;
+			esac &&
+			git commit --allow-empty -s -m "$(printf "l10n: %0*d" "$((width-6))" 0)" &&
+			test_expect_code "$code" git $HELPER check-commits -qq $POT_NO HEAD~1..HEAD 2>err &&
+			if test -n "$percent"
+			then
+				test 1 = "$(grep -c "Commit subject" err)" &&
+				test_grep "About $percent%" err
+			else
+				test_grep ! "Commit subject" err
+			fi || return 1
+		done
+	)
+'
+
 test_expect_success "long subject, exceed hard limit" '
 	(
 		cd workdir &&
@@ -309,10 +336,12 @@ test_expect_success "long subject, exceed hard limit" '
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
-	⚠️ Commit subject
-	 WARNING commit <OID>: subject length 74 > 72, about 98% commits have a subject less than 72 characters
 	❌ Commit subject
-	 ERROR commit <OID>: subject ("l10n: this ...") is too long: 74 > 72
+	 ERROR commit <OID>: subject is too long (74 > 72)
+	 Subject: l10n: this ...
+	 Reason: Long subjects make commit history harder to scan.
+	 About 98% of commits have subjects shorter than 72 characters.
+	 Fix: Shorten the subject to 72 characters or fewer. Prefer 50 and move details into the body.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -340,7 +369,10 @@ test_expect_success "long subject, exceed soft limit" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	⚠️ Commit subject
-	 WARNING commit <OID>: subject length 58 > 50, about 63% commits have a subject less than 50 characters
+	 WARNING commit <OID>: subject length 58 > 50
+	 Reason: Long subjects make commit history harder to scan.
+	 About 63% of commits have subjects shorter than 50 characters.
+	 Fix: Consider shortening the subject to 50 characters or fewer.
 	INFO: checking commits: 1 passed.
 	EOF
 
@@ -367,6 +399,11 @@ test_expect_success "no empty line between subject and body" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: no blank line between subject and body of commit message
+	 Fix: Separate the subject and body with one blank line.
+	 Example:
+	 l10n: zh_CN: update translation
+
+	 Update translations for the new release.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -395,6 +432,8 @@ test_expect_success "no l10n prefix in subject" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: subject ("test: no ...") does not have prefix "l10n:"
+	 Fix: Start with lowercase "l10n:" followed by an ASCII space.
+	 Example: l10n: zh_CN: update translation
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -423,6 +462,7 @@ test_expect_success "non-ascii characters in subject" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: subject has non-ascii character "简"
+	 Fix: Use only printable ASCII characters in the subject.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -451,6 +491,7 @@ test_expect_success "subject end with period" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: subject should not end with period
+	 Fix: Remove the final period.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -480,6 +521,7 @@ test_expect_success "empty commit log" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: do not have any commit message
+	 Fix: Write a subject describing the change.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -748,6 +790,8 @@ test_expect_success "merge commit subject not start with Merge and no details" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: merge commit does not have prefix "Merge" in subject
+	 Fix: Start with "Merge" followed by an ASCII space.
+	 Example: Merge translations
 	❌ Commit message body
 	 ERROR commit <OID>: empty body of the commit message, set merge.log=true
 	⚠️ Author and committer
@@ -1552,7 +1596,8 @@ test_expect_success "workflow-only root and ordinary commits accept ci or l10n" 
 		do
 			git commit --amend -s -m "fix: wrong prefix" &&
 			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "ERROR .*commit .*fix: wrong.*ci:.*l10n:.*space" err || return 1
+			test_grep "ERROR .*commit .*fix: wrong.*ci:.*l10n:.*space" err &&
+			test_grep "Example: ci: adjust checks" err || return 1
 		done &&
 		git commit --amend -m "ci: no sign-off." &&
 		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
@@ -1597,6 +1642,7 @@ test_expect_success "workflow prefix is local to each commit and excludes mixed 
 			git commit -s -m "ci: mixed" &&
 			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
 			test_grep "does not have prefix" err &&
+			test_grep ! "Example: ci:" err &&
 			git commit --amend -s -m "l10n: mixed" &&
 			git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err || return 1
 		done &&

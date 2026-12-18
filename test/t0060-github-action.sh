@@ -115,6 +115,8 @@ cat >expect <<-\EOF
  WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 ❌ Commit subject
  ERROR commit <OID>: subject ("Add files ...") does not have prefix "l10n:"
+ Fix: Start with lowercase "l10n:" followed by an ASCII space.
+ Example: l10n: zh_CN: update translation
 ❌ Commit message body
  ERROR commit <OID>: empty body of the commit message, no s-o-b signature
 INFO: checking commits: 0 passed, 1 failed.
