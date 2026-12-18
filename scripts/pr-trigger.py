@@ -11,7 +11,6 @@ import sys
 
 from pr_tools import labels
 from pr_tools.actions import (
-    job_evidence,
     poll,
     pr_tips,
     snapshot,
@@ -34,7 +33,7 @@ from pr_tools.report import (
     report_check,
 )
 from pr_tools.restore import RecoveryError, close_and_reopen
-from pr_tools.runs import DEFAULT_MAX_AGE, CheckBatch, decide
+from pr_tools.runs import DEFAULT_MAX_AGE, CheckBatch, decide, existing_retest
 
 
 def duration(value):
@@ -99,12 +98,10 @@ def label_target(repo, number, args, report):
         report.finish()
         if existing:
             print(f"{repo} #{number}: l10n-retest already present", file=sys.stderr)
-            decision = decide(snap, DEFAULT_MAX_AGE if args.no_check else args.max_age)
-            if (
-                decision.skip
-                and decision.run["run_attempt"] == 1
-                and job_evidence(repo, decision.run, label=True)
-            ):
+            decision = existing_retest(
+                snap, DEFAULT_MAX_AGE if args.no_check else args.max_age
+            )
+            if decision:
                 report.skip(snap, decision, existing=True)
                 return None
             raise Error(

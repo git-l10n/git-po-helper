@@ -107,7 +107,10 @@ labels and run baseline. Changes require a fresh decision and, in
 interactive mode, confirmation. Persistent changes stop the command.
 
 An existing label blocks all writes, even with `--yes --no-check`.
-The script reports a matching retest if it can identify one. Otherwise,
+The script checks up to 1,000 PR events for the latest addition. Only a
+unique matching first attempt created since that addition can explain
+the label, even with unlimited history. A missing or ambiguous event
+or a truncated run window leaves the request unconfirmed. In that case,
 check Actions for a pending request. Manually remove a stale label only
 after confirming it was left behind. The workflow attempts cleanup in
 parallel on the first attempt. Cancellation or cleanup failure can

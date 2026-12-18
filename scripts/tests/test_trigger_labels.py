@@ -23,6 +23,8 @@ UNFILTERED = dict(
     OPEN, base=dict(BASE, repo=dict(full_name=REPO, default_branch="master"))
 )
 LABEL = {"name": "l10n-retest"}
+ADDED = dict(event="labeled", label=LABEL, created_at="2026-12-16T11:55:59Z")
+EVENTS = "issues/1/events?per_page=100&page=1"
 OTHER = {"name": "other"}
 PR = dict(
     OPEN,
@@ -87,6 +89,7 @@ class LabelTest(unittest.TestCase):
                 )
                 return dict(total_count=len(rows), jobs=rows)
             return {
+                EVENTS: [ADDED],
                 "issues/1/comments": {"id": 5},
                 "labels/l10n-retest": LABEL,
                 "issues/1/labels": [OTHER, LABEL],
@@ -201,6 +204,47 @@ class LabelTest(unittest.TestCase):
             self.invoke("--yes", "--no-check", pulls=[dict(PR, labels=[LABEL])] * 2), 1
         )
         self.assertIn("already present", self.err)
+        self.assertEqual(self.writes, [])
+
+    def test_label_must_match_current_request(self):
+        tagged = dict(PR, labels=[LABEL])
+        later = dict(ADDED, created_at="2026-12-16T11:58:00Z")
+        moved = dict(PR, base=dict(BASE, sha="c" * 40))
+        for events, row in [
+            ([], SUCCESS),
+            ([ADDED], dict(SUCCESS, created_at="2020-01-01T00:00:00Z")),
+            ([ADDED, later], SUCCESS),
+            ([ADDED, dict(later, event="unlabeled")], SUCCESS),
+            ([ADDED, dict(ADDED, event="unlabeled")], SUCCESS),
+            ([ADDED], dict(SUCCESS, pull_requests=[moved])),
+            ([ADDED], dict(SUCCESS, run_attempt=2)),
+        ]:
+            with self.subTest(events=events, row=row):
+                self.assertEqual(
+                    self.invoke(
+                        "--max-age",
+                        "0",
+                        pulls=[tagged],
+                        history=[row],
+                        overrides={EVENTS: events},
+                    ),
+                    1,
+                )
+                self.assertIn("manually remove", self.err)
+                self.assertEqual(self.writes, [])
+        events = {EVENTS: [dict(ADDED, label=OTHER)] * 100, EVENTS[:-1] + "2": [ADDED]}
+        self.assertEqual(
+            self.invoke(
+                "--no-check",
+                "--yes",
+                pulls=[tagged] * 2,
+                history=[dict(SUCCESS, pull_requests=[])],
+                overrides=events,
+            ),
+            0,
+            self.err,
+        )
+        self.assertIn(URL, self.err)
         self.assertEqual(self.writes, [])
 
     def test_filter(self):
