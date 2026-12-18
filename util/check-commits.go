@@ -32,6 +32,7 @@ const (
 	subjectWidthHardLimit = 72
 	bodyWidthHardLimit    = 72
 	commitSubjectPrefix   = "l10n:"
+	l10nWorkflow          = ".github/workflows/l10n.yml"
 	sobPrefix             = "Signed-off-by:"
 	defaultEncoding       = "utf-8"
 )
@@ -388,7 +389,7 @@ func checkCommits(total int, commits []string) CheckResult {
 			break
 		}
 		for _, change := range changes {
-			if !strings.HasPrefix(change, PoDir+"/") && change != ".github/workflows/l10n.yml" {
+			if !strings.HasPrefix(change, PoDir+"/") && change != l10nWorkflow {
 				notL10nChanges = append(notL10nChanges, change)
 			} else if change == "po/TEAMS" {
 				l10nChanges = append(l10nChanges, change)
@@ -415,7 +416,8 @@ func checkCommits(total int, commits []string) CheckResult {
 		ReportDiagnostic("Team configuration", log.ErrorLevel, "", files.teams...)
 		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
 		if !stop {
-			info, logResult := checkCommitLog(commit, &advice)
+			workflowOnly := len(changes) == 1 && changes[0] == l10nWorkflow
+			info, logResult := checkCommitLog(commit, workflowOnly, &advice)
 			current = current.Merge(logResult)
 			if !info.isMerge {
 				for _, file := range l10nChanges {

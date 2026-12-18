@@ -141,3 +141,27 @@ func TestCommitEncodingValidator(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowSubject(t *testing.T) {
+	for _, tc := range []struct {
+		subject             string
+		workflowOnly, valid bool
+	}{
+		{"ci: check translations", true, true},
+		{"l10n: check translations", true, true},
+		{"ci: check translations", false, false},
+		{"ci:x", true, false},
+		{"CI: x", true, false},
+		{"ci:\tx", true, false},
+		{"l10n:x", true, false},
+		{"ci: x.", true, false},
+		{"ci: é", true, false},
+		{"ci: " + strings.Repeat("x", 70), true, false},
+	} {
+		v := newCommitLog("abcdef0")
+		v.Msg = []string{tc.subject}
+		if got := v.checkSubject(tc.workflowOnly); got != tc.valid {
+			t.Errorf("subject %q workflowOnly=%t: got %t", tc.subject, tc.workflowOnly, got)
+		}
+	}
+}
