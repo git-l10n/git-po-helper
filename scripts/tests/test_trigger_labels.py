@@ -296,6 +296,29 @@ class LabelTest(unittest.TestCase):
             self.assertIn("write unconfirmed", self.err)
             self.assertEqual(len(self.writes), 2)
 
+    def test_disappearing_candidate_needs_explicit_exclusion(self):
+        other = dict(RUN, id=124, run_number=43, html_url=URL[:-1] + "4")
+        for returns in (False, True):
+
+            def page(snap, deadline, page, returns=returns):
+                visible = not self.now or (returns and self.now >= 6)
+                return baseline(runs=[RUN, other] if visible else [RUN])[1][0]
+
+            def jobs(uid, now):
+                if uid == 123:
+                    return [CHECK, CLEANUP]
+                return [IGNORE] if now else []
+
+            with patch.object(actions, "_page", page):
+                code = self.invoke(jobs=jobs)
+            if returns:
+                self.assertEqual((code, self.now), (0, 6))
+                self.assertIn(URL, self.out)
+            else:
+                self.assertEqual((code, self.now, self.out), (1, 60, ""))
+                self.assertIn(URL, self.err)
+                self.assertIn(other["html_url"], self.err)
+
     def test_pending_and_ambiguous(self):
         other = dict(RUN, id=124, run_number=43, html_url=URL[:-1] + "4")
         for final, code in [

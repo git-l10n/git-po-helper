@@ -365,27 +365,34 @@ class Snapshot(RepositorySnapshot):
         ):
             return "direct", url
 
-    def match(self, runs, *, deadline=None, label=False, clues=None):
+    def match(self, runs, *, deadline=None, label=False, clues=None, possible=None):
         """An unresolved candidate prevents a unique match."""
         matches = []
-        pending = False
+        if possible is None:
+            possible = set()
         try:
+            candidates = []
             for run in runs:
                 candidate = self._candidate(run)
                 if not candidate:
                     continue
+                candidates.append((run, candidate))
+                possible.add(run["id"])
                 if clues is not None:
                     clues.add(candidate[1])
+            # Register the entire window before a transient jobs error can
+            # interrupt this pass. Only positive exclusion removes a run.
+            for run, candidate in candidates:
                 evidence = job_evidence(self.repo, run, deadline=deadline, label=label)
-                if evidence is None:
-                    pending = True
+                if evidence is False:
+                    possible.discard(run["id"])
                 elif evidence:
                     matches.append(candidate)
         except INVALID:
             raise Error(f"{self.repo} #{self.number}: invalid run data") from None
         if len(matches) > 1:
             raise Error(f"{self.repo} #{self.number}: ambiguous workflow runs")
-        return matches[0] if matches and not pending else None
+        return matches[0] if matches and len(possible) == 1 else None
 
 
 CHECK = "Check localization commits"
@@ -525,6 +532,7 @@ def _poll(snap, pr, label, clues):
     """Call immediately after confirming open. Return verification mode and URL."""
     deadline = time.monotonic() + 60
     verified = False
+    possible = set()
     first = None
     while True:
         try:
@@ -537,7 +545,9 @@ def _poll(snap, pr, label, clues):
                 verified = True
             runs = _window(snap, deadline, first)
             if runs is not None:
-                match = snap.match(runs, deadline=deadline, label=label, clues=clues)
+                match = snap.match(
+                    runs, deadline=deadline, label=label, clues=clues, possible=possible
+                )
                 if match:
                     _remaining(deadline)
                     return match
