@@ -26,7 +26,14 @@ def display(text):
     return "".join(c if c.isprintable() else " " for c in text)
 
 
-def preview(pr, repo, number, tips, pretty=False):
+def preview(pr, repo, number, tips, pretty=False, args=None):
+    action = (
+        "close and reopen to trigger l10n.yml"
+        if args and args.use_close_reopen
+        else "dispatch l10n.yml for the latest PR head"
+    )
+    if not args or not args.no_comment:
+        action = "post /retest then " + action
     user = pr.get("user")
     author = user.get("login") if isinstance(user, dict) else None
     master, (fork, branch, head) = tips
@@ -38,7 +45,7 @@ def preview(pr, repo, number, tips, pretty=False):
                 "Author": f"@{display(author)}",
                 "Target": f"master ({master[:12]})",
                 "Source": f"{display(fork)}:{display(branch)} ({head[:12]})",
-                "Action": "Close and reopen PR to trigger l10n.yml",
+                "Action": action,
             }
         )
     return (
@@ -46,7 +53,7 @@ def preview(pr, repo, number, tips, pretty=False):
         f"  Author: @{display(author)}\n"
         f"  Target: master {master}\n"
         f"  Source: {display(fork)}:{display(branch)} {head}\n"
-        "  Action: close and reopen to trigger l10n.yml"
+        f"  Action: {action}"
     )
 
 

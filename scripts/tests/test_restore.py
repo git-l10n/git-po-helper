@@ -161,10 +161,22 @@ class RecoveryTest(unittest.TestCase):
 
         with (
             patch.object(common, "repository", return_value="a/b"),
+            patch("subprocess.run", side_effect=AssertionError("unexpected gh call")),
             patch("pr_tools.restore.api", side_effect=restore),
             patch.object(actions, "api", side_effect=read),
             patch.object(
-                sys, "argv", [script, "--trigger", "--yes", "--no-check", "7", "8"]
+                sys,
+                "argv",
+                [
+                    script,
+                    "--trigger",
+                    "--yes",
+                    "--no-check",
+                    "--use-close-reopen",
+                    "--no-comment",
+                    "7",
+                    "8",
+                ],
             ),
             patch.object(sys, "stdout", io.StringIO()) as out,
             patch.object(sys, "stderr", io.StringIO()) as err,

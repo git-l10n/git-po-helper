@@ -110,6 +110,8 @@ class TriggerTest(unittest.TestCase):
         answers=(),
         tty=False,
     ):
+        if "--trigger" in args:
+            args = [*args, "--use-close-reopen", "--no-comment"]
         self.read = Mock(side_effect=prs)
         if not callable(snapshots):
             snapshots = requests_by_endpoint(snapshots, "--no-check" in args)
@@ -124,6 +126,7 @@ class TriggerTest(unittest.TestCase):
         script = Path(__file__).resolve().parent.parent / "pr-trigger.py"
         with (
             patch("pr_tools.common.repository", return_value=REPO),
+            patch("subprocess.run", side_effect=AssertionError("unexpected gh call")),
             patch("pr_tools.common.api", self.read),
             patch.object(actions, "api", fetch),
             patch.object(actions, "_utcnow", return_value=NOW),
@@ -444,7 +447,7 @@ class TriggerTest(unittest.TestCase):
             out,
             "".join(
                 f"org/repo #{n} (open) Fix  title\n  Author: @a b\n  Target: master {MASTER}\n"
-                f"  Source: fork/repo:topic {HEAD}\n  Action: close and reopen to trigger l10n.yml\n\n"
+                f"  Source: fork/repo:topic {HEAD}\n  Action: post /retest then dispatch l10n.yml for the latest PR head\n\n"
                 for n in (2, 1)
             ),
         )

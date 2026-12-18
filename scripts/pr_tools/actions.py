@@ -180,6 +180,31 @@ def read_batch(repo, numbers, *, max_age, shared=None):
     return shared, pulls
 
 
+@dataclass
+class DispatchTarget:
+    repo: str
+    number: int
+    workflow: int
+    master: str
+    source: tuple
+
+
+def dispatch_target(repo, number):
+    """Finish all eligibility checks before the first write, even with --no-check."""
+    workflow = api(repo, WORKFLOW)
+    ref = master_ref(repo)
+    pr = _fetch_pr(repo, number)
+    try:
+        if workflow["state"] != "active":
+            raise Error("inactive workflow")
+        master, source = tips(number, pr, ref)
+        return pr, DispatchTarget(
+            repo, number, positive(workflow["id"]), master, source
+        )
+    except INVALID:
+        raise Error("invalid dispatch target") from None
+
+
 def snapshot(repo, number, *, history=True, max_age=0, writing=True):
     """Only full preflight independently verifies the target ref."""
     if not writing:

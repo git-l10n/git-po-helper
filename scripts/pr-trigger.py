@@ -1,16 +1,17 @@
 """When upstream Git adds new strings for translation (l10n), use --trigger
 to run CI and refresh the build notification on each translation PR.
 Use --trigger --no-check to force a new build if a recent run would
-otherwise be skipped. PR numbers alone preview closing and reopening PRs
-targeting master.
+otherwise be skipped. PR numbers alone preview the /retest comment and
+l10n.yml workflow_dispatch for PRs targeting master.
 """
 
 import argparse
 import re
 import sys
 
-from pr_tools.actions import poll, pr_tips, snapshot, validate_pr
-from pr_tools.common import Error, api, pr_number, repository
+from pr_tools import dispatch
+from pr_tools.actions import dispatch_target, poll, pr_tips, snapshot, validate_pr
+from pr_tools.common import Error, api, create_comment, pr_number, repository
 from pr_tools.confirm import confirm
 from pr_tools.report import TriggerReport, check_status, preview, report_check
 from pr_tools.restore import RecoveryError, close_and_reopen
@@ -33,10 +34,12 @@ def duration(value):
     return seconds
 
 
-def confirm_target(repo, number, body):
+def confirm_target(repo, number, body, legacy):
     try:
         accepted = confirm(
-            body, f"Close and reopen {repo} #{number}?", default_yes=True
+            body,
+            f"{'Close and reopen' if legacy else 'Dispatch l10n.yml for'} {repo} #{number}?",
+            default_yes=True,
         )
         if accepted is None:
             raise Error("end of input on terminal")
@@ -50,14 +53,16 @@ def prepare(repo, number, args, report):
         report.begin(repo, number, args)
     if not args.yes:
         report.start(f"Reading PR #{number}")
-    if not args.trigger or (args.no_check and not args.yes):
+    if not args.trigger or (
+        args.no_check and (not args.yes or not args.use_close_reopen)
+    ):
         return validate_pr(repo, number, api(repo, f"pulls/{number}")), None
     return snapshot(
         repo,
         number,
         history=not args.no_check,
         max_age=args.max_age,
-        writing=args.yes,
+        writing=args.yes and args.use_close_reopen,
     )
 
 
@@ -84,31 +89,85 @@ def process(repo, number, args, report, batch):
         report.finish()
         if not args.trigger:
             print(
-                preview(pr, repo, number, pr_tips(pr), report.pretty),
+                preview(pr, repo, number, pr_tips(pr), report.pretty, args),
                 end="\n\n",
                 flush=True,
             )
             return 0
         if not args.no_check and report.skip(snap, decide(snap, args.max_age)):
             return 0
-        if not args.yes:
+        legacy = args.use_close_reopen
+        for _ in range(3):
             target = pr_tips(pr)
-            stage = "confirmation"
-            if not confirm_target(
-                repo, number, preview(pr, repo, number, target, report.pretty)
-            ):
-                report.declined(repo, number)
-                return 0
+            if not args.yes:
+                stage = "confirmation"
+                if not confirm_target(
+                    repo,
+                    number,
+                    preview(pr, repo, number, target, report.pretty, args),
+                    legacy,
+                ):
+                    report.declined(repo, number)
+                    return 0
+                stage = "revalidation"
+                report.start("[1/4] Checking PR state")
+                if legacy:
+                    snap = revalidate(repo, number, target, snap, args.max_age)
+                elif not args.no_check:
+                    previous = snap
+                    pr, snap = snapshot(
+                        repo, number, max_age=args.max_age, writing=False
+                    )
+                    if snap.workflow != previous.workflow:
+                        raise Error("confirmed workflow changed")
+                report.finish()
+                if not args.no_check and report.skip(
+                    snap, decide(snap, args.max_age), recheck=True
+                ):
+                    return 0
+            if legacy:
+                break
             stage = "revalidation"
-            report.start("[1/4] Checking PR state")
-            snap = revalidate(repo, number, target, snap, args.max_age)
-            report.finish()
-            if not args.no_check and report.skip(
-                snap, decide(snap, args.max_age), recheck=True
+            pr, current = dispatch_target(repo, number)
+            if snap and current.workflow != snap.workflow:
+                raise Error("confirmed workflow changed")
+            if current.master != target[0] or current.source[:2] != target[1][:2]:
+                raise Error("confirmed target changed")
+            if current.source == target[1] and (
+                not snap or snap.source == current.source
             ):
-                return 0
+                snap = current
+                break
+            if not args.no_check:
+                pr, snap = snapshot(repo, number, max_age=args.max_age, writing=False)
+                if snap.workflow != current.workflow:
+                    raise Error("confirmed workflow changed")
+                if report.skip(snap, decide(snap, args.max_age), recheck=True):
+                    return 0
+        else:
+            raise Error("PR kept changing, try again")
+
+        report.start(
+            f"[2/4] Closing PR #{number}" if legacy else "[2/4] Dispatching l10n.yml"
+        )
+        if not args.no_comment:
+            stage = "comment failed or unconfirmed, trigger not attempted"
+            create_comment(repo, number, "/retest")
+        if not legacy:
+            stage = "dispatch"
+            run_id = dispatch.dispatch(snap)
+            url = dispatch.url(repo, run_id)
+            stage = f"run unconfirmed {url}"
+            base = dispatch.verify_run(snap, run_id)
+            if base != snap.master:
+                print(
+                    f"warning: master changed from {snap.master} to {base}. Recheck the report.",
+                    file=sys.stderr,
+                )
+            snap.master = base
+            report.success(snap, "dispatch", url)
+            return 0
         stage = "close and reopen"
-        report.start(f"[2/4] Closing PR #{number}")
         if report.progress:
             reopened = close_and_reopen(repo, number, report.reopening)
         else:
@@ -138,13 +197,12 @@ def main():
         description=__doc__,
         allow_abbrev=False,
         epilog="Preview requires Pull requests read access. Checks also read Actions and Contents. "
-        "Triggering also requires PR write access and leaves events in PR history. "
+        "Dispatch needs Actions write. Comments and close/reopen need write access. "
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
         "After reopening, the master check and first run query overlap. Verification has a 60-second deadline. "
-        "With history enabled, confirmation starts four parallel reads and checks the workflow ID again. "
-        "History covers at most 100 runs. History ignores changes to master. "
+        "History covers up to 100 runs per event. Automatic runs may have an unverified base. "
         "UNKNOWN may trigger duplicate builds. For unattended execution use "
         "--trigger --yes or force with --trigger --no-check --yes. "
         "Exit 0 on success, 3 for --check alone if all PRs can be skipped, "
@@ -153,7 +211,15 @@ def main():
     parser.add_argument(
         "--trigger",
         action="store_true",
-        help="confirm each PR on /dev/tty before closing and reopening it. Enter confirms, n skips this PR, Ctrl+C stops the batch",
+        help="confirm each PR on /dev/tty before triggering it. Enter confirms, n skips this PR, Ctrl+C stops the batch",
+    )
+    parser.add_argument(
+        "--use-close-reopen",
+        action="store_true",
+        help="close and reopen instead of dispatching l10n.yml",
+    )
+    parser.add_argument(
+        "--no-comment", action="store_true", help="omit the /retest comment"
     )
     history = parser.add_mutually_exclusive_group()
     history.add_argument(
@@ -185,6 +251,8 @@ def main():
     )
     parser.add_argument("PR", nargs="+", type=pr_number)
     args = parser.parse_args()
+    if args.check and not args.trigger and (args.use_close_reopen or args.no_comment):
+        parser.error("trigger options cannot be used with --check alone")
     if args.max_age is None:
         args.max_age = DEFAULT_MAX_AGE
     elif not (args.check or args.trigger):
@@ -199,7 +267,7 @@ def main():
         repo = repository()
         if not args.trigger and not args.check:
             print(
-                "Preview only. Use --trigger [--no-check] to close and reopen each PR.",
+                "Preview only. Use --trigger [--no-check] to trigger each PR.",
                 file=sys.stderr,
             )
         numbers = dict.fromkeys(args.PR)
