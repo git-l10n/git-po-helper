@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from freeze import BASELINE, LOCALES, REFERENCE, REVISION
-from score import evaluate
+from score import evaluate, structured_messages
 
 
 def digest(path):
@@ -130,13 +130,15 @@ def legacy_section(title, bodies):
     return found
 
 
-def legacy_evidence(lines, name, failed):
+def catalog_header(lines, name):
     # These runners use LC_ALL=C and one catalog per invocation.
     if len(lines) < 2 or lines[0] != "ℹ️ Syntax check with msgfmt":
         return False
-    if not re.fullmatch(rf"\s*INFO\s+\[{name}\]\s+\d+ translated messages?"
-                        r"(?:, \d+ (?:fuzzy translations?|untranslated messages?))*\.", lines[1]):
-        return False
+    return re.fullmatch(rf"\s*INFO\s+\[{name}\]\s+\d+ translated messages?"
+                        r"(?:, \d+ (?:fuzzy translations?|untranslated messages?))*\.", lines[1])
+
+
+def legacy_evidence(lines, name, failed):
     if not failed:
         return len(lines) == 2
     title, bodies = None, []
@@ -153,19 +155,58 @@ def legacy_evidence(lines, name, failed):
     return legacy_section(title, bodies)
 
 
+def current_evidence(lines, name, failed):
+    # A single check-po invocation may have several sections, but only
+    # one pattern section. Its --report-typos=error layout may be old or new.
+    rows = lines[2:-1] if failed else lines[2:]
+    starts = [i for i, line in enumerate(rows) if line and not line[0].isspace()]
+    if rows and (not starts or starts[0] != 0):
+        return False
+    error = False
+    seen = set()
+    for start, end in zip(starts, starts[1:] + [len(rows)]):
+        title = rows[start]
+        body = rows[start + 1:end]
+        # Replay always supplies a template or disables comparison, and
+        # disables filter checks. A comparison failure is never a finding.
+        if title in seen or not body or title not in {
+                "❌ msgid/msgstr pattern check", "❌ Locale name", "❌ Project name",
+                "❌ Syntax of PO header meta lines", "❌ gettext compatibility",
+                "❌ Obsolete #~ entries", "❌ Incomplete translations found",
+                "⚠️ Incomplete translations found", "❌ Entry order mismatch"}:
+            return False
+        seen.add(title)
+        level = "ERROR" if title.startswith("❌ ") else "WARNING"
+        error |= level == "ERROR"
+        row = re.compile(rf" +{level} +\[{name}\] +(.*)")
+        first = row.fullmatch(body[0])
+        if not first:
+            return False
+        if title != "❌ msgid/msgstr pattern check":
+            indent = " " * first.start(1)
+            if any(line.strip() and not line.startswith(indent) and not row.fullmatch(line)
+                   for line in body[1:]):
+                return False
+        else:
+            if all(row.fullmatch(line) for line in body):
+                if not pattern_evidence([row.fullmatch(line)[1].strip() for line in body]):
+                    return False
+            elif not structured_messages(None, body)[1]:
+                return False
+    return error == failed
+
+
 def checked_sections(run, runner, catalog, *, legacy=False):
     output = run.stdout.decode("utf-8", "replace")
     lines = output.splitlines()
     # Frozen catalogs pass msgfmt and produce their own statistics line.
     # A completed check with findings returns 1 and its final command error.
     name = re.escape(Path(catalog).name)
-    stats = re.compile(rf"\s*INFO\s+\[{name}\]\s+\d+ translated messages?\b")
-    checked_catalog = ("ℹ️ Syntax check with msgfmt" in lines and
-                       any(stats.match(line) for line in lines))
     failed = bool(lines and lines[-1] == "ERROR: check-po command failed")
     failure_code = 255 if legacy else 1
-    if (not checked_catalog or run.returncode != (failure_code if failed else 0)
-            or (legacy and not legacy_evidence(lines, name, failed))):
+    evidence = legacy_evidence if legacy else current_evidence
+    if (not catalog_header(lines, name) or run.returncode != (failure_code if failed else 0)
+            or not evidence(lines, name, failed)):
         raise ValueError(f"{runner} did not complete check-po on {catalog} "
                          f"(exit {run.returncode}): {output[-500:]}")
     return classify(output)

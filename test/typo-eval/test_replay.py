@@ -138,9 +138,9 @@ echo 'ERROR: check-po command failed'
             return subprocess.CompletedProcess([], code, output.encode())
 
         failure = "ERROR: check-po command failed\n"
-        failed = stats + failure
+        failed = stats + "❌ Obsolete #~ entries\n    ERROR [bg.po] you have 1 obsolete entries\n" + failure
         no_stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] unrelated\n"
-        for code, output in [(0, ""), (1, failure), (1, stats), (0, failed),
+        for code, output in [(0, ""), (1, failure), (1, stats), (0, failed), (1, stats + failure),
                              (0, no_stats), (1, no_stats + failure),
                              (-9, failed), (2, failed), (255, failed), (1, "usage: probe")]:
             with self.subTest(code=code, output=output):
@@ -150,6 +150,59 @@ echo 'ERROR: check-po command failed'
                          replay.classify(stats))
         self.assertEqual(replay.checked_sections(completed(1, failed), "candidate", "bg.po"),
                          replay.classify(failed))
+
+    def test_pattern_layouts_and_exit_contracts(self):
+        stats = ["ℹ️ Syntax check with msgfmt", "    INFO [bg.po] 1 translated message."]
+        title = "❌ msgid/msgstr pattern check"
+        failure = "ERROR: check-po command failed"
+        prefix = "    ERROR    [bg.po]     "
+        pad = " " * len(prefix)
+        old = [prefix + s for s in ['action: expected "A", found "B"',
+                                     ">> msgid: A", ">> msgstr: B", ""]]
+        new = [prefix + "action", pad + 'Expected: "A"', pad + 'Found: "B"',
+               pad + "Source:", pad + "  A", pad + "Translation:", pad + "  B",
+               "", pad + "  ❌ msgid/msgstr pattern check", pad + "Fix: Use A."]
+        following = ["⚠️ Incomplete translations found", "    WARNING [bg.po] 1 fuzzy string(s)"]
+
+        def check(lines, code=1, legacy=False):
+            run = subprocess.CompletedProcess([], code, ("\n".join(lines) + "\n").encode())
+            return replay.checked_sections(run, "probe", "bg.po", legacy=legacy)
+
+        obsolete = ["❌ Obsolete #~ entries", prefix + "you have 1 obsolete entries"]
+        for extra in ([prefix + "", prefix + "please remove them"],
+                      [pad + "Fix: Remove obsolete entries.", "", pad + "  Check again."]):
+            lines = stats + obsolete + extra + [failure]
+            self.assertEqual(check(lines)["other"], lines)
+        for extra in ("    ERROR [fr.po] unrelated", "    WARNING [bg.po] unrelated",
+                      pad[1:] + "Fix: misaligned"):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                check(stats + obsolete + [extra, failure])
+
+        for body in (old, new):
+            lines = stats + [title] + body + following + [failure]
+            sections = check(lines)
+            self.assertEqual(sections["pattern"], [title] + body)
+            self.assertEqual(sections["other"], stats + following + [failure])
+            for code in (0, 2, 255, -9):
+                with self.assertRaises(ValueError):
+                    check(lines, code)
+            with self.assertRaises(ValueError):
+                check(lines[:-1])
+            with self.assertRaises(ValueError):
+                check(lines[:-1], 0)
+        self.assertTrue(check(stats + [title] + old + [failure], 255, True)["pattern"])
+        with self.assertRaises(ValueError):
+            check(stats + [title] + new + [failure], 255, True)
+        for bad in [new[:6], old[:2], old + new, new + old, new + [title] + new,
+                    [prefix + "action", " " + new[1]] + new[2:],
+                    new + ["ERROR: failed to read PO file"], new + stats,
+                    new + ["❌ Translation comparison", prefix + "failed to read POT file"],
+                    [new[0].replace("bg.po", "fr.po")] + new[1:]]:
+            with self.subTest(body=bad), self.assertRaises(ValueError):
+                check(stats + [title] + bad + [failure])
+        for bad in [stats[::-1], stats[:-1], [stats[0], stats[1][:-1]], stats + [" " + title]]:
+            with self.assertRaises(ValueError):
+                check(bad + [title] + new + [failure])
 
     def test_coverage(self):
         template = [{"msgid": "same"}, {"msgid": "same", "msgctxt": ""},
@@ -170,8 +223,11 @@ echo 'ERROR: check-po command failed'
                                'test "$LC_ALL" = C && test -z "$CI" || exit 4\n'
                                "echo 'ℹ️ Syntax check with msgfmt'\n"
                                "echo '    INFO [bg.po] 1 translated message.'\n"
-                               "echo 'msgid/msgstr pattern check'\n"
-                               "echo '    mismatched patterns: --force' >&2\n"
+                               "echo '❌ msgid/msgstr pattern check'\n"
+                               "echo '    ERROR [bg.po] mismatched patterns: --force' >&2\n"
+                               "echo '    ERROR [bg.po] >> msgid: A'\n"
+                               "echo '    ERROR [bg.po] >> msgstr: B'\n"
+                               "echo '    ERROR [bg.po] '\n"
                                "echo 'ERROR: check-po command failed' >&2\nexit 1\n")
             program.chmod(0o755)
             reports = []
@@ -183,7 +239,7 @@ echo 'ERROR: check-po command failed'
                     for label, run in report["catalogs"]["reference/po/bg.po"]["runs"].items():
                         run.pop("seconds")
                         self.assertEqual(run["exit_code"], 1)
-                        self.assertEqual(run["sections"]["pattern"][-1], "    mismatched patterns: --force")
+                        self.assertIn("    ERROR [bg.po] mismatched patterns: --force", run["sections"]["pattern"])
                         self.assertIn("ERROR: check-po command failed", run["sections"]["other"])
                         self.assertTrue((root / name / label / "reference/po/bg.po.log").is_file())
                     reports.append(report)

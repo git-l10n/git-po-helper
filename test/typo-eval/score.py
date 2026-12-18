@@ -89,7 +89,7 @@ def structured_messages(entry, lines):
     prefix = lines[0][:first.start(1)]
     indent = " " * len(prefix)
     lines = ["" if line == indent else line for line in lines]
-    pairs = list(excerpt_blocks(entry, indent))
+    pairs = list(excerpt_blocks(entry, indent)) if entry is not None else None
     messages = []
     i = 0
     while i < len(lines):
@@ -113,10 +113,23 @@ def structured_messages(entry, lines):
             messages.append(f"{rule}: expected {values[0]}, found {values[1]}")
         if i < len(lines) and lines[i].startswith(prefix):
             continue  # More findings before the shared excerpt.
-        pair = next((p for p in pairs if lines[i:i + len(p)] == p), None)
-        if pair is None:
-            return messages, False
-        i += len(pair)
+        if pairs is None:
+            # Catalog replay can verify framing only. Isolated scoring
+            # always verifies the exact source and translation below.
+            for label in ("Source:", "Translation:"):
+                if i == len(lines) or lines[i] != indent + label:
+                    return messages, False
+                i += 1
+                start = i
+                while i < len(lines) and (not lines[i] or lines[i].startswith(indent + "  ")):
+                    i += 1
+                if start == i:
+                    return messages, False
+        else:
+            pair = next((p for p in pairs if lines[i:i + len(p)] == p), None)
+            if pair is None:
+                return messages, False
+            i += len(pair)
         if i < len(lines) and re.fullmatch(indent + r"Fix: \S.*", lines[i]):
             i += 1
     return messages, True
