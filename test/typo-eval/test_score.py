@@ -53,6 +53,52 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(outcome(other + quoted + ["unknown finding"]), "pending")
         self.assertEqual(outcome(other + quoted[:-1]), "pending")
 
+    def test_structured_and_legacy_scores_match(self):
+        entry = dict(self.entry, msgid=r'options\n  description',
+                     msgstr=[r'origine\nExpected: "fake"\n\nERROR [fr.po] wrong remote\n\tend'])
+        signature = r'remote: expected "ori\"gin", found ""'
+        case = dict(self.case, target_diagnostics=[signature])
+        other = self.case["other_diagnostics"][0]
+        old = [signature, other, ">> msgid: options", "  description",
+               ">> msgstr: origine", 'Expected: "fake"', "", "ERROR [fr.po] wrong remote", "\tend", ""]
+        legacy = score(case, entry, ["    ERROR [fr.po] " + s for s in old])
+        self.assertEqual(legacy["outcome"], "TP")
+        for prefix in ["    WARNING  [fr.po]     ", "    ERROR    [fr.po@abc1234]  "]:
+            pad = " " * len(prefix)
+            lines = ["❌ msgid/msgstr pattern check", prefix + "remote",
+                     pad + r'Expected: "ori\"gin"', pad + 'Found: ""', prefix + other,
+                     pad + "Source:", pad + "  options", pad + "    description",
+                     pad + "Translation:", pad + "  origine", pad + '  Expected: "fake"',
+                     pad, pad + "  ERROR [fr.po] wrong remote", pad + r"  \tend",
+                     pad + "Fix: Preserve the original value."]
+            self.assertEqual(score(case, entry, lines), legacy)
+            self.assertEqual(score(case, entry, lines[4:])["outcome"], "FN")
+            plural = dict(entry, msgid_plural="others", msgstr=entry["msgstr"] + ["others"])
+            self.assertEqual(score(case, plural, lines)["reason"],
+                             "plural diagnostic lacks form attribution")
+            for bad in (lines[:3] + lines[4:], lines[:-2], lines + [pad + "Unknown: X"],
+                        lines[:2] + [pad + "Expected: invalid"] + lines[3:],
+                        lines[:6] + [pad + "  altered"] + lines[7:],
+                        lines[:10] + lines[11:], lines + [prefix + other]):
+                self.assertEqual(score(case, entry, bad)["outcome"], "pending", bad)
+
+    def test_structured_excerpts_match_only_the_redacted_url(self):
+        entry = dict(self.entry, msgid="--force https://example.org/doc#topic",
+                     msgstr=["--frce https://user@example.org/doc?q=demo"])
+        issue = self.case["other_diagnostics"][0]
+        case = dict(self.case, target_diagnostics=[issue], other_diagnostics=[],
+                    field_literal="--frce")
+        prefix = "    ERROR    [fr.po]     "
+        pad = " " * len(prefix)
+        old = [issue, ">> msgid: " + entry["msgid"], ">> msgstr: " + entry["msgstr"][0], ""]
+        legacy = score(case, entry, [prefix + s for s in old])
+        self.assertEqual(legacy["outcome"], "TP")
+        lines = [prefix + issue, pad + "Source:", pad + "  --force https://example.org/doc",
+                 pad + "Translation:", pad + "  --frce https://example.org/doc"]
+        self.assertEqual(score(case, entry, lines), legacy)
+        lines[-1] += "/changed"
+        self.assertEqual(score(case, entry, lines)["outcome"], "pending")
+
     def test_matching_context_preserves_header_flags_and_plural_forms(self):
         wrong = dict(self.entry, msgctxt="", msgstr=["other", "others"])
         wanted = dict(self.entry, msgstr=["selected", "selected plural"], comments=["#, c-format"])

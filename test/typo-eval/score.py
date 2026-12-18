@@ -32,25 +32,109 @@ def isolate(binary, catalog, case, directory, env):
     return po, entry
 
 
+def decoded_forms(entry):
+    escapes = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+    for i, target in enumerate(entry["msgstr"]):
+        source = entry.get("msgid_plural") if i else entry["msgid"]
+        if source is not None:
+            yield tuple(re.sub(r'\\([nrt"\\])', lambda m: escapes[m[1]], value)
+                        for value in (source, target))
+
+
+# Match util/report.go's URL token boundaries, including Go's ASCII \s.
+REPORT_URL = re.compile(r'[a-zA-Z][a-zA-Z0-9+.-]*://[^ \t\n\f\r<>"]+')
+REPORT_USERINFO = re.compile(r'://[^/?# \t\n\f\r<>"]*@')
+
+
+def displayed_line(line):
+    # Redact before escaping non-printable characters, as diagnosticLine does.
+    def redact(match):
+        public = re.split(r"[?#]", match[0], maxsplit=1)[0]
+        return REPORT_USERINFO.sub("://", public)
+
+    line = REPORT_URL.sub(redact, line)
+    escapes = dict(zip("\a\b\f\r\t\v", "abfrtv"))
+    def display(c):
+        if c.isprintable():
+            return c
+        if c in escapes:
+            return "\\" + escapes[c]
+        n = ord(c)
+        if n < 32 or n == 127:
+            return f"\\x{n:02x}"
+        return f"\\u{n:04x}" if n <= 65535 else f"\\U{n:08x}"
+    return "".join(map(display, line))
+
+
+def excerpt_blocks(entry, indent):
+    # Match exact pairs, not just markers. Translation text can itself
+    # contain headings, diagnostics and blank lines.
+    for source, target in decoded_forms(entry):
+        block = []
+        for label, value in (("Source:", source), ("Translation:", target)):
+            block.append(indent + label)
+            block.extend(indent + "  " + displayed_line(s) if s else ""
+                         for s in value.split("\n"))
+        yield block
+
+
+REPORT_ROW = re.compile(r"^ *(?:ERROR|WARNING) +\[[^]]+\] *(.*)$")
+QUOTED = r'"(?:[^"\\]|\\(?:[abfnrtv"\\]|x[\da-f]{2}|u[\da-f]{4}|U[\da-f]{8}))*"'
+
+
+def structured_messages(entry, lines):
+    first = REPORT_ROW.match(lines[0])
+    if not first:
+        return [], False
+    prefix = lines[0][:first.start(1)]
+    indent = " " * len(prefix)
+    lines = ["" if line == indent else line for line in lines]
+    pairs = list(excerpt_blocks(entry, indent))
+    messages = []
+    i = 0
+    while i < len(lines):
+        if not lines[i].startswith(prefix):
+            return messages, False
+        rule = lines[i][len(prefix):]
+        i += 1
+        if re.fullmatch(r"initial letter case mismatch|mismatched patterns: .+|"
+                        r"field overlap needs review: .+", rule):
+            messages.append(rule)
+        else:
+            values = []
+            for label in ("Expected", "Found"):
+                if i == len(lines):
+                    return messages, False
+                field = re.fullmatch(indent + label + ": (" + QUOTED + ")", lines[i])
+                if not rule or not field:
+                    return messages, False
+                values.append(field[1])
+                i += 1
+            messages.append(f"{rule}: expected {values[0]}, found {values[1]}")
+        if i < len(lines) and lines[i].startswith(prefix):
+            continue  # More findings before the shared excerpt.
+        pair = next((p for p in pairs if lines[i:i + len(p)] == p), None)
+        if pair is None:
+            return messages, False
+        i += len(pair)
+        if i < len(lines) and re.fullmatch(indent + r"Fix: \S.*", lines[i]):
+            i += 1
+    return messages, True
+
+
 def diagnostic_messages(entry, lines):
+    rows = lines[1:] if lines and lines[0].endswith("msgid/msgstr pattern check") else lines
+    if any(not REPORT_ROW.match(line) for line in rows):
+        return structured_messages(entry, rows)
     # check-po logs every physical line of its msgid and msgstr excerpts
     # with the same severity as the actual findings. Match the complete
     # excerpt pair against the isolated entry before consuming any lines.
-    bodies = []
-    for line in lines:
-        match = re.match(r"^\s*(?:ERROR|WARNING)\s+\[[^]]+\]\s*(.*)$", line)
-        if match:
-            bodies.append(match[1].strip())
-    escapes = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+    bodies = [REPORT_ROW.match(line)[1].strip() for line in rows]
     excerpts = []
-    for i, target in enumerate(entry["msgstr"]):
-        source = entry.get("msgid_plural") if i else entry["msgid"]
-        if source is None:
-            continue
+    for source, target in decoded_forms(entry):
         pair = []
         for marker, value in ((">> msgid: ", source), (">> msgstr: ", target)):
-            decoded = re.sub(r'\\([nrt"\\])', lambda m: escapes[m[1]], value)
-            pair.extend(s.strip() for s in (marker + decoded).split("\n"))
+            pair.extend(s.strip() for s in (marker + value).split("\n"))
         excerpts.append(pair)
     messages = []
     i = 0
