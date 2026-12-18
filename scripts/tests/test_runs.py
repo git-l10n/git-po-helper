@@ -49,7 +49,6 @@ class HistoryTest(unittest.TestCase):
             "pulls/3": PR,
             WORKFLOW: dict(id=1, state="active"),
             RUNS: (page, {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"}),
-            "git/ref/heads/master": dict(object=dict(sha=MASTER)),
         }
 
         def fetch(repo, endpoint, **kwargs):
@@ -80,7 +79,6 @@ class HistoryTest(unittest.TestCase):
                     call("a/x", "pulls/3"),
                     call("a/x", WORKFLOW),
                     call("a/x", RUNS, headers=True),
-                    call("a/x", "git/ref/heads/master", timeout=15),
                 ],
             )
             return result

@@ -54,14 +54,13 @@ SUCCESS = dict(
 )
 
 
-def baseline(workflow=WORKFLOW, master=MASTER, runs=()):
+def baseline(workflow=WORKFLOW, runs=()):
     return [
         workflow,
         (
             {"workflow_runs": list(runs), "total_count": len(runs)},
             {"Date": "Wed, 16 Dec 2026 12:00:00 GMT"},
         ),
-        {"object": {"sha": master}},
     ]
 
 
@@ -70,9 +69,8 @@ def requests_by_endpoint(responses, forced=False):
     endpoints = [
         actions.WORKFLOW,
         actions.LATEST if forced else actions.RUNS,
-        "git/ref/heads/master",
     ]
-    replies = {endpoint: iter(responses[i::3]) for i, endpoint in enumerate(endpoints)}
+    replies = {endpoint: iter(responses[i::2]) for i, endpoint in enumerate(endpoints)}
 
     def get(repo, endpoint, **kwargs):
         if endpoint == actions.LATEST and not forced:
@@ -92,7 +90,6 @@ def empty_history(latest, fallback):
         FILTERED: baseline()[1],
         actions.LATEST: baseline(runs=latest)[1],
         actions.WORKFLOW: WORKFLOW,
-        "git/ref/heads/master": baseline()[2],
     }
     if fallback is not None:
         pages[actions.RUNS] = baseline(runs=fallback)[1]
@@ -121,7 +118,7 @@ class TriggerTest(unittest.TestCase):
         if not callable(snapshots):
             snapshots = requests_by_endpoint(snapshots, "--no-check" in args)
         self.requests = Mock(side_effect=snapshots)
-        self.master = Mock(return_value=baseline()[2])
+        self.master = Mock(return_value={"object": {"sha": MASTER}})
 
         def fetch(repo, endpoint, **kwargs):
             if endpoint == "git/ref/heads/master" and "--trigger" not in args:
@@ -427,9 +424,7 @@ class TriggerTest(unittest.TestCase):
                         self.assertIn("Result: SUCCESS", out)
                     self.assertIn("no age limit", out + err)
                     self.assertEqual(self.history_calls(), [actions.RUNS])
-                    self.assertEqual(
-                        self.requests.call_count, 3 if "--yes" in flags else 2
-                    )
+                    self.assertEqual(self.requests.call_count, 2)
                     self.confirm.assert_not_called()
                     self.write.assert_not_called()
 
@@ -619,7 +614,7 @@ class TriggerTest(unittest.TestCase):
                 )
                 self.assertEqual(code, 3 if flags == ["--check"] else 0, err)
                 self.assertIn("recent build succeeded", out + err)
-                self.assertEqual(self.requests.call_count, 3 if "--yes" in flags else 2)
+                self.assertEqual(self.requests.call_count, 2)
                 self.confirm.assert_not_called()
                 self.write.assert_not_called()
 
@@ -821,7 +816,7 @@ class TriggerTest(unittest.TestCase):
             )
             self.assertEqual(status, 0)
             self.assertNotIn("UNKNOWN", err)
-            self.assertEqual(self.requests.call_count, 3 if flags else 0)
+            self.assertEqual(self.requests.call_count, 2 if flags else 0)
             if flags:
                 self.confirm.assert_not_called()
                 self.write.assert_called_once_with(REPO, 1)
@@ -832,12 +827,11 @@ class TriggerTest(unittest.TestCase):
 
     def test_parallel_preflight(self):
         light = ["pulls/1", actions.WORKFLOW, FILTERED]
-        full = light + ["git/ref/heads/master"]
         for flags, endpoints in [
             (["--check"], [light]),
-            (EXECUTE, [full]),
-            (["--trigger"], [light, full]),
-            (["--trigger", "--check", "-q"], [light, full]),
+            (EXECUTE, [light]),
+            (["--trigger"], [light, light]),
+            (["--trigger", "--check", "-q"], [light, light]),
         ]:
             with self.subTest(flags=flags):
                 self.check_rounds(flags, endpoints)
@@ -875,14 +869,13 @@ class TriggerTest(unittest.TestCase):
         self.assertEqual(completed, [])
 
     def test_parallel_failure_joins_workers(self):
-        endpoints = ["pulls/1", actions.WORKFLOW, FILTERED, "git/ref/heads/master"]
+        endpoints = ["pulls/1", actions.WORKFLOW, FILTERED]
         for failed, error in zip(
             endpoints,
             [
                 Error("timeout"),
                 Error("denied", 403),
                 Error("rate limit", 429),
-                Error("network", 503),
             ],
             strict=True,
         ):
@@ -892,7 +885,7 @@ class TriggerTest(unittest.TestCase):
                     self.check_failure(order, failed, error)
 
     def check_failure(self, order, failed, error):
-        ready = Barrier(4, timeout=3)
+        ready = Barrier(len(order), timeout=3)
         changed = Condition()
         finished = []
         workers = []
@@ -921,7 +914,7 @@ class TriggerTest(unittest.TestCase):
         self.assertEqual(finished, order)
         self.assertFalse(any(t.is_alive() for t in workers))
         self.read.assert_called_once_with(REPO, "pulls/1")
-        self.assertEqual(self.requests.call_count, 3)
+        self.assertEqual(self.requests.call_count, 2)
         self.write.assert_not_called()
 
     def test_reject_entire_page_before_skip_or_write(self):
@@ -972,7 +965,7 @@ class TriggerTest(unittest.TestCase):
                             )
                         self.assertEqual(
                             self.requests.call_count,
-                            3 * rounds - int("--yes" not in flags),
+                            2 * rounds,
                         )
                         self.write.assert_not_called()
 
@@ -1057,7 +1050,7 @@ class TriggerTest(unittest.TestCase):
                     self.assertEqual(snap.latest, 42 if latest else 0)
                     self.assertEqual(snap.ids, {123} if latest else set())
                 self.assertEqual(self.history_calls(), calls)
-                self.assertEqual(self.requests.call_count, 3 + len(calls))
+                self.assertEqual(self.requests.call_count, 2 + len(calls))
 
     def test_truncated_filtered_history(self):
         rows = [
@@ -1110,12 +1103,12 @@ class TriggerTest(unittest.TestCase):
                 )
                 self.assertEqual((status, err), (0, ""))
                 self.assertEqual(self.confirm.call_count, 0 if flags else 1)
-                self.assertEqual(self.requests.call_count, 3)
+                self.assertEqual(self.requests.call_count, 2)
                 self.requests.assert_any_call(REPO, actions.LATEST, headers=True)
                 self.write.assert_called_once_with(REPO, 1)
 
     def test_forced_parallel_reads(self):
-        ready = Barrier(4, timeout=3)
+        ready = Barrier(3, timeout=3)
         get = requests_by_endpoint(baseline(), forced=True)
 
         def fetch_pr(*args):
@@ -1131,7 +1124,7 @@ class TriggerTest(unittest.TestCase):
         )
         self.assertEqual((status, err), (0, ""))
         self.read.assert_called_once_with(REPO, "pulls/1")
-        self.assertEqual(self.requests.call_count, 3)
+        self.assertEqual(self.requests.call_count, 2)
         self.assertEqual(self.poll.call_args.args[0].latest, 0)
 
     def test_forced_confirmation(self):
@@ -1151,7 +1144,6 @@ class TriggerTest(unittest.TestCase):
             [
                 actions.WORKFLOW,
                 "actions/workflows/l10n.yml/runs?event=pull_request_target&per_page=1",
-                "git/ref/heads/master",
             ],
         )
         snap = self.poll.call_args.args[0]
@@ -1163,12 +1155,10 @@ class TriggerTest(unittest.TestCase):
         for pr, replies in [
             (OPEN | {"state": "closed"}, baseline()),
             (OPEN | {"head": SOURCE | {"sha": other}}, baseline()),
-            (OPEN | {"base": BASE | {"sha": other}}, baseline(master=other)),
-            (OPEN, baseline(master=other)),
             (OPEN, baseline(workflow={"state": "disabled"})),
             (OPEN, baseline(runs=[SUCCESS | {"workflow_id": 8}])),
             (OPEN, baseline(runs=[SUCCESS, SUCCESS])),
-            (OPEN, [WORKFLOW, Error("timeout"), {"object": {"sha": MASTER}}]),
+            (OPEN, [WORKFLOW, Error("timeout")]),
         ]:
             with self.subTest(pr=pr, replies=replies):
                 code, _, err = self.invoke(
@@ -1192,9 +1182,6 @@ class TriggerTest(unittest.TestCase):
             (OPEN | {"number": 2}, []),
             (OPEN | {"base": BASE | {"repo": {"full_name": "other/repo"}}}, []),
             (OPEN | {"base": BASE | {"ref": "next"}}, []),
-            (OPEN | {"base": BASE | {"sha": other}}, baseline()),
-            (OPEN | {"base": BASE | {"sha": other}}, baseline(master=other)),
-            (OPEN, baseline(master=other)),
             (OPEN, baseline(workflow={"state": "disabled"})),
             (OPEN, baseline(workflow=WORKFLOW | {"id": 8})),
             (OPEN | {"head": SOURCE | {"sha": other}}, baseline()),
@@ -1222,12 +1209,9 @@ class TriggerTest(unittest.TestCase):
                 )
             with self.subTest(pr=pr, requests=requests):
                 initial = baseline()
-                if requests:
-                    initial[2] = requests[2]
                 status, out, err = self.invoke(
                     ["--trigger", "1", "2"],
                     [OPEN, pr],
-                    # Only the post-confirmation round reads the master ref.
                     initial + (requests or baseline()),
                     answers=[True],
                 )

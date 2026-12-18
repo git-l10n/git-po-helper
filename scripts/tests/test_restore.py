@@ -3,7 +3,6 @@ import runpy
 import signal
 import sys
 import unittest
-from threading import Barrier
 from unittest.mock import Mock, call, patch
 
 from pr_tools import actions, common
@@ -118,20 +117,17 @@ class RecoveryTest(unittest.TestCase):
             ),
             head=dict(repo=dict(full_name="a/c"), sha="b" * 40, ref="topic"),
         )
-        ref = {"object": {"sha": master}}
         script = str(common.SCRIPTS_DIR / "pr-trigger.py")
-        for fail_master in (True, False):
-            for failure in (
-                Error("denied", 403),
-                Error("limited", 429),
-                common.RequestTimeout("timeout"),
-                KeyboardInterrupt(),
-            ):
-                with self.subTest(master=fail_master, failure=failure):
-                    self.exercise_round(fail_master, failure, pr, ref, script)
+        for failure in (
+            Error("denied", 403),
+            Error("limited", 429),
+            common.RequestTimeout("timeout"),
+            KeyboardInterrupt(),
+        ):
+            with self.subTest(failure=failure):
+                self.exercise_round(failure, pr, script)
 
-    def exercise_round(self, fail_master, failure, pr, ref, script):
-        ready = Barrier(2, timeout=3)
+    def exercise_round(self, failure, pr, script):
         writes = []
         reads = []
 
@@ -151,17 +147,9 @@ class RecoveryTest(unittest.TestCase):
                         dict(total_count=0, workflow_runs=[]),
                         {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"},
                     ),
-                    "git/ref/heads/master": ref,
                 }[path]
             reads.append(path)
-            ready.wait()
-            if path.startswith("git/") == fail_master:
-                raise failure
-            if not fail_master:
-                return ref
-            return dict(
-                total_count=101, workflow_runs=[dict(id=i + 1) for i in range(100)]
-            )
+            raise failure
 
         with (
             patch.object(common, "repository", return_value="a/b"),
@@ -193,17 +181,17 @@ class RecoveryTest(unittest.TestCase):
         self.assertIn("PR restored, run unconfirmed", err.getvalue())
         self.assertNotIn("https://", out.getvalue() + err.getvalue())
         self.assertEqual(writes, ["closed", "open"])
-        self.assertEqual(len(reads), 2)
+        self.assertEqual(len(reads), 1)
+        self.assertTrue(reads[0].startswith(actions.RUNS))
 
     def test_sigint_after_restore(self):
         snap = Mock()
         snap.since.isoformat.return_value = "2026-12-16T00:00:00Z"
         with (
-            patch.object(actions, "api", return_value={}),
             patch.object(
                 actions,
-                "wait",
-                side_effect=lambda tasks: signal.raise_signal(signal.SIGINT),
+                "api",
+                side_effect=lambda *args, **kwargs: signal.raise_signal(signal.SIGINT),
             ),
             self.assertRaises(KeyboardInterrupt),
         ):

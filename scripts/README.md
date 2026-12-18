@@ -102,7 +102,7 @@ Avoid the workflow's own `GITHUB_TOKEN` for triggering other workflows.
 
 After checking history, the script prompts on `/dev/tty`. Enter accepts,
 `n` skips this PR and Ctrl+C stops the batch. Use `--yes` to skip the
-prompt. Before writing, the script refreshes the PR, workflow, master,
+prompt. Before writing, the script refreshes the PR, workflow,
 labels and run baseline. Changes require a fresh decision and, in
 interactive mode, confirmation. Persistent changes stop the command.
 
@@ -207,7 +207,9 @@ Recovery and verification apply even with `--yes`.
 ### Output for both modes
 
 With redirected stdout, successful triggers keep the compact
-`#NUMBER master=FULL_SHA MODE URL` format. For only new run URLs, use
+`#NUMBER master=FULL_SHA MODE URL` format. The master field shows the PR's
+advertised base at preflight, or `-` if unavailable. It does not establish
+the base checked by the workflow. For only new run URLs, use
 `python3 scripts/pr-trigger.py --trigger -q 42 43` (`--quiet`). Skipped
 PRs produce no URL. Quiet mode preserves warnings, errors and confirmation.
 Use `--yes` separately for unattended execution.
@@ -219,16 +221,17 @@ was restored but verification failed, inspect Actions before retrying.
 
 Checks require an active `l10n.yml` workflow.
 After adding the label or reopening, the PR must still be open and
-target master. Both commits, the source repository and branch must
-remain unchanged. A direct match checks the run's linked PR and base commit.
+target master. The source repository, branch and head SHA must remain
+unchanged. A direct match checks the linked PR number, target branch
+and head SHA. Both trigger modes let the workflow use the event's
+base commit. A moving master or stale PR base does not require another
+confirmation or invalidate a matching run.
 If GitHub lists no linked PRs, indirect verification requires a unique
 new run matching the fork, branch and commit. This cannot prove the
 event payload. The run's head SHA identifies the contribution, not master.
 
-Once the PR is confirmed open, the script reads master and the first
-page of new runs in parallel. If the master check fails permanently
-or either tip changed, the script discards even a unique match. After
-the baseline passes, the script reads any remaining pages in sequence.
+After verifying the PR source, the script reads the run pages in
+sequence. Neither trigger mode requests the master ref.
 Only new IDs and higher sequence numbers created since the baseline
 on attempt one qualify. Both modes require a scheduled
 `Check localization commits` job. A new label request also requires a

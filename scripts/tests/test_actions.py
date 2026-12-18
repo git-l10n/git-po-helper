@@ -1,7 +1,6 @@
 import subprocess
 import unittest
 from datetime import datetime
-from threading import Barrier, Event, current_thread
 from unittest.mock import Mock, patch
 
 from pr_tools import actions
@@ -14,7 +13,6 @@ class ActionsTest(unittest.TestCase):
         self.jobs = self.enterContext(
             patch("pr_tools.actions.job_evidence", return_value=True)
         )
-        self.master = {"object": {"sha": "a" * 40}}
         self.pr = dict(
             number=3,
             merged=False,
@@ -42,7 +40,6 @@ class ActionsTest(unittest.TestCase):
             "pulls/3": self.pr,
             WORKFLOW: self.workflow,
             RUNS: self.page,
-            "git/ref/heads/master": self.master,
         }
         with patch(
             "pr_tools.actions.api",
@@ -70,7 +67,6 @@ class ActionsTest(unittest.TestCase):
         replies = {
             "pulls/3": self.pr,
             WORKFLOW: self.workflow,
-            "git/ref/heads/master": self.master,
             endpoint: filtered,
             **extras,
         }
@@ -124,15 +120,14 @@ class ActionsTest(unittest.TestCase):
         with patch("pr_tools.actions.api", side_effect=Error("denied", 403)):
             with self.assertRaises(Error):
                 snapshot("a/x", 3)
-        with patch("pr_tools.actions.api", return_value=self.master):
-            self.snap.verify(self.pr, 5)
+        with patch("pr_tools.actions.api") as api:
+            self.snap.verify(self.pr)
+            self.snap.verify(
+                dict(self.pr, base=dict(ref="master", repo=dict(full_name="a/x")))
+            )
             with self.assertRaises(Error):
-                self.snap.verify(
-                    dict(self.pr, head=dict(self.pr["head"], ref="new")), 5
-                )
-            self.master["object"]["sha"] = "c" * 40
-            with self.assertRaises(Error):
-                self.snap.verify(self.pr, 5)
+                self.snap.verify(dict(self.pr, head=dict(self.pr["head"], ref="new")))
+            api.assert_not_called()
 
     def test_match(self):
         for key, value in dict(
@@ -172,9 +167,7 @@ class ActionsTest(unittest.TestCase):
         read = Mock(side_effect=pages)
         return patch(
             "pr_tools.actions.api",
-            side_effect=lambda repo, path, timeout: self.master
-            if path.startswith("git/")
-            else read(),
+            side_effect=lambda repo, path, timeout: read(),
         )
 
     def test_poll(self):
@@ -216,8 +209,6 @@ class ActionsTest(unittest.TestCase):
 
         def slow(repo, path, timeout):
             self.assertEqual(timeout, min(15, 60 - self.now))
-            if path.startswith("git/"):
-                return self.master
             self.now += timeout
             return dict(total_count=2, workflow_runs=[self.run])
 
@@ -248,83 +239,37 @@ class ActionsTest(unittest.TestCase):
             with self.responses([caught.exception, success]) as api:
                 with self.assertRaises(Error):
                     poll(self.snap, self.pr)
-            self.assertEqual(api.call_count, 2)
+            self.assertEqual(api.call_count, 1)
             self.assertEqual(self.now, 0)
 
-    def test_first_round(self):
+    def test_reject_changed_source_before_polling(self):
+        changed = dict(self.pr, head=dict(self.pr["head"], sha="d" * 40))
+        with (
+            patch.object(actions, "api") as api,
+            self.assertRaisesRegex(Error, "source changed"),
+        ):
+            poll(self.snap, changed)
+        api.assert_not_called()
+
+    def test_first_page_failure(self):
         self.clock()
-        success = dict(total_count=1, workflow_runs=[self.run])
-        for master_first in (False, True):
-            for master, page, reason in (
-                (Error("master down", 503), success, "master down"),
-                ({"object": {"sha": "c" * 40}}, success, "cannot confirm baseline"),
-                (self.master, Error("run down", 503), None),
-                (self.master, Error("invalid JSON"), "invalid JSON"),
-                (self.master, RequestTimeout("timeout"), "timeout"),
-                (self.master, success, None),
+        for failure in (Error("invalid JSON"), RequestTimeout("timeout")):
+            with (
+                self.responses([failure]) as api,
+                self.assertRaisesRegex(Error, str(failure)),
             ):
-                with self.subTest(master_first=master_first, master=master, page=page):
-                    self.exercise_round(master_first, master, page, reason, success)
-
-    def exercise_round(self, master_first, master, page, reason, success):
-        self.now = 0
-        ready = Barrier(2, timeout=3)
-        done = Event()
-        completed = []
-        workers = []
-
-        def read(repo, path, timeout):
-            ref = path.startswith("git/")
-            if self.now:
-                self.assertFalse(ref)
-                self.assertTrue(path.endswith("page=1"))
-                return success
-            workers.append(current_thread())
-            ready.wait()
-            if ref != master_first:
-                self.assertTrue(done.wait(3))
-            completed.append(ref)
-            done.set()
-            result = master if ref else page
-            if isinstance(result, Exception):
-                raise result
-            return result
-
-        with patch("pr_tools.actions.api", side_effect=read) as api:
-            if reason:
-                with self.assertRaisesRegex(Error, reason):
-                    poll(self.snap, self.pr)
-            else:
-                self.assertEqual(poll(self.snap, self.pr), ("indirect", self.url))
-        retry = isinstance(page, Error) and page.status == 503
-        self.assertEqual(completed, [master_first, not master_first])
-        self.assertFalse(any(worker.is_alive() for worker in workers))
-        self.assertEqual(api.call_count, 3 if retry else 2)
-        self.assertEqual(self.now, 3 if retry else 0)
-
-    def test_cancel_pending_page(self):
-        with patch.object(actions, "ThreadPoolExecutor") as executor:
-            pool = executor.return_value
-            baseline, page = Mock(), Mock()
-            baseline.result.side_effect = Error("master down", 503)
-            pool.submit.side_effect = [baseline, page]
-            with self.assertRaisesRegex(Error, "master down"):
                 poll(self.snap, self.pr)
-            pool.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
-            page.result.assert_not_called()
+            self.assertEqual(api.call_count, 1)
 
-    def test_shutdown_deadline(self):
+    def test_late_response_cannot_confirm_run(self):
         self.clock()
-        shutdown = actions.ThreadPoolExecutor.shutdown
 
-        def finish(pool, **options):
-            shutdown(pool, **options)
+        def slow(repo, path, timeout):
             self.now = 60
+            return dict(total_count=1, workflow_runs=[self.run])
 
         with (
-            patch.object(actions.ThreadPoolExecutor, "shutdown", finish),
-            self.responses([dict(total_count=1, workflow_runs=[self.run])]) as api,
+            patch.object(actions, "api", side_effect=slow),
+            self.assertRaisesRegex(Error, "timed out"),
         ):
-            with self.assertRaisesRegex(Error, "timed out"):
-                poll(self.snap, self.pr)
-        self.assertEqual(api.call_count, 2)
+            poll(self.snap, self.pr)

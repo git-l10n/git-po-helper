@@ -74,7 +74,7 @@ class LabelTest(unittest.TestCase):
             if path == actions.WORKFLOW:
                 return baseline()[0]
             if path == "git/ref/heads/master":
-                return baseline()[2]
+                return {"object": {"sha": MASTER}}
             if path.startswith(actions.RUNS_PATH):
                 if kwargs.get("headers"):
                     if pages is not None:
@@ -117,12 +117,57 @@ class LabelTest(unittest.TestCase):
         ):
             runpy.run_path(script, run_name="__main__")
         self.out, self.err = out.getvalue(), err.getvalue()
+        if trigger:
+            self.assertNotIn("git/ref/heads/master", self.paths)
         self.assertFalse(any("dispatch" in path for path in self.paths))
         self.assertLessEqual(
             self.writes.count(("POST", "issues/1/labels", {"labels": ["l10n-retest"]})),
             1,
         )
         return result.exception.code
+
+    def test_master_movement_does_not_change_target(self):
+        stale = dict(PR, base=dict(BASE, sha="c" * 40))
+        missing = dict(PR, base={k: v for k, v in BASE.items() if k != "sha"})
+        for flags in (
+            [],
+            ["--no-check"],
+            ["--use-close-reopen", "--no-comment", "--no-check"],
+        ):
+            for links, mode in (
+                ([stale], "direct"),
+                ([missing], "direct"),
+                ([], "indirect"),
+            ):
+                with (
+                    self.subTest(flags=flags, mode=mode),
+                    patch("pr_tools.restore.close_and_reopen", return_value=missing),
+                ):
+                    self.assertEqual(
+                        self.invoke(
+                            *flags,
+                            pulls=[stale, PR, missing],
+                            runs=[dict(RUN, pull_requests=links)],
+                        ),
+                        0,
+                        self.err,
+                    )
+                    self.confirm.assert_called_once()
+                    self.assertIn("c" * 40, self.confirm.call_args.args[0])
+                    self.assertEqual(self.out, f"#1 master={MASTER} {mode} {URL}\n")
+        self.assertEqual(self.invoke("--no-check", pulls=[missing] * 3), 0, self.err)
+        self.assertEqual(self.out, f"#1 master=- direct {URL}\n")
+
+    def test_still_checks_target_branch_and_head(self):
+        wrong = dict(PR, base=dict(BASE, ref="next"))
+        self.assertEqual(self.invoke("--no-check", pulls=[PR, wrong]), 1)
+        self.assertEqual(self.writes, [])
+        for link in (wrong, dict(PR, head=dict(SOURCE, sha="d" * 40))):
+            self.assertEqual(
+                self.invoke("--no-check", runs=[dict(RUN, pull_requests=[link])]), 1
+            )
+            self.assertIn("timed out", self.err)
+            self.assertEqual(self.out, "")
 
     def test_baseline_cannot_regress(self):
         first = baseline(runs=[SUCCESS])[1]
@@ -237,7 +282,6 @@ class LabelTest(unittest.TestCase):
             for path in (
                 "pulls/1",
                 actions.WORKFLOW,
-                "git/ref/heads/master",
                 actions.LATEST,
                 "labels/l10n-retest",
             ):

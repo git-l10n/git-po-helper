@@ -95,7 +95,7 @@ def label_target(repo, number, args, report):
         ):
             return None
         labels.require_label(repo)
-        target = snap.master, snap.source, snap.workflow
+        target = snap.source, snap.workflow
         if removed:
             if previous != target or existing:
                 raise Error(
@@ -119,7 +119,7 @@ def label_target(repo, number, args, report):
         if not args.yes and not confirm_target(
             repo,
             number,
-            preview(pr, repo, number, target[:2], report.pretty, args),
+            preview(pr, repo, number, (snap.master, snap.source), report.pretty, args),
             False,
         ):
             report.declined(repo, number)
@@ -158,7 +158,7 @@ def legacy_target(repo, number, args, report):
         return None
     report.stage = "revalidation"
     report.start("[1/4] Checking PR state")
-    snap = revalidate(repo, number, target, snap, args.max_age)
+    snap = revalidate(repo, number, target[1], snap, args.max_age)
     report.finish()
     if not args.no_check and report.skip(
         snap, decide(snap, args.max_age), recheck=True
@@ -167,14 +167,14 @@ def legacy_target(repo, number, args, report):
     return snap
 
 
-def revalidate(repo, number, target, previous, max_age):
+def revalidate(repo, number, source, previous, max_age):
     pr, current = snapshot(
         repo, number, history=previous is not None, max_age=max_age, writing=True
     )
     labels.eligible(repo, pr)
     if previous is not None and current.workflow != previous.workflow:
         raise Error("confirmed workflow changed")
-    if (current.master, current.source) != target:
+    if current.source != source:
         raise Error("confirmed target changed")
     return current
 

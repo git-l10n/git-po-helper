@@ -3,7 +3,7 @@
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed, wait
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -55,7 +55,7 @@ def validate_history_run(repo, run):
 
 
 def pr_tips(pr):
-    """Validate the two advertised tips without reading any other endpoint."""
+    """Validate the PR source and keep the advertised base for display only."""
     try:
         return _pr_tips(pr)
     except INVALID:
@@ -63,27 +63,24 @@ def pr_tips(pr):
 
 
 def _pr_tips(pr):
-    master = pr["base"]["sha"]
+    master = pr["base"].get("sha")
+    if not isinstance(master, str) or not re.fullmatch("[0-9a-f]{40}", master):
+        master = "-"
     head = pr["head"]
     source = (head["repo"]["full_name"], head["ref"], head["sha"])
     if (
         pr["state"] != "open"
         or pr["base"]["ref"] != "master"
         or not all(isinstance(v, str) and v for v in source)
-        or not re.fullmatch("[0-9a-f]{40}", master)
         or not re.fullmatch("[0-9a-f]{40}", head["sha"])
     ):
         raise ValueError
     return master, source
 
 
-def master_ref(repo, timeout=15):
-    return api(repo, "git/ref/heads/master", timeout=timeout)
-
-
-def live_master(repo):
+def live_master(repo, timeout=15):
     """The PR's base.sha can lag behind the live branch."""
-    ref = master_ref(repo)
+    ref = api(repo, "git/ref/heads/master", timeout=timeout)
     try:
         sha = ref["object"]["sha"]
         if (
@@ -95,13 +92,6 @@ def live_master(repo):
         return sha
     except INVALID:
         raise Error("invalid refs/heads/master response") from None
-
-
-def tips(number, pr, ref):
-    master, source = _pr_tips(pr)
-    if pr["number"] != number or ref["object"]["sha"] != master:
-        raise ValueError
-    return master, source
 
 
 def validate_pr(repo, number, pr):
@@ -169,29 +159,24 @@ def read_batch(repo, numbers, *, max_age, shared=None):
 
 
 def snapshot(repo, number, *, history=True, max_age=0, writing=True):
-    """Only full preflight independently verifies the target ref."""
+    """A write requires a run cutoff even when history matching is disabled."""
     if not writing:
         baseline, pulls = read_batch(repo, [number], max_age=max_age)
         pr = pulls[number].result()
         return pr, baseline.for_pr(number, pr)
 
     endpoint, start = _history_query(max_age) if history else (LATEST, None)
-    pool = ThreadPoolExecutor(max_workers=4)
+    pool = ThreadPoolExecutor(max_workers=3)
     try:
         pull = pool.submit(_fetch_pr, repo, number)
         workflow = pool.submit(api, repo, WORKFLOW)
         page = pool.submit(api, repo, endpoint, headers=True)
-        ref = pool.submit(master_ref, repo)
-        for future in as_completed((pull, workflow, page, ref)):
+        for future in as_completed((pull, workflow, page)):
             future.result()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
 
     pr = pull.result()
-    try:
-        tips(number, pr, ref.result())
-    except INVALID:
-        raise Error(f"{repo} #{number}: invalid baseline snapshot") from None
     baseline = _history_page(
         repo,
         number,
@@ -318,19 +303,13 @@ class Snapshot(RepositorySnapshot):
     number: int
     source: tuple
 
-    def verify(self, pr, timeout):
+    def verify(self, pr):
         validate_pr(self.repo, self.number, pr)
-        try:
-            if tips(self.number, pr, master_ref(self.repo, timeout)) == (
-                self.master,
-                self.source,
-            ):
-                return
-        except INVALID:
-            pass
-        raise Error(
-            f"{self.repo} #{self.number}: cannot confirm baseline, review range changed"
-        )
+        _, source = pr_tips(pr)
+        if source != self.source:
+            raise Error(
+                f"{self.repo} #{self.number}: PR source changed, review range changed"
+            )
 
     def _candidate(self, run):
         uid = positive(run["id"])
@@ -359,7 +338,6 @@ class Snapshot(RepositorySnapshot):
         if all(
             positive(p["number"]) == self.number
             and p["base"]["ref"] == "master"
-            and p["base"]["sha"] == self.master
             and p["head"]["sha"] == self.source[2]
             for p in links
         ):
@@ -469,35 +447,13 @@ def _page(snap, deadline, page):
     return api(snap.repo, RUNS + "&" + query, timeout=_remaining(deadline))
 
 
-def _first_page(snap, pr, deadline):
-    # Only speculate on page one. Never paginate before accepting the baseline.
-    def verify():
-        snap.verify(pr, _remaining(deadline))
-
-    pool = ThreadPoolExecutor(max_workers=2)
-    try:
-        baseline = pool.submit(verify)
-        first = pool.submit(_page, snap, deadline, 1)
-        baseline.result()
-        # Defer page errors to the run-only retry policy in poll.
-        wait([first])
-    finally:
-        pool.shutdown(wait=True, cancel_futures=True)
-    _remaining(deadline)
-    return first
-
-
-def _window(snap, deadline, first):
+def _window(snap, deadline):
     # GitHub caps filtered run searches at 1,000 results. If the list
     # shifted between pages, retry from scratch rather than guess uniqueness.
     seen = {}
     total = None
     for page in range(1, 11):
-        result = (
-            first.result()
-            if page == 1 and first is not None
-            else _page(snap, deadline, page)
-        )
+        result = _page(snap, deadline, page)
         count = result["total_count"]
         runs = result["workflow_runs"]
         if type(count) is not int or count < 0 or not isinstance(runs, list):
@@ -533,7 +489,6 @@ def _poll(snap, pr, label, clues):
     deadline = time.monotonic() + 60
     verified = False
     possible = set()
-    first = None
     while True:
         try:
             if not verified:
@@ -541,9 +496,9 @@ def _poll(snap, pr, label, clues):
                     pr = api(
                         snap.repo, f"pulls/{snap.number}", timeout=_remaining(deadline)
                     )
-                first = _first_page(snap, pr, deadline)
+                snap.verify(pr)
                 verified = True
-            runs = _window(snap, deadline, first)
+            runs = _window(snap, deadline)
             if runs is not None:
                 match = snap.match(
                     runs, deadline=deadline, label=label, clues=clues, possible=possible
@@ -561,6 +516,5 @@ def _poll(snap, pr, label, clues):
                 transient or (label and exc.status == 404)
             ):
                 raise
-        first = None
         time.sleep(min(3, _remaining(deadline)))
         _remaining(deadline)
