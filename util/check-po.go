@@ -183,18 +183,14 @@ func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bo
 	return nil, true
 }
 
-// checkPoNoObsoleteEntries reports error if any entry has Obsolete=true.
-func checkPoNoObsoleteEntries(po *GettextPO) ([]string, bool) {
+func obsoleteEntryCount(po *GettextPO) int {
 	var count int
 	for _, e := range po.Entries {
 		if e.Obsolete {
 			count++
 		}
 	}
-	if count > 0 {
-		return []string{fmt.Sprintf("you have %d obsolete entries, please remove them", count)}, false
-	}
-	return nil, true
+	return count
 }
 
 // CheckPoFile checks syntax of "po/xx.po".
@@ -311,8 +307,12 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 
 	// No obsolete entries allowed unless configured.
 	if !flag.AllowObsoleteEntries() {
-		errs, ok = checkPoNoObsoleteEntries(po)
-		reportCheck("Obsolete #~ entries", ok, log.InfoLevel, errs...)
+		if count := obsoleteEntryCount(po); count > 0 {
+			reportDiagnostics("Obsolete #~ entries", log.ErrorLevel, reportAlways, prompt,
+				[]diagnostic{{Message: fmt.Sprintf("you have %d obsolete entries, please remove them", count)}},
+				diagnosticDetail{"Fix", []string{"Review and remove the entries marked with #~."}})
+			result = result.Merge(CheckFailed)
+		}
 	}
 
 	if !flag.NoCheckFilter() {

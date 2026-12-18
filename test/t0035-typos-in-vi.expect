@@ -4,6 +4,7 @@
  ERROR [vi.po] entry 4652@L23545 (msgid "--packfile requires --index..."): previous msgctxt (#|) not supported by gettext below 0.15
 ❌ Obsolete #~ entries
  ERROR [vi.po] you have 466 obsolete entries, please remove them
+ Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
  INFO [vi.po] location comment contains line number (use file-only or remove): entry 1@L28 (msgid "Huh (%s)?"): "add-interactive.c:376"
 ⚠️ msgid/msgstr pattern check

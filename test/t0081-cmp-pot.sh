@@ -62,6 +62,13 @@ test_expect_success "same project in two directories uses independent templates"
 	git $HELPER check-po --no-check-filter --pot-file=A/git.pot A/en.po B/en.po
 '
 
+test_expect_success "missing translation advice respects project default" '
+	echo "projects: {Git: {default_action: use_if_exist}}" >project.yaml &&
+	test_expect_code 1 git $HELPER --config project.yaml check-po --no-check-filter B/en.po 2>err &&
+	test_grep "git-po-helper update .*B/en.po" err &&
+	test_grep ! "git-po-helper .*--pot-file" err
+'
+
 test_expect_success "required template failures skip both comparisons" '
 	check="git $HELPER check-po --no-check-filter" &&
 	for mode in "" -q -qq -v

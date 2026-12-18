@@ -15,6 +15,69 @@ import (
 	"github.com/spf13/viper"
 )
 
+func TestTranslationStatusAdvice(t *testing.T) {
+	id := "https://SENTINEL" + strings.Repeat("x", maxMsgidSampleLen) + "@host/path"
+	if got := translationExamples([]GettextEntry{{MsgID: id}}, "").Lines[1]; got != "> https://host/path" {
+		t.Errorf("sample leaked or truncated URL: %q", got)
+	}
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.ErrorLevel)
+	cfg := &ProjectPotConfig{effectiveAction: DefaultPotActionBuild}
+	po := &GettextJSON{Entries: []GettextEntry{{MsgID: "review", Fuzzy: true}, {MsgID: "empty"}}}
+	pot := &GettextJSON{Entries: []GettextEntry{{MsgID: "review"}, {MsgID: "empty"}}}
+	findings, ok := checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	out := adviceOutput(t, func() {
+		reportDiagnostics("Incomplete translations found", log.WarnLevel, reportAlways, "[fr.po]", findings)
+	})
+	if !ok || strings.Count(out, "WARNING") != 2 || !strings.Contains(out, "fuzzy flag") ||
+		!strings.Contains(out, "Translate the empty entries") {
+		t.Fatal(out)
+	}
+	for _, id := range []string{"one", "two", "three", "zzz-hidden"} {
+		pot.Entries = append(pot.Entries, GettextEntry{MsgID: id})
+	}
+	po.Entries = append(po.Entries, GettextEntry{MsgID: "unused"}, GettextEntry{MsgID: "old", Obsolete: true})
+	findings, ok = checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	out = adviceOutput(t, func() {
+		reportDiagnostics("Incomplete translations found", log.ErrorLevel, reportAlways, "[fr.po]", findings)
+	})
+	if ok || strings.Count(out, "ERROR") != 4 || strings.Count(out, "Examples:") != 4 ||
+		strings.Contains(out, "hidden") || strings.Contains(out, "upstream") {
+		t.Fatal(out)
+	}
+	for _, want := range []string{"4 new", "POT file:three", "> ...", "1 obsolete string", "PO file:unused"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
+
+func TestTranslationAdviceCommands(t *testing.T) {
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	viper.Set("pot-file", "download")
+	cfg := &ProjectPotConfig{effectiveAction: DefaultPotActionDownload, DownloadURL: "https://SENTINEL@host/t.pot?token=SENTINEL"}
+	path := "-it's $(example).po"
+	advice := missingTranslationAdvice(cfg, path)
+	out := adviceOutput(t, func() {
+		reportDiagnostics("Missing", log.ErrorLevel, reportAlways, "", []diagnostic{{Message: "missing", Details: advice}})
+	})
+	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "https://host/t.pot") || !strings.Contains(out, "upstream") {
+		t.Fatal(out)
+	}
+	commands := advice[len(advice)-1].Lines[1:]
+	if len(commands) != 2 {
+		t.Fatal(commands)
+	}
+	for i, command := range commands {
+		script := "example() { echo expanded; }; set -- " + command + "; printf '%s\\n' \"$@\""
+		got, err := exec.Command("sh", "-c", script).Output()
+		want := "git-po-helper\n" + []string{"update", "check-po"}[i] + "\n--pot-file=download\n./" + path + "\n"
+		if err != nil || string(got) != want {
+			t.Fatalf("arguments %q, %v", got, err)
+		}
+	}
+}
+
 func TestComparisonAdvice(t *testing.T) {
 	defer viper.Set("pot-file", viper.Get("pot-file"))
 	defer log.SetLevel(log.GetLevel())

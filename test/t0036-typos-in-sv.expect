@@ -2,6 +2,7 @@
  INFO [sv.po] 5104 translated messages.
 ❌ Obsolete #~ entries
  ERROR [sv.po] you have 475 obsolete entries, please remove them
+ Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
  INFO [sv.po] location comment contains line number (use file-only or remove): entry 1@L23 (msgid "Huh (%s)?"): "add-interactive.c:376"
 ⚠️ msgid/msgstr pattern check
