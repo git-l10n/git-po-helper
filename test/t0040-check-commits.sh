@@ -241,8 +241,11 @@ test_expect_success "too many commits to check" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
-	INFO: Increase MAX_COMMITS to check more commits.
+	⚠️ Commit limit
+	 WARNING checking only the first 1 of 5 commits
+	 Limit: MAX_COMMITS=1
+	 Impact: skipping 4 due to this limit
+	 INFO Fix: Increase MAX_COMMITS to 5 and rerun the same command.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 Expected: Name <email> timestamp timezone
@@ -265,8 +268,11 @@ test_expect_success "force skips the prompt but keeps the limit" '
 		sed -e "s/in the future, .* from now/in the future, XX from now/g" >actual &&
 
 	cat >expect <<-\EOF &&
-	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
-	INFO: Increase MAX_COMMITS to check more commits.
+	⚠️ Commit limit
+	 WARNING checking only the first 1 of 5 commits
+	 Limit: MAX_COMMITS=1
+	 Impact: skipping 4 due to this limit
+	 INFO Fix: Increase MAX_COMMITS to 5 and rerun the same command.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 Expected: Name <email> timestamp timezone
@@ -295,16 +301,26 @@ test_expect_success "commit limits and early stops count each skipped commit onc
 			MAX_COMMITS=1 git -C limits $HELPER check-commits $POT_NO $force $mode HEAD >out 2>err &&
 			test_must_be_empty out &&
 			case "$mode" in
-			-qq) test_grep ! MAX_COMMITS err ;;
+			-qq) test_grep ! -E "Commit limit|MAX_COMMITS|skipping 4" err ;;
 			-q) test_grep "skipping 4" err && test_grep ! "Increase MAX_COMMITS" err ;;
 			*) test_grep "skipping 4" err && test_grep "1 passed, 0 failed, 4 skipped" err ;;
 			esac || return 1
 		done
 	done &&
+	for limit in 0 -1
+	do
+		test_expect_code 2 env MAX_COMMITS=$limit git -C limits $HELPER check-commits $POT_NO -qq HEAD >out 2>err &&
+		test_grep "ERROR .*MAX_COMMITS must be positive (got $limit)" err &&
+		test_grep "^  *Fix: Unset MAX_COMMITS" err || return 1
+	done &&
+	MAX_COMMITS=5 git -C limits $HELPER check-commits $POT_NO HEAD >out 2>err &&
+	test_grep "checking commits: 5 passed" err &&
+	test_grep ! -E "Commit limit|MAX_COMMITS|skipping" err &&
 	echo x >limits/other &&
 	git -C limits add other &&
 	git -C limits commit -s -m "l10n: outside" &&
 	test_expect_code 1 env MAX_COMMITS=3 GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request git -C limits $HELPER check-commits $POT_NO HEAD~5..HEAD >out 2>&1 &&
+	test_grep "Impact: skipping 2 due to this limit" out &&
 	test_grep "0 passed, 1 failed, 4 skipped" out
 '
 

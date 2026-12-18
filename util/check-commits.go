@@ -342,7 +342,9 @@ func CmdCheckCommits(args ...string) CheckResult {
 		return CheckPassed
 	}
 	if maxCommits <= 0 {
-		log.Error("MAX_COMMITS must be positive")
+		reportDiagnostics("Commit limit", log.ErrorLevel, reportFiltered, "",
+			[]diagnostic{{Message: fmt.Sprintf("MAX_COMMITS must be positive (got %d)", maxCommits)}},
+			diagnosticDetail{Label: "Fix", Lines: []string{"Unset MAX_COMMITS or set it to a positive integer."}})
 		return CheckError
 	}
 	interactive := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
@@ -353,9 +355,12 @@ func checkCommitRange(commits []string, maxCommits int, interactive bool, ask fu
 	nr := len(commits)
 	if nr > maxCommits {
 		if flag.Force() || !interactive {
-			log.Warnf("checking only the first %d of %d commits (MAX_COMMITS=%d), skipping %d",
-				maxCommits, nr, maxCommits, nr-maxCommits)
-			log.Info("Increase MAX_COMMITS to check more commits.")
+			reportDiagnostics("Commit limit", log.WarnLevel, reportFiltered, "",
+				[]diagnostic{{Message: fmt.Sprintf("checking only the first %d of %d commits", maxCommits, nr)}},
+				diagnosticDetail{Label: "Limit", Lines: []string{fmt.Sprintf("MAX_COMMITS=%d", maxCommits)}},
+				diagnosticDetail{Label: "Impact", Lines: []string{fmt.Sprintf("skipping %d due to this limit", nr-maxCommits)}})
+			ReportDiagnostic("", log.InfoLevel, "",
+				fmt.Sprintf("Fix: Increase MAX_COMMITS to %d and rerun the same command.", nr))
 			commits = commits[:maxCommits]
 		} else {
 			prompt := fmt.Sprintf("too many commits to check (%d > %d), continue to run? (y/N)", nr, maxCommits)
