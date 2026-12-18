@@ -2,6 +2,29 @@
 
 Changes of git-po-helper.
 
+## 0.12.1 (2026-12-18)
+
+### Localization checks
+
+* Group warnings and errors with their causes and suggested fixes in
+  `check-commits` and `check-po`. Preserve exit codes and reporting levels.
+* Reject missing, malformed or no-reply email addresses for authors,
+  committers and sign-offs. Warn about these addresses in other
+  `*-by` trailers and about repeated updates to the same translation.
+* Accept the `ci: ` subject prefix when the only changed file is
+  `.github/workflows/l10n.yml`.
+* Add [signature verification tools](contrib/gpg/README.md) to inventory
+  signed commits and generate an SSH allowed signers file.
+
+### Pull request maintenance
+
+* [PR triggers](scripts/README.md#preview-check-or-trigger-localization-runs)
+  now post `/retest` immediately before dispatching `l10n.yml` on master.
+  Use `--no-comment` to suppress the comment or `--use-close-reopen` to
+  request the previous trigger method.
+* Check both automatic and manual runs before triggering. Verify the
+  commits in a completed manual run's report before skipping a retest.
+
 ## 0.12.0 (2026-12-17)
 
 ### Breaking changes
