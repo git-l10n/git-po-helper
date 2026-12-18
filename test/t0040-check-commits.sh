@@ -972,14 +972,24 @@ test_expect_success "existing inactive team and new team with distinct members p
 setup_signed_commit () {
 	git cat-file commit HEAD >unsigned &&
 	sed "/^committer /a\\
-gpgsig fixture
+gpgsig -----BEGIN PGP SIGNATURE-----
 " unsigned >signed &&
 	signed_oid=$(git hash-object -t commit -w signed) &&
 	mkdir verify-bin &&
 	write_script verify-bin/git <<-\EOF &&
 	if test "$1" = verify-commit
 	then
-		test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
+		test "$2" = --raw || exit 3
+		case "$3" in
+		"$signed_oid"|"$second_oid"|"$ssh_oid") ;;
+		*) exit 3 ;;
+		esac
+		case "$SIGNATURE" in
+		CONFLICT) echo "[GNUPG:] VALIDSIG ABCDEF0123456789" >&2
+			echo "[GNUPG:] BADSIG ABCDEF0123456789" >&2
+			exit 1 ;;
+		ERROR_EXIT) exit 128 ;;
+		esac
 		if test "$SIGNATURE" = NO_PUBKEY
 		then
 			echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
@@ -1014,26 +1024,53 @@ test_expect_success "signature evidence distinguishes bad signatures from missin
 			if test "$level" = -qq
 			then
 				test_grep ! "GPG signature" err &&
-				test_grep ! "public key unavailable" err
+				test_grep ! "public key unavailable" err &&
+				test_grep ! "gpg --import" err
 			else
 				test 1 = "$(grep -c "^⚠️ GPG signature$" err)" &&
-				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" err)"
+				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" err)" &&
+				test_grep "^  *Impact: This environment" err &&
+				test_grep "^  *Fix: Obtain .*trusted source" err &&
+				test_grep "Verify its fingerprint" err &&
+				test_grep "git verify-commit $(echo "$signed_oid" | cut -c1-7)" err
 			fi || return 1
 			for record in BADSIG ERRSIG
 			do
 				case $record in
-				BADSIG) code=1 reason="invalid GPG signature" ;;
-				ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" ;;
+				BADSIG) code=1 reason="invalid GPG signature" fix="origin and integrity" ;;
+				ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" fix="verification backend" ;;
 				esac &&
 				test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
 					$level $POT_NO "$range" >out 2>err &&
 				test_must_be_empty out &&
 				test 1 = "$(grep -c "^❌ GPG signature$" err)" &&
-				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" err)" || return 1
+				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" err)" &&
+				test_grep "^  *Fix: .*$fix" err &&
+				test_grep ! "gpg --import" err || return 1
 			done
 		done &&
-		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" &&
-		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range"
+		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" 2>err &&
+		test_grep ! "GPG signature" err &&
+		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range" 2>err &&
+		test_grep ! "GPG signature" err &&
+		for record in CONFLICT ERROR_EXIT
+		do
+			test_expect_code 2 env SIGNATURE=$record "$helper" check-commits $POT_NO "$range" 2>err &&
+			test_grep "verification backend" err &&
+			test_grep ! "gpg --import" err || return 1
+		done &&
+		sed "s/^parent .*/parent $signed_oid/" signed >second &&
+		second_oid=$(git hash-object -t commit -w second) &&
+		sed "s/BEGIN PGP/BEGIN SSH/" signed >ssh &&
+		ssh_oid=$(git hash-object -t commit -w ssh) &&
+		export second_oid ssh_oid &&
+		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$second_oid 2>err &&
+		test 2 = "$(grep -c "WARNING .*public key unavailable" err)" &&
+		test 1 = "$(grep -c "^  *gpg --import" err)" &&
+		test 1 = "$(grep -c "^  *Fix: Verify .*public key" err)" &&
+		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$ssh_oid 2>err &&
+		test_grep "WARNING .*public key unavailable" err &&
+		test_grep ! "gpg --import" err
 	)
 '
 

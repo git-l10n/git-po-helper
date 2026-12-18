@@ -377,7 +377,7 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 	return len(errs) == 0
 }
 
-func (v *commitLog) checkGpg() CheckResult {
+func (v *commitLog) checkGpg(history *adviceHistory) CheckResult {
 	if flag.NoGPG() || !v.hasGpgSig() {
 		return CheckPassed
 	}
@@ -386,18 +386,42 @@ func (v *commitLog) checkGpg() CheckResult {
 	cmd.Stderr = &status
 	err := cmd.Run()
 	result, reason := signatureResult(status.String(), err)
-	if reason != "" {
-		level := log.ErrorLevel
-		if result == CheckPassed {
-			level = log.WarnLevel
-		}
-		if result == CheckError && err != nil {
-			reason += ": " + err.Error()
-		}
-		ReportDiagnostic("GPG signature", level, "",
-			fmt.Sprintf("commit %s: %s", v.CommitID(), reason))
+	if reason == "" {
+		return result
 	}
+	if result == CheckError && err != nil {
+		reason += ": " + err.Error()
+	}
+	v.reportSignature(history, reason, result)
 	return result
+}
+
+func (v *commitLog) reportSignature(history *adviceHistory, reason string, result CheckResult) {
+	const title = "GPG signature"
+	items := []diagnostic{{Message: fmt.Sprintf("commit %s: %s", v.CommitID(), reason)}}
+	switch result {
+	case CheckPassed:
+		impact := diagnosticDetail{Label: "Impact", Lines: []string{"This environment cannot establish signature validity."}}
+		brief := diagnosticDetail{Label: "Fix", Lines: []string{"Verify the signer's public key and retry verification."}}
+		if !v.openPGP {
+			reportDiagnostics(title, log.WarnLevel, reportFiltered, "", items, impact, brief)
+			return
+		}
+		fix := diagnosticDetail{Label: "Fix", Lines: []string{
+			"Obtain the signer's public key from a trusted source.",
+			"   Verify its fingerprint before importing it.",
+			"     gpg --import <public-key-file>",
+			"     git verify-commit " + v.CommitID(),
+		}}
+		history.report(adviceKey{rule: "missing-openpgp-key"}, title, log.WarnLevel, reportFiltered, "",
+			items, []diagnosticDetail{impact, fix}, []diagnosticDetail{brief})
+	case CheckFailed:
+		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items,
+			diagnosticDetail{Label: "Fix", Lines: []string{"Verify the commit's origin and integrity before accepting it."}})
+	case CheckError:
+		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items,
+			diagnosticDetail{Label: "Fix", Lines: []string{"Check the signature verification backend and its configuration."}})
+	}
 }
 
 // Only a completed verification with unambiguous BADSIG evidence
@@ -574,7 +598,7 @@ func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice) (comm
 	ok = commitLog.checkSubject(workflowOnly) && ok
 	ok = commitLog.checkBody(advice) && ok
 	ok = commitLog.checkEncoding() && ok
-	result := commitLog.checkGpg()
+	result := commitLog.checkGpg(&advice.history)
 	if !ok {
 		return info, result.Merge(CheckFailed)
 	}

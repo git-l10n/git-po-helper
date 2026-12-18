@@ -15,6 +15,8 @@ type commitLog struct {
 	Msg []string
 	// oid is commit ID for this commit
 	oid string
+	// Only recommend gpg --import for known OpenPGP signatures.
+	openPGP bool
 }
 
 func newCommitLog(oid string) commitLog {
@@ -99,6 +101,9 @@ func (v *commitLog) Parse(r io.Reader) bool {
 					log.Errorf("commit %s: duplicate header: %s", v.CommitID(), line)
 					ret = false
 					break
+				}
+				if kv[0] != "mergetag" {
+					v.openPGP = (!v.hasGpgSig() || v.openPGP) && kv[1] == "-----BEGIN PGP SIGNATURE-----"
 				}
 				v.Meta[kv[0]] = true
 				for {
