@@ -14,6 +14,7 @@ from .actions import (
 )
 from .common import Error
 from .dispatch import title
+from .evidence import checked
 
 DEFAULT_MAX_AGE = 600  # seconds
 
@@ -224,7 +225,15 @@ def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
             return Decision("OUTDATED", "dispatch base differs", run, "dispatch")
         result = _matched_result(snap, run, max_age)
         if result.result in {"RECENT", "SUCCESS", "FAILED"}:
-            return Decision("UNKNOWN", "dispatch PR head unverified", run, "dispatch")
+            current = checked(snap, run)
+            if current is None:
+                return Decision(
+                    "UNKNOWN", "dispatch steps or commits unverified", run, "dispatch"
+                )
+            if not current:
+                return Decision(
+                    "OUTDATED", "dispatch report commits differ", run, "dispatch"
+                )
         return result
     if not run["pull_requests"]:
         # _related already required an exact fork, branch and commit match.
