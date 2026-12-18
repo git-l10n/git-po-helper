@@ -72,6 +72,19 @@ class CommonTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["timeout"], 15)
         pr.api("a/b", "pulls/1", timeout=2)
         self.assertEqual(run.call_args.kwargs["timeout"], 2)
+        self.assertNotIn("-H", run.call_args.args[0])
+        value, headers = pr.api(
+            "a/b",
+            "dispatches",
+            method="POST",
+            data={},
+            headers=True,
+            api_version="2026-03-10",
+        )
+        args = run.call_args.args[0]
+        self.assertEqual(args[args.index("-H") + 1], "X-GitHub-Api-Version: 2026-03-10")
+        self.assertEqual((value, headers["date"]), ({}, "now"))
+        self.assertEqual(run.call_args.kwargs["input"], b"{}")
 
     @patch("pr_tools.common.subprocess.run")
     def test_safe_errors(self, run):

@@ -56,10 +56,31 @@ def repository():
     return repo
 
 
-def api(repo, endpoint, *, method="GET", data=None, timeout=15, headers=False):
+def api(
+    repo,
+    endpoint,
+    *,
+    method="GET",
+    data=None,
+    timeout=15,
+    headers=False,
+    api_version=None,
+):
     """Return decoded JSON, optionally paired with HTTP response headers."""
     stage = f"{repo} {method} {endpoint.split('?')[0]}"
-    return request(f"repos/{repo}/{endpoint}", stage, method, data, timeout, headers)
+    return request(
+        f"repos/{repo}/{endpoint}",
+        stage,
+        method,
+        data,
+        timeout,
+        headers,
+        api_version=api_version,
+    )
+
+
+def create_comment(repo, number, body):
+    return api(repo, f"issues/{number}/comments", method="POST", data={"body": body})
 
 
 def graphql(query, variables):
@@ -76,7 +97,7 @@ def graphql(query, variables):
     return result["data"]
 
 
-def request(endpoint, stage, method, data, timeout, headers):
+def request(endpoint, stage, method, data, timeout, headers, *, api_version=None):
     if timeout <= 0:
         raise RequestTimeout(f"{stage}: deadline expired")
     args = [
@@ -89,6 +110,8 @@ def request(endpoint, stage, method, data, timeout, headers):
         method,
         endpoint,
     ]
+    if api_version is not None:
+        args.extend(["-H", f"X-GitHub-Api-Version: {api_version}"])
     body = b""
     if data is not None:
         args.extend(["--input", "-"])

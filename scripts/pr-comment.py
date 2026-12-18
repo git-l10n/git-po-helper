@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from pr_tools.common import Error, api, pr_number, repository
+from pr_tools.common import Error, api, create_comment, pr_number, repository
 from pr_tools.confirm import confirm
 from pr_tools.duplicates import THRESHOLD, comment_url, compare, recent
 
@@ -91,7 +91,7 @@ def print_check(repo, number, checked, result, url=None):
 
 
 def post(repo, number, body):
-    reply = api(repo, f"issues/{number}/comments", method="POST", data={"body": body})
+    reply = create_comment(repo, number, body)
     url = reply.get("html_url") if isinstance(reply, dict) else None
     return comment_url(repo, number, url)
 
