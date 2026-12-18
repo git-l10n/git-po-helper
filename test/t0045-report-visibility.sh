@@ -1,0 +1,107 @@
+#!/bin/sh
+
+test_description="visibility and exit codes for direct and nested PO diagnostics"
+
+. ./lib/test-lib.sh
+
+test_expect_success "commit with a location, typo, long subject and trailer warning" '
+	git init repo &&
+	(
+		cd repo &&
+		git commit --allow-empty -m initial &&
+		mkdir po &&
+		cat >po/zh_CN.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		#: file.c:42
+		msgid "exit code $res from $command is < 0 or >= 128"
+		msgstr "命令的退出码res 应该 < 0 或 >= 128"
+		EOF
+		git add po/zh_CN.po &&
+		git commit -s -m "l10n: update the Chinese translation for a recent change" \
+			-m "Reviewed-by: Bob <noreply@example.org>"
+	)
+'
+
+run_check () {
+	code=$1 &&
+	shift &&
+	test_expect_code "$code" git -C repo po-helper --no-special-gettext-versions \
+		"$command" --pot-file=no "$@" "$input" >out 2>err
+}
+
+check_policies () {
+	default_code=1 default_level=ERROR &&
+	if test "$GITHUB_ACTIONS" = true
+	then
+		default_code=0 default_level=WARNING
+	fi &&
+	run_check "$default_code" --no-check-filter &&
+	test_grep "$default_level .*mismatched patterns" err &&
+	test_grep ! "PO filter" err &&
+	run_check 1 --report-typos=none &&
+	test_grep "ERROR .*location comment contains line number" err &&
+	test_grep ! "msgid/msgstr pattern check" err &&
+	run_check 0 --report-typos=none --report-file-locations=none &&
+	test_grep "INFO .*location comment contains line number" err &&
+	test_grep ! "msgid/msgstr pattern check" err &&
+	run_check 1 --report-typos=error --report-file-locations=warn &&
+	test_grep "WARNING .*location comment contains line number" err &&
+	test_grep "ERROR .*mismatched patterns" err &&
+	run_check 1 --report-typos=warn --report-file-locations=error &&
+	test_grep "ERROR .*location comment contains line number" err &&
+	test_grep "WARNING .*mismatched patterns" err
+}
+
+test_expect_success "report defaults and overrides in local and Actions environments" '
+	(
+		unset GITHUB_EVENT_NAME &&
+		export GITHUB_ACTIONS &&
+		for GITHUB_ACTIONS in false true
+		do
+			command=check-po input=po/zh_CN.po &&
+			check_policies &&
+			command=check-commits input=HEAD^..HEAD &&
+			check_policies || return 1
+		done
+	)
+'
+
+test_expect_success "quiet mode filters trailer warnings but preserves section levels" '
+	command=check-commits input=HEAD^..HEAD &&
+	for mode in "" -q -qq -v
+	do
+		run_check 0 $mode --report-typos=warn --report-file-locations=none &&
+		test_grep "INFO .*location comment contains line number" err &&
+		test_grep "WARNING .*mismatched patterns" err &&
+		test_grep "WARNING .*subject length" err &&
+		if test "$mode" = -qq
+		then
+			test_grep ! "Reviewed-by" err
+		else
+			test_grep "WARNING .*Reviewed-by" err
+		fi || return 1
+	done
+'
+
+test_expect_success "index error dominates a violation and a warning" '
+	command=check-po input=po/zh_CN.po &&
+	cp repo/po/zh_CN.po repo/po/fr.po &&
+	git -C repo add po/fr.po &&
+	git -C repo rm --cached po/zh_CN.po &&
+	for policy in none warn error
+	do
+		run_check 2 --report-typos=error --report-file-locations=$policy &&
+		test_grep "ERROR .*No stage-0 index entry" err &&
+		test_grep "ERROR .*mismatched patterns" err || return 1
+	done &&
+	run_check 2 --report-typos=error --report-file-locations=warn po/fr.po &&
+	test_grep "WARNING .*location comment contains line number" err &&
+	test_grep "ERROR .*No stage-0 index entry" err &&
+	test_grep "ERROR .*mismatched patterns" err
+'
+
+test_done

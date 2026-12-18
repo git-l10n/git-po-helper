@@ -39,12 +39,31 @@ func TestReportDiagnosticVisibility(t *testing.T) {
 				ReportDiagnostic("section-"+labels[i], level, "[fr.po]", "reason", "", "detail")
 			}
 			ReportDiagnostic("", log.InfoLevel, "[fr.po]", "hint")
+			ReportSection("empty", false, log.InfoLevel, "")
+			ReportDiagnostic("empty", log.ErrorLevel, "")
+			reportFindings("empty", log.ErrorLevel, nil, "orphan")
+			for _, level := range []log.Level{log.ErrorLevel, log.WarnLevel, log.InfoLevel} {
+				name := level.String()
+				ReportSection("legacy-"+name, level != log.ErrorLevel, level, "", "message")
+				reportFindings("filtered-"+name, level, []string{"message"}, "advice-"+name)
+			}
 			w.Close()
 			data, err := io.ReadAll(r)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out := string(data)
+			index := strings.Index(string(data), "❌ legacy-error")
+			if index < 0 || strings.Contains(string(data), "empty") || strings.Contains(string(data), "orphan") {
+				t.Fatalf("unexpected sections: %q", data)
+			}
+			out, rest := string(data[:index]), string(data[index:])
+			for i, name := range []string{"error", "warning", "info"} {
+				if !strings.Contains(rest, "legacy-"+name) ||
+					strings.Contains(rest, "filtered-"+name) != (i < mode.visible) ||
+					strings.Contains(rest, "advice-"+name) != (i < mode.visible) {
+					t.Errorf("unexpected visibility for %s: %q", name, rest)
+				}
+			}
 			lines := 4 * mode.visible
 			if mode.visible >= 3 {
 				lines++
