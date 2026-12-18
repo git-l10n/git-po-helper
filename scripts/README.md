@@ -68,9 +68,11 @@ the results.
 ## Preview, check or trigger localization runs
 
 Running `python3 scripts/pr-trigger.py 42 43` previews the action for
-each open, unmerged PR targeting master. Preview includes a read-only history check.
+each open, unmerged PR on its own target branch. Both trigger modes
+use the PR event without a branch argument. Preview includes a read-only
+history check.
 The `PR base` field comes from each PR's `base.sha` and may lag behind
-master. Neither preview nor `--check` reads the branch ref. A missing
+the target branch. Neither preview nor `--check` reads the branch ref. A missing
 or malformed base SHA appears as `-` and does not affect the decision.
 Duplicate numbers are ignored. Use the following commands from the
 repository root.
@@ -135,7 +137,7 @@ fetching up to four PRs in parallel. Triggers refresh history separately.
 Only `pull_request_target` runs count. The newest attempt per run ID
 is considered in descending workflow sequence order. The script matches
 the source repository, branch and head SHA and checks PR links when
-present. A match cannot establish the historical master SHA reliably.
+present. A match cannot establish the historical base SHA reliably.
 
 For matching runs it reads and caches attempt jobs. An unrelated label's
 skipped check is ignored so an earlier failure or success stays visible.
@@ -144,7 +146,7 @@ Incomplete job evidence or no match in truncated history gives UNKNOWN.
 If a history jobs request fails authentication or returns HTTP 401 or
 403, the script stops before commenting or triggering a check.
 
-Use `--trigger --no-check` to force a new run after master, POT or
+Use `--trigger --no-check` to force a new run after target branch, POT or
 helper updates. It skips history matching while retaining eligibility,
 confirmation and new run verification. It conflicts with `--check`.
 
@@ -158,7 +160,7 @@ A run exactly at the limit qualifies.
 `--max-age 0` (also `0s`, `0m`, `0h` or `0d`) ignores creation time,
 including missing timestamps. It still checks identity, commits and state
 within the first 100 runs. An old source match can suppress a needed build
-after master changes. Use `--no-check` to bypass duplicate checking.
+after the target branch changes. Use `--no-check` to bypass duplicate checking.
 
 | Result | Action |
 | --- | --- |
@@ -177,8 +179,7 @@ A skipped failure counts as skipped in the summary, not as a CLI error.
 
 Standalone `--check` exits 3 if every PR can be skipped and 0 otherwise.
 Successful previews and triggers (including skips) exit 0. Errors or
-cancellation exit 1, invalid arguments 2 and interrupts 130. When using
-`pr-list.py -q`, filter out PRs targeting branches other than master first.
+cancellation exit 1, invalid arguments 2 and interrupts 130.
 
 With a positive age limit, both modes ask GitHub for runs created
 since the local UTC time minus the limit and a 60-second margin for
@@ -210,8 +211,10 @@ Recovery and verification apply even with `--yes`.
 ### Output for both modes
 
 With redirected stdout, successful triggers keep the compact
-`#NUMBER master=FULL_SHA MODE URL` format. The master field shows the PR's
-advertised base at preflight, or `-` if unavailable. It does not establish
+`#NUMBER TARGET=FULL_SHA MODE URL` format. TARGET is the PR target branch
+(for example, `release/2.x`). If the branch name is unavailable, the
+field uses `base`. The SHA shows the PR's advertised base at preflight,
+or `-` if unavailable. It does not establish
 the base checked by the workflow. For only new run URLs, use
 `python3 scripts/pr-trigger.py --trigger -q 42 43` (`--quiet`). Skipped
 PRs produce no URL. Quiet mode preserves warnings, errors and confirmation.
@@ -223,18 +226,20 @@ was restored but verification failed, inspect Actions before retrying.
 ### Verification for both modes
 
 Checks require an active `l10n.yml` workflow.
-After adding the label or reopening, the PR must still be open and
-target master. The source repository, branch and head SHA must remain
-unchanged. A direct match checks the linked PR number, target branch
-and head SHA. Both trigger modes let the workflow use the event's
-base commit. A moving master or stale PR base does not require another
+After adding the label or reopening, the PR must still be open.
+The source repository, branch and head SHA must remain unchanged.
+A direct match checks the linked PR number and head SHA.
+History checks compare linked target branches with the current PR to
+avoid skipping a build based on a run for another branch.
+Both trigger modes let the workflow use the event's base commit.
+A moving target branch or stale PR base does not require another
 confirmation or invalidate a matching run.
 If GitHub lists no linked PRs, indirect verification requires a unique
 new run matching the fork, branch and commit. This cannot prove the
-event payload. The run's head SHA identifies the contribution, not master.
+event payload. The run's head SHA identifies the contribution.
 
 After verifying the PR source, the script reads the run pages in
-sequence. Neither trigger mode requests the master ref.
+sequence. Neither trigger mode requests the target branch ref.
 Only new IDs and higher sequence numbers created since the baseline
 on attempt one qualify. Both modes require a scheduled
 `Check localization commits` job. A new label request also requires a

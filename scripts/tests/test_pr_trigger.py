@@ -464,10 +464,6 @@ class TriggerTest(unittest.TestCase):
             (OPEN | {"state": "closed", "merged": True}, "already been merged"),
             (OPEN | {"state": "closed"}, "closed and unmerged"),
             (OPEN | {"merged": None}, "could not verify the PR state"),
-            (
-                OPEN | {"base": BASE | {"ref": "next"}},
-                "does not target the master branch",
-            ),
             (OPEN, "inactive"),
         ]:
             status, out, err = self.invoke(
@@ -644,7 +640,7 @@ class TriggerTest(unittest.TestCase):
         for invalid in [
             dict(changed, merged=True),
             dict(changed, state="closed"),
-            dict(changed, base=dict(BASE, ref="next")),
+            dict(changed, base={}),
         ]:
             code, out, _ = self.invoke(
                 ["--check", "1", "2", "3", "4", "5"],
@@ -1176,7 +1172,6 @@ class TriggerTest(unittest.TestCase):
             (OPEN | {"merged_at": "now"}, []),
             (OPEN | {"number": 2}, []),
             (OPEN | {"base": BASE | {"repo": {"full_name": "other/repo"}}}, []),
-            (OPEN | {"base": BASE | {"ref": "next"}}, []),
             (OPEN, baseline(workflow={"state": "disabled"})),
             (OPEN, baseline(workflow=WORKFLOW | {"id": 8})),
             (OPEN | {"head": SOURCE | {"sha": other}}, baseline()),

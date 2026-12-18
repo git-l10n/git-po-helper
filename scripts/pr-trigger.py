@@ -2,7 +2,7 @@
 to run CI and refresh the build notification on each translation PR.
 Use --trigger --no-check to force a new build if a recent run would
 otherwise be skipped. PR numbers alone preview the /retest comment and
-l10n-retest label for PRs targeting master.
+l10n-retest label for open PRs on any target branch.
 """
 
 import argparse
@@ -299,7 +299,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         allow_abbrev=False,
-        epilog="Preview and checks need PR and Actions read access. The master= field shows the PR base for reference only. "
+        epilog="Preview and checks need PR and Actions read access. The PR base is shown for reference only. "
         "Adding l10n-retest and commenting need Issues or Pull requests write. Close/reopen needs Pull requests write. "
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "

@@ -142,7 +142,8 @@ def _consistent(snap, run, link):
             ):
                 return False
     return (
-        base.get("ref") == "master"
+        snap.target_ref is not None
+        and base.get("ref") == snap.target_ref
         and head.get("ref", run["head_branch"]) == run["head_branch"]
         and head.get("sha") == run["head_sha"]
     )
@@ -210,7 +211,7 @@ def _duration(seconds):
 
 
 def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None, cache=None):
-    """Avoid recent duplicate builds without inferring the event's master SHA."""
+    """Avoid recent duplicate builds without inferring the event's base SHA."""
     selected = select(snap, attempts, cache)
     run = selected.run
     if selected.reason:

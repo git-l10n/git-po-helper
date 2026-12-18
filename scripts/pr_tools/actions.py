@@ -70,7 +70,6 @@ def _pr_tips(pr):
     source = (head["repo"]["full_name"], head["ref"], head["sha"])
     if (
         pr["state"] != "open"
-        or pr["base"]["ref"] != "master"
         or not all(isinstance(v, str) and v for v in source)
         or not re.fullmatch("[0-9a-f]{40}", head["sha"])
     ):
@@ -95,8 +94,6 @@ def validate_pr(repo, number, pr):
         raise Error("could not verify the PR state")
     if pr["state"] == "closed":
         raise Error("PR is closed and unmerged. Only open PRs can be triggered.")
-    if pr["base"].get("ref") != "master":
-        raise Error("PR does not target the master branch")
     return pr
 
 
@@ -241,7 +238,14 @@ class RepositorySnapshot:
 
     def for_pr(self, number, pr):
         base, source = pr_tips(pr)
-        return Snapshot(**vars(self), number=number, source=source, pr_base=base)
+        ref = pr["base"].get("ref")
+        return Snapshot(
+            **vars(self),
+            number=number,
+            source=source,
+            pr_base=base,
+            target_ref=ref if isinstance(ref, str) and ref.strip() else None,
+        )
 
 
 def _repository_snapshot(repo, number, workflow, response, limit):
@@ -284,6 +288,7 @@ def _repository_snapshot(repo, number, workflow, response, limit):
 @dataclass
 class Snapshot(RepositorySnapshot):
     pr_base: str
+    target_ref: str | None
     number: int
     source: tuple
 
@@ -320,9 +325,7 @@ class Snapshot(RepositorySnapshot):
         if not links:
             return "indirect", url
         if all(
-            positive(p["number"]) == self.number
-            and p["base"]["ref"] == "master"
-            and p["head"]["sha"] == self.source[2]
+            positive(p["number"]) == self.number and p["head"]["sha"] == self.source[2]
             for p in links
         ):
             return "direct", url

@@ -166,16 +166,52 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(self.invoke("--no-check", pulls=[missing] * 3), 0, self.err)
         self.assertEqual(self.out, f"#1 master=- direct {URL}\n")
 
-    def test_still_checks_target_branch_and_head(self):
-        wrong = dict(PR, base=dict(BASE, ref="next"))
-        self.assertEqual(self.invoke("--no-check", pulls=[PR, wrong]), 1)
-        self.assertEqual(self.writes, [])
-        for link in (wrong, dict(PR, head=dict(SOURCE, sha="d" * 40))):
-            self.assertEqual(
-                self.invoke("--no-check", runs=[dict(RUN, pull_requests=[link])]), 1
-            )
-            self.assertIn("timed out", self.err)
-            self.assertEqual(self.out, "")
+    def test_any_target_branch(self):
+        target = dict(PR, base=dict(PR["base"], ref="release/2.x"))
+        run = dict(RUN, pull_requests=[target])
+        history = [dict(SUCCESS, pull_requests=[target])]
+        self.assertEqual(self.invoke(trigger=False, pulls=[target]), 0, self.err)
+        self.assertIn("Target: release/2.x", self.out)
+        self.assertEqual(
+            self.invoke("--check", trigger=False, pulls=[target], history=history),
+            3,
+            self.err,
+        )
+        self.assertEqual(
+            self.invoke("--check", trigger=False, pulls=[target], history=[SUCCESS]),
+            0,
+            self.err,
+        )
+        for flags in ((), ("--use-close-reopen",)):
+            with (
+                self.subTest(flags=flags),
+                patch("pr_tools.restore.close_and_reopen", return_value=target),
+            ):
+                self.assertEqual(
+                    self.invoke(
+                        "--no-check", *flags, pulls=[PR, target, target], runs=[run]
+                    ),
+                    0,
+                    self.err,
+                )
+                self.assertEqual(self.out, f"#1 release/2.x={MASTER} direct {URL}\n")
+                self.assertFalse(any("git/ref/" in path for path in self.paths))
+
+    def test_target_ref_is_optional(self):
+        pr = dict(PR, base={"repo": PR["base"]["repo"]})
+        run = dict(RUN, pull_requests=[dict(number=1, head=SOURCE)])
+        self.assertEqual(
+            self.invoke("--no-check", pulls=[pr] * 3, runs=[run]), 0, self.err
+        )
+        self.assertEqual(self.out, f"#1 base=- direct {URL}\n")
+
+    def test_direct_run_still_checks_head(self):
+        link = dict(PR, head=dict(SOURCE, sha="d" * 40))
+        self.assertEqual(
+            self.invoke("--no-check", runs=[dict(RUN, pull_requests=[link])]), 1
+        )
+        self.assertIn("timed out", self.err)
+        self.assertEqual(self.out, "")
 
     def test_baseline_cannot_regress(self):
         first = baseline(runs=[SUCCESS])[1]

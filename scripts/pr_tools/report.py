@@ -46,13 +46,14 @@ def preview(pr, repo, number, tips, pretty=False, args=None, *, skip=False):
     user = pr.get("user")
     author = user.get("login") if isinstance(user, dict) else None
     base, (fork, branch, head) = tips
+    target = display(pr["base"].get("ref") or "-")
     if pretty:
         return fields(
             {
                 "PR": f"{repo} #{number} (open)",
                 "Title": display(pr.get("title")),
                 "Author": f"@{display(author)}",
-                "Target": f"master (PR base {base[:12]})",
+                "Target": f"{target} (PR base {base[:12]})",
                 "Source": f"{display(fork)}:{display(branch)} ({head[:12]})",
                 "Action": action,
             }
@@ -60,7 +61,7 @@ def preview(pr, repo, number, tips, pretty=False, args=None, *, skip=False):
     return (
         f"{repo} #{number} (open) {display(pr.get('title'))}\n"
         f"  Author: @{display(author)}\n"
-        f"  Target: master (PR base {base})\n"
+        f"  Target: {target} (PR base {base})\n"
         f"  Source: {display(fork)}:{display(branch)} {head}\n"
         f"  Action: {action}"
     )
@@ -151,6 +152,7 @@ class TriggerReport:
                         "PR": f"{snap.repo} #{snap.number}",
                         "PR state": "OPEN",
                         "Workflow": "l10n.yml",
+                        "Target": display(snap.target_ref or "-"),
                         "PR base": base[:12],
                         "Head": snap.source[2][:12],
                         "Verification": mode.upper(),
@@ -160,7 +162,10 @@ class TriggerReport:
                 flush=True,
             )
         else:
-            print(f"#{snap.number} master={base} {mode} {url}", flush=True)
+            print(
+                f"#{snap.number} {display(snap.target_ref or 'base')}={base} {mode} {url}",
+                flush=True,
+            )
         if not partial:
             self.triggered += 1
 
@@ -270,6 +275,7 @@ def history_fields(snap, decision, pretty=True):
 
     values = {
         "PR": f"{snap.repo} #{snap.number}",
+        "Target": display(snap.target_ref or "-"),
         "PR base": snap.pr_base,
         "Head": snap.source[2],
         "Run": number,
