@@ -69,6 +69,7 @@ def confirm_target(repo, number, body, legacy):
 
 def label_target(repo, number, args, report):
     previous = None
+    baselines = {}
     for attempt in range(4):
         pr, snap = snapshot(
             repo,
@@ -78,6 +79,14 @@ def label_target(repo, number, args, report):
             writing=True,
         )
         labels.eligible(repo, pr)
+        # Run numbers are local to a workflow. A later read may omit a
+        # known run, but must never make it eligible as a new request.
+        prior = baselines.get(snap.workflow)
+        if prior is not None:
+            if snap.since < prior.since or snap.latest < prior.latest:
+                raise Error("workflow baseline moved backwards, retry preflight")
+            snap.ids.update(prior.ids)
+        baselines[snap.workflow] = snap
         existing = labels.present(pr.get("labels"))
         if existing and args.no_check:
             # A one-row forced baseline may not include this PR.

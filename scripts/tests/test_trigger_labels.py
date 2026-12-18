@@ -43,6 +43,7 @@ class LabelTest(unittest.TestCase):
         *flags,
         pulls=(PR, PR, PR),
         history=(),
+        pages=None,
         runs=(RUN,),
         jobs=None,
         answers=(True,),
@@ -74,6 +75,8 @@ class LabelTest(unittest.TestCase):
                 return baseline()[2]
             if path.startswith(actions.RUNS_PATH):
                 if kwargs.get("headers"):
+                    if pages is not None:
+                        return next(pages)
                     return baseline(runs=history)[1]
                 return baseline(runs=runs)[1][0]
             if path.endswith("/jobs?per_page=100"):
@@ -113,6 +116,27 @@ class LabelTest(unittest.TestCase):
             1,
         )
         return result.exception.code
+
+    def test_baseline_cannot_regress(self):
+        first = baseline(runs=[SUCCESS])[1]
+        for second in (
+            baseline()[1],
+            (first[0], {"Date": "Wed, 16 Dec 2026 11:59:59 GMT"}),
+        ):
+            self.assertEqual(
+                self.invoke("--yes", "--no-check", pages=iter([first, second])), 1
+            )
+            self.assertIn("baseline moved backwards", self.err)
+            self.assertEqual(self.writes, [])
+
+    def test_known_id_stays_excluded_after_refresh(self):
+        next_run = dict(SUCCESS, id=124, run_number=43)
+        pages = iter([baseline(runs=[row])[1] for row in (SUCCESS, next_run)])
+        self.assertEqual(
+            self.invoke("--no-check", pages=pages, runs=[dict(RUN, run_number=44)]), 1
+        )
+        self.assertIn("timed out", self.err)
+        self.assertEqual(self.out, "")
 
     def test_append_once(self):
         self.assertEqual(self.invoke(numbers=("1", "01")), 0, self.err)
