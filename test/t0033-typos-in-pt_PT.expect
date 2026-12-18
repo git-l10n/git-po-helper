@@ -4,7 +4,8 @@
  ERROR [pt_PT.po] you have 225 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [pt_PT.po] location comment contains line number (use file-only or remove): entry 1@L147 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [pt_PT.po] location comment contains line number: entry 1@L147 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [pt_PT.po] mismatched patterns: --add-file, --fixup, --remote, --squash
  WARNING [pt_PT.po] >> msgid: Options --add-file and --remote cannot be used together

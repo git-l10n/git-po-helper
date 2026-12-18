@@ -60,15 +60,28 @@ func poFilterAttrRelPath(revision, file, contentPath string) (displayPath, relPa
 	return displayPath, relPath, nil
 }
 
+func filterIssue(message, fix string, commands ...string) []diagnostic {
+	return []diagnostic{{Message: message, Details: []diagnosticDetail{
+		{Label: "Fix", Lines: append([]string{fix}, commands...)},
+	}}}
+}
+
+func filterInspection(path, revision string) string {
+	if revision == "" {
+		return "git check-attr --cached filter -- " + shellPath(path)
+	}
+	return "git check-attr --source=" + shellPath(revision) + " filter -- " + shellPath(path)
+}
+
 // checkPoFilterFormat checks the stored PO against the attribute from the same
 // Git snapshot. Commit callers supply the PO they have already parsed.
-func checkPoFilterFormat(fr *FileRevision, po *GettextPO) ([]string, CheckResult) {
+func checkPoFilterFormat(fr *FileRevision, po *GettextPO) ([]diagnostic, CheckResult) {
 	return checkPoFilterSnapshot(fr, po, nil)
 }
 
-func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([]string, CheckResult) {
+func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([]diagnostic, CheckResult) {
 	if !repository.Opened() {
-		return []string{"cannot check PO location format: not in a Git repository"}, CheckError
+		return filterIssue("cannot check PO location format: not in a Git repository", "Run the check inside the Git repository."), CheckError
 	}
 
 	path := fr.File
@@ -76,21 +89,24 @@ func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([
 		var err error
 		path, err = filepath.Abs(path)
 		if err != nil {
-			return []string{err.Error()}, CheckError
+			return filterIssue(err.Error(), "Check that the PO path belongs to this repository."), CheckError
 		}
 	}
 	displayPath, relPath, err := poFilterAttrRelPath(fr.Revision, fr.File, path)
 	if err != nil {
-		return []string{err.Error()}, CheckError
+		return filterIssue(err.Error(), "Check that the PO path belongs to this repository."), CheckError
 	}
 
 	if fr.Revision == "" {
 		data, err := readIndexedPo(relPath)
+		if errors.Is(err, errUnmergedPO) {
+			return filterIssue("No stage-0 index entry for "+displayPath, "Resolve the merge conflict and stage the resolved file."), CheckError
+		}
 		if err != nil {
-			return []string{fmt.Sprintf("cannot read Git index content for %s: %v", displayPath, err)}, CheckError
+			return filterIssue(fmt.Sprintf("cannot read Git index content for %s: %v", displayPath, err), "Check that the index and staged blob are readable."), CheckError
 		}
 		if data == nil {
-			return []string{fmt.Sprintf("No stage-0 index entry for %s. Stage the file or resolve the conflict before checking its location comments.", displayPath)}, CheckError
+			return filterIssue("No stage-0 index entry for "+displayPath, "Stage the PO file before checking its location comments."), CheckError
 		}
 		if malformed != nil && bytes.Equal(data, malformed) {
 			// The same syntax violation was already reported by msgfmt.
@@ -98,26 +114,46 @@ func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([
 		}
 		po, err = parsePotEntries(data)
 		if err != nil {
-			return []string{fmt.Sprintf("cannot parse Git index content for %s: %v", displayPath, err)}, CheckError
+			return filterIssue(fmt.Sprintf("cannot parse Git index content for %s: %v", displayPath, err), "Correct the PO syntax and stage the file again."), CheckError
 		}
 		if len(po.Entries) == 0 && !startsWithPoHeader(strings.Split(string(data), "\n")) {
-			return []string{fmt.Sprintf("no catalog data in Git index for %s", displayPath)}, CheckError
+			return filterIssue("no catalog data in Git index for "+displayPath, "Stage a valid PO catalog."), CheckError
 		}
 	}
 
-	expected, diagnostic := classifyPoLocations(po)
-	if diagnostic != "" {
-		return []string{diagnostic}, CheckFailed
+	return checkFilterAttribute(po, displayPath, relPath, fr.Revision)
+}
+
+func checkFilterAttribute(po *GettextPO, displayPath, relPath, revision string) ([]diagnostic, CheckResult) {
+	expected, problem := classifyPoLocations(po)
+	if problem != "" {
+		return filterIssue(problem, "Use file-only location comments consistently or remove them all."), CheckFailed
 	}
-	actual, err := getGitFilterAttribute(relPath, fr.Revision)
+	actual, err := getGitFilterAttribute(relPath, revision)
 	if err != nil {
-		return []string{err.Error()}, CheckError
+		return filterIssue(err.Error(), "Check Git attribute access from the repository root:",
+			filterInspection(relPath, revision)), CheckError
 	}
 	if actual != expected {
-		return []string{fmt.Sprintf("Git filter mismatch for %s: expected %q, found %q. Configure the matching filter in .gitattributes.", displayPath, expected, actual)}, CheckFailed
+		source := "staged PO"
+		if revision != "" {
+			source = "PO at " + AbbrevCommit(revision)
+		}
+		return []diagnostic{{
+			Message: "Git filter mismatch for " + displayPath,
+			Details: []diagnosticDetail{
+				{Label: "Expected", Lines: []string{fmt.Sprintf("%q", expected)}},
+				{Label: "Found", Lines: []string{fmt.Sprintf("%q", actual)}},
+				{Label: "Reason", Lines: []string{"The filter must match the location comments in the " + source + "."}},
+				{Label: "Fix", Lines: []string{"Check attributes from the repository root and align .gitattributes with the PO format.",
+					filterInspection(relPath, revision)}},
+			},
+		}}, CheckFailed
 	}
 	return nil, CheckPassed
 }
+
+var errUnmergedPO = errors.New("unmerged PO file")
 
 var indexRecord = regexp.MustCompile("^(?:100644|100755|120000|160000) ([0-9a-f]{40}|[0-9a-f]{64}) ([0-3])$")
 
@@ -152,7 +188,7 @@ func readIndexedPo(relPath string) ([]byte, error) {
 		stages[stage] = fields[1]
 	}
 	if stages[0] == "" {
-		return nil, nil
+		return nil, errUnmergedPO
 	}
 	if stages[1] != "" || stages[2] != "" || stages[3] != "" {
 		return nil, errors.New("inconsistent git ls-files stages")

@@ -1,7 +1,8 @@
 ℹ️ Syntax check with msgfmt
  INFO [zh_CN.po] 3 translated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ Fix: Use file-only location comments consistently or remove them all.
 ❌ Incomplete translations found
  ERROR [zh_CN.po] 5102 new string(s) in POT file, but not in your PO file
  Examples:

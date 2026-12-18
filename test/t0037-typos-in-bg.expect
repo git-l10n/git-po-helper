@@ -1,7 +1,8 @@
 ℹ️ Syntax check with msgfmt
  INFO [bg.po] 5104 translated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [bg.po] location comment contains line number (use file-only or remove): entry 1@L185 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [bg.po] location comment contains line number: entry 1@L185 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [bg.po] mismatched patterns: crlf_action
  WARNING [bg.po] >> msgid: illegal crlf_action %d

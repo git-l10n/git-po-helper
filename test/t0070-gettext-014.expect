@@ -7,5 +7,6 @@
  ERROR [fr.po] you have 3 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [fr.po] location comment contains line number (use file-only or remove): entry 1@L92 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [fr.po] location comment contains line number: entry 1@L92 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ Fix: Use file-only location comments consistently or remove them all.
 ERROR: check-po command failed

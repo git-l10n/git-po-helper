@@ -36,7 +36,7 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		if entry.Obsolete {
 			continue
 		}
-		msgid := entry.MsgID
+		msgid := diagnosticLine(entry.MsgID)
 		if len(msgid) > 30 {
 			msgid = msgid[:27] + "..."
 		}
@@ -84,7 +84,7 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		return "", "mixed location formats: " + strings.Join(formats, "; ")
 	}
 	if numbered != "" {
-		return "", "location comment contains line number (use file-only or remove): " + numbered
+		return "", "location comment contains line number: " + numbered
 	}
 	if fileOnly != "" {
 		return "gettext-no-line-number", ""
@@ -340,7 +340,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 	return result
 }
 
-func reportPoFilter(fileRev *FileRevision, prompt string, errs []string, filterResult CheckResult) CheckResult {
+func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, filterResult CheckResult) CheckResult {
 	title := "PO filter (.gitattributes, index)"
 	if fileRev.Revision != "" {
 		title = "PO filter (.gitattributes, commit)"
@@ -355,7 +355,10 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []string, filterR
 			filterResult = CheckPassed
 		}
 	}
-	ReportSection(title, filterResult == CheckPassed, level, prompt, errs...)
+	if filterResult != CheckPassed {
+		level = log.ErrorLevel
+	}
+	reportDiagnostics(title, level, reportAlways, prompt, errs)
 	return filterResult
 }
 

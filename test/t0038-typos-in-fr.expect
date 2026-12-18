@@ -4,7 +4,8 @@
  ERROR [fr.po] you have 178 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [fr.po] location comment contains line number (use file-only or remove): entry 1@L94 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [fr.po] location comment contains line number: entry 1@L94 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
  ERROR [fr.po] mismatched patterns: refs/
  ERROR [fr.po] >> msgid: The destination you provided is not a full refname (i.e.,

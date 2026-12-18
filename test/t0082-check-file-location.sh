@@ -98,7 +98,28 @@ test_expect_success "missing filter fails for a PO without locations" '
 	git -C workdir rm --cached -- .gitattributes &&
 	test_must_fail git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
-	test_grep "ERROR .*Git filter mismatch.*gettext-no-location.*unspecified" out
+	test_grep "ERROR .*Git filter mismatch" out &&
+	test_grep "^  *Expected: \"gettext-no-location\"" out &&
+	test_grep "^  *Found: \"unspecified\"" out &&
+	test_grep "^  *git check-attr --cached filter -- .*po/zh_CN.po" out &&
+	git -C workdir $HELPER check-po -qq --report-typos=none --report-file-locations=none \
+		$POT_NO po/zh_CN.po >out 2>&1 &&
+	test_grep "INFO .*Git filter mismatch" out &&
+	test_grep "^  *Fix: .*gitattributes" out
+'
+
+test_expect_success "conflicts differ from missing files even with location reporting disabled" '
+	(
+		cd workdir &&
+		oid=$(git rev-parse :po/zh_CN.po) &&
+		git update-index --force-remove po/zh_CN.po &&
+		printf "100644 %s 2\tpo/zh_CN.po\n" "$oid" | git update-index --index-info &&
+		test_expect_code 2 git $HELPER check-po -qq --report-file-locations=none \
+			$POT_NO po/zh_CN.po >out 2>&1 &&
+		test_grep "ERROR .*No stage-0 index entry" out &&
+		test_grep "^  *Fix: Resolve the merge conflict" out &&
+		git add po/zh_CN.po
+	)
 '
 
 test_expect_success "clean filter normalizes the index while typos use the working tree" '
@@ -143,6 +164,7 @@ test_expect_success "clean filter normalizes the index while typos use the worki
 		test_expect_code 2 git $HELPER check-po --report-typos=error $POT_NO \
 			po/zh_CN.po >out 2>&1 &&
 		test_grep "ERROR .*No stage-0 index entry" out &&
+		test_grep "^  *Fix: Stage the PO file" out &&
 		test_grep "ERROR .*mismatched patterns" out &&
 		test_expect_code 2 git $HELPER check-po --report-file-locations=none \
 			$POT_NO po/zh_CN.po >out 2>&1 &&

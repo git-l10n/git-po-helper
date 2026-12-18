@@ -46,7 +46,8 @@ test_expect_success "mismatched shell variables" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 2 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po] mismatched patterns: $command, $res
 	 WARNING [zh_CN.po] >> msgid: exit code $res from $command is < 0 or >= 128
@@ -90,7 +91,8 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 1 translated message.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	❌ msgid/msgstr pattern check
 	 ERROR [zh_CN.po] mismatched patterns: $command, $res
 	 ERROR [zh_CN.po] >> msgid: exit code %d from %s is < 0 or >= 128
@@ -155,7 +157,8 @@ test_expect_success "check typos of mismatched constant strings" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 9 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po] mismatched patterns: log.graphColors, log.graphColorss
 	 WARNING [zh_CN.po] >> msgid: ignore invalid color %.*s in log.graphColors
@@ -226,7 +229,8 @@ test_expect_success "check typos of mismatched options" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 3 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	 WARNING [zh_CN.po] mismatched patterns: --3way
 	 WARNING [zh_CN.po] >> msgid: --reject and --3way cannot be used together.
