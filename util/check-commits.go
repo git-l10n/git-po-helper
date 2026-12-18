@@ -434,7 +434,6 @@ func checkCommits(total int, commits []string) CheckResult {
 		}
 	}
 
-	advice.report()
 	groups.report()
 	if total > pass+fail {
 		log.Infof("checking commits: %d passed, %d failed, %d skipped.", pass, fail, total-pass-fail)

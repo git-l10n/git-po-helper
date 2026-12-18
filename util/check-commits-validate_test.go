@@ -44,8 +44,20 @@ func TestTrailerEmails(t *testing.T) {
 		data, err := io.ReadAll(r)
 		r.Close()
 		got := string(data)
-		if err != nil || ok != (tc.errors == 0) || strings.Count(got, "ERROR") != tc.errors ||
-			strings.Count(got, "WARNING") != tc.warnings || !strings.Contains(got, tc.diagnostic) {
+		// Count findings separately from their follow-up advice.
+		var errors, warnings int
+		for _, line := range strings.Split(got, "\n") {
+			if !strings.Contains(line, "commit abcdef0:") {
+				continue
+			}
+			if strings.Contains(line, "ERROR") {
+				errors++
+			} else if strings.Contains(line, "WARNING") {
+				warnings++
+			}
+		}
+		if err != nil || ok != (tc.errors == 0) || errors != tc.errors ||
+			warnings != tc.warnings || !strings.Contains(got, tc.diagnostic) {
 			t.Errorf("%q: ok=%t err=%v output=%s", tc.body, ok, err, got)
 		}
 	}

@@ -1208,10 +1208,10 @@ test_expect_success "each trailer is checked independently of the required sign-
 			check_trailers 1 "$ok" "$bad" &&
 			test_grep "❌ Commit message body" err &&
 			test_grep "ERROR .*line #4: Signed-off-by uses .*<noreply@example.com>" err &&
-			test_grep "ERROR .*Edit the trailers" err &&
+			test_grep "ERROR .*Edit the Signed-off-by trailer" err &&
 			check_trailers 1 "$bad" "$review" "$private" &&
 			test_grep "ERROR .*line #3: Signed-off-by uses" err &&
-			test_grep "ERROR .*Edit the trailers" err &&
+			test_grep "ERROR .*Edit the Signed-off-by trailer" err &&
 			if test "$mode" = -qq
 			then
 				test_grep ! -E "Reviewed-by|Keep my email|⚠️ Commit message body" err
@@ -1223,11 +1223,11 @@ test_expect_success "each trailer is checked independently of the required sign-
 			test_grep ! ERROR err &&
 			if test "$mode" = -qq
 			then
-				test_grep ! -E "Commit message body|Reviewed-by|Contact email|Edit the trailers" err
+				test_grep ! -E "Commit message body|Reviewed-by|Contact email|Changing user.email" err
 			else
 				test_grep "⚠️ Commit message body" err &&
 				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
-				test_grep "WARNING .*Edit the trailers" err
+				test_grep "WARNING .*Edit the Reviewed-by trailer" err
 			fi &&
 			check_trailers 1 "$ok" "Reviewed-by:" &&
 			test_grep "ERROR .*no colon in signature at line #4" err &&
@@ -1434,6 +1434,32 @@ test_expect_success "email failures preserve later checks, grouping and signatur
 			test 1 = "$(grep -c "git config --show-origin" err)" &&
 			test 1 = "$(grep -c "checking commits:" err)" &&
 			test_grep "checking commits: 1 passed, 2 failed" err || return 1
+		done
+	)
+'
+
+test_expect_success "trailer advice stays with each finding across a commit range" '
+	(
+		cd groups &&
+		base=$(git rev-parse HEAD) &&
+		git commit --allow-empty -m "bad subject" -m "Signed-off-by: Alice <>" &&
+		git commit --allow-empty -m "l10n: review" -m "Signed-off-by: Alice <alice@example.org>
+Reviewed-by: Bob <noreply@example.org>" &&
+		id=$(git rev-parse HEAD | cut -c1-7) &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO "$base"..HEAD 2>err &&
+			test_grep ! "Contact email" err &&
+			test 1 = "$(grep -c "Changing user.email" err)" &&
+			grep -A1 "line #3: Signed-off-by has no email" err >signoff &&
+			test_grep "ERROR .*Edit the Signed-off-by trailer" signoff &&
+			if test "$mode" = -qq
+			then
+				test_grep ! "Reviewed-by" err
+			else
+				grep -A1 "commit $id: line #4: Reviewed-by uses a no-reply address" err >review &&
+				test_grep "WARNING .*Edit the Reviewed-by trailer" review
+			fi || return 1
 		done
 	)
 '

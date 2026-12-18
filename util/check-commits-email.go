@@ -26,10 +26,9 @@ func emailProblem(email string) string {
 	return ""
 }
 
-// Accumulate guidance once per checked range, not once per bad address.
+// Remember which explanations have already accompanied a visible finding.
 type emailAdvice struct {
-	personal, platform, github bool
-	signoff, otherTrailer      bool
+	personal, platform, github, trailer bool
 }
 
 func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blocking bool) {
@@ -54,19 +53,24 @@ func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blockin
 		problem += " in " + value
 	}
 	blocking = strings.EqualFold(line[:colon+1], sobPrefix)
-	if blocking {
-		a.signoff = true
-	} else if log.IsLevelEnabled(log.WarnLevel) {
-		a.otherTrailer = true
+	tag := line[:colon]
+	message = fmt.Sprintf("commit %s: line #%d: %s %s", v.CommitID(), i+1, tag, problem)
+	if !blocking && !log.IsLevelEnabled(log.WarnLevel) {
+		return message, false
 	}
-	if blocking || a.otherTrailer {
-		a.noteGitHub(email)
+	message += fmt.Sprintf("\nEdit the %s trailer in the commit message. Use a reachable address confirmed by the signer.", tag)
+	if !a.trailer {
+		message += "\nChanging user.email or using --no-edit leaves existing trailers unchanged."
+		a.trailer = true
 	}
-	return fmt.Sprintf("commit %s: line #%d: %s %s", v.CommitID(), i+1, line[:colon], problem), blocking
+	if hint := a.githubHint(email); hint != "" {
+		message += "\n" + hint
+	}
+	return message, blocking
 }
 
 func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo) bool {
-	var errs []string
+	var errs, hints []string
 	platform := info.committer.raw == "GitHub <noreply@github.com>"
 	check := func(role string, id commitIdentity, isPlatform bool) {
 		if id.raw == "" {
@@ -77,53 +81,48 @@ func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo) bool {
 			if start >= 0 && end > start {
 				email := value[start+1 : end]
 				if emailProblem(email) != "" {
-					a.note(email, isPlatform)
+					hints = a.identityHints(hints, email, isPlatform)
 				}
 			}
 			return
 		}
 		if problem := emailProblem(id.email); problem != "" {
 			errs = append(errs, fmt.Sprintf("commit %s: %s %s <%s>", v.CommitID(), role, problem, id.email))
-			a.note(id.email, isPlatform)
+			hints = a.identityHints(hints, id.email, isPlatform)
 		}
 	}
 	if info.author.raw != "" && info.committer.raw != "" && info.author.email == info.committer.email {
 		check("author and committer email", info.committer, platform)
 		if platform && info.author.raw != info.committer.raw {
-			a.note(info.author.email, false)
+			hints = a.identityHints(hints, info.author.email, false)
 		}
 	} else {
 		check("author", info.author, false)
 		check("committer", info.committer, platform)
 	}
 	ReportDiagnostic("Author and committer", log.ErrorLevel, "", errs...)
+	ReportDiagnostic("Contact email", log.ErrorLevel, "", hints...)
 	return len(errs) == 0
 }
 
-func (a *emailAdvice) note(email string, platform bool) {
-	if platform {
-		a.platform = true
-	} else {
-		a.personal = true
-	}
-	a.noteGitHub(email)
-}
-
-func (a *emailAdvice) noteGitHub(email string) {
-	if strings.HasSuffix(strings.ToLower(email), "@users.noreply.github.com") {
+func (a *emailAdvice) githubHint(email string) string {
+	if !a.github && strings.HasSuffix(strings.ToLower(email), "@users.noreply.github.com") {
 		a.github = true
+		return `GitHub web commits with "Keep my email addresses private" or a local user.email setting can use a GitHub privacy address.`
 	}
+	return ""
 }
 
-func (a emailAdvice) report() {
-	var hints []string
-	if a.platform {
+func (a *emailAdvice) identityHints(hints []string, email string, platform bool) []string {
+	if platform && !a.platform {
+		a.platform = true
 		hints = append(hints, "GitHub may have committed on your behalf. Commit locally and preserve the original author.")
 	}
-	if a.github {
-		hints = append(hints, `GitHub web commits with "Keep my email addresses private" or a local user.email setting can use a GitHub privacy address.`)
+	if hint := a.githubHint(email); hint != "" {
+		hints = append(hints, hint)
 	}
-	if a.personal {
+	if !platform && !a.personal {
+		a.personal = true
 		hints = append(hints,
 			"Use a public contact address where maintainers can reach you. Check your own settings for future commits:",
 			"  git config --show-origin --get user.email",
@@ -132,14 +131,5 @@ func (a emailAdvice) report() {
 			"  git commit --amend --reset-author --no-edit",
 			"Use edit in interactive rebase for earlier commits. Preserve other authors and check Signed-off-by.")
 	}
-	level := log.ErrorLevel
-	if a.signoff || a.otherTrailer {
-		if !a.signoff && !a.platform && !a.personal {
-			level = log.WarnLevel
-		}
-		hints = append(hints,
-			"Edit the trailers in the commit message. Changing user.email or using --no-edit leaves existing trailers unchanged.",
-			"Use an address you can publish where maintainers can reach you. Ask other signers to confirm their corrections.")
-	}
-	ReportDiagnostic("Contact email", level, "", hints...)
+	return hints
 }
