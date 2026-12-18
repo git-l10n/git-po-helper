@@ -1,0 +1,392 @@
+# Find and verify OpenPGP and SSH signatures in Git history
+
+## Find signed commits
+
+Run [inventory.py](inventory.py) from the git-po-helper root with
+Python 3.11+, Git, GnuPG and OpenSSH (`ssh-keygen -Y check-novalidate`
+with `-O print-pubkey`). Set `repo` to a working tree or bare repository.
+
+Run each parenthesized block in full. It sets `GNUPGHOME` inside a
+subshell so even packet inspection uses a temporary keyring, trust
+database and GnuPG user configuration. The exit trap removes the
+directory on success or failure. Your shell keeps its original
+`GNUPGHOME`, including when it was unset.
+
+```sh
+repo=/path/to/project
+inventory=contrib/gpg/commits.tsv
+(
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    python3 contrib/gpg/inventory.py --repo "$repo" -o "$inventory"
+)
+```
+
+The script scans non-merge commits reachable from `HEAD` across all
+paths. It writes one row per OpenPGP (GPG) or SSH signature, skipping
+unsigned commits. No archived public keys are needed for discovery.
+
+To limit the scan, supply Git pathspecs after `--` or set `REV` to a
+revision or range. For example, to look only at Git translation changes,
+run this instead of the full scan, keeping the same `inventory` variable.
+
+```sh
+repo=/path/to/git-po
+(
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    REV=HEAD python3 contrib/gpg/inventory.py --repo "$repo" -o "$inventory" -- po/
+)
+```
+
+`--repo` defaults to the current directory. Paths after `--` are relative
+to the selected directory. The output path is relative to the caller's
+working directory. Omit `-o` (`--output`) or use `-o -` for stdout.
+Counts and diagnostics go to stderr. A failed scan leaves an existing
+output file unchanged. Check the exit status before using the results.
+
+## Explore the generated inventory
+
+`contrib/gpg/commits.tsv` is an example output path. Git ignores this
+local file. Generate it with the previous step and keep `repo` and
+`inventory` set in the same shell. The rows depend on the repository,
+revision and paths you selected.
+
+```sh
+# Show the header and a few rows from your scan.
+head -n 5 "$inventory"
+
+# List commit IDs by signature format.
+awk -F '\t' '$8 == "OpenPGP" {print $1}' "$inventory"
+awk -F '\t' '$8 == "SSH" {print $1}' "$inventory"
+
+# Count signatures by format and raw committer identity.
+awk -F '\t' 'NR > 1 {print $8, $5 " <" $6 ">"}' "$inventory" |
+    sort | uniq -c | sort -nr
+```
+
+The first six fields give the commit ID, committer date, author name
+and email, and committer name and email, without mailmap rewriting.
+The last two fields describe the signature.
+
+| `format` (column 8) | `issuer` (column 7) | What the scan checks |
+| --- | --- | --- |
+| `OpenPGP` | Signing fingerprint or long key ID | Reads the signature packet with `gpg --list-packets`. Verification requires a public certificate. |
+| `SSH` | SHA-256 fingerprint | Checks the signed payload using the embedded public key. |
+
+An invalid SSH signature or unsupported signature format stops the scan.
+Neither an issuer ID nor an embedded key proves the signer's identity.
+
+## Verify signed commits against archived keys
+
+Use `--verify` when the [keys](keys/) and [OpenPGP issuer mappings](openpgp.tsv)
+cover the selected history. Repeat the same revision and path selection
+as the discovery scan. For example, for the translation scan above, write
+the verification results to a separate temporary file.
+
+```sh
+(
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    REV=HEAD python3 contrib/gpg/inventory.py --repo "$repo" --verify \
+        -o "$work/verified.tsv" -- po/ &&
+        awk -F '\t' 'NR > 1 {print $10}' "$work/verified.tsv" | sort | uniq -c
+)
+```
+
+The script rescans the repository and appends two fields to each output
+row, `key_file` and `status`. It creates a temporary GnuPG home per
+author file and checks both full fingerprints in `VALIDSIG` against
+`openpgp.tsv`. For SSH it matches the embedded key fingerprint against
+the archived public keys.
+
+| Status | Meaning |
+| --- | --- |
+| `GOODSIG` | Valid OpenPGP signature without a key expiration warning |
+| `EXPKEYSIG` | Valid signature made with a now-expired key. Review the signing date and key expiration before relying on it. |
+| `SSH_VALID` | Valid SSH signature matching an archived public key |
+
+Missing keys, fingerprint mismatches and verification failures stop the
+run with a nonzero exit status. The script accepts `EXPKEYSIG` for
+historical review. See the [GnuPG status definitions](https://github.com/gpg/gnupg/blob/master/doc/DETAILS).
+
+## Verify one OpenPGP commit in a temporary keyring
+
+Run this standalone example from the git-po-helper root. Replace
+`repo` with your checkout and `oid` with an OpenPGP-signed commit.
+The subshell shares a temporary [GnuPG home](https://www.gnupg.org/documentation/manuals/gnupg/GPG-Configuration-Options.html)
+between the import and [git verify-commit](https://git-scm.com/docs/git-verify-commit).
+This isolates the keyring, trust database and user configuration. Using `--keyring`
+alone would add a keyring to the default search list.
+
+```sh
+(
+    repo=/path/to/git-po
+    oid=OPENPGP_COMMIT_ID
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    gpg --batch --no-autostart --import contrib/gpg/keys/*.asc || exit 1
+    git -C "$repo" -c gpg.openpgp.program=gpg verify-commit --raw "$oid"
+)
+```
+
+The subshell removes the temporary directory on exit and leaves the
+parent shell's `GNUPGHOME` unchanged. To limit the import to one
+signer, replace the glob with the appropriate quoted `.asc` path.
+Check the exit status and compare the `VALIDSIG` fingerprints on stderr
+with independently confirmed fingerprints. An isolated keyring may
+report `TRUST_UNDEFINED` even for a valid signature. Importing a key
+does not establish its owner's identity. SSH `.pub` files use the
+[separate SSH workflow](#obtain-and-verify-ssh-signing-keys).
+
+## Inspect an OpenPGP signature
+
+This example extracts the first OpenPGP signature from the scan for
+packet inspection. Skip it if the scan found no OpenPGP commits.
+
+```sh
+(
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    oid=$(awk -F '\t' '$8 == "OpenPGP" {print $1; exit}' "$inventory")
+    test -n "$oid" || exit 1
+    git -C "$repo" cat-file commit "$oid" |
+        sed -n '/^gpgsig -----BEGIN PGP SIGNATURE-----$/,/^ -----END PGP SIGNATURE-----$/p' |
+        sed '1s/^gpgsig //;s/^ //' >"$work/$oid.asc"
+    gpg --list-packets "$work/$oid.asc"
+)
+```
+
+## OpenPGP key sources and maintenance
+
+Choose one source for a candidate certificate. Capture the public
+certificate in a local file so you can inspect it again after the
+temporary keyring is removed. Keep `candidate`, `repo` and `oid` in
+the same shell. Set `oid` to an OpenPGP commit ID from your scan.
+
+```sh
+oid=OPENPGP_COMMIT_ID
+candidate=$(mktemp)
+```
+
+Check that `mktemp` succeeded before continuing. For GitHub commits,
+replace `OWNER/REPOSITORY` and check the committer's account using an
+authenticated GitHub CLI. Confirm the account independently.
+
+```sh
+project=OWNER/REPOSITORY
+login=$(gh api "repos/$project/commits/$oid" --jq '.committer.login // empty') &&
+    test -n "$login" &&
+    curl -fsSL "https://github.com/$login.gpg" -o "$candidate"
+```
+
+Alternatively, use GitHub's [GPG keys API](https://docs.github.com/en/rest/users/gpg-keys#list-gpg-keys-for-a-user)
+with a confirmed login. The `raw_key` field contains the armored
+certificate. The `public_key` field alone is insufficient.
+
+```sh
+login=USERNAME
+gh api --paginate "users/$login/gpg_keys" \
+    --jq '.[] | .raw_key // empty' >"$candidate" && test -s "$candidate"
+```
+
+You can also ask the signer for their public certificate or use a
+[key server](https://keys.openpgp.org/about/usage/) or
+[Web Key Directory](https://www.gnupg.org/documentation/manuals/gnupg/Operational-GPG-Commands.html).
+The example below contacts the key server. To use WKD, replace the
+retrieval command with the commented alternative. Only the public
+certificate leaves the temporary home.
+
+```sh
+(
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    primary=FULL_PRIMARY_FINGERPRINT
+    gpg --keyserver hkps://keys.openpgp.org --recv-keys "$primary" || exit 1
+    # gpg --auto-key-locate clear,wkd --locate-external-keys signer@example.org || exit 1
+    gpg --armor --export "$primary" >"$candidate" && test -s "$candidate"
+)
+```
+
+### Preserve historical signing subkeys
+
+The Ubuntu keyserver supplied newer self-signatures for Alessandro
+Menti's certificate, also present on [Keybase](https://keybase.io/alessandromenti).
+Its signing subkey ends in `467AC0B4D6A6F336`. One of Yi-Jyun Pan's
+signing keys is also a subkey (`16A30434F751BDCC`). Preserve historical
+subkeys when exporting. In particular, GnuPG 2.5.19 removed Menti's
+expired signing subkey with `--export-options export-minimal`.
+
+For future additions:
+
+1. Collect distinct issuers from column 7 of the OpenPGP rows.
+   Fetch each candidate once. Ask the signer for an
+   armored public certificate or
+   use their published key, WKD or a [key server](https://keys.openpgp.org/about/usage/).
+   A signing subkey lookup may fail. In that case request the complete
+   certificate from the signer, including the historical subkey.
+2. Confirm the **full primary fingerprint** through an independent
+   channel with the signer. Check that the signing fingerprint belongs
+   to that certificate. Inspect expiry and revocation information. Do
+   not grant ownertrust based on a name, email, key ID or successful
+   download. Leave unresolved candidates out of the repository.
+3. Verify every matching commit using the procedure below. Record the
+   verified primary and signing fingerprints, source, verification date
+   and any exceptions alongside the reviewed key before publishing it.
+4. Save public-only ASCII armor as `contrib/gpg/keys/<Author Name>.asc`,
+   preserving spaces, case and accents from column 3. Review names
+   manually as filenames. Never use untrusted input as a path. For
+   conflicting names use separate primary-fingerprint directories.
+   If an author has multiple verified certificates, export their primary
+   fingerprints together into that author's file. Retain both raw name
+   variants for Yi-Jyun Pan and pan93412. Deduplicate imports by fingerprint.
+
+Filenames index **authors**. A different person or a platform may have
+signed the commit. For example, `Carmine Zaccagnino.asc` contains
+Alessandro Menti's certificate and `Alex Henrie.asc` contains a GitHub
+web signing certificate.
+
+For GitHub's historical key ID `4AEE18F83AFDEB23`, the
+certificate from [web-flow](https://github.com/web-flow.gpg) and the
+[Ubuntu keyserver](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x4AEE18F83AFDEB23)
+both yield `5DE3E0509C47EA3CF04A42D34AEE18F83AFDEB23`. Verification
+requires this full fingerprint. GitHub [rotated its signing key](https://github.blog/news-insights/company-news/rotating-credentials-for-github-com-and-new-ghes-patches/).
+This is a platform signature, not a personal signature by Alex Henrie.
+
+## Inspect, verify and export a candidate
+
+Use the public certificate from the previous step or set `candidate`
+to a file supplied by the signer. Each run starts with an empty keyring.
+Import and verify in the same subshell so Git can find the imported key.
+
+```sh
+(
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    test -s "$candidate" || exit 1
+    gpg --show-keys --with-fingerprint --with-subkey-fingerprint "$candidate" || exit 1
+    gpg --batch --no-autostart --import "$candidate" || exit 1
+    git -C "$repo" -c gpg.openpgp.program=gpg verify-commit --raw "$oid"
+)
+```
+
+Check the exit status and compare the `VALIDSIG` signing fingerprint
+with the issuer from your scan. Confirm the full primary fingerprint
+independently with the signer. If a historical signing subkey is missing,
+request the complete certificate and revocation information.
+
+After verifying all matching commits, replace the primary fingerprint
+and author filename below. Import the candidate again in a fresh
+temporary home and export only the selected public certificate.
+Review existing files separately. The example avoids overwriting them.
+
+```sh
+(
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    export GNUPGHOME="$work"
+    primary=FULL_PRIMARY_FINGERPRINT
+    dest='contrib/gpg/keys/Author Name.asc'
+    gpg --batch --no-autostart --import "$candidate" || exit 1
+    gpg --armor --export "$primary" >"$work/public.asc" || exit 1
+    test -s "$work/public.asc" || exit 1
+    gpg --show-keys --with-subkey-fingerprint "$work/public.asc" &&
+        cp -n "$work/public.asc" "$dest"
+)
+```
+
+If you created the temporary candidate with `mktemp`, remove it with
+`rm -- "$candidate"` when finished. Use only [GnuPG public key export](https://www.gnupg.org/documentation/manuals/gnupg/Operational-GPG-Commands.html).
+Never copy keyrings, private keys or trust databases into this directory.
+
+## Obtain and verify SSH signing keys
+
+### Extract the embedded key offline
+
+Run from the helper root. The `--ssh-key` option extracts a single
+commit's SSH signature and reconstructs the original signed bytes.
+[`ssh-keygen`](https://man.openbsd.org/ssh-keygen) checks the signature
+in the Git namespace and prints a public key in OpenSSH format.
+A non-SSH commit or invalid signature produces a nonzero exit status.
+
+```sh
+work=$(mktemp -d) || exit 1
+oid=$(awk -F '\t' '$8 == "SSH" {print $1; exit}' "$inventory")
+test -n "$oid" &&
+    python3 contrib/gpg/inventory.py --repo "$repo" --ssh-key "$oid" -o "$work/candidate.pub" &&
+    ssh-keygen -lf "$work/candidate.pub" -E sha256
+```
+
+If the scan found no SSH rows, skip the remaining SSH examples.
+
+### Check commits matching an archived SSH key
+
+Choose a public key from `keys/`. The example uses a temporary principal
+to check integrity for matching rows only. Repeat for other fingerprints
+or use `--verify` to check coverage of the full selection.
+
+```sh
+(
+    key='contrib/gpg/keys/Yi-Jyun Pan.pub'
+    fp=$(ssh-keygen -lf "$key" -E sha256 | awk '{print $2}')
+    test -n "$fp" || exit 1
+    printf 'inventory-check namespaces="git" %s\n' "$(cat "$key")" >"$work/allowed_signers" || exit 1
+    awk -F '\t' -v fp="$fp" '$8 == "SSH" && $7 == fp {print $1}' \
+        "$inventory" >"$work/ssh-commits" || exit 1
+    test -s "$work/ssh-commits" || exit 1
+    while read -r commit; do
+        git -C "$repo" -c gpg.ssh.allowedSignersFile="$work/allowed_signers" \
+            verify-commit -- "$commit" || exit 1
+    done <"$work/ssh-commits"
+)
+```
+
+### Compare with an independent source
+
+Ask the signer for the public half of the signing key and confirm its
+SHA-256 fingerprint separately. Alternatively, use GitHub's
+[SSH signing keys API](https://docs.github.com/en/rest/users/ssh-signing-keys#list-ssh-signing-keys-for-a-user)
+for their confirmed login. This also works when the installed OpenSSH
+lacks `-O print-pubkey`. The ordinary SSH authentication key list
+(`github.com/USERNAME.keys`) may differ from the signing keys.
+
+```sh
+login=USERNAME
+gh api --paginate "users/$login/ssh_signing_keys" \
+    --jq '.[].key' >"$work/github-signing.pub" &&
+    test -s "$work/github-signing.pub" &&
+    ssh-keygen -lf "$work/github-signing.pub" -E sha256
+```
+
+Compare fingerprints, including the full base64 suffix. If using the
+API alone, copy only the independently confirmed public key line into
+`$work/candidate.pub`. An empty result or mismatch leaves the signer
+unconfirmed. Never request the private key.
+
+### Verify with a confirmed identity
+
+The embedded key establishes signature integrity. Only after confirming
+who controls the key, bind it to that identity in a temporary
+[allowed signers file](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgsshallowedSignersFile).
+Choose the confirmed signer's address as the principal, even if someone
+else authored the commit. This example scopes the key to Git signatures
+and the configuration to one command. SSH keys do not use `gpg --import`.
+
+```sh
+principal='signer@example.org'  # replace with the confirmed signer
+printf '%s namespaces="git" %s\n' "$principal" "$(cat "$work/candidate.pub")" \
+    >"$work/allowed_signers"
+git -C "$repo" -c gpg.ssh.allowedSignersFile="$work/allowed_signers" \
+    verify-commit "$oid"
+```
+
+For a new distinct key, save the single OpenSSH public key line
+as `contrib/gpg/keys/<Author Name>.pub` and document the actual signer
+for delegated commits. Keep the trust policy separate from this archive.
