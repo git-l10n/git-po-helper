@@ -118,11 +118,8 @@ class TriggerTest(unittest.TestCase):
         if not callable(snapshots):
             snapshots = requests_by_endpoint(snapshots, "--no-check" in args)
         self.requests = Mock(side_effect=snapshots)
-        self.master = Mock(return_value={"object": {"sha": MASTER}})
 
         def fetch(repo, endpoint, **kwargs):
-            if endpoint == "git/ref/heads/master" and "--trigger" not in args:
-                return self.master(repo, endpoint, **kwargs)
             handler = self.read if endpoint.startswith("pulls/") else self.requests
             return handler(repo, endpoint, **kwargs)
 
@@ -153,8 +150,7 @@ class TriggerTest(unittest.TestCase):
         )
         self.assertEqual(status, 0)
         self.assertIn("#1", out)
-        self.assertIn("Target: master " + MASTER, out)
-        self.master.assert_called_once()
+        self.assertIn("Target: master (PR base " + "c" * 40 + ")", out)
         self.read.assert_called_once_with(REPO, "pulls/1")
         self.assertEqual(self.requests.call_count, 2)
         self.confirm.assert_not_called()
@@ -596,10 +592,9 @@ class TriggerTest(unittest.TestCase):
             [f"PR: {REPO} #{n}" for n in order],
         )
         self.assertEqual(
-            [x for x in out.splitlines() if x.startswith("Master: ")],
-            ["Master: " + MASTER for n in order],
+            [x for x in out.splitlines() if x.startswith("PR base: ")],
+            ["PR base: " + str(n) * 40 for n in order],
         )
-        self.master.assert_called_once()
         self.assertEqual(out.count("Result: RECENT"), 5)
         self.assertEqual(out.count("Snapshot: 2026-12-16T12:00:00"), 5)
         self.write.assert_not_called()

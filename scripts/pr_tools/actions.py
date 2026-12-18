@@ -63,9 +63,9 @@ def pr_tips(pr):
 
 
 def _pr_tips(pr):
-    master = pr["base"].get("sha")
-    if not isinstance(master, str) or not re.fullmatch("[0-9a-f]{40}", master):
-        master = "-"
+    base = pr["base"].get("sha")
+    if not isinstance(base, str) or not re.fullmatch("[0-9a-f]{40}", base):
+        base = "-"
     head = pr["head"]
     source = (head["repo"]["full_name"], head["ref"], head["sha"])
     if (
@@ -75,23 +75,7 @@ def _pr_tips(pr):
         or not re.fullmatch("[0-9a-f]{40}", head["sha"])
     ):
         raise ValueError
-    return master, source
-
-
-def live_master(repo, timeout=15):
-    """The PR's base.sha can lag behind the live branch."""
-    ref = api(repo, "git/ref/heads/master", timeout=timeout)
-    try:
-        sha = ref["object"]["sha"]
-        if (
-            ref.get("ref", "refs/heads/master") != "refs/heads/master"
-            or ref["object"].get("type", "commit") != "commit"
-            or not re.fullmatch("[0-9a-f]{40}", sha)
-        ):
-            raise ValueError
-        return sha
-    except INVALID:
-        raise Error("invalid refs/heads/master response") from None
+    return base, source
 
 
 def validate_pr(repo, number, pr):
@@ -256,8 +240,8 @@ class RepositorySnapshot:
     total: int
 
     def for_pr(self, number, pr):
-        master, source = pr_tips(pr)
-        return Snapshot(**vars(self), number=number, source=source, master=master)
+        base, source = pr_tips(pr)
+        return Snapshot(**vars(self), number=number, source=source, pr_base=base)
 
 
 def _repository_snapshot(repo, number, workflow, response, limit):
@@ -299,7 +283,7 @@ def _repository_snapshot(repo, number, workflow, response, limit):
 
 @dataclass
 class Snapshot(RepositorySnapshot):
-    master: str
+    pr_base: str
     number: int
     source: tuple
 

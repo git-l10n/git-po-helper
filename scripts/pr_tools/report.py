@@ -45,14 +45,14 @@ def preview(pr, repo, number, tips, pretty=False, args=None, *, skip=False):
         action = "remove existing l10n-retest then " + action
     user = pr.get("user")
     author = user.get("login") if isinstance(user, dict) else None
-    master, (fork, branch, head) = tips
+    base, (fork, branch, head) = tips
     if pretty:
         return fields(
             {
                 "PR": f"{repo} #{number} (open)",
                 "Title": display(pr.get("title")),
                 "Author": f"@{display(author)}",
-                "Target": f"master ({master[:12]})",
+                "Target": f"master (PR base {base[:12]})",
                 "Source": f"{display(fork)}:{display(branch)} ({head[:12]})",
                 "Action": action,
             }
@@ -60,7 +60,7 @@ def preview(pr, repo, number, tips, pretty=False, args=None, *, skip=False):
     return (
         f"{repo} #{number} (open) {display(pr.get('title'))}\n"
         f"  Author: @{display(author)}\n"
-        f"  Target: master {master}\n"
+        f"  Target: master (PR base {base})\n"
         f"  Source: {display(fork)}:{display(branch)} {head}\n"
         f"  Action: {action}"
     )
@@ -132,7 +132,7 @@ class TriggerReport:
         )
 
     def success(self, snap, mode, url, *, partial=False):
-        base = snap.master
+        base = snap.pr_base
         if mode == "indirect":
             print(
                 f"{snap.repo} #{snap.number}: indirect source match, event base unverified",
@@ -151,7 +151,7 @@ class TriggerReport:
                         "PR": f"{snap.repo} #{snap.number}",
                         "PR state": "OPEN",
                         "Workflow": "l10n.yml",
-                        "Master": base[:12],
+                        "PR base": base[:12],
                         "Head": snap.source[2][:12],
                         "Verification": mode.upper(),
                         "URL": url,
@@ -270,7 +270,7 @@ def history_fields(snap, decision, pretty=True):
 
     values = {
         "PR": f"{snap.repo} #{snap.number}",
-        "Master": snap.master,
+        "PR base": snap.pr_base,
         "Head": snap.source[2],
         "Run": number,
         "Status": status,
@@ -284,7 +284,7 @@ def history_fields(snap, decision, pretty=True):
     }
     if not pretty:
         return "\n".join(f"{key}: {value}" for key, value in values.items())
-    for key in ("Master", "Head", "Run base", "Run head"):
+    for key in ("PR base", "Head", "Run base", "Run head"):
         values[key] = values[key][:12]
     if run:
         values["Run"] = f"l10n.yml #{number}"

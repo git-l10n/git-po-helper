@@ -69,6 +69,9 @@ the results.
 
 Running `python3 scripts/pr-trigger.py 42 43` previews the action for
 each open, unmerged PR targeting master. Preview includes a read-only history check.
+The `PR base` field comes from each PR's `base.sha` and may lag behind
+master. Neither preview nor `--check` reads the branch ref. A missing
+or malformed base SHA appears as `-` and does not affect the decision.
 Duplicate numbers are ignored. Use the following commands from the
 repository root.
 
@@ -96,7 +99,7 @@ must end in `/git-po`, or the source or default branch must contain
 `l10n` (case insensitive).
 
 Use a maintainer's gh login or a GitHub App installation token that can
-trigger PR events. Read access to pull requests, contents and Actions
+trigger PR events. Read access to pull requests and Actions
 and write access to Issues or Pull requests suffice for the label path.
 Avoid the workflow's own `GITHUB_TOKEN` for triggering other workflows.
 
@@ -241,7 +244,7 @@ returns a link only for a unique match. This locates the run without
 waiting for the CI result. Redirected output uses `direct` for PR links
 and `indirect` for source matches with an unverified base.
 
-The 60-second deadline includes requests, worker shutdown and waits.
+The 60-second deadline includes verification requests and waits.
 If no run matches, the list shifts during pagination or a run request
 encounters a recognized transient network error or HTTP 5xx, the script
 waits three seconds and restarts at page one. A timeout, authentication

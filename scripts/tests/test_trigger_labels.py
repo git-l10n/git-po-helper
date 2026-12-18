@@ -73,8 +73,6 @@ class LabelTest(unittest.TestCase):
                 return next(prs)
             if path == actions.WORKFLOW:
                 return baseline()[0]
-            if path == "git/ref/heads/master":
-                return {"object": {"sha": MASTER}}
             if path.startswith(actions.RUNS_PATH):
                 if kwargs.get("headers"):
                     if pages is not None:
@@ -117,14 +115,24 @@ class LabelTest(unittest.TestCase):
         ):
             runpy.run_path(script, run_name="__main__")
         self.out, self.err = out.getvalue(), err.getvalue()
-        if trigger:
-            self.assertNotIn("git/ref/heads/master", self.paths)
+        self.assertNotIn("git/ref/heads/master", self.paths)
         self.assertFalse(any("dispatch" in path for path in self.paths))
         self.assertLessEqual(
             self.writes.count(("POST", "issues/1/labels", {"labels": ["l10n-retest"]})),
             1,
         )
         return result.exception.code
+
+    def test_display_only_base(self):
+        for value in (None, "invalid\\nbase", 42):
+            pr = dict(PR, base=dict(BASE, sha=value))
+            for flags in ([], ["--check"], ["--use-close-reopen"]):
+                self.assertEqual(
+                    self.invoke(*flags, trigger=False, pulls=[pr]), 0, self.err
+                )
+                self.assertIn("PR base: -", self.out)
+                self.assertNotIn("invalid", self.out)
+                self.assertEqual(self.writes, [])
 
     def test_master_movement_does_not_change_target(self):
         stale = dict(PR, base=dict(BASE, sha="c" * 40))

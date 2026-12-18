@@ -119,7 +119,7 @@ def label_target(repo, number, args, report):
         if not args.yes and not confirm_target(
             repo,
             number,
-            preview(pr, repo, number, (snap.master, snap.source), report.pretty, args),
+            preview(pr, repo, number, (snap.pr_base, snap.source), report.pretty, args),
             False,
         ):
             report.declined(repo, number)
@@ -216,7 +216,7 @@ def process(repo, number, args, report, batch):
                     pr,
                     repo,
                     number,
-                    (snap.master, snap.source),
+                    (snap.pr_base, snap.source),
                     report.pretty,
                     args,
                     skip=decision.skip and existing,
@@ -299,7 +299,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         allow_abbrev=False,
-        epilog="Preview and checks need PR, Actions and Contents read access. "
+        epilog="Preview and checks need PR and Actions read access. The master= field shows the PR base for reference only. "
         "Adding l10n-retest and commenting need Issues or Pull requests write. Close/reopen needs Pull requests write. "
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "

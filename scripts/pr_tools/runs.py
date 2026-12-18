@@ -8,7 +8,6 @@ from .actions import (
     EVENT,
     INVALID,
     job_evidence,
-    live_master,
     positive,
     read_batch,
     validate_history_run,
@@ -240,7 +239,6 @@ class CheckBatch:
         self.numbers = iter(numbers)
         self.max_age = max_age
         self.shared = None
-        self.master = None
         self.attempts = None
         self.pulls = {}
         self.jobs = {}
@@ -252,11 +250,7 @@ class CheckBatch:
                 self.repo, group, max_age=self.max_age, shared=self.shared
             )
         pr = self.pulls.pop(number).result()
-        snap = self.shared.for_pr(number, pr)
-        if self.master is None:
-            self.master = live_master(self.repo)
-        snap.master = self.master
-        return pr, snap
+        return pr, self.shared.for_pr(number, pr)
 
     def decision(self, snap):
         if self.attempts is None:

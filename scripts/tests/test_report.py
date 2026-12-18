@@ -13,7 +13,7 @@ SNAP = SimpleNamespace(
     since=datetime.fromisoformat("2026-12-16T12:00:00Z"),
     repo="a/x",
     number=3,
-    master=MASTER,
+    pr_base=MASTER,
     source=("b/x", "topic", HEAD),
 )
 URL = "https://github.com/a/x/actions/runs/99"
@@ -44,7 +44,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             out,
             "Snapshot: 2026-12-16T12:00:00+00:00\n"
-            f"PR: a/x #3\nMaster: {MASTER}\nHead: {HEAD}\nRun: 17\n"
+            f"PR: a/x #3\nPR base: {MASTER}\nHead: {HEAD}\nRun: 17\n"
             f"Status: completed\nConclusion: success\nRun base: {MASTER}\nRun head: {HEAD}\n"
             f"Verification: direct\nResult: RECENT\nReason: recent build succeeded\nURL: {URL}\n\n",
         )
