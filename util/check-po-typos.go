@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/git-l10n/git-po-helper/dict"
 	"github.com/git-l10n/git-po-helper/flag"
+	log "github.com/sirupsen/logrus"
 )
 
 type CheckPoEntryFunc func(string, string, string) ([]string, bool)
@@ -56,13 +58,25 @@ func (f typoFinding) word() string {
 	return f.observed
 }
 
-func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
+func reportTypos(locale, prompt string, po *GettextPO) CheckResult {
 	mode := flag.ReportTypos()
 	if mode == flag.ReportIssueNone {
-		return nil, true
+		return CheckPassed
 	}
-	checkCase := flag.CheckInitialLetterCase()
-	var msgs []string
+	var items []diagnostic
+	for _, group := range typoGroups(locale, po, flag.CheckInitialLetterCase()) {
+		items = append(items, group.diagnostics()...)
+	}
+	level, result := log.WarnLevel, CheckPassed
+	if len(items) != 0 && mode == flag.ReportIssueError {
+		level, result = log.ErrorLevel, CheckFailed
+	}
+	reportDiagnostics("msgid/msgstr pattern check", level, reportAlways, prompt, items)
+	return result
+}
+
+func typoGroups(locale string, po *GettextPO, checkCase bool) []typoGroup {
+	var groups []typoGroup
 	for i := range po.Entries {
 		entry := &po.Entries[i]
 		if entry.Obsolete {
@@ -71,10 +85,12 @@ func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
 		for i := range entry.MsgStr {
 			form := newTypoForm(locale, entry, i)
 			findings := evaluateTypoForm(form, checkCase, activeTypoFieldRules...)
-			msgs = append(msgs, renderTypoFindings(form, findings)...)
+			if len(findings) != 0 {
+				groups = append(groups, groupTypoFindings(form, findings))
+			}
 		}
 	}
-	return msgs, len(msgs) == 0 || mode != flag.ReportIssueError
+	return groups
 }
 
 /*
@@ -256,31 +272,70 @@ func evaluateTypoForm(form typoForm, checkCase bool, rules ...typoFieldRule) []t
 	return append(findings, compareTypoFields(form, fields, legacy)...)
 }
 
-func renderTypoFindings(form typoForm, findings []typoFinding) []string {
-	if len(findings) == 0 {
-		return nil
-	}
-	var msgs, words, overlaps []string
+// Each affected form owns one excerpt pair, regardless of the number of
+// findings. Keep excerpts separate from diagnostics even for multiline text.
+type typoGroup struct {
+	form   typoForm
+	issues []typoIssue
+}
+
+type typoIssue struct {
+	message string
+	// Field values are Go-quoted so even an empty value differs from
+	// an absent comparison, and the original score signature is reversible.
+	expected, found string
+}
+
+func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
+	var issues []typoIssue
+	var words, overlaps []string
 	for _, finding := range findings {
 		switch finding.rule {
 		case "initial-case":
-			msgs = append(msgs, "initial letter case mismatch")
+			issues = append(issues, typoIssue{message: "initial letter case mismatch"})
 		case "keep-word":
 			words = append(words, finding.word())
 			if finding.reviewOverlap {
 				overlaps = append(overlaps, finding.word())
 			}
 		default:
-			msgs = append(msgs, fmt.Sprintf("%s: expected %q, found %q", finding.rule, finding.expected, finding.observed))
+			issues = append(issues, typoIssue{
+				message:  finding.rule,
+				expected: strconv.Quote(finding.expected),
+				found:    strconv.Quote(finding.observed),
+			})
 		}
 	}
 	if len(words) > 0 {
-		msgs = append(msgs, "mismatched patterns: "+strings.Join(words, ", "))
+		issues = append(issues, typoIssue{message: "mismatched patterns: " + strings.Join(words, ", ")})
 	}
 	if len(overlaps) > 0 {
-		msgs = append(msgs, "field overlap needs review: "+strings.Join(overlaps, ", "))
+		issues = append(issues, typoIssue{message: "field overlap needs review: " + strings.Join(overlaps, ", ")})
 	}
-	return append(msgs, ">> msgid: "+form.source, ">> msgstr: "+form.target, "")
+	return typoGroup{form: form, issues: issues}
+}
+
+func (g typoGroup) diagnostics() []diagnostic {
+	items := make([]diagnostic, len(g.issues))
+	fix := "Check whether the highlighted patterns changed unintentionally."
+	for i, issue := range g.issues {
+		items[i].Message = issue.message
+		if issue.expected != "" {
+			items[i].Details = []diagnosticDetail{
+				{"Expected", []string{issue.expected}},
+				{"Found", []string{issue.found}},
+			}
+			fix = "Restore the expected literals and review any other mismatches."
+		} else if issue.message == "initial letter case mismatch" {
+			fix = "Check whether the change in capitalization was intentional."
+		}
+	}
+	last := &items[len(items)-1]
+	last.Details = append(last.Details,
+		diagnosticDetail{"Source", strings.Split("\n"+g.form.source, "\n")},
+		diagnosticDetail{"Translation", strings.Split("\n"+g.form.target, "\n")},
+		diagnosticDetail{"Fix", []string{fix}})
+	return items
 }
 
 func initialLetterCaseMismatch(source, target byte) bool {

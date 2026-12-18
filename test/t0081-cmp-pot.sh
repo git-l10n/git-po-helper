@@ -19,7 +19,7 @@ test_expect_success "zh_CN.po: all translated" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error --pot-file=po/git.pot \
 		--report-file-locations=none po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	cp "$TEST_DIRECTORY/t0081-zh_CN.expect" expect &&
+	expect_typo_report "$TEST_DIRECTORY/t0081-zh_CN.expect" >expect &&
 	test_cmp expect actual
 '
 
@@ -27,7 +27,7 @@ test_expect_success "ko.po: has untranslated strings" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error --pot-file=po/git.pot \
 		--report-file-locations=none po/ko.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	cp "$TEST_DIRECTORY/t0081-ko.expect" expect &&
+	expect_typo_report "$TEST_DIRECTORY/t0081-ko.expect" >expect &&
 	test_cmp expect actual
 '
 
@@ -60,6 +60,13 @@ test_expect_success "same project in two directories uses independent templates"
 	$check A/en.po B/en.po &&
 	cp A/en.po B/en.po &&
 	git $HELPER check-po --no-check-filter --pot-file=A/git.pot A/en.po B/en.po
+'
+
+test_expect_success "missing translation advice respects project default" '
+	echo "projects: {Git: {default_action: use_if_exist}}" >project.yaml &&
+	test_expect_code 1 git $HELPER --config project.yaml check-po --no-check-filter B/en.po 2>err &&
+	test_grep "git-po-helper update .*B/en.po" err &&
+	test_grep ! "git-po-helper .*--pot-file" err
 '
 
 test_expect_success "required template failures skip both comparisons" '

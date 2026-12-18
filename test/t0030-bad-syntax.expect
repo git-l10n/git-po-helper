@@ -4,5 +4,6 @@
  ERROR [zh_CN.po] fail to check po: exit status 1
  INFO [zh_CN.po] Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.
 ℹ️ PO filter (.gitattributes, index)
- INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ Fix: Use file-only location comments consistently or remove them all.
 ERROR: check-po command failed

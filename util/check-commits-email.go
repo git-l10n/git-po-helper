@@ -28,7 +28,8 @@ func emailProblem(email string) string {
 
 // Remember which explanations have already accompanied a visible finding.
 type emailAdvice struct {
-	personal, github, trailer bool
+	history         adviceHistory
+	github, trailer bool
 }
 
 func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blocking bool) {
@@ -55,8 +56,12 @@ func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blockin
 	blocking = strings.EqualFold(line[:colon+1], sobPrefix)
 	tag := line[:colon]
 	message = fmt.Sprintf("commit %s: line #%d: %s %s", v.CommitID(), i+1, tag, problem)
-	if !blocking && !log.IsLevelEnabled(log.WarnLevel) {
-		return message, false
+	level := log.WarnLevel
+	if blocking {
+		level = log.ErrorLevel
+	}
+	if !log.IsLevelEnabled(level) {
+		return message, blocking
 	}
 	message += fmt.Sprintf("\nFix: Edit the %s trailer to use a reachable address confirmed by the signer.", tag)
 	if !a.trailer {
@@ -69,7 +74,7 @@ func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blockin
 	return message, blocking
 }
 
-func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []string) []string {
+func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, items []diagnostic) bool {
 	var personal, hosted bool
 	var github string
 	addHint := func(email string, isPlatform bool) {
@@ -98,7 +103,7 @@ func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []stri
 			return
 		}
 		if problem := emailProblem(id.email); problem != "" {
-			errs = append(errs, fmt.Sprintf("commit %s: %s %s <%s>", v.CommitID(), role, problem, id.email))
+			items = append(items, diagnostic{Message: fmt.Sprintf("commit %s: %s %s <%s>", v.CommitID(), role, problem, id.email)})
 			addHint(id.email, isPlatform)
 		}
 	}
@@ -111,8 +116,8 @@ func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []stri
 		check("author", info.author, false)
 		check("committer", info.committer, platform)
 	}
-	if !personal && !hosted {
-		return errs
+	if len(items) == 0 {
+		return true
 	}
 	var hints []string
 	if github != "" {
@@ -121,26 +126,29 @@ func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo, errs []stri
 	if hosted {
 		hints = append(hints, "Fix: Commit locally and preserve the original author. GitHub may have committed on your behalf.")
 	}
-	if personal {
-		hints = append(hints, "Fix: Amend your commit with a reachable public email address. Preserve other authors.")
-		if !a.personal {
-			a.personal = true
-			hints = append(hints,
-				"  Check and set your email for future commits:",
-				"    git config --show-origin --get user.email",
-				`    git config user.email "you@example.com"`,
-				"  If you authored and committed the latest change, verify your identity",
-				"  and staged changes before running:",
-				"    git commit --amend --reset-author --no-edit",
-				"  For earlier commits, use edit in interactive rebase. Check Signed-off-by separately.")
-		}
+	last := &items[len(items)-1]
+	last.Details = append(last.Details, diagnosticDetail{Lines: hints})
+	const title = "Author and committer"
+	if !personal {
+		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items)
+		return false
 	}
-	errs[len(errs)-1] += "\n" + strings.Join(hints, "\n")
-	return errs
+	brief := diagnosticDetail{"Fix", []string{"Amend your commit with a reachable public email address. Preserve other authors."}}
+	full := []diagnosticDetail{brief, {Lines: []string{
+		"  Check and set your email for future commits:",
+		"    git config --show-origin --get user.email",
+		`    git config user.email "you@example.com"`,
+		"  If you authored and committed the latest change, verify your identity",
+		"  and staged changes before running:",
+		"    git commit --amend --reset-author --no-edit",
+		"  For earlier commits, use edit in interactive rebase. Check Signed-off-by separately.",
+	}}}
+	a.history.report(adviceKey{rule: "personal-email"}, title, log.ErrorLevel, reportFiltered, "", items, full, []diagnosticDetail{brief})
+	return false
 }
 
 func (a *emailAdvice) githubHint(email string) string {
-	if !a.github && strings.HasSuffix(strings.ToLower(email), "@users.noreply.github.com") {
+	if !a.github && log.IsLevelEnabled(log.ErrorLevel) && strings.HasSuffix(strings.ToLower(email), "@users.noreply.github.com") {
 		a.github = true
 		return `Possible cause: GitHub’s "Keep my email addresses private" setting or a local user.email setting.`
 	}

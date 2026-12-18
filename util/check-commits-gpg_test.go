@@ -56,15 +56,16 @@ exit "$CODE"
 		t.Fatal(err)
 	}
 	commit := newCommitLog("0123456789")
+	var history adviceHistory
 	setTestEnv(t, "CODE", "1")
-	if commit.checkGpg() != CheckPassed {
+	if commit.checkGpg(&history) != CheckPassed {
 		t.Fatal("verified unsigned commit")
 	}
 	commit.Meta["gpgsig"] = true
 	const key = "check-commits--no-gpg"
 	old := viper.Get(key)
 	viper.Set(key, true)
-	skipped := commit.checkGpg()
+	skipped := commit.checkGpg(&history)
 	viper.Set(key, old)
 	if skipped != CheckPassed {
 		t.Fatal("verified despite --no-gpg")
@@ -94,16 +95,16 @@ exit "$CODE"
 	} {
 		setTestEnv(t, "STATUS", tc.status)
 		setTestEnv(t, "CODE", tc.code)
-		if got := commit.checkGpg(); got != tc.want {
+		if got := commit.checkGpg(&history); got != tc.want {
 			t.Errorf("status %q exit %s: got %v, want %v", tc.status, tc.code, got, tc.want)
 		}
 	}
 	setTestEnv(t, "PATH", t.TempDir())
-	if commit.checkGpg() != CheckError {
+	if commit.checkGpg(&history) != CheckError {
 		t.Fatal("missing Git should fail verification")
 	}
 	setTestEnv(t, "PATH", dir)
-	if commit.checkGpg() != CheckPassed {
+	if commit.checkGpg(&history) != CheckPassed {
 		t.Fatal("verification did not recover")
 	}
 }

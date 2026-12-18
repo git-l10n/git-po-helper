@@ -4,7 +4,12 @@ package util
 import (
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mattn/go-isatty"
 	log "github.com/sirupsen/logrus"
@@ -131,7 +136,7 @@ func messageStartColumnWidth(prompt string) int {
 	if prompt == "" {
 		return reportLevelWidth + len(reportMsgSep)
 	}
-	return reportLevelWidth + 1 + reportPromptWidth + len(reportMsgSep)
+	return reportLevelWidth + 1 + commitMsgDisplayWidth(formatPromptField(prompt)) + len(reportMsgSep)
 }
 
 func writeReportLine(level log.Level, prompt, line string, usePadding bool) {
@@ -163,7 +168,13 @@ func writeReportLine(level log.Level, prompt, line string, usePadding bool) {
 	fmt.Fprintln(os.Stderr, b.String())
 }
 
-// reportSectionStart prints a banner (icon + title) with no indent. Title empty uses a neutral rule.
+func reportBanner(level log.Level, title string) {
+	reportMu.Lock()
+	defer reportMu.Unlock()
+	reportSectionStart(level, title)
+}
+
+// reportSectionStart prints a banner while the caller holds reportMu.
 func reportSectionStart(level log.Level, title string) {
 	refreshReportColors()
 	icon := sectionIcon(level)
@@ -200,26 +211,149 @@ func ReportDiagnostic(title string, level log.Level, prompt string, messages ...
 	}
 }
 
-// Indent each finding's details and print shared advice once per section.
-func reportFindings(title string, level log.Level, findings []string, advice ...string) {
-	if len(findings) == 0 || !log.IsLevelEnabled(level) {
+type diagnostic struct {
+	Message string
+	Details []diagnosticDetail
+}
+
+// The first line follows Label. Use an empty first line for a block.
+type diagnosticDetail struct {
+	Label string
+	Lines []string
+}
+
+// A top-level check owns one history. Only include the target when the
+// remedy depends on it, so a new commit can still share generic advice.
+type adviceKey struct {
+	rule, condition, target string
+}
+
+type adviceHistory map[adviceKey]bool
+
+func (h *adviceHistory) report(key adviceKey, title string, level log.Level, visibility reportVisibility, prompt string, findings []diagnostic, full, brief []diagnosticDetail) {
+	details := full
+	if (*h)[key] {
+		details = brief
+	}
+	if !reportDiagnostics(title, level, visibility, prompt, findings, details...) || (*h)[key] {
 		return
 	}
-	reportSectionStart(level, title)
-	for _, finding := range findings {
-		for i, line := range strings.Split(finding, "\n") {
-			writeReportLine(level, "", line, i > 0)
+	for _, detail := range full {
+		if len(detail.Lines) == 0 {
+			continue
+		}
+		if *h == nil {
+			*h = make(adviceHistory)
+		}
+		(*h)[key] = true
+		return
+	}
+}
+
+// Keep sections together and protect the shared terminal color state.
+var reportMu sync.Mutex
+
+type reportVisibility bool
+
+const (
+	reportAlways   reportVisibility = true // ReportSection
+	reportFiltered reportVisibility = false
+)
+
+var reportURL = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s<>"]+`)
+var reportUserinfo = regexp.MustCompile(`://[^/?#\s<>"]*@`)
+
+func diagnosticLine(s string) string {
+	s = reportURL.ReplaceAllStringFunc(s, func(raw string) string {
+		if i := strings.IndexAny(raw, "?#"); i >= 0 {
+			raw = raw[:i]
+		}
+		// One token may contain several URLs, even inside another URL's path.
+		return reportUserinfo.ReplaceAllString(raw, "://")
+	})
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
 		}
 	}
-	for _, line := range advice {
-		writeReportLine(level, "", line, true)
+	return b.String()
+}
+
+// shellPath is for a single POSIX shell argument, not a Make assignment.
+func shellPath(path string) string {
+	if path == "" || !utf8.ValidString(path) || diagnosticLine(path) != path {
+		return "<path>"
 	}
+	if strings.HasPrefix(path, "-") {
+		path = "./" + path
+	}
+	return "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
+}
+
+func writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
+	for _, detail := range details {
+		for i, line := range detail.Lines {
+			if detail.Label != "" {
+				switch {
+				case i == 0:
+					line = strings.TrimRight(detail.Label+": "+line, " ")
+				case line != "":
+					line = "  " + line
+				}
+			}
+			writeReportLine(level, prompt, diagnosticLine(line), true)
+		}
+	}
+}
+
+// reportDiagnostics returns whether the section was displayed.
+func reportDiagnostics(title string, level log.Level, visibility reportVisibility, prompt string, findings []diagnostic, advice ...diagnosticDetail) bool {
+	if visibility == reportFiltered && !log.IsLevelEnabled(level) {
+		return false
+	}
+	reportMu.Lock()
+	defer reportMu.Unlock()
+	shown := false
+	prompt = diagnosticLine(prompt)
+	if width := commitMsgDisplayWidth(prompt); prompt != "" && width < reportPromptWidth {
+		prompt += strings.Repeat(" ", reportPromptWidth-width)
+	}
+	for _, finding := range findings {
+		if finding.Message == "" {
+			continue
+		}
+		if !shown {
+			reportSectionStart(level, diagnosticLine(title))
+			shown = true
+		}
+		writeReportLine(level, prompt, diagnosticLine(finding.Message), false)
+		writeDetails(level, prompt, finding.Details)
+	}
+	if shown {
+		writeDetails(level, prompt, advice)
+	}
+	return shown
+}
+
+// Adapt existing callers that already supply indented continuation lines.
+func reportFindings(title string, level log.Level, findings []string, advice ...string) {
+	var items []diagnostic
+	for _, finding := range findings {
+		lines := strings.Split(finding, "\n")
+		items = append(items, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
+	}
+	reportDiagnostics(title, level, reportFiltered, "", items, diagnosticDetail{Lines: advice})
 }
 
 func reportResultMessages(sectionTitle string, level log.Level, prompt string, errs []string, withBanner bool) {
 	if len(errs) == 0 {
 		return
 	}
+	reportMu.Lock()
+	defer reportMu.Unlock()
 	refreshReportColors()
 	if withBanner {
 		reportSectionStart(level, sectionTitle)

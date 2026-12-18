@@ -37,9 +37,12 @@ test_expect_success "new commit with changes outside of po/" '
 
 	cat >expect <<-\EOF &&
 	❌ Changes outside po/
-	 ERROR commit <OID>: found changes beyond "po/" directory:
-	 ERROR         C.txt
-	 ERROR
+	 ERROR commit <OID>: found changes beyond the allowed localization paths
+	 Files:
+	 - C.txt
+	 Allowed paths: po/ and .github/workflows/l10n.yml
+	 Reason: Localization changes are reviewed separately from unrelated changes.
+	 Fix: Move unrelated changes to a separate contribution.
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 0 passed, 1 failed.
@@ -142,9 +145,15 @@ test_expect_success "show errors of commit-date drift" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
+	 Possible cause: An incorrect clock or an explicitly set date.
+	 Fix: Check the clock and recorded dates.
+	 git show --no-patch --format=fuller <OID>
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
+	 Possible cause: An incorrect clock or an explicitly set date.
+	 Fix: Check the clock and recorded dates.
+	 git show --no-patch --format=fuller <OID>
 	INFO: checking commits: 0 passed, 2 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -162,6 +171,9 @@ test_expect_success "suppress errors of commit-date drift for github actions" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
+	 Possible cause: An incorrect clock or an explicitly set date.
+	 Fix: Check the clock and recorded dates.
+	 git show --no-patch --format=fuller <OID>
 	INFO: checking commits: 1 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -211,7 +223,9 @@ test_expect_success "new commit with bad email address" '
 	cat >expect <<-EOF &&
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	EOF
 	personal_email_advice >>expect &&
 	cat >>expect <<-\EOF &&
@@ -227,11 +241,16 @@ test_expect_success "too many commits to check" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
-	INFO: Increase MAX_COMMITS to check more commits.
+	⚠️ Commit limit
+	 WARNING checking only the first 1 of 5 commits
+	 Limit: MAX_COMMITS=1
+	 Impact: skipping 4 due to this limit
+	 INFO Fix: Increase MAX_COMMITS to 5 and rerun the same command.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	EOF
 	personal_email_advice >>expect &&
 	cat >>expect <<-\EOF &&
@@ -249,11 +268,16 @@ test_expect_success "force skips the prompt but keeps the limit" '
 		sed -e "s/in the future, .* from now/in the future, XX from now/g" >actual &&
 
 	cat >expect <<-\EOF &&
-	WARNING: checking only the first 1 of 5 commits (MAX_COMMITS=1), skipping 4
-	INFO: Increase MAX_COMMITS to check more commits.
+	⚠️ Commit limit
+	 WARNING checking only the first 1 of 5 commits
+	 Limit: MAX_COMMITS=1
+	 Impact: skipping 4 due to this limit
+	 INFO Fix: Increase MAX_COMMITS to 5 and rerun the same command.
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	 Expected: Name <email> timestamp timezone
 	EOF
 	personal_email_advice >>expect &&
 	cat >>expect <<-\EOF &&
@@ -277,17 +301,54 @@ test_expect_success "commit limits and early stops count each skipped commit onc
 			MAX_COMMITS=1 git -C limits $HELPER check-commits $POT_NO $force $mode HEAD >out 2>err &&
 			test_must_be_empty out &&
 			case "$mode" in
-			-qq) test_grep ! MAX_COMMITS err ;;
+			-qq) test_grep ! -E "Commit limit|MAX_COMMITS|skipping 4" err ;;
 			-q) test_grep "skipping 4" err && test_grep ! "Increase MAX_COMMITS" err ;;
 			*) test_grep "skipping 4" err && test_grep "1 passed, 0 failed, 4 skipped" err ;;
 			esac || return 1
 		done
 	done &&
+	for limit in 0 -1
+	do
+		test_expect_code 2 env MAX_COMMITS=$limit git -C limits $HELPER check-commits $POT_NO -qq HEAD >out 2>err &&
+		test_grep "ERROR .*MAX_COMMITS must be positive (got $limit)" err &&
+		test_grep "^  *Fix: Unset MAX_COMMITS" err || return 1
+	done &&
+	MAX_COMMITS=5 git -C limits $HELPER check-commits $POT_NO HEAD >out 2>err &&
+	test_grep "checking commits: 5 passed" err &&
+	test_grep ! -E "Commit limit|MAX_COMMITS|skipping" err &&
 	echo x >limits/other &&
 	git -C limits add other &&
 	git -C limits commit -s -m "l10n: outside" &&
 	test_expect_code 1 env MAX_COMMITS=3 GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request git -C limits $HELPER check-commits $POT_NO HEAD~5..HEAD >out 2>&1 &&
+	test_grep "Impact: skipping 2 due to this limit" out &&
 	test_grep "0 passed, 1 failed, 4 skipped" out
+'
+
+test_expect_success "subject width selects only the highest matching band" '
+	git init subjects &&
+	(
+		cd subjects &&
+		git commit --allow-empty -s -m "l10n: base" &&
+		for width in 50 51 64 65 72 73
+		do
+			code=0 &&
+			case $width in
+			50) percent= ;;
+			51|64) percent=63 ;;
+			65|72) percent=90 ;;
+			73) percent=98 code=1 ;;
+			esac &&
+			git commit --allow-empty -s -m "$(printf "l10n: %0*d" "$((width-6))" 0)" &&
+			test_expect_code "$code" git $HELPER check-commits -qq $POT_NO HEAD~1..HEAD 2>err &&
+			if test -n "$percent"
+			then
+				test 1 = "$(grep -c "Commit subject" err)" &&
+				test_grep "About $percent%" err
+			else
+				test_grep ! "Commit subject" err
+			fi || return 1
+		done
+	)
 '
 
 test_expect_success "long subject, exceed hard limit" '
@@ -309,10 +370,12 @@ test_expect_success "long subject, exceed hard limit" '
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
-	⚠️ Commit subject
-	 WARNING commit <OID>: subject length 74 > 72, about 98% commits have a subject less than 72 characters
 	❌ Commit subject
-	 ERROR commit <OID>: subject ("l10n: this ...") is too long: 74 > 72
+	 ERROR commit <OID>: subject is too long (74 > 72)
+	 Subject: l10n: this ...
+	 Reason: Long subjects make commit history harder to scan.
+	 About 98% of commits have subjects shorter than 72 characters.
+	 Fix: Shorten the subject to 72 characters or fewer. Prefer 50 and move details into the body.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -340,7 +403,10 @@ test_expect_success "long subject, exceed soft limit" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	⚠️ Commit subject
-	 WARNING commit <OID>: subject length 58 > 50, about 63% commits have a subject less than 50 characters
+	 WARNING commit <OID>: subject length 58 > 50
+	 Reason: Long subjects make commit history harder to scan.
+	 About 63% of commits have subjects shorter than 50 characters.
+	 Fix: Consider shortening the subject to 50 characters or fewer.
 	INFO: checking commits: 1 passed.
 	EOF
 
@@ -367,6 +433,11 @@ test_expect_success "no empty line between subject and body" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: no blank line between subject and body of commit message
+	 Fix: Separate the subject and body with one blank line.
+	 Example:
+	 l10n: zh_CN: update translation
+
+	 Update translations for the new release.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -395,6 +466,8 @@ test_expect_success "no l10n prefix in subject" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: subject ("test: no ...") does not have prefix "l10n:"
+	 Fix: Start with lowercase "l10n:" followed by an ASCII space.
+	 Example: l10n: zh_CN: update translation
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -423,6 +496,7 @@ test_expect_success "non-ascii characters in subject" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: subject has non-ascii character "简"
+	 Fix: Use only printable ASCII characters in the subject.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -451,6 +525,7 @@ test_expect_success "subject end with period" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: subject should not end with period
+	 Fix: Remove the final period.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -480,12 +555,28 @@ test_expect_success "empty commit log" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: do not have any commit message
+	 Fix: Write a subject describing the change.
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
 
 	test_cmp expect actual
 '
+
+missing_signoff_advice () {
+	cat <<-\EOF
+	 Reason: Signing off certifies your contribution under the Developer Certificate of Origin (DCO).
+	 Fix: Add your own Signed-off-by trailer in the final block after a blank line.
+	 Example: Signed-off-by: Your Name <you@example.com>
+	 Note: Sign only for yourself and only if you can certify the contribution.
+	 For a new commit:
+	 git commit -s
+	 For your own latest commit, check your identity and staged changes first:
+	 git commit --amend -s --no-edit
+	 For earlier commits, use edit in an interactive rebase.
+	 See: https://github.com/git/git/blob/master/Documentation/SubmittingPatches
+	EOF
+}
 
 test_expect_success "oneline commit message" '
 	(
@@ -506,6 +597,7 @@ test_expect_success "oneline commit message" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: empty body of the commit message, no s-o-b signature
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -535,6 +627,7 @@ test_expect_success "no s-o-b signature (has body message, but no s-o-b)" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -566,6 +659,7 @@ test_expect_success "no s-o-b signature (has body message, no s-o-b, but has oth
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -650,6 +744,8 @@ test_expect_success "no s-o-b signature (tailing trash message)" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
+	 Fix: Correct the existing sign-off and place it in the final trailer block.
+	 Example: Signed-off-by: Your Name <you@example.com>
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -681,6 +777,8 @@ test_expect_success "too long message in commit log body" '
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
 	 ERROR commit <OID>: line #3 ("Start body ...") is too long: 84 > 72
+	 Fix: Wrap the commit body at 72 characters.
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -748,8 +846,12 @@ test_expect_success "merge commit subject not start with Merge and no details" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit subject
 	 ERROR commit <OID>: merge commit does not have prefix "Merge" in subject
+	 Fix: Start with "Merge" followed by an ASCII space.
+	 Example: Merge translations
 	❌ Commit message body
-	 ERROR commit <OID>: empty body of the commit message, set merge.log=true
+	 ERROR commit <OID>: empty body of the commit message
+	 Fix: Add a summary explaining the merge.
+	 Note: Set merge.log=true to include a shortlog in future merge messages.
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 1 passed, 1 failed.
@@ -813,6 +915,9 @@ test_expect_success "utf-8 characters in commit log with wrong encoding" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit log encoding
 	 ERROR commit <OID>: bad iso-8859-6 characters in: "<bad encoding chars>"
+	 Location: message line #3
+	 Fix: Check the original bytes and save the commit text in the declared encoding.
+	 git config --show-origin --get i18n.commitEncoding
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -875,6 +980,9 @@ test_expect_success "gbk characters in commit log with wrong encoding" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit log encoding
 	 ERROR commit <OID>: bad iso-8859-6 characters in: "<bad encoding chars>"
+	 Location: message line #3
+	 Fix: Check the original bytes and save the commit text in the declared encoding.
+	 git config --show-origin --get i18n.commitEncoding
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -903,6 +1011,9 @@ test_expect_success "bad utf-8 characters in commit log" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit log encoding
 	 ERROR commit <OID>: bad UTF-8 characters in: "<bad encoding chars>"
+	 Location: message line #3
+	 Fix: Check the original bytes and save the commit text in the declared encoding.
+	 git config --show-origin --get i18n.commitEncoding
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -938,7 +1049,9 @@ test_expect_success "first TEAMS file requires a valid Leader for every team" '
 	test_grep ! "File access" out &&
 	test_grep "po/TEAMS: new team \"zz (New)\" needs a valid Leader" out &&
 	test_grep "po/TEAMS: new team \"yy (Invalid)\" needs a valid Leader" out &&
-	test_grep "inactive and will not receive notification emails" out
+	test_grep "^  *Impact: A team without a Leader is inactive and will not receive notification emails" out &&
+	test_grep "^  *Fix: Put the team creator in the Leader field" out &&
+	test_grep ! "Remove the duplicate address" out
 '
 
 test_expect_success "new team cannot repeat its Leader email in Members" '
@@ -951,7 +1064,9 @@ test_expect_success "new team cannot repeat its Leader email in Members" '
 		git commit -as -m "l10n: add another team"
 	) &&
 	test_expect_code 1 git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
-	test_grep "po/TEAMS: new team \"xx (Duplicate)\" lists the Leader email" out &&
+	test_grep "ERROR .*commit .*: po/TEAMS: new team \"xx (Duplicate)\" lists the Leader email \"owner@example.com\" in Members" out &&
+	test_grep "^  *Fix: Remove the duplicate address from Members. Keep it in Leader" out &&
+	test_grep ! "inactive and will not receive" out &&
 	test_grep ! "zz (Renamed)" out
 '
 
@@ -969,17 +1084,31 @@ test_expect_success "existing inactive team and new team with distinct members p
 	git -C team-workdir $HELPER check-commits $POT_NO initial-teams..HEAD
 '
 
-setup_signed_commit () {
+sign_fixture_head () {
 	git cat-file commit HEAD >unsigned &&
 	sed "/^committer /a\\
-gpgsig fixture
+gpgsig -----BEGIN PGP SIGNATURE-----
 " unsigned >signed &&
-	signed_oid=$(git hash-object -t commit -w signed) &&
+	signed_oid=$(git hash-object -t commit -w signed)
+}
+
+setup_signed_commit () {
+	sign_fixture_head &&
 	mkdir verify-bin &&
 	write_script verify-bin/git <<-\EOF &&
 	if test "$1" = verify-commit
 	then
-		test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
+		test "$2" = --raw || exit 3
+		case " $signed_oid $second_oid $ssh_oid $fixture_oids " in
+		*" $3 "*) ;;
+		*) exit 3 ;;
+		esac
+		case "$SIGNATURE" in
+		CONFLICT) echo "[GNUPG:] VALIDSIG ABCDEF0123456789" >&2
+			echo "[GNUPG:] BADSIG ABCDEF0123456789" >&2
+			exit 1 ;;
+		ERROR_EXIT) exit 128 ;;
+		esac
 		if test "$SIGNATURE" = NO_PUBKEY
 		then
 			echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
@@ -1014,26 +1143,128 @@ test_expect_success "signature evidence distinguishes bad signatures from missin
 			if test "$level" = -qq
 			then
 				test_grep ! "GPG signature" err &&
-				test_grep ! "public key unavailable" err
+				test_grep ! "public key unavailable" err &&
+				test_grep ! "gpg --import" err
 			else
 				test 1 = "$(grep -c "^⚠️ GPG signature$" err)" &&
-				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" err)"
+				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" err)" &&
+				test_grep "^  *Impact: This environment" err &&
+				test_grep "^  *Fix: Obtain .*trusted source" err &&
+				test_grep "Verify its fingerprint" err &&
+				test_grep "git verify-commit $(echo "$signed_oid" | cut -c1-7)" err
 			fi || return 1
 			for record in BADSIG ERRSIG
 			do
 				case $record in
-				BADSIG) code=1 reason="invalid GPG signature" ;;
-				ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" ;;
+				BADSIG) code=1 reason="invalid GPG signature" fix="origin and integrity" ;;
+				ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" fix="verification backend" ;;
 				esac &&
 				test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
 					$level $POT_NO "$range" >out 2>err &&
 				test_must_be_empty out &&
 				test 1 = "$(grep -c "^❌ GPG signature$" err)" &&
-				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" err)" || return 1
+				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" err)" &&
+				test_grep "^  *Fix: .*$fix" err &&
+				test_grep ! "gpg --import" err || return 1
 			done
 		done &&
-		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" &&
-		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range"
+		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" 2>err &&
+		test_grep ! "GPG signature" err &&
+		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range" 2>err &&
+		test_grep ! "GPG signature" err &&
+		for record in CONFLICT ERROR_EXIT
+		do
+			test_expect_code 2 env SIGNATURE=$record "$helper" check-commits $POT_NO "$range" 2>err &&
+			test_grep "verification backend" err &&
+			test_grep ! "gpg --import" err || return 1
+		done &&
+		sed "s/^parent .*/parent $signed_oid/" signed >second &&
+		second_oid=$(git hash-object -t commit -w second) &&
+		sed "s/BEGIN PGP/BEGIN SSH/" signed >ssh &&
+		ssh_oid=$(git hash-object -t commit -w ssh) &&
+		export second_oid ssh_oid &&
+		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$second_oid 2>err &&
+		test 2 = "$(grep -c "WARNING .*public key unavailable" err)" &&
+		test 1 = "$(grep -c "^  *gpg --import" err)" &&
+		test 1 = "$(grep -c "^  *Fix: Verify .*public key" err)" &&
+		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$ssh_oid 2>err &&
+		test_grep "WARNING .*public key unavailable" err &&
+		test_grep ! "gpg --import" err
+	)
+'
+
+test_expect_success "PR 977 combines private emails, missing keys and repeated translations" '
+	git clone "$PO_HELPER_TEST_REPOSITORY" pr977 &&
+	(
+		cd pr977 &&
+		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		GIT_AUTHOR_NAME=Alice GIT_COMMITTER_NAME=Alice &&
+		GIT_AUTHOR_EMAIL=123+alice@users.noreply.github.com &&
+		GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL &&
+		export GIT_AUTHOR_NAME GIT_COMMITTER_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL &&
+		base=$(git rev-parse HEAD) &&
+		fixture_oids= &&
+		export fixture_oids &&
+		for n in 4 3 6 3
+		do
+			cat >po/uk.po <<-EOF &&
+			msgid ""
+			msgstr ""
+			"Project-Id-Version: Git\n"
+			"Content-Type: text/plain; charset=UTF-8\n"
+
+			msgid "hello"
+			msgstr "hello $n"
+			EOF
+			git add po/uk.po &&
+			printf "l10n: uk: update translation\n\n" >message &&
+			case "$n" in
+			4) echo "Reviewed-by: Bob <bob@example.org>" >>message ;;
+			6) printf "Update translations.\nCheck spelling.\n\n" >>message ;;
+			esac &&
+			echo "Signed-off-by: Alice <$GIT_AUTHOR_EMAIL>" >>message &&
+			git commit -F message &&
+			if test -z "$fixture_oids"
+			then
+				setup_signed_commit
+			else
+				sign_fixture_head
+			fi &&
+			git update-ref HEAD "$signed_oid" &&
+			fixture_oids="$signed_oid $fixture_oids" || return 1
+		done &&
+		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 env SIGNATURE=NO_PUBKEY "$helper" check-commits $mode $POT_NO "$base"..HEAD 2>err &&
+			test 8 = "$(grep -c "^    ERROR " err)" &&
+			test 4 = "$(grep -c "^  *Fix: Amend your commit" err)" &&
+			test 4 = "$(grep -c "^  *Fix: Edit the Signed-off-by trailer" err)" &&
+			test 1 = "$(grep -c "git config --show-origin" err)" &&
+			set -- 3 6 3 4 &&
+			for id in $ids
+			do
+				test_grep "ERROR .*commit $id: author and committer email uses a no-reply" err &&
+				test_grep "ERROR .*commit $id: line #$1: Signed-off-by uses a no-reply" err &&
+				shift || return 1
+			done &&
+			if test "$mode" = -qq
+			then
+				test_grep ! -E "GPG signature|public key|gpg --import|Multiple translation|Squash trivial" err
+			else
+				test 4 = "$(grep -c "WARNING .*public key unavailable" err)" &&
+				test 1 = "$(grep -c "^  *gpg --import" err)" &&
+				test 3 = "$(grep -c "^  *Fix: Verify .*public key" err)" &&
+				test_grep "WARNING .*po/uk.po: 4 commits by Alice" err &&
+				test_grep "^  *Commits: $ids$" err &&
+				test 1 = "$(grep -c "Fix: Squash trivial" err)"
+			fi &&
+			if test -z "$mode"
+			then
+				test_grep "checking commits: 0 passed, 4 failed" err
+			fi || return 1
+		done
 	)
 '
 
@@ -1090,8 +1321,10 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 			test 1 = "$(grep -c "Team configuration" err)" &&
 			test 1 = "$(grep -c "File access" err)" &&
 			test_grep "found changes beyond" err &&
+			test_grep ! "Impact: Checking stopped" err &&
 			test_grep "commit .*: bad syntax at po/TEAMS" err &&
 			test_grep "commit .*: fail to read po/TEAMS from first parent" err &&
+			test_grep ! "needs a valid Leader" err &&
 			case "$mode" in
 			-q*) test_grep ! "checking commits:" err ;;
 			*) test_grep "checking commits: 0 passed, 1 failed" err ;;
@@ -1235,6 +1468,7 @@ test_expect_success "each trailer is checked independently of the required sign-
 			fi &&
 			check_trailers 1 "$ok" "Reviewed-by:" &&
 			test_grep "ERROR .*no colon in signature at line #4" err &&
+			test_grep "^  *Fix: Format the trailer as Key: value" err &&
 			if test "$mode" = -qq
 			then
 				test_grep ! "has no email" err
@@ -1364,7 +1598,7 @@ test_expect_success "group translations by original author and path in traversal
 		git commit -s -m "l10n: outside" &&
 		translation_commit Alice Alice zh_CN &&
 		GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep "break because" err &&
+		test_grep "Impact: Checking stopped" err &&
 		test_grep ! "Multiple translation" err
 	)
 '
@@ -1515,7 +1749,8 @@ test_expect_success "workflow-only root and ordinary commits accept ci or l10n" 
 		do
 			git commit --amend -s -m "fix: wrong prefix" &&
 			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "ERROR .*commit .*fix: wrong.*ci:.*l10n:.*space" err || return 1
+			test_grep "ERROR .*commit .*fix: wrong.*ci:.*l10n:.*space" err &&
+			test_grep "Example: ci: adjust checks" err || return 1
 		done &&
 		git commit --amend -m "ci: no sign-off." &&
 		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
@@ -1560,6 +1795,7 @@ test_expect_success "workflow prefix is local to each commit and excludes mixed 
 			git commit -s -m "ci: mixed" &&
 			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
 			test_grep "does not have prefix" err &&
+			test_grep ! "Example: ci:" err &&
 			git commit --amend -s -m "l10n: mixed" &&
 			git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err || return 1
 		done &&
@@ -1585,7 +1821,7 @@ test_expect_success "empty, merged and renamed workflow changes retain existing 
 		test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
 		test_grep "does not have prefix" err &&
 		test_grep "l10n.yaml" err &&
-		test_grep ! "l10n.yml" err &&
+		test_grep ! " - .*l10n.yml" err &&
 		for event in push pull_request pull_request_target
 		do
 			case $event in
@@ -1593,8 +1829,35 @@ test_expect_success "empty, merged and renamed workflow changes retain existing 
 			*) code=1 level=ERROR ;;
 			esac &&
 			test_expect_code "$code" env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "$level .*break because" err &&
+			test_grep "$level .*found changes beyond" err &&
+			test_grep "Impact: Checking stopped at this commit\.$" err &&
 			test_grep ! "Commit subject" err || return 1
+		done
+	)
+'
+
+test_expect_success "group outside paths safely without stopping a mixed commit" '
+	(
+		cd workflows &&
+		odd=$(printf "line\nERROR fake\t\033") &&
+		tab=$(printf "a\tb") &&
+		literal="a\tb" &&
+		quoted=$(printf "it\047s") &&
+		touch "$quoted" "\$(example)" "$odd" "$tab" "$literal" &&
+		echo >>po/zh_CN.po &&
+		git --literal-pathspecs add "$quoted" "\$(example)" "$odd" "$tab" "$literal" po/zh_CN.po &&
+		git commit -s -m "l10n: mixed paths" &&
+		for event in push pull_request pull_request_target
+		do
+			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+			test 1 = "$(grep -c "ERROR .*found changes beyond" err)" &&
+			test_grep -F " - \$(example)" err &&
+			test_grep -F " - $quoted" err &&
+			test_grep -F " - line\nERROR fake\t\x1b" err &&
+			test_grep -F " - a\tb" err &&
+			test_grep -F " - \"a\\\\tb\"" err &&
+			test_grep ! "Impact: Checking stopped" err &&
+			test_grep "checking commits: 0 passed, 1 failed" err || return 1
 		done
 	)
 '

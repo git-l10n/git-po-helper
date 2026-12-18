@@ -31,7 +31,10 @@ func TestCommitFileResults(t *testing.T) {
 		t.Helper()
 		var d commitFileDiagnostics
 		got := d.checkCommitL10nFile("HEAD", file)
-		msgs := d.teams
+		var msgs []string
+		for _, finding := range d.teams {
+			msgs = append(msgs, finding.Message)
+		}
 		if want == CheckError {
 			msgs = d.access
 		}

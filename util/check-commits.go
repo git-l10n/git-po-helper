@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/git-l10n/git-po-helper/flag"
 	"github.com/git-l10n/git-po-helper/repository"
@@ -79,47 +80,55 @@ func getCommitChanges(commit string) ([]string, bool) {
 	return changes, true
 }
 
-// checkCommitNotL10nChanges reports changes outside po/ and whether to stop processing
-// further commits (brk). It only returns slices; it does not report or log.
-func checkCommitNotL10nChanges(commit string, notL10nChanges, l10nChanges []string) (errs, warns []string, brk bool) {
-	if len(notL10nChanges) == 0 {
-		return nil, nil, false
+// Stop in CI only when no PO or TEAMS changes remain to check.
+func checkCommitNotL10nChanges(outside, l10n []string) (result CheckResult, stop bool) {
+	if len(outside) == 0 {
+		return CheckPassed, false
 	}
-	msg := bytes.NewBuffer(nil)
-	msg.WriteString(fmt.Sprintf("commit %s: found changes beyond \"%s/\" directory:\n",
-		AbbrevCommit(commit), PoDir))
-	for _, change := range notL10nChanges {
-		msg.WriteString("\t\t")
-		msg.WriteString(change)
-		msg.WriteString("\n")
+	event := flag.GitHubActionEvent()
+	stop = len(l10n) == 0 && event != ""
+	if stop && event == "push" {
+		return CheckPassed, true
 	}
-	if len(l10nChanges) == 0 && flag.GitHubActionEvent() != "" {
-		brk = true // not l10n commit, and stop parsing other commits.
-		switch flag.GitHubActionEvent() {
-		case "push":
-			warns = append(warns,
-				msg.String(),
-				fmt.Sprintf(`commit %s: break because this commit is not for git-l10n`,
-					AbbrevCommit(commit)))
-		case "pull_request":
-			fallthrough
-		case "pull_request_target":
-			fallthrough
-		default:
-			errs = append(errs,
-				msg.String(),
-				fmt.Sprintf(`commit %s: break because this commit is not for git-l10n`,
-					AbbrevCommit(commit)))
+	return CheckFailed, stop
+}
+
+func reportOutsidePaths(commit string, outside []string, result CheckResult, stop, more bool) {
+	level := log.ErrorLevel
+	if result == CheckPassed {
+		level = log.WarnLevel
+	}
+	files := []string{""}
+	for _, path := range outside {
+		// Keep literal escapes distinct from controls escaped by diagnosticLine.
+		if strings.ContainsAny(path, "\\\"") || !utf8.ValidString(path) {
+			path = strconv.Quote(path)
 		}
-		return errs, warns, true
+		files = append(files, "- "+path)
 	}
-	errs = append(errs, msg.String())
-	return errs, warns, false
+	finding := diagnostic{
+		Message: fmt.Sprintf("commit %s: found changes beyond the allowed localization paths", AbbrevCommit(commit)),
+		Details: []diagnosticDetail{
+			{"Files", files},
+			{"Allowed paths", []string{PoDir + "/ and " + l10nWorkflow}},
+			{"Reason", []string{"Localization changes are reviewed separately from unrelated changes."}},
+			{"Fix", []string{"Move unrelated changes to a separate contribution."}},
+		},
+	}
+	if stop {
+		impact := "Checking stopped at this commit."
+		if more {
+			impact += " Remaining commits were not checked."
+		}
+		finding.Details = append(finding.Details, diagnosticDetail{"Impact", []string{impact}})
+	}
+	reportDiagnostics("Changes outside po/", level, reportFiltered, "", []diagnostic{finding})
 }
 
 // Collect per-commit diagnostics by origin. The PO checker prints its own.
 type commitFileDiagnostics struct {
-	teams, access []string
+	teams  []diagnostic
+	access []string
 }
 
 func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) CheckResult {
@@ -149,7 +158,11 @@ func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) Che
 }
 
 func (d *commitFileDiagnostics) checkCommitTeams(commit, fileName, filePath string) CheckResult {
-	teams, findings, readErr := parseTeams(filePath, true)
+	teams, syntax, readErr := parseTeams(filePath, true)
+	var findings []diagnostic
+	for _, err := range syntax {
+		findings = append(findings, diagnostic{Message: err.Error()})
+	}
 	existing, parentErr := previousTeamLanguages(commit, fileName)
 	if readErr != nil {
 		d.access = append(d.access, fmt.Sprintf("commit %s: fail to read %s: %v", AbbrevCommit(commit), fileName, readErr))
@@ -159,8 +172,9 @@ func (d *commitFileDiagnostics) checkCommitTeams(commit, fileName, filePath stri
 	} else if readErr == nil {
 		findings = append(findings, checkNewTeams(teams, existing)...)
 	}
-	for _, err := range findings {
-		d.teams = append(d.teams, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
+	for _, finding := range findings {
+		finding.Message = fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), finding.Message)
+		d.teams = append(d.teams, finding)
 	}
 	if readErr != nil || parentErr != nil {
 		return CheckError
@@ -328,7 +342,9 @@ func CmdCheckCommits(args ...string) CheckResult {
 		return CheckPassed
 	}
 	if maxCommits <= 0 {
-		log.Error("MAX_COMMITS must be positive")
+		reportDiagnostics("Commit limit", log.ErrorLevel, reportFiltered, "",
+			[]diagnostic{{Message: fmt.Sprintf("MAX_COMMITS must be positive (got %d)", maxCommits)}},
+			diagnosticDetail{Label: "Fix", Lines: []string{"Unset MAX_COMMITS or set it to a positive integer."}})
 		return CheckError
 	}
 	interactive := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
@@ -339,9 +355,12 @@ func checkCommitRange(commits []string, maxCommits int, interactive bool, ask fu
 	nr := len(commits)
 	if nr > maxCommits {
 		if flag.Force() || !interactive {
-			log.Warnf("checking only the first %d of %d commits (MAX_COMMITS=%d), skipping %d",
-				maxCommits, nr, maxCommits, nr-maxCommits)
-			log.Info("Increase MAX_COMMITS to check more commits.")
+			reportDiagnostics("Commit limit", log.WarnLevel, reportFiltered, "",
+				[]diagnostic{{Message: fmt.Sprintf("checking only the first %d of %d commits", maxCommits, nr)}},
+				diagnosticDetail{Label: "Limit", Lines: []string{fmt.Sprintf("MAX_COMMITS=%d", maxCommits)}},
+				diagnosticDetail{Label: "Impact", Lines: []string{fmt.Sprintf("skipping %d due to this limit", nr-maxCommits)}})
+			ReportDiagnostic("", log.InfoLevel, "",
+				fmt.Sprintf("Fix: Increase MAX_COMMITS to %d and rerun the same command.", nr))
 			commits = commits[:maxCommits]
 		} else {
 			prompt := fmt.Sprintf("too many commits to check (%d > %d), continue to run? (y/N)", nr, maxCommits)
@@ -399,21 +418,18 @@ func checkCommits(total int, commits []string) CheckResult {
 			}
 		}
 
-		errs, warns, stop := checkCommitNotL10nChanges(commit, notL10nChanges, l10nChanges)
-		current := CheckPassed
-		if len(errs) > 0 {
-			current = CheckFailed
-		}
+		pathResult, stop := checkCommitNotL10nChanges(notL10nChanges, l10nChanges)
+		current := pathResult
 		var files commitFileDiagnostics
 		if !stop {
 			for _, fileName := range l10nChanges {
 				current = current.Merge(files.checkCommitL10nFile(commit, fileName))
 			}
 		}
-		const title = "Changes outside po/"
-		ReportDiagnostic(title, log.WarnLevel, "", warns...)
-		ReportDiagnostic(title, log.ErrorLevel, "", errs...)
-		ReportDiagnostic("Team configuration", log.ErrorLevel, "", files.teams...)
+		if len(notL10nChanges) > 0 {
+			reportOutsidePaths(commit, notL10nChanges, pathResult, stop, i+1 < total)
+		}
+		reportDiagnostics("Team configuration", log.ErrorLevel, reportFiltered, "", files.teams)
 		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
 		if !stop {
 			workflowOnly := len(changes) == 1 && changes[0] == l10nWorkflow

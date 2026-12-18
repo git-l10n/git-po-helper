@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -44,24 +45,36 @@ func getDuration(s int64) string {
 	return d.String()
 }
 
-func (v *commitLog) checkCommitDate(date string) error {
+func (v *commitLog) checkCommitDate(role, date string, oldDates *[]diagnostic) diagnostic {
+	problem := diagnostic{}
+	prefix := fmt.Sprintf("commit %s: bad %s date: ", v.CommitID(), role)
 	// Timestamp of a commit is in UTC
 	ts, err := strconv.ParseInt(date, 10, 64)
 	if err != nil {
-		return fmt.Errorf("bad timestamp: %s", date)
+		return diagnostic{prefix + "bad timestamp: " + date, []diagnosticDetail{
+			{"Fix", []string{"Inspect the raw timestamp with git cat-file commit " + v.CommitID()}},
+		}}
 	}
 	currentTS := time.Now().UTC().Unix()
 	if ts > currentTS {
 		// Allow 15 minutes' drift for github actions
 		if flag.GitHubActionEvent() == "" || ts-currentTS > 900 {
-			return fmt.Errorf("date is in the future, %s from now",
-				getDuration(ts-currentTS))
+			problem.Message = prefix + "date is in the future, " + getDuration(ts-currentTS) + " from now"
+			problem.Details = []diagnosticDetail{
+				{"Possible cause", []string{"An incorrect clock or an explicitly set date."}}, v.inspectDates(),
+			}
 		}
 	} else if currentTS-ts > 3600*24*180 /* a half year earlier */ {
-		log.Warnf("commit %s: too old commit date (%s earlier). Please check your system clock!",
-			v.CommitID(), getDuration(currentTS-ts))
+		*oldDates = append(*oldDates, diagnostic{
+			Message: fmt.Sprintf("commit %s: too old commit date (%s date)", v.CommitID(), role),
+			Details: []diagnosticDetail{{"Age", []string{getDuration(currentTS - ts)}}},
+		})
 	}
-	return nil
+	return problem
+}
+
+func (v *commitLog) inspectDates() diagnosticDetail {
+	return diagnosticDetail{"Fix", []string{"Check the clock and recorded dates.", "git show --no-patch --format=fuller " + v.CommitID()}}
 }
 
 type commitIdentity struct {
@@ -75,42 +88,54 @@ type commitInfo struct {
 
 var commitIdentityRE = regexp.MustCompile(`^(\S[^<>]+ <(\S+@.+\.\S+)>) ([0-9]+)( [+-][0-9]+)?$`)
 
-func (v *commitLog) checkIdentity(role string) (commitIdentity, string) {
+func (v *commitLog) checkIdentity(role string, oldDates *[]diagnostic) (commitIdentity, diagnostic) {
 	value, ok := v.Meta[role].(string)
 	if !ok {
-		return commitIdentity{}, fmt.Sprintf("commit %s: cannot find %s field in commit", v.CommitID(), role)
+		return commitIdentity{}, diagnostic{Message: fmt.Sprintf("commit %s: cannot find %s field in commit", v.CommitID(), role)}
 	}
 	m := commitIdentityRE.FindStringSubmatch(value)
 	if m == nil {
-		return commitIdentity{}, fmt.Sprintf("commit %s: bad format for %s field: %s", v.CommitID(), role, value)
+		return commitIdentity{}, diagnostic{
+			Message: fmt.Sprintf("commit %s: bad format for %s field: %s", v.CommitID(), role, value),
+			Details: []diagnosticDetail{{"Expected", []string{"Name <email> timestamp timezone"}}},
+		}
 	}
 	id := commitIdentity{raw: m[1], email: m[2]}
-	if err := v.checkCommitDate(m[3]); err != nil {
-		return id, fmt.Sprintf("commit %s: bad %s date: %s", v.CommitID(), role, err)
-	}
-	return id, ""
+	return id, v.checkCommitDate(role, m[3], oldDates)
 }
 
 func (v *commitLog) checkAuthorCommitter(advice *emailAdvice) (commitInfo, bool) {
 	const title = "Author and committer"
-	author, authorErr := v.checkIdentity("author")
-	committer, committerErr := v.checkIdentity("committer")
+	var oldDates []diagnostic
+	author, authorErr := v.checkIdentity("author", &oldDates)
+	committer, committerErr := v.checkIdentity("committer", &oldDates)
+	// Only parsed identities can have date errors. Keep both messages
+	// but print matching guidance once, after the second date.
+	if author.raw != "" && committer.raw != "" && len(authorErr.Details) > 0 &&
+		reflect.DeepEqual(authorErr.Details, committerErr.Details) {
+		authorErr.Details = nil
+	}
+	reportDiagnostics("Commit date", log.WarnLevel, reportFiltered, "", oldDates,
+		diagnosticDetail{"Note", []string{"This can be expected when checking older history."}}, v.inspectDates())
 	info := commitInfo{author: author, committer: committer, isMerge: v.isMergeCommit()}
 	if author.raw != committer.raw {
-		ReportSection(title, true, log.WarnLevel, "",
-			fmt.Sprintf("commit %s: author (%s) and committer (%s) are different",
-				v.CommitID(), author.raw, committer.raw))
+		reportDiagnostics(title, log.WarnLevel, reportAlways, "", []diagnostic{{
+			Message: fmt.Sprintf("commit %s: author and committer are different", v.CommitID()),
+			Details: []diagnosticDetail{
+				{"Author", []string{author.raw}},
+				{"Committer", []string{committer.raw}},
+				{"Note", []string{"Applying patches can explain this. Verify both identities if unexpected."}},
+			},
+		}})
 	}
-	var errs []string
-	if authorErr != "" {
+	var errs []diagnostic
+	if authorErr.Message != "" {
 		errs = append(errs, authorErr)
 	}
-	if committerErr != "" {
+	if committerErr.Message != "" {
 		errs = append(errs, committerErr)
 	}
-	errs = advice.checkIdentities(v, info, errs)
-	reportFindings(title, log.ErrorLevel, errs)
-	return info, len(errs) == 0
+	return info, advice.checkIdentities(v, info, errs)
 }
 
 func abbrevMsg(line string) string {
@@ -144,104 +169,122 @@ func abbrevMsg(line string) string {
 }
 
 func (v *commitLog) checkSubject(workflowOnly bool) bool {
-	var (
-		nr      = len(v.Msg)
-		subject string
-		width   int
-		errs    []string
-		warns   []string
-	)
-
+	var errs, warns []diagnostic
 	defer func() {
-		const title = "Commit subject"
-		if len(warns) > 0 {
-			ReportSection(title, true, log.WarnLevel, "", warns...)
-		}
-		if len(errs) > 0 {
-			ReportSection(title, false, log.InfoLevel, "", errs...)
-		}
+		reportDiagnostics("Commit subject", log.WarnLevel, reportAlways, "", warns)
+		reportDiagnostics("Commit subject", log.ErrorLevel, reportAlways, "", errs)
 	}()
-
-	if nr == 0 {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: do not have any commit message",
-				v.CommitID()))
-		return false
-	} else if nr > 1 && v.Msg[1] != "" {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: no blank line between subject and body of commit message",
-				v.CommitID()))
+	add := func(message, fix string, example ...string) {
+		details := []diagnosticDetail{{"Fix", []string{fix}}}
+		if len(example) > 0 {
+			details = append(details, diagnosticDetail{"Example", example})
+		}
+		errs = append(errs, diagnostic{"commit " + v.CommitID() + ": " + message, details})
 	}
-
-	subject = v.Msg[0]
-	width = commitMsgDisplayWidth(subject)
-
+	if len(v.Msg) == 0 {
+		add("do not have any commit message", "Write a subject describing the change.")
+		return false
+	}
+	subject := v.Msg[0]
+	preview := abbrevMsg(diagnosticLine(subject))
+	example := "l10n: zh_CN: update translation"
 	if v.isMergeCommit() {
-		if !strings.HasPrefix(subject, "Merge ") {
-			errs = append(errs,
-				fmt.Sprintf(`commit %s: merge commit does not have prefix "Merge" in subject`,
-					v.CommitID()))
-		}
-	} else if !strings.HasPrefix(subject, commitSubjectPrefix+" ") {
-		if !workflowOnly {
-			errs = append(errs, fmt.Sprintf(`commit %s: subject ("%s") does not have prefix "%s"`,
-				v.CommitID(), abbrevMsg(subject), commitSubjectPrefix))
-		} else if !strings.HasPrefix(subject, "ci: ") {
-			errs = append(errs, fmt.Sprintf(`commit %s: subject ("%s") must start with "ci:" or "%s" followed by a space`,
-				v.CommitID(), abbrevMsg(subject), commitSubjectPrefix))
-		}
+		example = "Merge translations"
+	}
+	if len(v.Msg) > 1 && v.Msg[1] != "" {
+		add("no blank line between subject and body of commit message",
+			"Separate the subject and body with one blank line.", "", example, "", "Update translations for the new release.")
 	}
 
-	if width > subjectWidthHardLimit {
-		errs = append(errs,
-			fmt.Sprintf(`commit %s: subject ("%s") is too long: %d > %d`,
-				v.CommitID(),
-				abbrevMsg(subject),
-				width,
-				subjectWidthHardLimit))
-	}
-	for _, info := range []struct {
-		Width   int
-		Percent int
-	}{
-		{72, 98},
-		{64, 90},
-		{50, 63},
-	} {
-		if width > info.Width {
-			warns = append(warns,
-				fmt.Sprintf(`commit %s: subject length %d > %d, about %d%% commits have a subject less than %d characters`,
-					v.CommitID(),
-					width,
-					info.Width,
-					info.Percent,
-					info.Width))
-			break
+	const space = " followed by an ASCII space."
+	switch {
+	case v.isMergeCommit():
+		if !strings.HasPrefix(subject, "Merge ") {
+			add(`merge commit does not have prefix "Merge" in subject`, `Start with "Merge"`+space, example)
 		}
+	case strings.HasPrefix(subject, commitSubjectPrefix+" "):
+	case workflowOnly:
+		if !strings.HasPrefix(subject, "ci: ") {
+			add(fmt.Sprintf(`subject ("%s") must start with "ci:" or "%s" followed by a space`, preview, commitSubjectPrefix),
+				`Use lowercase "ci:" or "l10n:"`+space, "ci: adjust checks")
+		}
+	default:
+		add(fmt.Sprintf(`subject ("%s") does not have prefix "%s"`, preview, commitSubjectPrefix),
+			`Start with lowercase "l10n:"`+space, example)
 	}
+
+	width := commitMsgDisplayWidth(subject)
 	if width == 0 {
-		errs = append(errs,
-			fmt.Sprintf(`commit %s: subject is empty`,
-				v.CommitID()))
+		add("subject is empty", "Write a nonempty subject on the first line.")
 		return false
 	}
-
-	if subject[width-1] == '.' {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: subject should not end with period",
-				v.CommitID()))
+	if finding, ok := v.subjectLength(width, preview); ok {
+		if width > subjectWidthHardLimit {
+			errs = append(errs, finding)
+		} else {
+			warns = append(warns, finding)
+		}
 	}
-
+	if subject[width-1] == '.' {
+		add("subject should not end with period", "Remove the final period.")
+	}
 	for _, c := range subject {
 		if c > unicode.MaxASCII || !unicode.IsPrint(c) {
-			errs = append(errs,
-				fmt.Sprintf(`commit %s: subject has non-ascii character "%c"`,
-					v.CommitID(), c))
+			add(fmt.Sprintf(`subject has non-ascii character "%c"`, c), "Use only printable ASCII characters in the subject.")
 			break
 		}
 	}
-
 	return len(errs) == 0
+}
+
+func (v *commitLog) subjectLength(width int, preview string) (diagnostic, bool) {
+	for _, band := range []struct{ limit, percent int }{{subjectWidthHardLimit, 98}, {64, 90}, {50, 63}} {
+		if width <= band.limit {
+			continue
+		}
+		message := fmt.Sprintf("commit %s: subject length %d > %d", v.CommitID(), width, band.limit)
+		fix := "Consider shortening the subject to 50 characters or fewer."
+		var details []diagnosticDetail
+		if width > subjectWidthHardLimit {
+			message = fmt.Sprintf("commit %s: subject is too long (%d > %d)", v.CommitID(), width, band.limit)
+			details = append(details, diagnosticDetail{"Subject", []string{preview}})
+			fix = fmt.Sprintf("Shorten the subject to %d characters or fewer. Prefer 50 and move details into the body.", band.limit)
+		}
+		details = append(details, diagnosticDetail{"Reason", []string{
+			"Long subjects make commit history harder to scan.",
+			fmt.Sprintf("About %d%% of commits have subjects shorter than %d characters.", band.percent, band.limit),
+		}}, diagnosticDetail{"Fix", []string{fix}})
+		return diagnostic{message, details}, true
+	}
+	return diagnostic{}, false
+}
+
+var signoffCandidate = regexp.MustCompile(`(?i)^signed-off-by([ \t]*:|[ \t]+[^<>]*<[^<>]*>$)`)
+
+func (v *commitLog) reportMissingSignoff(history *adviceHistory, title string, errors []diagnostic) {
+	// A misplaced or malformed sign-off needs editing, not another trailer.
+	for _, line := range v.Msg[1:] {
+		if signoffCandidate.MatchString(strings.TrimSpace(line)) {
+			reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", errors,
+				diagnosticDetail{"Fix", []string{"Correct the existing sign-off and place it in the final trailer block."}},
+				diagnosticDetail{"Example", []string{"Signed-off-by: Your Name <you@example.com>"}})
+			return
+		}
+	}
+	fix := diagnosticDetail{"Fix", []string{"Add your own Signed-off-by trailer in the final block after a blank line."}}
+	history.report(adviceKey{rule: "missing-signoff"}, title, log.ErrorLevel, reportFiltered, "", errors,
+		[]diagnosticDetail{
+			{"Reason", []string{"Signing off certifies your contribution under the Developer Certificate of Origin (DCO)."}},
+			fix,
+			{"Example", []string{"Signed-off-by: Your Name <you@example.com>"}},
+			{"Note", []string{"Sign only for yourself and only if you can certify the contribution.",
+				"For a new commit:",
+				"  git commit -s",
+				"For your own latest commit, check your identity and staged changes first:",
+				"  git commit --amend -s --no-edit",
+				"For earlier commits, use edit in an interactive rebase."}},
+			{"See", []string{"https://github.com/git/git/blob/master/Documentation/SubmittingPatches"}},
+		}, []diagnosticDetail{fix})
 }
 
 func (v *commitLog) checkBody(advice *emailAdvice) bool {
@@ -251,14 +294,20 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 		bodyStart int
 		bodyEnd   int
 		sigStart  int
-		errs      []string
+		errs      []diagnostic
 		warns     []string
+		missing   bool
+		wide      bool
 	)
 
 	defer func() {
 		const title = "Commit message body"
 		reportFindings(title, log.WarnLevel, warns)
-		reportFindings(title, log.ErrorLevel, errs)
+		if missing {
+			v.reportMissingSignoff(&advice.history, title, errs)
+		} else {
+			reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", errs)
+		}
 	}()
 
 	if nr == 0 {
@@ -268,20 +317,25 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 
 	if nr == 1 {
 		if v.isMergeCommit() {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: empty body of the commit message, set merge.log=true",
-					v.CommitID()))
+			errs = append(errs, diagnostic{
+				Message: fmt.Sprintf("commit %s: empty body of the commit message", v.CommitID()),
+				Details: []diagnosticDetail{
+					{"Fix", []string{"Add a summary explaining the merge."}},
+					{"Note", []string{"Set merge.log=true to include a shortlog in future merge messages."}},
+				},
+			})
 		} else {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: empty body of the commit message, no s-o-b signature",
-					v.CommitID()))
+			missing = true
+			errs = append(errs, diagnostic{Message: fmt.Sprintf("commit %s: empty body of the commit message, no s-o-b signature",
+				v.CommitID())})
 		}
 		return false
 	}
 	if v.Msg[nr-1] == "" {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: empty line at the end of the commit message",
-				v.CommitID()))
+		errs = append(errs, diagnostic{
+			Message: fmt.Sprintf("commit %s: empty line at the end of the commit message", v.CommitID()),
+			Details: []diagnosticDetail{{"Fix", []string{fmt.Sprintf("Remove trailing blank line #%d.", nr)}}},
+		})
 		return false
 	}
 	emptyLines := 0
@@ -292,10 +346,10 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 			emptyLines = 0
 		}
 		if emptyLines > 1 {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: too many empty lines found at line #%d",
-					v.CommitID(),
-					idx))
+			errs = append(errs, diagnostic{
+				Message: fmt.Sprintf("commit %s: too many empty lines found at line #%d", v.CommitID(), idx),
+				Details: []diagnosticDetail{{"Fix", []string{fmt.Sprintf("Remove extra blank line #%d.", idx+1)}}},
+			})
 			return false
 		}
 	}
@@ -329,7 +383,8 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 			hasSobPrefix = true
 		}
 		if msg, blocking := advice.checkTrailer(v, i); blocking {
-			errs = append(errs, msg)
+			lines := strings.Split(msg, "\n")
+			errs = append(errs, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
 		} else if msg != "" {
 			warns = append(warns, msg)
 		}
@@ -342,35 +397,39 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 		bodyEnd = nr
 	}
 	if !hasSobPrefix {
-		errs = append(errs,
-			fmt.Sprintf(`commit %s: cannot find "%s" signature`,
-				v.CommitID(),
-				sobPrefix))
+		missing = true
+		errs = append(errs, diagnostic{Message: fmt.Sprintf(`commit %s: cannot find "%s" signature`,
+			v.CommitID(),
+			sobPrefix)})
 	}
 
 	// Scan width of lines.
 	for i := bodyStart; i < bodyEnd; i++ {
 		width = commitMsgDisplayWidth(v.Msg[i])
 		if width > bodyWidthHardLimit {
-			errs = append(errs,
-				fmt.Sprintf(`commit %s: line #%d ("%s") is too long: %d > %d`,
-					v.CommitID(),
-					i+1,
-					abbrevMsg(v.Msg[i]),
-					width,
-					bodyWidthHardLimit))
+			wide = true
+			errs = append(errs, diagnostic{Message: fmt.Sprintf(`commit %s: line #%d ("%s") is too long: %d > %d`,
+				v.CommitID(),
+				i+1,
+				abbrevMsg(v.Msg[i]),
+				width,
+				bodyWidthHardLimit)})
 		}
+	}
+
+	if wide {
+		last := &errs[len(errs)-1]
+		last.Details = []diagnosticDetail{{"Fix", []string{"Wrap the commit body at 72 characters."}}}
 	}
 
 	// Make sure all signatures are in format "key: value".
 	if hasSobPrefix {
 		for i := sigStart; i < nr; i++ {
 			if !strings.Contains(v.Msg[i], ": ") {
-				errs = append(errs,
-					fmt.Sprintf(`commit %s: no colon in signature at line #%d: "%s"`,
-						v.CommitID(),
-						i+1,
-						abbrevMsg(v.Msg[i])))
+				errs = append(errs, diagnostic{
+					Message: fmt.Sprintf(`commit %s: no colon in signature at line #%d: "%s"`, v.CommitID(), i+1, abbrevMsg(v.Msg[i])),
+					Details: []diagnosticDetail{{"Fix", []string{"Format the trailer as Key: value with a colon and a space."}}},
+				})
 				break
 			}
 		}
@@ -379,7 +438,7 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 	return len(errs) == 0
 }
 
-func (v *commitLog) checkGpg() CheckResult {
+func (v *commitLog) checkGpg(history *adviceHistory) CheckResult {
 	if flag.NoGPG() || !v.hasGpgSig() {
 		return CheckPassed
 	}
@@ -388,18 +447,42 @@ func (v *commitLog) checkGpg() CheckResult {
 	cmd.Stderr = &status
 	err := cmd.Run()
 	result, reason := signatureResult(status.String(), err)
-	if reason != "" {
-		level := log.ErrorLevel
-		if result == CheckPassed {
-			level = log.WarnLevel
-		}
-		if result == CheckError && err != nil {
-			reason += ": " + err.Error()
-		}
-		ReportDiagnostic("GPG signature", level, "",
-			fmt.Sprintf("commit %s: %s", v.CommitID(), reason))
+	if reason == "" {
+		return result
 	}
+	if result == CheckError && err != nil {
+		reason += ": " + err.Error()
+	}
+	v.reportSignature(history, reason, result)
 	return result
+}
+
+func (v *commitLog) reportSignature(history *adviceHistory, reason string, result CheckResult) {
+	const title = "GPG signature"
+	items := []diagnostic{{Message: fmt.Sprintf("commit %s: %s", v.CommitID(), reason)}}
+	switch result {
+	case CheckPassed:
+		impact := diagnosticDetail{Label: "Impact", Lines: []string{"This environment cannot establish signature validity."}}
+		brief := diagnosticDetail{Label: "Fix", Lines: []string{"Verify the signer's public key and retry verification."}}
+		if !v.openPGP {
+			reportDiagnostics(title, log.WarnLevel, reportFiltered, "", items, impact, brief)
+			return
+		}
+		fix := diagnosticDetail{Label: "Fix", Lines: []string{
+			"Obtain the signer's public key from a trusted source.",
+			"   Verify its fingerprint before importing it.",
+			"     gpg --import <public-key-file>",
+			"     git verify-commit " + v.CommitID(),
+		}}
+		history.report(adviceKey{rule: "missing-openpgp-key"}, title, log.WarnLevel, reportFiltered, "",
+			items, []diagnosticDetail{impact, fix}, []diagnosticDetail{brief})
+	case CheckFailed:
+		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items,
+			diagnosticDetail{Label: "Fix", Lines: []string{"Verify the commit's origin and integrity before accepting it."}})
+	case CheckError:
+		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items,
+			diagnosticDetail{Label: "Fix", Lines: []string{"Check the signature verification backend and its configuration."}})
+	}
 }
 
 // Only a completed verification with unambiguous BADSIG evidence
@@ -515,26 +598,33 @@ func commitEncodingValidator(name string) func(string) bool {
 func (v *commitLog) checkEncoding() bool {
 	name := v.Encoding()
 	valid := commitEncodingValidator(name)
-	var errs []string
+	var errs []diagnostic
+	fix := "Check the original bytes and save the commit text in the declared encoding."
 	if valid == nil {
-		errs = append(errs, fmt.Sprintf("commit %s: unsupported encoding %q", v.CommitID(), name))
+		errs = append(errs, diagnostic{
+			Message: fmt.Sprintf("commit %s: unsupported encoding %q in encoding header", v.CommitID(), name),
+		})
+		fix = "Check the encoding header and use a supported encoding for the commit text."
 	} else {
 		if sameEncoding(defaultEncoding, name) {
 			name = "UTF-8"
 		}
-		check := func(line string) {
+		check := func(location, line string) {
 			if !valid(line) {
-				errs = append(errs, fmt.Sprintf(`commit %s: bad %s characters in: "%s"`,
-					v.CommitID(), name, line))
+				errs = append(errs, diagnostic{
+					Message: fmt.Sprintf("commit %s: bad %s characters in: %q", v.CommitID(), name, line),
+					Details: []diagnosticDetail{{"Location", []string{location}}},
+				})
 			}
 		}
-		check(v.Meta["author"].(string))
-		check(v.Meta["committer"].(string))
-		for _, line := range v.Msg {
-			check(line)
+		check("author header", v.Meta["author"].(string))
+		check("committer header", v.Meta["committer"].(string))
+		for i, line := range v.Msg {
+			check(fmt.Sprintf("message line #%d", i+1), line)
 		}
 	}
-	ReportSection("Commit log encoding", len(errs) == 0, log.InfoLevel, "", errs...)
+	reportDiagnostics("Commit log encoding", log.ErrorLevel, reportAlways, "", errs,
+		diagnosticDetail{"Fix", []string{fix, "git config --show-origin --get i18n.commitEncoding"}})
 	return len(errs) == 0
 }
 
@@ -576,7 +666,7 @@ func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice) (comm
 	ok = commitLog.checkSubject(workflowOnly) && ok
 	ok = commitLog.checkBody(advice) && ok
 	ok = commitLog.checkEncoding() && ok
-	result := commitLog.checkGpg()
+	result := commitLog.checkGpg(&advice.history)
 	if !ok {
 		return info, result.Merge(CheckFailed)
 	}

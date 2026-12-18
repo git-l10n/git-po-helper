@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/git-l10n/git-po-helper/flag"
@@ -15,17 +16,33 @@ var (
 	PotFileURL = "https://github.com/git-l10n/pot-changes/raw/pot/master/po/git.pot"
 )
 
-func reportComparisonFailure(commit, poFile string, messages ...string) CheckResult {
-	reportSkippedComparison(commit, poFile, log.ErrorLevel, messages...)
+func templateFix(cfg *ProjectPotConfig) string {
+	switch cfg.GetEffectiveAction() {
+	case DefaultPotActionBuild:
+		return "Check the template build command and the POT file it generates."
+	case DefaultPotActionDownload:
+		return "Check the template URL, network access and downloaded POT content."
+	default:
+		return "Check the POT path, read permissions and template syntax."
+	}
+}
+
+func reportComparison(prompt string, level log.Level, message, fix string) {
+	reportDiagnostics("Translation comparison", level, reportFiltered, prompt,
+		[]diagnostic{{Message: message}}, diagnosticDetail{"Fix", []string{fix}})
+}
+
+func reportComparisonFailure(commit, poFile, message, fix string) CheckResult {
+	reportSkippedComparison(commit, poFile, log.ErrorLevel, message, fix)
 	return CheckError
 }
 
-func reportSkippedComparison(commit, poFile string, level log.Level, messages ...string) {
+func reportSkippedComparison(commit, poFile string, level log.Level, message, fix string) {
 	if commit != "" && commit != "HEAD" {
 		poFile += "@" + AbbrevCommit(commit)
 	}
-	prompt := "[" + poFile + "]"
-	ReportDiagnostic("Translation comparison", level, prompt, messages...)
+	prompt := diagnosticLine("[" + poFile + "]")
+	reportComparison(prompt, level, message, fix)
 	ReportDiagnostic("", log.InfoLevel, prompt, "Skipping translation completeness and entry order checks.")
 }
 
@@ -96,11 +113,12 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 	}
 	potJ, err := load(cfg, projectName, poFile)
 	if err != nil {
-		return reportComparisonFailure(commit, poFile, err.Error())
+		return reportComparisonFailure(commit, poFile, err.Error(), templateFix(cfg))
 	}
 	if potJ == nil {
 		reportSkippedComparison(commit, poFile, log.WarnLevel,
-			fmt.Sprintf("No POT file found for project %s.", projectName))
+			fmt.Sprintf("No POT file found for project %s.", projectName),
+			"Provide a matching template with --pot-file=<path>.")
 		return CheckPassed
 	}
 
@@ -115,11 +133,12 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 		}
 		defer tmpFile.Cleanup()
 		path, err := tmpFile.GetFile()
+		const fix = "Check the revision and verify that it contains the PO file."
 		if err != nil {
-			return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to check out PO file: %v", err))
+			return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to check out PO file: %v", err), fix)
 		}
 		if path == "" {
-			return reportComparisonFailure(commit, poFile, "failed to check out PO file: empty path")
+			return reportComparisonFailure(commit, poFile, "failed to check out PO file: empty path", fix)
 		}
 		fileToCheck = path
 		prompt = fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit))
@@ -129,18 +148,34 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 
 	poData, err := os.ReadFile(fileToCheck)
 	if err != nil {
-		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to read PO file: %v", err))
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to read PO file: %v", err),
+			"Check the PO path and read permissions.")
 	}
 	poJ, err := LoadFileToGettextJSON(poData, fileToCheck)
 	if err != nil {
-		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to parse PO file: %v", err))
+		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to parse PO file: %v", err),
+			"Correct the PO syntax and retry the comparison.")
 	}
 
-	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, projectName, poFile)
-	ReportSection("Incomplete translations found", unfinishedOK, log.WarnLevel, prompt, msgs...)
+	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, cfg, poFile)
+	level := log.WarnLevel
+	if !unfinishedOK {
+		level = log.ErrorLevel
+	}
+	reportDiagnostics("Incomplete translations found", level, reportAlways, prompt, msgs)
 
-	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ)
-	ReportSection("Entry order mismatch", orderOK, log.WarnLevel, prompt, orderMsgs...)
+	// A working-copy argument is relative to the caller's current directory.
+	// A historical path already names the file relative to the repository.
+	orderPath := poFile
+	if commit == "" || commit == "HEAD" {
+		if abs, err := filepath.Abs(poFile); err == nil {
+			if rel, err := GetRepoRelPath(abs); err == nil {
+				orderPath = rel
+			}
+		}
+	}
+	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ, projectName, orderPath)
+	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, orderMsgs)
 	if !unfinishedOK || !orderOK {
 		return CheckFailed
 	}
@@ -158,7 +193,8 @@ func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
 	for _, poFile := range poFiles {
 		projectName, err := getProjectNameFromPoFile(poFile, commit)
 		if err != nil {
-			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err))
+			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err),
+				"Check that the PO file is accessible and its project header is readable.")
 			continue
 		}
 		result = result.Merge(load.checkWithPotFile(commit, projectName, poFile))
@@ -242,100 +278,95 @@ func loadTemplate(cfg *ProjectPotConfig, projectName, poFile string) (*GettextJS
 	return pot, nil
 }
 
-func checkUnfinishedPoFile(potJ, poJ *GettextJSON, projectName, poFilePath string) ([]string, bool) {
-	var errs []string
-	ok := true
+func translationExamples(entries []GettextEntry, prefix string) diagnosticDetail {
+	lines := []string{""}
+	for i, e := range entries {
+		if i >= maxSamples {
+			lines = append(lines, "> ...")
+			break
+		}
+		// Truncating first can hide the @ that identifies URL credentials.
+		lines = append(lines, "> "+prefix+truncateMsgid(diagnosticLine(e.MsgID), maxMsgidSampleLen))
+	}
+	return diagnosticDetail{"Examples", lines}
+}
 
-	// POT=old, PO=new: Deleted=Missing (in POT not in PO), Added=Unused (in PO not in POT)
-	_, unusedEntries, missingEntries := CompareGettextEntriesWithDeleted(potJ, poJ, true)
+func missingTranslationAdvice(cfg *ProjectPotConfig, path string) []diagnosticDetail {
+	var advice []diagnosticDetail
+	if cfg.GetEffectiveAction() == DefaultPotActionDownload {
+		url := cfg.DownloadURL
+		if url == "" {
+			url = PotFileURL
+		}
+		advice = append(advice, diagnosticDetail{"Template", []string{url}},
+			diagnosticDetail{"Note", []string{"Sync your branch with upstream before updating."}})
+	}
+	args := shellPath(path)
+	if option := flag.GetPotFileRaw(); flag.IsPotFileSet() && option != "" {
+		args = "--pot-file=" + shellPath(option) + " " + args
+	}
+	if strings.Contains(args, "<path>") {
+		return append(advice, diagnosticDetail{"Fix", []string{
+			"Update the PO file against this template, translate the new entries and check again.",
+		}})
+	}
+	return append(advice, diagnosticDetail{"Fix", []string{
+		"Update the working copy, translate the new entries and check again.",
+		"git-po-helper update " + args,
+		"git-po-helper check-po " + args,
+	}})
+}
 
+func checkUnfinishedPoFile(potJ, poJ *GettextJSON, cfg *ProjectPotConfig, path string) ([]diagnostic, bool) {
+	_, unused, missing := CompareGettextEntriesWithDeleted(potJ, poJ, true)
 	potKeys := make(map[string]bool)
 	for _, e := range filterObsolete(potJ.Entries) {
 		potKeys[entryKey(e)] = true
 	}
+	fuzzy, untranslated, _ := GetEntriesByState(poJ, potKeys)
 
-	fuzzyEntries, untranslatedEntries, _ := GetEntriesByState(poJ, potKeys)
-	// Obsolete (#~) entries are checked by checkPoNoObsoleteEntries in check-po.go.
-
-	appendSamples := func(entries []GettextEntry, prefix string, addErr func(string)) {
-		for i, e := range entries {
-			if i >= maxSamples {
-				addErr("  > ...")
-				break
-			}
-			sample := truncateMsgid(e.MsgID, maxMsgidSampleLen)
-			addErr("  > " + prefix + sample)
+	var findings []diagnostic
+	add := func(entries []GettextEntry, message, prefix string, advice ...diagnosticDetail) {
+		if len(entries) > 0 {
+			findings = append(findings, diagnostic{
+				Message: fmt.Sprintf("%d %s", len(entries), message),
+				Details: append([]diagnosticDetail{translationExamples(entries, prefix)}, advice...),
+			})
 		}
 	}
-
-	addErr := func(s string) { errs = append(errs, s) }
-
-	if len(missingEntries) > 0 {
-		ok = false
-		errs = append(errs, fmt.Sprintf("%d new string(s) in POT file, but not in your PO file", len(missingEntries)))
-		errs = append(errs, "")
-		appendSamples(missingEntries, "POT file:", addErr)
-		errs = append(errs, "")
+	if len(missing) > 0 {
+		add(missing, "new string(s) in POT file, but not in your PO file", "POT file:", missingTranslationAdvice(cfg, path)...)
 	}
-	if len(fuzzyEntries) > 0 {
-		errs = append(errs, fmt.Sprintf("%d fuzzy string(s) in your PO file", len(fuzzyEntries)))
-		errs = append(errs, "")
-		appendSamples(fuzzyEntries, "PO file:", addErr)
-		errs = append(errs, "")
-	}
-	if len(untranslatedEntries) > 0 {
-		errs = append(errs, fmt.Sprintf("%d untranslated string(s) in your PO file", len(untranslatedEntries)))
-		errs = append(errs, "")
-		appendSamples(untranslatedEntries, "PO file:", addErr)
-		errs = append(errs, "")
-	}
-	// unusedEntries: non-obsolete entries in PO that are not in POT (custom/unused).
-	// #~ obsolete entries are checked by checkPoNoObsoleteEntries.
-	if len(unusedEntries) > 0 {
-		ok = false
-		errs = append(errs, fmt.Sprintf("%d obsolete string(s) in your PO file, which must be removed", len(unusedEntries)))
-		errs = append(errs, "")
-		appendSamples(unusedEntries, "PO file:", addErr)
-		errs = append(errs, "")
-	}
+	add(fuzzy, "fuzzy string(s) in your PO file", "PO file:",
+		diagnosticDetail{"Fix", []string{"Review each translation before removing its fuzzy flag."}})
+	add(untranslated, "untranslated string(s) in your PO file", "PO file:",
+		diagnosticDetail{"Fix", []string{"Translate the empty entries."}})
+	// Active entries absent from the template are distinct from #~ entries.
+	add(unused, "obsolete string(s) in your PO file, which must be removed", "PO file:",
+		diagnosticDetail{"Fix", []string{"Confirm these entries are absent from the template before removing them."}})
+	return findings, len(missing) == 0 && len(unused) == 0
+}
 
-	if len(missingEntries) > 0 {
-		cfg := GetProjectPotConfig(projectName, poFilePath)
-		action := cfg.GetEffectiveAction()
-		downloadURL := PotFileURL
-		if cfg.DownloadURL != "" {
-			downloadURL = cfg.DownloadURL
-		}
-		switch action {
-		case DefaultPotActionUseIfExist:
-			fallthrough
-		case DefaultPotActionBuild:
-			errs = append(errs,
-				"Please run \"git-po-helper update PO-FILE\" to update your po file,",
-				"and translate the new strings in it.",
-				"")
+// Make expands PO_FILE again after shell quoting. Only interpolate plain paths.
+var gitPOPath = regexp.MustCompile(`^po/[a-zA-Z0-9_][a-zA-Z0-9_.@-]*\.po$`)
 
-		case DefaultPotActionDownload:
-			fallthrough
-		default:
-			errs = append(errs,
-				fmt.Sprintf(
-					"You can download the latest POT file from:\n\n\t%s\n",
-					downloadURL),
-				"Please rebase your branch to the latest upstream branch,",
-				"run \"git-po-helper update PO-FILE\" to update your po file,",
-				"and translate the new strings in it.",
-				"")
-		}
+func entryOrderFix(project, path string) diagnosticDetail {
+	if !strings.EqualFold(project, "Git") {
+		return diagnosticDetail{"Fix", []string{"Reorder the PO entries to match your project's POT template."}}
 	}
-
-	return errs, ok
+	path = filepath.ToSlash(filepath.Clean(path))
+	steps := []string{"From the Git project root, run:"}
+	if !gitPOPath.MatchString(path) {
+		steps[0] = "From the Git project root, replace XX with the locale in this example:"
+		path = "po/XX.po"
+	}
+	return diagnosticDetail{"Fix", append(steps, "make po-update PO_FILE="+path)}
 }
 
 // checkPoEntryOrder checks that entries present in both POT and PO appear in the
 // same relative order. Entries only in POT or only in PO are ignored. Obsolete
 // (#~) entries are skipped.
-func checkPoEntryOrder(potJ, poJ *GettextJSON) ([]string, bool) {
+func checkPoEntryOrder(potJ, poJ *GettextJSON, project, path string) ([]diagnostic, bool) {
 	potEntries := filterObsolete(potJ.Entries)
 	poEntries := filterObsolete(poJ.Entries)
 
@@ -377,20 +408,13 @@ func checkPoEntryOrder(potJ, poJ *GettextJSON) ([]string, bool) {
 		return nil, true
 	}
 
-	var errs []string
-	errs = append(errs, fmt.Sprintf("%d entr(ies) out of order compared to the POT file", len(outOfOrder)))
-	errs = append(errs, "")
-	for i, e := range outOfOrder {
-		if i >= maxSamples {
-			errs = append(errs, "  > ...")
-			break
-		}
-		errs = append(errs, "  > PO file:"+truncateMsgid(e.MsgID, maxMsgidSampleLen))
-	}
-	errs = append(errs, "")
-	errs = append(errs,
-		"Please run \"make po-update PO_FILE=po/XX.po\" in the Git",
-		"project to reorder entries to match the POT file.",
-		"")
-	return errs, false
+	return []diagnostic{{
+		Message: fmt.Sprintf("%d entr(ies) out of order compared to the POT file", len(outOfOrder)),
+		Details: []diagnosticDetail{
+			translationExamples(outOfOrder, "PO file:"),
+			{"Reason", []string{"Matching the template order reduces unrelated changes in translation diffs."}},
+			entryOrderFix(project, path),
+			{"Note", []string{"Review the changes before committing."}},
+		},
+	}}, false
 }

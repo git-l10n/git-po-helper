@@ -46,17 +46,11 @@ test_expect_success "mismatched shell variables" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 2 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
-	 WARNING [zh_CN.po] mismatched patterns: $command, $res
-	 WARNING [zh_CN.po] >> msgid: exit code $res from $command is < 0 or >= 128
-	 WARNING [zh_CN.po] >> msgstr: 命令的退出码res 应该 < 0 或 >= 128
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: $branch, $remote_name, $sm_path, sm_path
-	 WARNING [zh_CN.po] >> msgid: Unable to find current ${remote_name}/${branch} revision in submodule path ${sm_path}
-	 WARNING [zh_CN.po] >> msgstr: 无法在子模块路径 sm_path 中找到当前的 远程/分支 版本
-	 WARNING [zh_CN.po]
 	EOF
+	expect_shell_typos WARNING zh_CN.po >>expect &&
 
 	test_cmp expect actual
 '
@@ -90,12 +84,17 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 1 translated message.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	❌ msgid/msgstr pattern check
-	 ERROR [zh_CN.po] mismatched patterns: $command, $res
-	 ERROR [zh_CN.po] >> msgid: exit code %d from %s is < 0 or >= 128
-	 ERROR [zh_CN.po] >> msgstr: 命令 $command 的退出码 $res 应该 < 0 或 >= 128
-	 ERROR [zh_CN.po]
+	EOF
+	expect_typo_rows ERROR zh_CN.po >>expect <<-\EOF &&
+	mismatched patterns: $command, $res
+	>> msgid: exit code %d from %s is < 0 or >= 128
+	>> msgstr: 命令 $command 的退出码 $res 应该 < 0 或 >= 128
+
+	EOF
+	cat >>expect <<-\EOF &&
 	ERROR: check-po command failed
 	EOF
 
@@ -155,40 +154,43 @@ test_expect_success "check typos of mismatched constant strings" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 9 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
-	 WARNING [zh_CN.po] mismatched patterns: log.graphColors, log.graphColorss
-	 WARNING [zh_CN.po] >> msgid: ignore invalid color %.*s in log.graphColors
-	 WARNING [zh_CN.po] >> msgstr: 忽略 log.graphColorss 中无效的颜色 %.*s
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: color.blame.repeatedLines, color.blame.repeatedlines
-	 WARNING [zh_CN.po] >> msgid: invalid color %s in color.blame.repeatedLines
-	 WARNING [zh_CN.po] >> msgstr: color.blame.repeatedlines 中无效的颜色值 %s
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: config_variable
-	 WARNING [zh_CN.po] >> msgid: check settings of config_variable
-	 WARNING [zh_CN.po] >> msgstr: 检查配置变量的设置
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] revision: expected "CHERRY_PICK_HEAD", found "CHERRY_PICK_HEADS"
-	 WARNING [zh_CN.po] >> msgid: CHERRY_PICK_HEAD exists
-	 WARNING [zh_CN.po] >> msgstr: 已存在 CHERRY_PICK_HEADS
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: config.variables
-	 WARNING [zh_CN.po] >> msgid: checking config.variables (one command)
-	 WARNING [zh_CN.po] >> msgstr: 检查 配置.变量（一条命令）
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: config.variables
-	 WARNING [zh_CN.po] >> msgid: checking config.variables (%d commands)
-	 WARNING [zh_CN.po] >> msgstr: 检查 配置.变量（%d 条命令）
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: --interactive, git rebase--interactive
-	 WARNING [zh_CN.po] >> msgid: git rebase--interactive [options]
-	 WARNING [zh_CN.po] >> msgstr: git rebase --interactive [参数]
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: git-credential--helper, git-credential-helper
-	 WARNING [zh_CN.po] >> msgid: git-credential--helper [options]
-	 WARNING [zh_CN.po] >> msgstr: git-credential-helper [参数]
-	 WARNING [zh_CN.po]
+	EOF
+	expect_typo_rows WARNING zh_CN.po >>expect <<-\EOF &&
+	mismatched patterns: log.graphColors, log.graphColorss
+	>> msgid: ignore invalid color %.*s in log.graphColors
+	>> msgstr: 忽略 log.graphColorss 中无效的颜色 %.*s
+
+	mismatched patterns: color.blame.repeatedLines, color.blame.repeatedlines
+	>> msgid: invalid color %s in color.blame.repeatedLines
+	>> msgstr: color.blame.repeatedlines 中无效的颜色值 %s
+
+	mismatched patterns: config_variable
+	>> msgid: check settings of config_variable
+	>> msgstr: 检查配置变量的设置
+
+	revision: expected "CHERRY_PICK_HEAD", found "CHERRY_PICK_HEADS"
+	>> msgid: CHERRY_PICK_HEAD exists
+	>> msgstr: 已存在 CHERRY_PICK_HEADS
+
+	mismatched patterns: config.variables
+	>> msgid: checking config.variables (one command)
+	>> msgstr: 检查 配置.变量（一条命令）
+
+	mismatched patterns: config.variables
+	>> msgid: checking config.variables (%d commands)
+	>> msgstr: 检查 配置.变量（%d 条命令）
+
+	mismatched patterns: --interactive, git rebase--interactive
+	>> msgid: git rebase--interactive [options]
+	>> msgstr: git rebase --interactive [参数]
+
+	mismatched patterns: git-credential--helper, git-credential-helper
+	>> msgid: git-credential--helper [options]
+	>> msgstr: git-credential-helper [参数]
+
 	EOF
 	test_cmp expect actual
 '
@@ -226,20 +228,23 @@ test_expect_success "check typos of mismatched options" '
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po] 3 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number (use file-only or remove): entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
-	 WARNING [zh_CN.po] mismatched patterns: --3way
-	 WARNING [zh_CN.po] >> msgid: --reject and --3way cannot be used together.
-	 WARNING [zh_CN.po] >> msgstr: --reject 和 -3way 不能同时使用。
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: --intent-to-add, --intent-to-addd
-	 WARNING [zh_CN.po] >> msgid: mark new files with `git add --intent-to-add`
-	 WARNING [zh_CN.po] >> msgstr: 使用命令 `git add --intent-to-addd` 标记新增文件
-	 WARNING [zh_CN.po]
-	 WARNING [zh_CN.po] mismatched patterns: --word-diff-regex, --word-diff-regex=<...>
-	 WARNING [zh_CN.po] >> msgid: equivalent to --word-diff=color --word-diff-regex=<regex>
-	 WARNING [zh_CN.po] >> msgstr: 相当于 --word-diff=color --word-diff-regex=正则
-	 WARNING [zh_CN.po]
+	EOF
+	expect_typo_rows WARNING zh_CN.po >>expect <<-\EOF &&
+	mismatched patterns: --3way
+	>> msgid: --reject and --3way cannot be used together.
+	>> msgstr: --reject 和 -3way 不能同时使用。
+
+	mismatched patterns: --intent-to-add, --intent-to-addd
+	>> msgid: mark new files with `git add --intent-to-add`
+	>> msgstr: 使用命令 `git add --intent-to-addd` 标记新增文件
+
+	mismatched patterns: --word-diff-regex, --word-diff-regex=<...>
+	>> msgid: equivalent to --word-diff=color --word-diff-regex=<regex>
+	>> msgstr: 相当于 --word-diff=color --word-diff-regex=正则
+
 	EOF
 
 	test_cmp expect actual
@@ -272,20 +277,20 @@ test_expect_success "report initial letter case mismatches by severity" '
 	git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=none po/sv.po >out 2>&1 &&
 	! grep "msgid/msgstr pattern check" out &&
 
-	cat >expect <<-\EOF &&
-	 WARNING [sv.po] initial letter case mismatch
-	 WARNING [sv.po] >> msgid: unable to add additional attribute
-	 WARNING [sv.po] >> msgstr: Kunde inte lägga till ytterligare attribut
-	 WARNING [sv.po]
+	expect_typo_rows WARNING sv.po >expect <<-\EOF &&
+	initial letter case mismatch
+	>> msgid: unable to add additional attribute
+	>> msgstr: Kunde inte lägga till ytterligare attribut
+
 	EOF
 	git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=warn po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	grep "^ WARNING " actual >diagnostics &&
+	sed -n "/^ WARNING /,/^ Fix: /p" actual >diagnostics &&
 	test_cmp expect diagnostics &&
 
 	test_must_fail git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=error po/sv.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	grep "^ ERROR " actual >diagnostics &&
+	sed -n "/^ ERROR /,/^ Fix: /p" actual >diagnostics &&
 	sed "s/^ WARNING / ERROR /" expect >expect-error &&
 	test_cmp expect-error diagnostics
 '
@@ -317,9 +322,9 @@ test_expect_success "both checkers apply the report mode to a changed config val
 		git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=none "$input" >out 2>&1 &&
 		! grep "msgid/msgstr pattern check" out &&
 		git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=warn "$input" >out 2>&1 &&
-		test_grep "WARNING.*checkout.defaultRemote value:" out &&
+		test_grep "WARNING.*checkout.defaultRemote value$" out &&
 		test_must_fail git -C workdir $HELPER $command $POT_NO --no-check-filter --report-typos=error "$input" >out 2>&1 &&
-		test_grep "ERROR.*checkout.defaultRemote value:" out || return 1
+		test_grep "ERROR.*checkout.defaultRemote value$" out || return 1
 	done
 '
 

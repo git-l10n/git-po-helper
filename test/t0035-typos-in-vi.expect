@@ -4,8 +4,10 @@
  ERROR [vi.po] entry 4652@L23545 (msgid "--packfile requires --index..."): previous msgctxt (#|) not supported by gettext below 0.15
 ❌ Obsolete #~ entries
  ERROR [vi.po] you have 466 obsolete entries, please remove them
+ Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [vi.po] location comment contains line number (use file-only or remove): entry 1@L28 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [vi.po] location comment contains line number: entry 1@L28 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [vi.po] mismatched patterns: git-upload-archive, git-upload-pack
  WARNING [vi.po] >> msgid: path to the remote git-upload-archive command

@@ -124,7 +124,7 @@ func TestUnlocatableFieldOverlap(t *testing.T) {
 	if len(got) != 2 || got[1].observed != "--bad" || got[1].target != nil || !got[1].reviewOverlap {
 		t.Fatalf("lost unmappable legacy error: %+v", got)
 	}
-	if !strings.Contains(strings.Join(renderTypoFindings(form, got), "\n"), "field overlap needs review: --bad") {
+	if !strings.Contains(strings.Join(groupTypoFindings(form, got).legacyMessages(), "\n"), "field overlap needs review: --bad") {
 		t.Fatal("review status missing from report")
 	}
 }

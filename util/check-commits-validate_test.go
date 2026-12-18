@@ -9,6 +9,77 @@ import (
 	"time"
 )
 
+func TestEncodingDiagnostics(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	v.Meta["author"] = "Alice\xff"
+	v.Meta["committer"] = "Bob\xfe"
+	v.Msg = []string{"subject", "", "bad\x1b\xff"}
+	check := func(want bool) string {
+		return adviceOutput(t, func() {
+			if v.checkEncoding() != want {
+				t.Errorf("expected encoding validity %t", want)
+			}
+		})
+	}
+	out := check(false)
+	for _, part := range []string{"author header", "committer header", "message line #3", `bad\x1b\xff`, "Check the original bytes"} {
+		if !strings.Contains(out, part) {
+			t.Errorf("missing %q in %s", part, out)
+		}
+	}
+	if strings.Count(out, "Fix:") != 1 || !strings.Contains(out, "i18n.commitEncoding") {
+		t.Error(out)
+	}
+	v.Meta["encoding"] = "bogus"
+	out = check(false)
+	if !strings.Contains(out, `unsupported encoding "bogus" in encoding header`) ||
+		!strings.Contains(out, "use a supported encoding") || strings.Contains(out, "original bytes") {
+		t.Error(out)
+	}
+	v.Meta["encoding"] = "ISO-8859-1"
+	if out = check(true); out != "" {
+		t.Error(out)
+	}
+	v.Meta["encoding"], v.Meta["author"], v.Meta["committer"] = "UTF-8", "Alice", "Bob"
+	v.Msg[2] = "说明"
+	if out = check(true); out != "" {
+		t.Error(out)
+	}
+}
+
+func TestBodyFixes(t *testing.T) {
+	const sign = "Signed-off-by: Alice <alice@example.com>"
+	long := strings.Repeat("x", 73)
+	for _, tc := range []struct {
+		body, want, avoid string
+	}{
+		{"\n" + sign + "\n", "Remove trailing blank line #4", "git commit -s"},
+		{"\n\n" + sign, "Remove extra blank line #3", "git commit -s"},
+		{"\nSigned-off-by: Alice <>", "Edit the Signed-off-by", "git commit -s"},
+		{"\nsigned-off-by: Alice <>", "Correct the existing sign-off", "git commit -s"},
+		{"\nSigned-off-by Alice <alice@example.com>", "Correct the existing sign-off", "git commit -s"},
+		{"\nSigned-off-by trailers are translated in this update.", "git commit -s", "Correct the existing sign-off"},
+		{"\n" + long[:72] + "\n" + long + "\n\n" + sign, "73 > 72", "line #3"},
+	} {
+		v := newCommitLog("abcdef0")
+		v.Msg = strings.Split("l10n: subject\n"+tc.body, "\n")
+		out := adviceOutput(t, func() { v.checkBody(&emailAdvice{}) })
+		if !strings.Contains(out, tc.want) || strings.Contains(out, tc.avoid) {
+			t.Errorf("body %q: %s", tc.body, out)
+		}
+	}
+	v := newCommitLog("abcdef0")
+	v.Msg = []string{"l10n: subject"}
+	var advice emailAdvice
+	out := adviceOutput(t, func() {
+		v.checkBody(&advice)
+		v.checkBody(&advice)
+	})
+	if strings.Count(out, "Fix: Add your own") != 2 || strings.Count(out, "git commit -s") != 1 {
+		t.Error(out)
+	}
+}
+
 func TestTrailerEmails(t *testing.T) {
 	const sign = "Signed-off-by: NoReply <alice+git@example.org>\n"
 	const bad = "signed-off-by: Bob <NO-Reply@example.com>"
@@ -72,6 +143,42 @@ func TestEmailProblem(t *testing.T) {
 	} {
 		if got := emailProblem(email); (got == "") != (want == "") || !strings.Contains(got, want) {
 			t.Errorf("emailProblem(%q) = %q, want %q", email, got, want)
+		}
+	}
+}
+
+func TestIdentityAdvice(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	v.Meta["author"] = "Alice <noreply@example.com> 99999999999999999999 +0000"
+	v.Meta["committer"] = "Bob <bob@example.com> 1234567890 +0000"
+	out := adviceOutput(t, func() {
+		if _, ok := v.checkAuthorCommitter(&emailAdvice{}); ok {
+			t.Error("invalid timestamp and email accepted")
+		}
+	})
+	for _, want := range []string{
+		"Author: Alice <noreply@example.com>", "Committer: Bob <bob@example.com>",
+		"Verify both identities if unexpected", "bad author date: bad timestamp",
+		"git cat-file commit abcdef0", "too old commit date (committer date",
+		"git show --no-patch --format=fuller abcdef0", "Fix: Amend your commit",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
+
+func TestSharedDateAdvice(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	const overflow = "99999999999999999999"
+	v.Meta["author"] = "Alice <alice@example.com> " + overflow + " +0000"
+	for _, date := range []string{overflow, strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)} {
+		v.Meta["committer"] = "Bob <bob@example.com> " + date + " +0000"
+		out := adviceOutput(t, func() { v.checkAuthorCommitter(&emailAdvice{}) })
+		if !strings.Contains(out, "bad author date") || !strings.Contains(out, "bad committer date") ||
+			strings.Count(out, "git cat-file commit abcdef0") != 1 ||
+			strings.Contains(out, "git show --no-patch") != (date != overflow) {
+			t.Errorf("unexpected date guidance for %s:\n%s", date, out)
 		}
 	}
 }
@@ -148,6 +255,8 @@ func TestWorkflowSubject(t *testing.T) {
 		workflowOnly, valid bool
 	}{
 		{"ci: check translations", true, true},
+		{"", false, false},
+		{"l10n: test\tcontrol", false, false},
 		{"l10n: check translations", true, true},
 		{"ci: check translations", false, false},
 		{"ci:x", true, false},

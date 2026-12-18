@@ -262,20 +262,31 @@ func previousTeamLanguages(commit, path string) (map[string]bool, error) {
 	return languages, nil
 }
 
-func checkNewTeams(teams []Team, existingLanguages map[string]bool) []error {
-	var errs []error
+func checkNewTeams(teams []Team, existingLanguages map[string]bool) []diagnostic {
+	var errs []diagnostic
 	for _, team := range teams {
 		code := teamLanguageCode(team.Language)
 		if code == "" || existingLanguages[code] {
 			continue
 		}
 		if strings.TrimSpace(team.Leader.Name) == "" || team.Leader.Email == "" {
-			errs = append(errs, fmt.Errorf("po/TEAMS: new team %q needs a valid Leader. Put the team creator in Leader. A team without a Leader is inactive and will not receive notification emails", team.Language))
+			errs = append(errs, diagnostic{
+				Message: fmt.Sprintf("po/TEAMS: new team %q needs a valid Leader", team.Language),
+				Details: []diagnosticDetail{
+					{"Impact", []string{"A team without a Leader is inactive and will not receive notification emails."}},
+					{"Fix", []string{"Put the team creator in the Leader field."}},
+				},
+			})
 			continue
 		}
 		for _, member := range team.Members {
 			if strings.EqualFold(team.Leader.Email, member.Email) {
-				errs = append(errs, fmt.Errorf("po/TEAMS: new team %q lists the Leader email %q in Members. Remove it from Members", team.Language, team.Leader.Email))
+				errs = append(errs, diagnostic{
+					Message: fmt.Sprintf("po/TEAMS: new team %q lists the Leader email %q in Members", team.Language, team.Leader.Email),
+					Details: []diagnosticDetail{
+						{"Fix", []string{"Remove the duplicate address from Members. Keep it in Leader."}},
+					},
+				})
 				break
 			}
 		}

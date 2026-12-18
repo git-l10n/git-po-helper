@@ -36,7 +36,7 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		if entry.Obsolete {
 			continue
 		}
-		msgid := entry.MsgID
+		msgid := diagnosticLine(entry.MsgID)
 		if len(msgid) > 30 {
 			msgid = msgid[:27] + "..."
 		}
@@ -84,7 +84,7 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		return "", "mixed location formats: " + strings.Join(formats, "; ")
 	}
 	if numbered != "" {
-		return "", "location comment contains line number (use file-only or remove): " + numbered
+		return "", "location comment contains line number: " + numbered
 	}
 	if fileOnly != "" {
 		return "gettext-no-line-number", ""
@@ -183,18 +183,14 @@ func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bo
 	return nil, true
 }
 
-// checkPoNoObsoleteEntries reports error if any entry has Obsolete=true.
-func checkPoNoObsoleteEntries(po *GettextPO) ([]string, bool) {
+func obsoleteEntryCount(po *GettextPO) int {
 	var count int
 	for _, e := range po.Entries {
 		if e.Obsolete {
 			count++
 		}
 	}
-	if count > 0 {
-		return []string{fmt.Sprintf("you have %d obsolete entries, please remove them", count)}, false
-	}
-	return nil, true
+	return count
 }
 
 // CheckPoFile checks syntax of "po/xx.po".
@@ -270,8 +266,9 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 	// by asking downstream checks to parse the same malformed input.
 	if syntax == CheckFailed {
 		if _, err := parsePotEntries(poData); err != nil {
-			writeReportLine(log.InfoLevel, prompt,
-				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.", false)
+			reportResultMessages("", log.InfoLevel, prompt, []string{
+				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.",
+			}, false)
 			// A different stage-0 blob can still be checked independently.
 			if fileRev.Revision == "" && !flag.NoCheckFilter() {
 				msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)
@@ -282,7 +279,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 				cfg := GetProjectPotConfig("", poFile)
 				if cfg.GetActualPotFile() != "" {
 					if _, err := load(cfg, "", poFile); err != nil {
-						ReportDiagnostic("Translation comparison", log.ErrorLevel, prompt, err.Error())
+						reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
 						result = result.Merge(CheckError)
 					}
 				}
@@ -310,8 +307,12 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 
 	// No obsolete entries allowed unless configured.
 	if !flag.AllowObsoleteEntries() {
-		errs, ok = checkPoNoObsoleteEntries(po)
-		reportCheck("Obsolete #~ entries", ok, log.InfoLevel, errs...)
+		if count := obsoleteEntryCount(po); count > 0 {
+			reportDiagnostics("Obsolete #~ entries", log.ErrorLevel, reportAlways, prompt,
+				[]diagnostic{{Message: fmt.Sprintf("you have %d obsolete entries, please remove them", count)}},
+				diagnosticDetail{"Fix", []string{"Review and remove the entries marked with #~."}})
+			result = result.Merge(CheckFailed)
+		}
 	}
 
 	if !flag.NoCheckFilter() {
@@ -321,8 +322,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 
 	// Check possible typos in a .po file (Git project only).
 	if strings.EqualFold(projectName, "Git") {
-		errs, ok = checkTyposInPo(locale, po)
-		reportCheck("msgid/msgstr pattern check", ok, log.WarnLevel, errs...)
+		result = result.Merge(reportTypos(locale, prompt, po))
 	}
 
 	// Check that Project-Id-Version defines a project name.
@@ -339,7 +339,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 	return result
 }
 
-func reportPoFilter(fileRev *FileRevision, prompt string, errs []string, filterResult CheckResult) CheckResult {
+func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, filterResult CheckResult) CheckResult {
 	title := "PO filter (.gitattributes, index)"
 	if fileRev.Revision != "" {
 		title = "PO filter (.gitattributes, commit)"
@@ -354,7 +354,10 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []string, filterR
 			filterResult = CheckPassed
 		}
 	}
-	ReportSection(title, filterResult == CheckPassed, level, prompt, errs...)
+	if filterResult != CheckPassed {
+		level = log.ErrorLevel
+	}
+	reportDiagnostics(title, level, reportAlways, prompt, errs)
 	return filterResult
 }
 

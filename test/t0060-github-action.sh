@@ -115,8 +115,20 @@ cat >expect <<-\EOF
  WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 ❌ Commit subject
  ERROR commit <OID>: subject ("Add files ...") does not have prefix "l10n:"
+ Fix: Start with lowercase "l10n:" followed by an ASCII space.
+ Example: l10n: zh_CN: update translation
 ❌ Commit message body
  ERROR commit <OID>: empty body of the commit message, no s-o-b signature
+ Reason: Signing off certifies your contribution under the Developer Certificate of Origin (DCO).
+ Fix: Add your own Signed-off-by trailer in the final block after a blank line.
+ Example: Signed-off-by: Your Name <you@example.com>
+ Note: Sign only for yourself and only if you can certify the contribution.
+ For a new commit:
+ git commit -s
+ For your own latest commit, check your identity and staged changes first:
+ git commit --amend -s --no-edit
+ For earlier commits, use edit in an interactive rebase.
+ See: https://github.com/git/git/blob/master/Documentation/SubmittingPatches
 INFO: checking commits: 0 passed, 1 failed.
 ERROR: check-commits command failed
 EOF
@@ -140,10 +152,13 @@ test_expect_success "create new non-l10n commit" '
 
 cat >expect <<-\EOF
 ❌ Changes outside po/
- ERROR commit <OID>: found changes beyond "po/" directory:
- ERROR         A.txt
- ERROR
- ERROR commit <OID>: break because this commit is not for git-l10n
+ ERROR commit <OID>: found changes beyond the allowed localization paths
+ Files:
+ - A.txt
+ Allowed paths: po/ and .github/workflows/l10n.yml
+ Reason: Localization changes are reviewed separately from unrelated changes.
+ Fix: Move unrelated changes to a separate contribution.
+ Impact: Checking stopped at this commit. Remaining commits were not checked.
 INFO: checking commits: 0 passed, 1 failed, 1 skipped.
 ERROR: check-commits command failed
 EOF
@@ -175,10 +190,13 @@ test_expect_success "check-commits --github-action-event=pull_request_target" '
 
 cat >expect <<-\EOF
 ⚠️ Changes outside po/
- WARNING commit <OID>: found changes beyond "po/" directory:
- WARNING         A.txt
- WARNING
- WARNING commit <OID>: break because this commit is not for git-l10n
+ WARNING commit <OID>: found changes beyond the allowed localization paths
+ Files:
+ - A.txt
+ Allowed paths: po/ and .github/workflows/l10n.yml
+ Reason: Localization changes are reviewed separately from unrelated changes.
+ Fix: Move unrelated changes to a separate contribution.
+ Impact: Checking stopped at this commit. Remaining commits were not checked.
 INFO: checking commits: 0 passed, 0 failed, 2 skipped.
 EOF
 

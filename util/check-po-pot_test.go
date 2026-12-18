@@ -1,6 +1,7 @@
 package util
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,8 +11,182 @@ import (
 	"sync/atomic"
 	"testing"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 )
+
+func TestTranslationStatusAdvice(t *testing.T) {
+	id := "https://SENTINEL" + strings.Repeat("x", maxMsgidSampleLen) + "@host/path"
+	if got := translationExamples([]GettextEntry{{MsgID: id}}, "").Lines[1]; got != "> https://host/path" {
+		t.Errorf("sample leaked or truncated URL: %q", got)
+	}
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.ErrorLevel)
+	cfg := &ProjectPotConfig{effectiveAction: DefaultPotActionBuild}
+	po := &GettextJSON{Entries: []GettextEntry{{MsgID: "review", Fuzzy: true}, {MsgID: "empty"}}}
+	pot := &GettextJSON{Entries: []GettextEntry{{MsgID: "review"}, {MsgID: "empty"}}}
+	findings, ok := checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	out := adviceOutput(t, func() {
+		reportDiagnostics("Incomplete translations found", log.WarnLevel, reportAlways, "[fr.po]", findings)
+	})
+	if !ok || strings.Count(out, "WARNING") != 2 || !strings.Contains(out, "fuzzy flag") ||
+		!strings.Contains(out, "Translate the empty entries") {
+		t.Fatal(out)
+	}
+	for _, id := range []string{"one", "two", "three", "zzz-hidden"} {
+		pot.Entries = append(pot.Entries, GettextEntry{MsgID: id})
+	}
+	po.Entries = append(po.Entries, GettextEntry{MsgID: "unused"}, GettextEntry{MsgID: "old", Obsolete: true})
+	findings, ok = checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	out = adviceOutput(t, func() {
+		reportDiagnostics("Incomplete translations found", log.ErrorLevel, reportAlways, "[fr.po]", findings)
+	})
+	if ok || strings.Count(out, "ERROR") != 4 || strings.Count(out, "Examples:") != 4 ||
+		strings.Contains(out, "hidden") || strings.Contains(out, "upstream") {
+		t.Fatal(out)
+	}
+	for _, want := range []string{"4 new", "POT file:three", "> ...", "1 obsolete string", "PO file:unused"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
+
+func TestTranslationAdviceCommands(t *testing.T) {
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	viper.Set("pot-file", "download")
+	cfg := &ProjectPotConfig{effectiveAction: DefaultPotActionDownload, DownloadURL: "https://SENTINEL@host/t.pot?token=SENTINEL"}
+	path := "-it's $(example).po"
+	advice := missingTranslationAdvice(cfg, path)
+	out := adviceOutput(t, func() {
+		reportDiagnostics("Missing", log.ErrorLevel, reportAlways, "", []diagnostic{{Message: "missing", Details: advice}})
+	})
+	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "https://host/t.pot") || !strings.Contains(out, "upstream") {
+		t.Fatal(out)
+	}
+	commands := advice[len(advice)-1].Lines[1:]
+	if len(commands) != 2 {
+		t.Fatal(commands)
+	}
+	for i, command := range commands {
+		script := "example() { echo expanded; }; set -- " + command + "; printf '%s\\n' \"$@\""
+		got, err := exec.Command("sh", "-c", script).Output()
+		want := "git-po-helper\n" + []string{"update", "check-po"}[i] + "\n--pot-file=download\n./" + path + "\n"
+		if err != nil || string(got) != want {
+			t.Fatalf("arguments %q, %v", got, err)
+		}
+	}
+}
+
+func TestComparisonAdvice(t *testing.T) {
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	defer log.SetLevel(log.GetLevel())
+	po := filepath.Join(t.TempDir(), "fr.po")
+	var load templateLoader = func(cfg *ProjectPotConfig, _, _ string) (*GettextJSON, error) {
+		switch cfg.GetEffectiveAction() {
+		case DefaultPotActionNo:
+			t.Fatal("disabled comparison invoked the loader")
+		case DefaultPotActionBuild:
+			return nil, errors.New("build failed")
+		case DefaultPotActionDownload:
+			return nil, errors.New("download failed at https://SENTINEL@host/a?token=SENTINEL#SENTINEL")
+		}
+		if cfg.GetActualPotFile() != "" {
+			return nil, os.ErrPermission
+		}
+		return nil, nil
+	}
+	check := func(mode string, want CheckResult, expected ...string) {
+		t.Helper()
+		viper.Set("pot-file", mode)
+		var got CheckResult
+		out := adviceOutput(t, func() { got = load.checkWithPotFile("HEAD", "Git", po) })
+		if got != want || strings.Contains(out, "SENTINEL") {
+			t.Fatalf("%s: wrong result or leaked URL components", mode)
+		}
+		if len(expected) == 0 {
+			if out != "" {
+				t.Fatal("unexpected comparison diagnostic")
+			}
+			return
+		}
+		for _, s := range expected {
+			if !strings.Contains(out, s) {
+				t.Errorf("missing %q in %q", s, out)
+			}
+		}
+		if strings.Count(out, "Fix:") != 1 || strings.Contains(out, "Skipping translation") != log.IsLevelEnabled(log.InfoLevel) {
+			t.Errorf("wrong advice visibility: %s", out)
+		}
+	}
+	log.SetLevel(log.InfoLevel)
+	check("no", CheckPassed)
+	check("use_if_exist", CheckPassed, "WARNING", "--pot-file=<path>")
+	check("explicit.pot", CheckError, "ERROR", "permission denied", "Fix: Check the POT path")
+	check("build", CheckError, "build failed", "build command")
+	log.SetLevel(log.ErrorLevel)
+	check("use_if_exist", CheckPassed)
+	check("download", CheckError, "download failed at https://host/a", "network access")
+	load = func(*ProjectPotConfig, string, string) (*GettextJSON, error) {
+		return &GettextJSON{}, nil
+	}
+	check("build", CheckError, "failed to read PO", "PO path")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(po, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`msgstr[bad] "invalid"`)
+	check("build", CheckError, "failed to parse PO", "Correct the PO syntax")
+	write(potCheckPOHeader(""))
+	check("build", CheckPassed)
+}
+
+func TestTemplateBuildRedaction(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.ErrorLevel)
+	cfg := ProjectPotConfig{
+		buildDir: t.TempDir(),
+		BuildCmd: []string{"sh", "-c", `printf 'fetch https://SENTINEL@host/a?token=SENTINEL\nfailed https://host/b#SENTINEL' >&2; exit 7`},
+	}
+	out := adviceOutput(t, func() {
+		_, err := cfg.BuildPotFile()
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 7 {
+			t.Fatal("builder failure was lost")
+		}
+	})
+	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "fetch https://host/a\nfailed https://host/b") {
+		t.Fatal("builder diagnostics leaked credentials or lost context")
+	}
+}
+
+func TestTemplateDownloadRedaction(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("token") != "SENTINEL" {
+			t.Error("request URL was modified")
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	cfg := ProjectPotConfig{DownloadURL: strings.Replace(server.URL, "://", "://SENTINEL:SENTINEL@", 1) + "/a?token=SENTINEL#SENTINEL"}
+	defer log.SetLevel(log.GetLevel())
+	defer log.SetOutput(log.StandardLogger().Out)
+	log.SetLevel(log.DebugLevel)
+	out := adviceOutput(t, func() {
+		log.SetOutput(os.Stderr)
+		_, err := cfg.DownloadPotFile()
+		if err == nil {
+			t.Fatal("expected HTTP failure")
+		}
+		reportComparisonFailure("HEAD", "fr.po", err.Error(), "Retry")
+	})
+	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "will download "+server.URL+"/a") ||
+		!strings.Contains(out, "status: 403") {
+		t.Fatal("download logs leaked credentials or omitted failure context")
+	}
+}
 
 func TestTemplateCacheKeys(t *testing.T) {
 	calls := 0
@@ -419,6 +594,19 @@ msgstr ""
 ` + extra
 }
 
+func TestEntryOrderFix(t *testing.T) {
+	for _, path := range []string{"po/$(example).po", "po/a b.po", "po/a\nb.po", "po/a;exit.po", "po/../en.po"} {
+		fix := entryOrderFix("Git", path)
+		if len(fix.Lines) != 2 || fix.Lines[1] != "make po-update PO_FILE=po/XX.po" || !strings.Contains(fix.Lines[0], "replace XX") {
+			t.Errorf("unsafe advice for %q: %v", path, fix)
+		}
+	}
+	fix := entryOrderFix("git", "po/zh_CN.po")
+	if len(fix.Lines) != 2 || fix.Lines[1] != "make po-update PO_FILE=po/zh_CN.po" {
+		t.Errorf("missing Git command: %v", fix)
+	}
+}
+
 func TestCheckPoEntryOrder(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -593,13 +781,16 @@ msgstr "d"
 		t.Run(tt.name, func(t *testing.T) {
 			potJ := mustParsePOJSON(t, tt.pot)
 			poJ := mustParsePOJSON(t, tt.po)
-			msgs, ok := checkPoEntryOrder(potJ, poJ)
+			msgs, ok := checkPoEntryOrder(potJ, poJ, "Demo", "po/fr.po")
 			if ok != tt.wantOK {
 				t.Errorf("checkPoEntryOrder() ok = %v, want %v; msgs=%v", ok, tt.wantOK, msgs)
 			}
 			if !tt.wantOK {
-				joined := strings.Join(msgs, "\n")
-				if !strings.Contains(joined, tt.wantSub) {
+				joined := adviceOutput(t, func() {
+					reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, "[fr.po]", msgs)
+				})
+				if !strings.Contains(joined, tt.wantSub) || !strings.Contains(joined, "POT template") ||
+					strings.Contains(joined, "make po-update") || strings.Count(joined, "ERROR") != 1 {
 					t.Errorf("checkPoEntryOrder() msgs = %q, want substring %q", joined, tt.wantSub)
 				}
 			} else if len(msgs) != 0 {
