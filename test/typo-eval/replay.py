@@ -72,7 +72,7 @@ def classify(output):
     return sections
 
 
-def pattern_evidence(bodies):
+def pattern_evidence(bodies, *, current=False):
     # Only diagnostics before the excerpts count. Every physical line of
     # a multiline translation has the same ERROR prefix as the diagnostic.
     state = "start"
@@ -82,6 +82,10 @@ def pattern_evidence(bodies):
         # after a separator starts the next excerpt pair.
         diagnostic = re.fullmatch(r'mismatched patterns: .+|initial letter case mismatch|'
                                   r'[^:]+: expected ".*", found ".*"', body)
+        # Current runners can print a colon inside a long option's value
+        # name even in the old layout. Keep legacy evidence unchanged.
+        if current and not diagnostic:
+            diagnostic = re.fullmatch(r'--filter=blob:limit value: expected ".*", found ".*"', body)
         if state == "translation" and separator and diagnostic:
             state = "start"
         if state in ("start", "finding"):
@@ -189,7 +193,7 @@ def current_evidence(lines, name, failed):
                 return False
         else:
             if all(row.fullmatch(line) for line in body):
-                if not pattern_evidence([row.fullmatch(line)[1].strip() for line in body]):
+                if not pattern_evidence([row.fullmatch(line)[1].strip() for line in body], current=True):
                     return False
             elif not structured_messages(None, body)[1]:
                 return False

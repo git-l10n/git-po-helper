@@ -191,6 +191,15 @@ echo 'ERROR: check-po command failed'
             with self.assertRaises(ValueError):
                 check(lines[:-1], 0)
         self.assertTrue(check(stats + [title] + old + [failure], 255, True)["pattern"])
+        limit = [prefix + '--filter=blob:limit value: expected "<n>", found "BROJ"',
+                 prefix + '>> msgid: --filter=blob:limit=<n>',
+                 prefix + '>> msgstr: --filter=blob:limit=BROJ', prefix]
+        self.assertEqual(check(stats + [title] + limit + [failure])["pattern"], [title] + limit)
+        with self.assertRaises(ValueError):
+            check(stats + [title] + limit + [failure], 255, True)
+        for bad in (limit[:2], [limit[0].replace("--filter=blob", "fatal")] + limit[1:]):
+            with self.assertRaises(ValueError):
+                check(stats + [title] + bad + [failure])
         with self.assertRaises(ValueError):
             check(stats + [title] + new + [failure], 255, True)
         for bad in [new[:6], old[:2], old + new, new + old, new + [title] + new,
