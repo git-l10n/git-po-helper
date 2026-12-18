@@ -459,7 +459,7 @@ class TriggerTest(unittest.TestCase):
         self.assertLess(out.index("#2"), out.index("#1"))
         self.assertIn(f"Source: fork/repo:topic {HEAD}", out)
         self.assertEqual(
-            out.count("Action: post /retest then add the l10n-retest label"), 2
+            out.count("Action: add the l10n-retest label then post /retest"), 2
         )
         self.assertEqual(out.count("Result: NOT-FOUND"), 2)
         self.assertEqual(self.read.call_count, 2)

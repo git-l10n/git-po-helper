@@ -82,8 +82,8 @@ python3 scripts/pr-trigger.py --trigger --use-close-reopen 42
 
 ### Trigger and confirmation
 
-By default, `--trigger` posts `/retest` for the record and adds the
-`l10n-retest` label to request a fresh PR check. Use `--no-comment` to
+By default, `--trigger` adds `l10n-retest` to request a fresh PR check.
+It posts `/retest` immediately after a confirmed add. Use `--no-comment` to
 omit the comment. The PR stays open and its branch is unchanged. Other
 workflows listening for label events can also run.
 
@@ -115,11 +115,15 @@ before adding the label. It stops if the label reappears and never
 loops through delete and add. Use `--no-check` to force a fresh check
 even if another check is active. This may cancel the active check.
 
-A failed or uncertain comment stops the request. A posted comment stays
-on the PR if the label request fails. The script appends the label once
-and leaves cleanup to the workflow. After an uncertain add, it only reads GitHub
-to locate a run. Inspect Actions before retrying. Concurrent requests
-can share one label event. A later check on the same PR may cancel it.
+The script appends the label once. A rejected add stops the command.
+An uncertain response skips the comment and permits only read-only
+verification. The workflow may remove the label immediately or leave
+it behind. The script verifies the run through Actions regardless of
+the label's later state. Concurrent requests can share one label event.
+
+If the comment fails or its receipt is unclear, the script still
+reports any verified run URL, exits 1 and stops the batch. Inspect
+the PR and Actions before retrying to avoid duplicate requests.
 
 ### History and skip decisions
 
@@ -184,7 +188,8 @@ uses that unfiltered page.
 ### Legacy close and reopen
 
 Use `--use-close-reopen` to trigger a new `pull_request_target` event.
-This explicit compatibility mode needs no retest label. The script never
+This mode posts the optional comment before closing the PR. Comment
+failure stops the request. It needs no retest label. The script never
 falls back to closing a PR automatically. For an unattended trigger, run
 `python3 scripts/pr-trigger.py --trigger --use-close-reopen --yes --no-check --no-comment 42`.
 

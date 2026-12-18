@@ -151,9 +151,12 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(
             self.writes,
             [
-                ("POST", "issues/1/comments", {"body": "/retest"}),
                 ("POST", "issues/1/labels", {"labels": ["l10n-retest"]}),
+                ("POST", "issues/1/comments", {"body": "/retest"}),
             ],
+        )
+        self.assertEqual(
+            self.paths[self.paths.index("issues/1/labels") + 1], "issues/1/comments"
         )
         self.assertIn("actions/runs/123/attempts/1/jobs?per_page=100", self.paths)
         self.assertIn(actions.LATEST, self.paths)
@@ -373,6 +376,33 @@ class LabelTest(unittest.TestCase):
         self.assertIn("HTTP 403", self.err)
         self.assertEqual(self.writes, [])
 
+    def test_label_lifetime_does_not_control_verification(self):
+        tagged = dict(PR, labels=[LABEL, OTHER])
+        for after in (PR, tagged):
+            self.assertEqual(
+                self.invoke("--yes", "--no-check", pulls=[tagged, tagged, PR, after]),
+                0,
+                self.err,
+            )
+            self.assertEqual(
+                [path for _, path, _ in self.writes],
+                [REMOVE, "issues/1/labels", "issues/1/comments"],
+            )
+            self.assertEqual(
+                self.paths[self.paths.index("issues/1/labels") + 1], "issues/1/comments"
+            )
+            self.assertIn(URL, self.out)
+
+    def test_comment_and_verification_both_fail(self):
+        self.assertEqual(
+            self.invoke(runs=[], overrides={"issues/1/comments": Error("denied", 403)}),
+            1,
+        )
+        self.assertIn("comment failed or unconfirmed", self.err)
+        self.assertIn("run unconfirmed", self.err)
+        self.assertEqual(self.out, "")
+        self.assertEqual(len(self.writes), 2)
+
     def test_write_failures(self):
         for failure in (
             RequestTimeout("timeout"),
@@ -380,13 +410,21 @@ class LabelTest(unittest.TestCase):
             {},
             common.InvalidJSON("invalid", 201),
         ):
-            self.assertEqual(self.invoke(overrides={"issues/1/comments": failure}), 1)
-            self.assertEqual(len(self.writes), 1)
+            self.assertEqual(
+                self.invoke(
+                    "-q", numbers=("1", "2"), overrides={"issues/1/comments": failure}
+                ),
+                1,
+            )
+            self.assertEqual(len(self.writes), 2)
+            self.assertEqual(self.out, URL + "\n")
+            self.assertNotIn("pulls/2", self.paths)
             self.assertIn("comment failed or unconfirmed", self.err)
         self.assertEqual(
             self.invoke(overrides={"issues/1/labels": Error("denied", 403)}), 1
         )
-        self.assertIn("/retest posted", self.err)
+        self.assertNotIn("issues/1/comments", self.paths)
+        self.assertEqual(len(self.writes), 1)
         self.assertIn("label rejected", self.err)
         for failure in (
             None,
@@ -399,7 +437,8 @@ class LabelTest(unittest.TestCase):
                 self.invoke(overrides={"issues/1/labels": failure}), 0, self.err
             )
             self.assertIn("write unconfirmed", self.err)
-            self.assertEqual(len(self.writes), 2)
+            self.assertNotIn("issues/1/comments", self.paths)
+            self.assertEqual(len(self.writes), 1)
 
     def test_disappearing_candidate_needs_explicit_exclusion(self):
         other = dict(RUN, id=124, run_number=43, html_url=URL[:-1] + "4")

@@ -179,6 +179,15 @@ def revalidate(repo, number, target, previous, max_age):
     return current
 
 
+def post_retest(repo, number):
+    receipt = create_comment(repo, number, "/retest")
+    if not isinstance(receipt, dict):
+        raise Error("invalid comment receipt")
+    if type(receipt.get("id")) is not int or receipt["id"] <= 0:
+        comment_url(repo, number, receipt.get("html_url"))
+    return receipt
+
+
 def process(repo, number, args, report, batch):
     comment = None
     report.stage = "build not triggered" if args.trigger else "preflight"
@@ -225,26 +234,34 @@ def process(repo, number, args, report, batch):
         snap = prepare(repo, number, args, report)
         if snap is None:
             return 0
-        if not args.no_comment:
-            report.stage = "comment failed or unconfirmed, trigger not attempted"
-            receipt = create_comment(repo, number, "/retest")
-            if not isinstance(receipt, dict):
-                raise Error("invalid comment receipt")
-            if type(receipt.get("id")) is not int or receipt["id"] <= 0:
-                comment_url(repo, number, receipt.get("html_url"))
-            comment = receipt
         if not legacy:
             report.start("[2/3] Adding l10n-retest")
             report.stage = "label request"
             warning = labels.add(repo, number)
             report.finish("UNCERTAIN" if warning else "OK")
+            partial = False
             if warning:
-                print(f"{repo} #{number}: {warning}", file=sys.stderr)
+                print(f"{repo} #{number}: {warning} No comment sent.", file=sys.stderr)
+            elif not args.no_comment:
+                report.stage = "label added, /retest comment unconfirmed"
+                report.start("Posting /retest")
+                try:
+                    comment = post_retest(repo, number)
+                except Error as exc:
+                    partial = True
+                    report.error(
+                        f"{repo} #{number}: label added, /retest comment failed or unconfirmed: {exc}. Checking Actions."
+                    )
+                else:
+                    report.finish()
             report.stage = "run unconfirmed, inspect Actions before retrying"
             report.start("[3/3] Locating label run")
             mode, url = poll(snap, label=True)
-            report.success(snap, mode, url)
-            return 0
+            report.success(snap, mode, url, partial=partial)
+            return 1 if partial else 0
+        if not args.no_comment:
+            report.stage = "comment failed or unconfirmed, trigger not attempted"
+            comment = post_retest(repo, number)
         report.start(f"[2/4] Closing PR #{number}")
         report.stage = "close and reopen"
         if report.progress:
@@ -287,7 +304,8 @@ def main():
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
-        "A successful comment is immediately followed by the trigger request. Inspect Actions before retrying an uncertain label request. Verification has a 60-second deadline. "
+        "Post /retest immediately after a confirmed label addition. A comment failure still verifies the run and exits 1. "
+        "Inspect Actions before retrying an uncertain label request. Verification has a 60-second deadline. "
         "History covers up to 100 pull_request_target runs. Historical bases may be unverified. "
         "When a new check is needed, remove any existing l10n-retest before adding it. "
         "UNKNOWN may trigger duplicate builds. For unattended execution use "

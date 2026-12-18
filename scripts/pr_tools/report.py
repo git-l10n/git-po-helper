@@ -35,7 +35,10 @@ def preview(pr, repo, number, tips, pretty=False, args=None, *, skip=False):
         else "add the l10n-retest label"
     )
     if not args or not args.no_comment:
-        action = "post /retest then " + action
+        if args and args.use_close_reopen:
+            action = "post /retest then " + action
+        else:
+            action += " then post /retest"
     if skip:
         action = "skip and leave l10n-retest unchanged"
     elif not (args and args.use_close_reopen) and present(pr.get("labels")):
@@ -128,7 +131,7 @@ class TriggerReport:
             f"      Retrying ({retry}/3)" if retry else f"[3/4] Reopening PR #{number}"
         )
 
-    def success(self, snap, mode, url):
+    def success(self, snap, mode, url, *, partial=False):
         base = snap.master
         if mode == "indirect":
             print(
@@ -140,7 +143,8 @@ class TriggerReport:
             print(url, flush=True)
         elif self.pretty:
             message = "Workflow run located (CI result unchecked)"
-            print(f"\n{label('SUCCESS', sys.stdout)} {message}\n")
+            status = "WARNING" if partial else "SUCCESS"
+            print(f"\n{label(status, sys.stdout)} {message}\n")
             print(
                 fields(
                     {
@@ -157,7 +161,8 @@ class TriggerReport:
             )
         else:
             print(f"#{snap.number} master={base} {mode} {url}", flush=True)
-        self.triggered += 1
+        if not partial:
+            self.triggered += 1
 
     def skip(self, snap, decision, *, recheck=False):
         warn_unknown(snap, decision)
