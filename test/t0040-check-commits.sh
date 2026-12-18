@@ -169,6 +169,18 @@ test_expect_success "suppress errors of commit-date drift for github actions" '
 	test_cmp expect actual
 '
 
+personal_email_advice () {
+	cat <<-\EOF
+	❌ Contact email
+	 ERROR Use a public contact address where maintainers can reach you. Check your own settings for future commits:
+	 ERROR git config --show-origin --get user.email
+	 ERROR git config user.email "you@example.com"
+	 ERROR Only if you authored and committed the latest change, check your identity and staged changes before running:
+	 ERROR git commit --amend --reset-author --no-edit
+	 ERROR Use edit in interactive rebase for earlier commits. Preserve other authors and check Signed-off-by.
+	EOF
+}
+
 test_expect_success "new commit with bad email address" '
 	(
 		cd workdir &&
@@ -199,6 +211,9 @@ test_expect_success "new commit with bad email address" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	EOF
+	personal_email_advice >>expect &&
+	cat >>expect <<-\EOF &&
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -216,6 +231,9 @@ test_expect_success "too many commits to check" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	EOF
+	personal_email_advice >>expect &&
+	cat >>expect <<-\EOF &&
 	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
@@ -235,6 +253,9 @@ test_expect_success "force skips the prompt but keeps the limit" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	EOF
+	personal_email_advice >>expect &&
+	cat >>expect <<-\EOF &&
 	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
@@ -1099,6 +1120,68 @@ test_expect_success "merge checks new teams against its first parent" '
 	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD ^HEAD^1 ^HEAD^2 >out 2>&1 &&
 	test_grep "po/TEAMS: new team \"ww (Merged Team)\" needs a valid Leader" out &&
 	test_grep ! "zz (Existing)" out
+'
+
+test_expect_success "identity email errors survive quiet modes and do not hide other findings" '
+	(
+		cd workdir &&
+		sign="Signed-off-by: Alice <alice@example.com>" &&
+		export GIT_AUTHOR_NAME GIT_COMMITTER_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL &&
+		GIT_AUTHOR_NAME=Alice GIT_COMMITTER_NAME=Alice &&
+		GIT_AUTHOR_EMAIL=123+alice@users.noreply.github.com &&
+		GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL git commit --allow-empty -m "missing prefix" -m "$sign" &&
+		GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com &&
+		git commit --allow-empty -m "l10n: hosted edit" -m "$sign" &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD~2..HEAD >out 2>err &&
+			test_grep "author and committer email .*no-reply" err &&
+			test_grep "author uses a no-reply" err &&
+			test_grep "committer uses a no-reply" err &&
+			test_grep "does not have prefix" err &&
+			test_grep "Keep my email addresses private" err &&
+			test 1 = "$(grep -c "git config --show-origin" err)" || return 1
+		done &&
+		GIT_AUTHOR_NAME=GitHub GIT_AUTHOR_EMAIL=noreply@github.com &&
+		git commit --allow-empty -m "l10n: shared platform identity" -m "$sign" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
+		test_grep "author and committer email .*no-reply" err &&
+		test_grep "GitHub may have committed" err &&
+		test_grep ! "reset-author" err &&
+		GIT_AUTHOR_EMAIL=alice@example.com GIT_AUTHOR_NAME=NoReply &&
+		git commit --allow-empty -m "l10n: preserve author" -m "$sign" &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
+			test_grep "❌ Author and committer" err &&
+			test_grep "ERROR .*committer uses a no-reply" err &&
+			test_grep "❌ Contact email" err &&
+			test_grep "GitHub may have committed" err &&
+			test_grep ! "reset-author" err || return 1
+		done &&
+		GIT_COMMITTER_EMAIL=bob@example.com &&
+		GIT_AUTHOR_EMAIL=alice@users.noreply.github.com git commit --allow-empty -m "l10n: private author" -m "$sign" &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
+			test_grep "❌ Author and committer" err &&
+			test_grep "ERROR .*author uses a no-reply" err &&
+			test_grep "❌ Contact email" err &&
+			test_grep "git config --show-origin" err || return 1
+		done &&
+		for email in "" alice@localhost
+		do
+			GIT_AUTHOR_EMAIL=$email git commit --allow-empty -m "l10n: malformed contact" -m "$sign" &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
+			test_grep "bad format for author field" err &&
+			test_grep ! "author has .*email address" err &&
+			test_grep "❌ Contact email" err || return 1
+		done &&
+		git commit --allow-empty -m "l10n: local commit" -m "$sign" &&
+		git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
+		test_grep "are different" err &&
+		test_grep ! "Contact email" err
+	)
 '
 
 test_done

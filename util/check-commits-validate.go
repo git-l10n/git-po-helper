@@ -73,7 +73,7 @@ type commitInfo struct {
 	isMerge           bool
 }
 
-var commitIdentityRE = regexp.MustCompile(`^(\S.+ <(\S+@.+\.\S+)>) ([0-9]+)( [+-][0-9]+)?$`)
+var commitIdentityRE = regexp.MustCompile(`^(\S[^<>]+ <(\S+@.+\.\S+)>) ([0-9]+)( [+-][0-9]+)?$`)
 
 func (v *commitLog) checkIdentity(role string) (commitIdentity, string) {
 	value, ok := v.Meta[role].(string)
@@ -537,7 +537,7 @@ func (v *commitLog) checkEncoding() bool {
 	return len(errs) == 0
 }
 
-func checkCommitLog(commit string) (commitInfo, CheckResult) {
+func checkCommitLog(commit string, advice *emailAdvice) (commitInfo, CheckResult) {
 	var (
 		ok        = true
 		commitLog = newCommitLog(commit)
@@ -561,6 +561,7 @@ func checkCommitLog(commit string) (commitInfo, CheckResult) {
 
 	info, valid := commitLog.checkAuthorCommitter()
 	ok = valid && ok
+	ok = advice.checkIdentities(&commitLog, info) && ok
 	ok = commitLog.checkSubject() && ok
 	ok = commitLog.checkBody() && ok
 	ok = commitLog.checkEncoding() && ok

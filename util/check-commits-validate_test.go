@@ -7,6 +7,19 @@ import (
 	"time"
 )
 
+func TestEmailProblem(t *testing.T) {
+	for email, want := range map[string]string{
+		"": "no email", "alice": "invalid", "a@@b.c": "invalid", "a@b..c": "invalid",
+		"alice@b": "invalid", "a b@b.c": "invalid", "alice+git@example.com": "",
+		"NO-REPLY@example.com": "no-reply", "123+alice@users.noreply.github.com": "no-reply",
+		"alice@users.NoReply.github.com": "no-reply",
+	} {
+		if got := emailProblem(email); (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("emailProblem(%q) = %q, want %q", email, got, want)
+		}
+	}
+}
+
 func TestCommitIdentities(t *testing.T) {
 	v := newCommitLog("abcdef0")
 	now := strconv.FormatInt(time.Now().Unix(), 10)
