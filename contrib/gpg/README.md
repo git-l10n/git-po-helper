@@ -143,6 +143,76 @@ report `TRUST_UNDEFINED` even for a valid signature. Importing a key
 does not establish its owner's identity. SSH `.pub` files use the
 [separate SSH workflow](#obtain-and-verify-ssh-signing-keys).
 
+## Optional: import public keys into your personal keyring
+
+Use this workflow if you want future Git commands to recognize these
+keys. Run it outside the temporary subshells above. First check that
+GnuPG is using your intended personal home (usually `~/.gnupg`).
+
+```sh
+gpgconf --list-dirs homedir
+gpg --show-keys --with-fingerprint --with-subkey-fingerprint contrib/gpg/keys/*.asc
+```
+
+The next command **permanently updates your personal keyring**. GnuPG
+merges duplicate certificates. To import one certificate file, replace
+the glob with its quoted path. SSH `.pub` files are handled separately.
+
+```sh
+gpg --import contrib/gpg/keys/*.asc
+```
+
+### Certify a verified identity locally
+
+A good signature with unknown validity means that the signature checks
+out but GnuPG lacks a trusted link between the key and the claimed
+identity. Confirm the **full primary fingerprint** and the exact user ID
+with the signer through an independent channel. The archive alone cannot
+establish ownership. Skip certification if you cannot confirm the link.
+
+List your own secret keys and choose a primary key with certification
+capability (`C`). Inspect the target certificate before signing it.
+
+```sh
+gpg --list-secret-keys --with-fingerprint
+target=BB882270129B2FF024846FA0D5E720BCBF7807B2
+gpg --list-keys --with-fingerprint --with-subkey-fingerprint "$target"
+```
+
+For example, after confirming the identity below, replace the placeholder
+with **your own** primary fingerprint. The leading `=` selects exactly
+one user ID. [GnuPG's local certification](https://www.gnupg.org/documentation/manuals/gnupg/OpenPGP-Key-Management.html)
+is non-exportable by default and applies to that identity across commits.
+
+```sh
+my_fpr=YOUR_PRIMARY_FINGERPRINT
+gpg --local-user "$my_fpr" --quick-lsign-key "$target" \
+    '=Emir SARI (Kişisel) <emir_sari@icloud.com>'
+```
+
+For several keys, review each primary fingerprint and user ID separately.
+Use `gpg --local-user "$my_fpr" --lsign-key "$target"` for interactive
+selection. Decline any unconfirmed identities. Leave expired keys available
+for historical checks. Avoid assigning ultimate ownertrust to contributors.
+Ownertrust controls how much you rely on their certification of other keys.
+
+### Check the result
+
+Set `repo` to your checkout and choose a matching commit from the scan.
+
+```sh
+oid=OPENPGP_COMMIT_ID
+gpg --check-trustdb
+git -C "$repo" verify-commit "$oid"
+git -C "$repo" log -1 --format='%G? %h %GS %GP' "$oid"
+```
+
+With the default trust model and a trusted personal certification key,
+expect `G` for a valid signature. [Git's signature status](https://git-scm.com/docs/pretty-formats)
+uses `U` for unknown validity and `Y` for a signature made by an expired
+key. The isolated `inventory.py --verify` workflow continues to use the
+archive independently of your personal certifications.
+
 ## Inspect an OpenPGP signature
 
 This example extracts the first OpenPGP signature from the scan for
