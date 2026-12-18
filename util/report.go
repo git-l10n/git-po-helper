@@ -200,8 +200,8 @@ func ReportDiagnostic(title string, level log.Level, prompt string, messages ...
 	}
 }
 
-// Each finding starts with its severity. Indent its advice under the message.
-func reportFindings(title string, level log.Level, findings []string) {
+// Indent each finding's details and print shared advice once per section.
+func reportFindings(title string, level log.Level, findings []string, advice ...string) {
 	if len(findings) == 0 || !log.IsLevelEnabled(level) {
 		return
 	}
@@ -210,6 +210,9 @@ func reportFindings(title string, level log.Level, findings []string) {
 		for i, line := range strings.Split(finding, "\n") {
 			writeReportLine(level, "", line, i > 0)
 		}
+	}
+	for _, line := range advice {
+		writeReportLine(level, "", line, true)
 	}
 }
 

@@ -43,25 +43,32 @@ func (groups translationGroups) repeated() []translationKey {
 }
 
 func (groups translationGroups) report() {
-	var lines []string
+	var findings []string
 	for _, key := range groups.repeated() {
 		var hashes []string
 		for _, id := range groups[key] {
 			hashes = append(hashes, AbbrevCommit(id))
 		}
-		lines = append(lines, fmt.Sprintf("%s: %d commits by %s", key.file, len(hashes), key.author),
-			strings.Join(hashes, " "))
+		findings = append(findings, fmt.Sprintf("%s: %d commits by %s\nCommits: %s",
+			key.file, len(hashes), key.author, strings.Join(hashes, " ")))
 	}
-	if len(lines) == 0 {
-		return
-	}
-	lines = append(lines,
-		"Squash trivial commits to make history clear.",
-		"https://github.com/git/git/blob/master/po/README.md",
-		"Translation updates rarely need individual review, bisection or reversion.",
-		"Consider git rebase -i <base> to keep your first related commit and",
-		"use squash or fixup for later trivial changes. Summarize the main changes.",
-		"Keep other authors' commits separate. If commits are interleaved,",
-		"check the target first to avoid folding your changes into someone else's commit.")
-	ReportDiagnostic("Multiple translation commits", log.WarnLevel, "", lines...)
+	reportFindings("Multiple translation commits", log.WarnLevel, findings,
+		"Reason:",
+		"  - Atomic code commits help explain individual changes,",
+		"    simplify review and support git bisect.",
+		"  - Translation updates rarely need this level of granularity.",
+		"    Later commits often correct mistakes in earlier ones.",
+		"  - Keeping these intermediate changes adds unnecessary",
+		"    history and redundant objects to the repository.",
+		"  - Git's localization guidelines in po/README.md explicitly",
+		"    recommend squashing trivial l10n commits to keep the",
+		"    history clear.",
+		"Fix: Squash trivial commits by the same author to keep the history clear.",
+		"  1. Run git rebase -i <base> on your branch. Use the parent of the",
+		"     earliest related commit as <base>.",
+		"  2. Keep the first commit and mark later related changes as squash or fixup.",
+		"  3. Summarize the changes in the combined commit message.",
+		"Note: Keep other authors' commits separate. Check which commit precedes",
+		"      each squash or fixup before saving the rebase plan.",
+		"See: https://github.com/git/git/blob/master/po/README.md")
 }

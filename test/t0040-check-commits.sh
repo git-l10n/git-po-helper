@@ -1315,8 +1315,20 @@ test_expect_success "group translations by original author and path in traversal
 			-qq) test_grep ! -E "Multiple translation|commits by|$ids|Squash trivial|git rebase|po/README" err ;;
 			*) test_grep "Multiple translation commits" err &&
 				test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice <Alice@example.com>" err &&
-				test_grep "WARNING .*$ids" err &&
-				test_grep "git rebase -i <base>" err ;;
+				test_grep "^  *Commits: $ids$" err &&
+				test_grep "^  *Reason:$" err &&
+				test_grep "^  *- Atomic code commits" err &&
+				test_grep "^  *simplify review and support git bisect" err &&
+				test_grep "^  *- Translation updates rarely need" err &&
+				test_grep "^  *Later commits often correct mistakes" err &&
+				test_grep "^  *- Keeping these intermediate changes" err &&
+				test_grep "^  *history and redundant objects" err &&
+				test_grep "^  *- Git.*localization guidelines in po/README.md" err &&
+				test_grep "^  *recommend squashing trivial l10n commits" err &&
+				test_grep "^  *Fix: Squash trivial commits" err &&
+				test_grep "^  *1\. Run git rebase -i <base>" err &&
+				test_grep "^  *Note: Keep other authors" err &&
+				test_grep "^  *See: .*po/README.md" err ;;
 			esac || return 1
 		done &&
 		MAX_COMMITS=1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
@@ -1330,7 +1342,7 @@ test_expect_success "group translations by original author and path in traversal
 		translation_commit Igor Bob zh_CN &&
 		translation_commit Igor Bob zh_CN &&
 		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test 2 = "$(grep -c "commits by" err)" &&
+		test 2 = "$(grep -c "WARNING .*commits by" err)" &&
 		test_grep "2 commits by Alice" err && test_grep "3 commits by Igor" err &&
 		base=$(git rev-parse HEAD) &&
 		cp po/zh_CN.po po/fr.po &&
@@ -1341,10 +1353,12 @@ test_expect_success "group translations by original author and path in traversal
 		translation_commit Alice Alice fr &&
 		translation_commit Alice Alice zh_CN &&
 		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		grep "commits by" err >paths &&
+		grep "WARNING .*commits by" err >paths &&
 		test "$(sed -n "1p" paths)" = "    WARNING  po/fr.po: 2 commits by Alice <Alice@example.com>" &&
 		test "$(sed -n "2p" paths)" = "    WARNING  po/zh_CN.po: 2 commits by Alice <Alice@example.com>" &&
-		test 1 = "$(grep -c "Squash trivial commits" err)" &&
+		test 2 = "$(grep -c "^  *Commits: " err)" &&
+		test 1 = "$(grep -c "^  *Reason:$" err)" &&
+		test 1 = "$(grep -c "^  *Fix: Squash trivial commits" err)" &&
 		echo outside >other &&
 		git add other &&
 		git commit -s -m "l10n: outside" &&
@@ -1356,9 +1370,9 @@ test_expect_success "group translations by original author and path in traversal
 '
 
 check_alice_group () {
-	test 1 = "$(grep -c "commits by" err)" &&
+	test 1 = "$(grep -c "WARNING .*commits by" err)" &&
 	test_grep "WARNING .*po/zh_CN.po: $1 commits by Alice <Alice@example.com>$" err &&
-	test_grep "WARNING  $2$" err &&
+	test_grep "^  *Commits: $2$" err &&
 	test 1 = "$(grep -c "Squash trivial commits" err)"
 }
 
