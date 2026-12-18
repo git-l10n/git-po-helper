@@ -120,6 +120,9 @@ class CommonTests(unittest.TestCase):
             with self.assertRaisesRegex(pr.Error, f"^test: {reason}$") as caught:
                 pr.decode(failure, "test", False)
             self.assertNotIsInstance(caught.exception, pr.TransportError)
+            self.assertEqual(
+                isinstance(caught.exception, pr.AuthenticationError), code == 4
+            )
 
     def test_timeout_reaps_child(self):
         with patch("subprocess.Popen", wraps=subprocess.Popen) as spawn:

@@ -14,7 +14,7 @@ from .actions import (
     run_url,
     validate_history_run,
 )
-from .common import Error
+from .common import AuthenticationError, Error
 from .labels import requested_at
 
 DEFAULT_MAX_AGE = 600  # seconds
@@ -101,7 +101,11 @@ def select(snap, attempts=None, cache=None):
             if key not in cache:
                 try:
                     cache[key] = job_evidence(snap.repo, run)
-                except Error:
+                except Error as exc:
+                    # A denied jobs read would also prevent verification
+                    # after writing. Do not turn it into permission to retry.
+                    if isinstance(exc, AuthenticationError) or exc.status in (401, 403):
+                        raise
                     cache[key] = None
             if cache[key] is None:
                 return Selection(run, "incomplete check job evidence")

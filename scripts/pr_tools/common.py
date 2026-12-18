@@ -27,6 +27,10 @@ class Error(Exception):
         self.status = status
 
 
+class AuthenticationError(Error):
+    """gh requires authentication even if no HTTP response is available."""
+
+
 class InvalidJSON(Error):
     """The request succeeded but the response body could not be decoded."""
 
@@ -134,7 +138,7 @@ def decode(result, stage, headers):
     status = int(match[1]) if match else None
     if result.returncode or not status or not 200 <= status < 300:
         if result.returncode == 4:
-            raise Error(f"{stage}: gh authentication required")
+            raise AuthenticationError(f"{stage}: gh authentication required", status)
         if result.returncode == 2:
             raise Error(f"{stage}: gh cancelled")
         # Exit 1 also covers local errors. Retry only recognizable network

@@ -297,6 +297,44 @@ class LabelTest(unittest.TestCase):
         self.assertIn("review range changed", self.err)
         self.assertEqual(self.out, "")
 
+    def test_denied_jobs_read_stops_before_writes(self):
+        for error in (
+            Error("HTTP 401", 401),
+            Error("HTTP 403", 403),
+            common.AuthenticationError("gh authentication required"),
+        ):
+
+            def denied(uid, now, error=error):
+                raise error
+
+            for trigger in (True, False):
+                flags = ["--yes"] if trigger else ["--check"]
+                self.assertEqual(
+                    self.invoke(
+                        *flags,
+                        trigger=trigger,
+                        history=[SUCCESS],
+                        jobs=denied,
+                        numbers=("1", "2"),
+                    ),
+                    1,
+                )
+                self.assertIn(str(error), self.err)
+                self.assertNotIn("UNKNOWN", self.err)
+                self.assertEqual(self.writes, [])
+                self.confirm.assert_not_called()
+
+    def test_denial_during_revalidation(self):
+        def jobs(uid, now):
+            if self.confirm.called:
+                raise Error("HTTP 403", 403)
+            return []
+
+        self.assertEqual(self.invoke(history=[SUCCESS], jobs=jobs), 1)
+        self.confirm.assert_called_once()
+        self.assertIn("HTTP 403", self.err)
+        self.assertEqual(self.writes, [])
+
     def test_write_failures(self):
         for failure in (
             RequestTimeout("timeout"),

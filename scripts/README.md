@@ -137,6 +137,8 @@ For matching runs it reads and caches attempt jobs. An unrelated label's
 skipped check is ignored so an earlier failure or success stays visible.
 Both normal PR checks and label retests count regardless of cleanup.
 Incomplete job evidence or no match in truncated history gives UNKNOWN.
+If a history jobs request fails authentication or returns HTTP 401 or
+403, the script stops before commenting or triggering a check.
 
 Use `--trigger --no-check` to force a new run after master, POT or
 helper updates. It skips history matching while retaining eligibility,
