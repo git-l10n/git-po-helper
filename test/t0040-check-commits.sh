@@ -1464,4 +1464,121 @@ Reviewed-by: Bob <noreply@example.org>" &&
 	)
 '
 
+workflow=.github/workflows/l10n.yml
+
+test_expect_success "workflow-only root and ordinary commits accept ci or l10n" '
+	git init workflows &&
+	(
+		cd workflows &&
+		mkdir -p .github/workflows &&
+		echo root >"$workflow" &&
+		git add "$workflow" &&
+		git commit -s -m "ci: add workflow" &&
+		git $HELPER check-commits $POT_NO HEAD 2>err &&
+		test_grep ! -E "Changes outside po/|Commit subject|msgfmt|break because" err &&
+		echo unrelated >outside &&
+		git add outside &&
+		git commit --amend --no-edit &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD 2>err &&
+		test_grep "does not have prefix" err &&
+		test_grep ! "Changes outside po/" err &&
+		git rm "$workflow" &&
+		git commit -s -m "ci: drop workflow" &&
+		mkdir -p .github/workflows &&
+		echo added >"$workflow" &&
+		git add "$workflow" &&
+		git commit -s -m "ci: report passing l10n checks in PR comments" &&
+		echo modified >>"$workflow" &&
+		git commit -as -m "l10n: adjust workflow" &&
+		git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
+		test_grep "3 passed" err &&
+		test_grep ! -E "Changes outside po/|Commit subject|msgfmt|break because" err &&
+		for mode in "" -q -qq
+		do
+			git commit --amend -s -m "fix: wrong prefix" &&
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD 2>err &&
+			test_grep "ERROR .*commit .*fix: wrong.*ci:.*l10n:.*space" err || return 1
+		done &&
+		git commit --amend -m "ci: no sign-off." &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep "no s-o-b" err &&
+		test_grep "end with period" err &&
+		test_grep ! "prefix" err
+	)
+'
+
+test_expect_success "workflow prefix is local to each commit and excludes mixed changes" '
+	(
+		cd workflows &&
+		git commit --amend -s -m "ci: first" &&
+		mkdir po &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		cat >po/zh_CN.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "hello"
+		msgstr "hello"
+		EOF
+		git add po &&
+		git commit -s -m "ci: translation" &&
+		echo last >>"$workflow" &&
+		git commit -as -m "ci: last" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
+		test_grep "2 passed, 1 failed" err &&
+		test_grep "commit $(git rev-parse HEAD^ | cut -c1-7): subject .*does not have prefix" err &&
+		git reset --soft HEAD^ &&
+		git restore --staged "$workflow" &&
+		git commit --amend -s -m "l10n: translation" &&
+		git commit -as -m "ci: last" &&
+		git $HELPER check-commits $POT_NO HEAD~3..HEAD &&
+		for file in po/README.md po/zh_CN.po
+		do
+			echo >>"$file" &&
+			echo next >>"$workflow" &&
+			git add "$workflow" "$file" &&
+			git commit -s -m "ci: mixed" &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+			test_grep "does not have prefix" err &&
+			git commit --amend -s -m "l10n: mixed" &&
+			git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err || return 1
+		done &&
+		test_grep "Syntax check with msgfmt" err
+	)
+'
+
+test_expect_success "empty, merged and renamed workflow changes retain existing checks" '
+	(
+		cd workflows &&
+		git commit --allow-empty -s -m "ci: empty" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep "does not have prefix" err &&
+		git switch -c topic &&
+		echo topic >>"$workflow" &&
+		git commit -as -m "ci: topic" &&
+		git switch - &&
+		git merge --no-ff -m "ci: merge" -m "Merge details" topic &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD ^HEAD^1 ^HEAD^2 2>err &&
+		test_grep "merge commit does not have prefix" err &&
+		git mv "$workflow" .github/workflows/l10n.yaml &&
+		git commit -s -m "ci: rename" &&
+		test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep "does not have prefix" err &&
+		test_grep "l10n.yaml" err &&
+		test_grep ! "l10n.yml" err &&
+		for event in push pull_request pull_request_target
+		do
+			case $event in
+			push) code=0 level=WARNING ;;
+			*) code=1 level=ERROR ;;
+			esac &&
+			test_expect_code "$code" env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+			test_grep "$level .*break because" err &&
+			test_grep ! "Commit subject" err || return 1
+		done
+	)
+'
+
 test_done

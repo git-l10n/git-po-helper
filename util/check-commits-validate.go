@@ -144,7 +144,7 @@ func abbrevMsg(line string) string {
 	return line[:pos] + " ..."
 }
 
-func (v *commitLog) checkSubject() bool {
+func (v *commitLog) checkSubject(workflowOnly bool) bool {
 	var (
 		nr      = len(v.Msg)
 		subject string
@@ -184,11 +184,13 @@ func (v *commitLog) checkSubject() bool {
 					v.CommitID()))
 		}
 	} else if !strings.HasPrefix(subject, commitSubjectPrefix+" ") {
-		errs = append(errs,
-			fmt.Sprintf(`commit %s: subject ("%s") does not have prefix "%s"`,
-				v.CommitID(),
-				abbrevMsg(subject),
-				commitSubjectPrefix))
+		if !workflowOnly {
+			errs = append(errs, fmt.Sprintf(`commit %s: subject ("%s") does not have prefix "%s"`,
+				v.CommitID(), abbrevMsg(subject), commitSubjectPrefix))
+		} else if !strings.HasPrefix(subject, "ci: ") {
+			errs = append(errs, fmt.Sprintf(`commit %s: subject ("%s") must start with "ci:" or "%s" followed by a space`,
+				v.CommitID(), abbrevMsg(subject), commitSubjectPrefix))
+		}
 	}
 
 	if width > subjectWidthHardLimit {
@@ -539,7 +541,7 @@ func (v *commitLog) checkEncoding() bool {
 	return len(errs) == 0
 }
 
-func checkCommitLog(commit string, advice *emailAdvice) (commitInfo, CheckResult) {
+func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice) (commitInfo, CheckResult) {
 	var (
 		ok        = true
 		commitLog = newCommitLog(commit)
@@ -564,7 +566,18 @@ func checkCommitLog(commit string, advice *emailAdvice) (commitInfo, CheckResult
 	info, valid := commitLog.checkAuthorCommitter()
 	ok = valid && ok
 	ok = advice.checkIdentities(&commitLog, info) && ok
-	ok = commitLog.checkSubject() && ok
+	if commitLog.Meta["parent"] == nil {
+		// Root commits normally expose only TEAMS to file checks. Compare
+		// against the empty tree solely for the subject prefix decision.
+		paths, err := exec.Command("git", "diff-tree", "--root", "-r", "-z",
+			"--no-commit-id", "--name-only", commit).Output()
+		if err != nil {
+			log.Errorf("commit %s: cannot list root paths: %s", commitLog.CommitID(), err)
+			return info, CheckError
+		}
+		workflowOnly = string(paths) == l10nWorkflow+"\x00"
+	}
+	ok = commitLog.checkSubject(workflowOnly) && ok
 	ok = commitLog.checkBody(advice) && ok
 	ok = commitLog.checkEncoding() && ok
 	result := commitLog.checkGpg()
