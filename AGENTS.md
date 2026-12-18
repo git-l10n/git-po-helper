@@ -168,10 +168,15 @@ The project uses automatically generated version files:
 The project primarily checks the following Git l10n contribution
 conventions:
 
-1. **File Location**: Only files in the `po/` directory are allowed to
-   be modified
+1. **File Location**: Allow changes under `po/` and to the exact path
+   `.github/workflows/l10n.yml`.
 2. **Commit Log Format**:
-   - Subject must start with the "l10n:" prefix
+   - Non-merge subjects require `l10n:`. Allow `ci:` as an alternative
+     only when `.github/workflows/l10n.yml` is the sole changed file.
+     Both prefixes are case-sensitive and require a following ASCII space.
+     For example, use `ci: adjust checks` for the workflow alone and
+     `l10n: adjust checks and docs` when also changing `po/README.md`.
+     Merge subjects require `Merge `.
    - Subject must not contain non-ASCII characters
    - Subject length must not exceed 50 characters
    - Other lines must not exceed 72 characters

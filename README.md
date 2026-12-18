@@ -17,8 +17,8 @@ contributors to check conventions for git l10n contributions. Pull request to
 [git-l10n/git-po](https://github.com/git-l10n/git-po) must comply with the
 following conventions.
 
-* Only change files in the `po/` directory. Any l10n commit that violates this
-  rule will be rejected.
+* Keep changes under `po/`. The only file allowed outside this directory
+  is `.github/workflows/l10n.yml`.
 
   - Changes to the `git-gui/po` and `gitk-git/po` directories belong to the
     sub-projects "git-gui" and "gitk", which have their own workflows. Please
@@ -27,8 +27,17 @@ following conventions.
 
 * Write a decent commit log for every l10n commit:
 
-  - Add a prefix ("l10n:" followed by a space) in the subject of the commit log.
-    Take history commits as an example: `git log --no-merges -- po/`.
+  - Start a non-merge commit subject with `l10n:` followed by an ASCII
+    space. If the commit changes only `.github/workflows/l10n.yml`, you
+    may also use `ci:` followed by an ASCII space. Both prefixes are
+    case-sensitive. Merge subjects must start with `Merge `.
+
+    For a workflow-only change, either `ci: adjust translation checks`
+    or `l10n: adjust translation checks` is valid. If the same commit
+    also updates `po/README.md`, use a subject such as
+    `l10n: update checks and contributor guidance`.
+
+    For more examples, run `git log --no-merges -- po/`.
 
   - Do not use non-ASCII characters in the subject of a commit.
 
