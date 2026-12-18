@@ -91,6 +91,22 @@ def master_ref(repo, timeout=15):
     return api(repo, "git/ref/heads/master", timeout=timeout)
 
 
+def live_master(repo):
+    """The PR's base.sha can lag behind the branch used for dispatch."""
+    ref = master_ref(repo)
+    try:
+        sha = ref["object"]["sha"]
+        if (
+            ref.get("ref", "refs/heads/master") != "refs/heads/master"
+            or ref["object"].get("type", "commit") != "commit"
+            or not re.fullmatch("[0-9a-f]{40}", sha)
+        ):
+            raise ValueError
+        return sha
+    except INVALID:
+        raise Error("invalid refs/heads/master response") from None
+
+
 def tips(number, pr, ref):
     master, source = _pr_tips(pr)
     if pr["number"] != number or ref["object"]["sha"] != master:
@@ -192,17 +208,17 @@ class DispatchTarget:
 def dispatch_target(repo, number):
     """Finish all eligibility checks before the first write, even with --no-check."""
     workflow = api(repo, WORKFLOW)
-    ref = master_ref(repo)
+    master = live_master(repo)
     pr = _fetch_pr(repo, number)
+    _, source = pr_tips(pr)
     try:
         if workflow["state"] != "active":
             raise Error("inactive workflow")
-        master, source = tips(number, pr, ref)
         return pr, DispatchTarget(
             repo, number, positive(workflow["id"]), master, source
         )
     except INVALID:
-        raise Error("invalid dispatch target") from None
+        raise Error("invalid l10n.yml workflow data") from None
 
 
 def snapshot(repo, number, *, history=True, max_age=0, writing=True):

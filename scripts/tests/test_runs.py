@@ -105,6 +105,7 @@ class HistoryTest(unittest.TestCase):
         replies = {
             "pulls/3": PR,
             "pulls/4": other,
+            "git/ref/heads/master": dict(object=dict(sha=MASTER)),
             WORKFLOW: dict(id=1, state="active"),
             MANUAL: (
                 dict(total_count=0, workflow_runs=[]),

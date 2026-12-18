@@ -8,6 +8,7 @@ from .actions import (
     DISPATCH,
     EVENT,
     INVALID,
+    live_master,
     positive,
     read_batch,
     validate_history_run,
@@ -254,6 +255,7 @@ class CheckBatch:
         self.numbers = iter(numbers)
         self.max_age = max_age
         self.shared = None
+        self.master = None
         self.attempts = None
         self.pulls = {}
 
@@ -265,6 +267,9 @@ class CheckBatch:
             )
         pr = self.pulls.pop(number).result()
         snap = self.shared.for_pr(number, pr)
+        if self.master is None:
+            self.master = live_master(self.repo)
+        snap.master = self.master
         if self.attempts is None:
             try:
                 self.attempts = tuple(_attempts(snap))

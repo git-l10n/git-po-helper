@@ -116,8 +116,11 @@ class TriggerTest(unittest.TestCase):
         if not callable(snapshots):
             snapshots = requests_by_endpoint(snapshots, "--no-check" in args)
         self.requests = Mock(side_effect=snapshots)
+        self.master = Mock(return_value=baseline()[2])
 
         def fetch(repo, endpoint, **kwargs):
+            if endpoint == "git/ref/heads/master" and "--trigger" not in args:
+                return self.master(repo, endpoint, **kwargs)
             if endpoint.startswith(actions.MANUAL):
                 return baseline()[1]
             handler = self.read if endpoint.startswith("pulls/") else self.requests
@@ -144,9 +147,13 @@ class TriggerTest(unittest.TestCase):
         return result.exception.code, out.getvalue(), err.getvalue()
 
     def test_preview_normalizes_duplicates_without_writes(self):
-        status, out, _ = self.invoke(["01", "1"], [OPEN])
+        status, out, _ = self.invoke(
+            ["01", "1"], [dict(OPEN, base=dict(BASE, sha="c" * 40))]
+        )
         self.assertEqual(status, 0)
         self.assertIn("#1", out)
+        self.assertIn("Target: master " + MASTER, out)
+        self.master.assert_called_once()
         self.read.assert_called_once_with(REPO, "pulls/1")
         self.requests.assert_not_called()
         self.confirm.assert_not_called()
@@ -593,8 +600,9 @@ class TriggerTest(unittest.TestCase):
         )
         self.assertEqual(
             [x for x in out.splitlines() if x.startswith("Master: ")],
-            ["Master: " + str(n) * 40 for n in order],
+            ["Master: " + MASTER for n in order],
         )
+        self.master.assert_called_once()
         self.assertEqual(out.count("Result: RECENT"), 5)
         self.assertEqual(out.count("Snapshot: 2026-12-16T12:00:00"), 5)
         self.write.assert_not_called()

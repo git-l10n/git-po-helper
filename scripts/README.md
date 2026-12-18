@@ -68,7 +68,10 @@ the results.
 ## Preview, check or trigger localization runs
 
 Running `python3 scripts/pr-trigger.py 42 43` previews the action for
-each open, unmerged PR targeting master. It reads only PR details.
+each open, unmerged PR targeting master. Dispatch previews and history
+checks read the current master ref because the PR's `base.sha` can lag
+behind it. If master moves after confirmation and before the final
+check, the script stops before posting and asks you to retry.
 Duplicate numbers are ignored. Use the following commands from the
 repository root.
 

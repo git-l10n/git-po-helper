@@ -10,7 +10,14 @@ import re
 import sys
 
 from pr_tools import dispatch
-from pr_tools.actions import dispatch_target, poll, pr_tips, snapshot, validate_pr
+from pr_tools.actions import (
+    dispatch_target,
+    live_master,
+    poll,
+    pr_tips,
+    snapshot,
+    validate_pr,
+)
 from pr_tools.common import (
     Error,
     InvalidJSON,
@@ -61,21 +68,31 @@ def confirm_target(repo, number, body, legacy):
         raise Error("cannot confirm on terminal") from None
 
 
+def dispatch_snapshot(repo, number, max_age):
+    pr, snap = snapshot(repo, number, max_age=max_age, writing=False)
+    snap.master = live_master(repo)
+    return pr, snap
+
+
 def prepare(repo, number, args, report):
     if args.trigger:
         report.begin(repo, number, args)
     if not args.yes:
         report.start(f"Reading PR #{number}")
-    if not args.trigger or (
-        args.no_check and (not args.yes or not args.use_close_reopen)
-    ):
+    if not args.trigger:
+        return validate_pr(repo, number, api(repo, f"pulls/{number}")), None
+    if not args.use_close_reopen:
+        if args.no_check:
+            return dispatch_target(repo, number)
+        return dispatch_snapshot(repo, number, args.max_age)
+    if args.no_check and not args.yes:
         return validate_pr(repo, number, api(repo, f"pulls/{number}")), None
     return snapshot(
         repo,
         number,
         history=not args.no_check,
         max_age=args.max_age,
-        writing=args.yes and args.use_close_reopen,
+        writing=args.yes,
     )
 
 
@@ -102,8 +119,11 @@ def process(repo, number, args, report, batch):
         pr, snap = prepare(repo, number, args, report)
         report.finish()
         if not args.trigger:
+            target = pr_tips(pr)
+            if not args.use_close_reopen:
+                target = live_master(repo), target[1]
             print(
-                preview(pr, repo, number, pr_tips(pr), report.pretty, args),
+                preview(pr, repo, number, target, report.pretty, args),
                 end="\n\n",
                 flush=True,
             )
@@ -112,7 +132,7 @@ def process(repo, number, args, report, batch):
             return 0
         legacy = args.use_close_reopen
         for _ in range(3):
-            target = pr_tips(pr)
+            target = pr_tips(pr) if legacy else (snap.master, snap.source)
             if not args.yes:
                 stage = "confirmation"
                 if not confirm_target(
@@ -131,31 +151,34 @@ def process(repo, number, args, report, batch):
                     snap = revalidate(repo, number, target, snap, args.max_age)
                 elif not args.no_check:
                     previous = snap
-                    pr, snap = snapshot(
-                        repo, number, max_age=args.max_age, writing=False
-                    )
+                    pr, snap = dispatch_snapshot(repo, number, args.max_age)
                     if snap.workflow != previous.workflow:
                         raise Error("confirmed workflow changed")
-                report.finish()
-                if not args.no_check and report.skip(
-                    snap, decide(snap, args.max_age), recheck=True
-                ):
+                decision = None if args.no_check else decide(snap, args.max_age)
+                if legacy or (decision and decision.skip):
+                    report.finish()
+                if decision and report.skip(snap, decision, recheck=True):
                     return 0
             if legacy:
                 break
             stage = "revalidation"
             pr, current = dispatch_target(repo, number)
-            if snap and current.workflow != snap.workflow:
+            if current.workflow != snap.workflow:
                 raise Error("confirmed workflow changed")
-            if current.master != target[0] or current.source[:2] != target[1][:2]:
+            if current.master != target[0]:
+                raise Error(
+                    f"master changed from {target[0]} to {current.master}. Retry to review the new base"
+                )
+            if current.source[:2] != target[1][:2]:
                 raise Error("confirmed target changed")
-            if current.source == target[1] and (
-                not snap or snap.source == current.source
-            ):
+            report.finish()
+            if current.source == target[1] and snap.source == current.source:
                 snap = current
                 break
-            if not args.no_check:
-                pr, snap = snapshot(repo, number, max_age=args.max_age, writing=False)
+            if args.no_check:
+                snap = current
+            else:
+                pr, snap = dispatch_snapshot(repo, number, args.max_age)
                 if snap.workflow != current.workflow:
                     raise Error("confirmed workflow changed")
                 if report.skip(snap, decide(snap, args.max_age), recheck=True):

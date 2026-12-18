@@ -30,6 +30,7 @@ class TriggerDispatchTest(unittest.TestCase):
         failure=None,
         run=None,
         numbers=("1",),
+        masters=None,
     ):
         events = self.events = []
         pulls = iter(prs)
@@ -46,7 +47,7 @@ class TriggerDispatchTest(unittest.TestCase):
             if path == actions.WORKFLOW:
                 return WORKFLOW
             if path == "git/ref/heads/master":
-                return baseline()[2]
+                return baseline(master=next(masters) if masters else MASTER)[2]
             if failure and failure[0] == path:
                 raise failure[1]
             if path.endswith("/comments"):
@@ -100,6 +101,37 @@ class TriggerDispatchTest(unittest.TestCase):
         self.paths = [p for p, _ in events]
         self.out, self.err = out.getvalue(), err.getvalue()
         return result.exception.code
+
+    def test_stale_pr_base(self):
+        # PR #956 advertised an older base even though it still targeted master.
+        stale = dict(OPEN, base=dict(BASE, sha="9a6d87d9533a" + "0" * 28))
+        for flags in ([], ["--no-check"], ["--yes"], ["--yes", "--no-check"]):
+            with self.subTest(flags=flags):
+                self.assertEqual(self.invoke(flags, [stale] * 3), 0, self.err)
+                if "--yes" not in flags:
+                    body = self.events[self.paths.index("confirm")][1][0]
+                    self.assertIn("Target: master " + MASTER, body)
+                self.assertEqual(
+                    self.paths[-3:],
+                    [
+                        "issues/1/comments",
+                        actions.WORKFLOW + "/dispatches",
+                        "actions/runs/123",
+                    ],
+                )
+                self.assertNotIn("master changed", self.err)
+
+    def test_live_master_changes_before_write(self):
+        for value, reason in [
+            ("c" * 40, "master changed"),
+            ("broken", "invalid refs/heads/master"),
+        ]:
+            self.assertEqual(
+                self.invoke(prs=[OPEN] * 3, masters=iter([MASTER, MASTER, value])), 1
+            )
+            self.assertIn(reason, self.err)
+            self.assertNotIn("issues/1/comments", self.paths)
+            self.assertNotIn(actions.WORKFLOW + "/dispatches", self.paths)
 
     def test_batch(self):
         second = dict(OPEN, number=2)
