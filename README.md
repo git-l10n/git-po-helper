@@ -268,6 +268,9 @@ cause exit status 2 before the command processes any files or commits.
 
 ## Exit status
 
+See [Reading check-commits and check-po reports](docs/check-diagnostics.md)
+for example diagnostics, quiet modes and GitHub Actions defaults.
+
 | Code | Meaning |
 | --- | --- |
 | `0` | The command succeeded. Warnings and ignored findings do not fail a check. |
