@@ -169,6 +169,18 @@ test_expect_success "suppress errors of commit-date drift for github actions" '
 	test_cmp expect actual
 '
 
+personal_email_advice () {
+	cat <<-\EOF
+	❌ Contact email
+	 ERROR Use a public contact address where maintainers can reach you. Check your own settings for future commits:
+	 ERROR git config --show-origin --get user.email
+	 ERROR git config user.email "you@example.com"
+	 ERROR Only if you authored and committed the latest change, check your identity and staged changes before running:
+	 ERROR git commit --amend --reset-author --no-edit
+	 ERROR Use edit in interactive rebase for earlier commits. Preserve other authors and check Signed-off-by.
+	EOF
+}
+
 test_expect_success "new commit with bad email address" '
 	(
 		cd workdir &&
@@ -199,6 +211,9 @@ test_expect_success "new commit with bad email address" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	EOF
+	personal_email_advice >>expect &&
+	cat >>expect <<-\EOF &&
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -216,6 +231,9 @@ test_expect_success "too many commits to check" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	EOF
+	personal_email_advice >>expect &&
+	cat >>expect <<-\EOF &&
 	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
@@ -235,6 +253,9 @@ test_expect_success "force skips the prompt but keeps the limit" '
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
+	EOF
+	personal_email_advice >>expect &&
+	cat >>expect <<-\EOF &&
 	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
 	ERROR: check-commits command failed
 	EOF
@@ -947,38 +968,42 @@ test_expect_success "existing inactive team and new team with distinct members p
 	git -C team-workdir $HELPER check-commits $POT_NO initial-teams..HEAD
 '
 
+setup_signed_commit () {
+	git cat-file commit HEAD >unsigned &&
+	sed "/^committer /a\\
+gpgsig fixture
+" unsigned >signed &&
+	signed_oid=$(git hash-object -t commit -w signed) &&
+	mkdir verify-bin &&
+	write_script verify-bin/git <<-\EOF &&
+	if test "$1" = verify-commit
+	then
+		test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
+		if test "$SIGNATURE" = NO_PUBKEY
+		then
+			echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
+			echo "[GNUPG:] NO_PUBKEY ABCDEF0123456789" >&2
+			echo "[GNUPG:] FAILURE gpg-exit 33554433" >&2
+			exit 1
+		fi
+		echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
+		test "$SIGNATURE" = VALIDSIG
+		exit $?
+	fi
+	exec "$REAL_GIT" "$@"
+	EOF
+	REAL_GIT=$(command -v git) &&
+	PATH="$PWD/verify-bin:$PATH" &&
+	export REAL_GIT signed_oid PATH &&
+	helper="$TEST_TARGET_DIRECTORY/git-po-helper"
+}
+
 test_expect_success "signature evidence distinguishes bad signatures from missing keys" '
 	(
 		# GitHub Actions skips signature verification by default.
 		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
 		cd team-workdir &&
-		git cat-file commit HEAD >unsigned &&
-		sed "/^committer /a\\
-gpgsig fixture
-" unsigned >signed &&
-		signed_oid=$(git hash-object -t commit -w signed) &&
-		mkdir verify-bin &&
-		write_script verify-bin/git <<-\EOF &&
-		if test "$1" = verify-commit
-		then
-			test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
-			if test "$SIGNATURE" = NO_PUBKEY
-			then
-				echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
-				echo "[GNUPG:] NO_PUBKEY ABCDEF0123456789" >&2
-				echo "[GNUPG:] FAILURE gpg-exit 33554433" >&2
-				exit 1
-			fi
-			echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
-			test "$SIGNATURE" = VALIDSIG
-			exit $?
-		fi
-		exec "$REAL_GIT" "$@"
-		EOF
-		REAL_GIT=$(command -v git) &&
-		PATH="$PWD/verify-bin:$PATH" &&
-		export REAL_GIT signed_oid PATH &&
-		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		setup_signed_commit &&
 		range="HEAD^..$signed_oid" &&
 		for level in "" -q -qq -v
 		do
@@ -1099,6 +1124,318 @@ test_expect_success "merge checks new teams against its first parent" '
 	test_must_fail git -C team-workdir $HELPER check-commits $POT_NO HEAD ^HEAD^1 ^HEAD^2 >out 2>&1 &&
 	test_grep "po/TEAMS: new team \"ww (Merged Team)\" needs a valid Leader" out &&
 	test_grep ! "zz (Existing)" out
+'
+
+test_expect_success "identity email errors survive quiet modes and do not hide other findings" '
+	(
+		cd workdir &&
+		sign="Signed-off-by: Alice <alice@example.com>" &&
+		export GIT_AUTHOR_NAME GIT_COMMITTER_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL &&
+		GIT_AUTHOR_NAME=Alice GIT_COMMITTER_NAME=Alice &&
+		GIT_AUTHOR_EMAIL=123+alice@users.noreply.github.com &&
+		GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL git commit --allow-empty -m "missing prefix" -m "$sign" &&
+		GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com &&
+		git commit --allow-empty -m "l10n: hosted edit" -m "$sign" &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD~2..HEAD >out 2>err &&
+			test_grep "author and committer email .*no-reply" err &&
+			test_grep "author uses a no-reply" err &&
+			test_grep "committer uses a no-reply" err &&
+			test_grep "does not have prefix" err &&
+			test_grep "Keep my email addresses private" err &&
+			test 1 = "$(grep -c "git config --show-origin" err)" || return 1
+		done &&
+		GIT_AUTHOR_NAME=GitHub GIT_AUTHOR_EMAIL=noreply@github.com &&
+		git commit --allow-empty -m "l10n: shared platform identity" -m "$sign" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
+		test_grep "author and committer email .*no-reply" err &&
+		test_grep "GitHub may have committed" err &&
+		test_grep ! "reset-author" err &&
+		GIT_AUTHOR_EMAIL=alice@example.com GIT_AUTHOR_NAME=NoReply &&
+		git commit --allow-empty -m "l10n: preserve author" -m "$sign" &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
+			test_grep "❌ Author and committer" err &&
+			test_grep "ERROR .*committer uses a no-reply" err &&
+			test_grep "❌ Contact email" err &&
+			test_grep "GitHub may have committed" err &&
+			test_grep ! "reset-author" err || return 1
+		done &&
+		GIT_COMMITTER_EMAIL=bob@example.com &&
+		GIT_AUTHOR_EMAIL=alice@users.noreply.github.com git commit --allow-empty -m "l10n: private author" -m "$sign" &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
+			test_grep "❌ Author and committer" err &&
+			test_grep "ERROR .*author uses a no-reply" err &&
+			test_grep "❌ Contact email" err &&
+			test_grep "git config --show-origin" err || return 1
+		done &&
+		for email in "" alice@localhost
+		do
+			GIT_AUTHOR_EMAIL=$email git commit --allow-empty -m "l10n: malformed contact" -m "$sign" &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
+			test_grep "bad format for author field" err &&
+			test_grep ! "author has .*email address" err &&
+			test_grep "❌ Contact email" err || return 1
+		done &&
+		git commit --allow-empty -m "l10n: local commit" -m "$sign" &&
+		git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
+		test_grep "are different" err &&
+		test_grep ! "Contact email" err
+	)
+'
+
+check_trailers () {
+	code=$1 &&
+	shift &&
+	printf "%s\n" "l10n: trailers" "" "$@" >message &&
+	git commit --allow-empty -F message &&
+	test_expect_code "$code" git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err
+}
+
+test_expect_success "each trailer is checked independently of the required sign-off" '
+	(
+		cd workdir &&
+		ok="Signed-off-by: Alice <alice@example.com> (translator)" &&
+		bad="Signed-off-by: Bob <noreply@example.com> (translator)" &&
+		review="Reviewed-by: Bob <noreply@example.com>" &&
+		private="Co-authored-by: A <a@users.noreply.github.com>" &&
+		for mode in "" -q -qq
+		do
+			check_trailers 1 "$ok" "$bad" &&
+			test_grep "❌ Commit message body" err &&
+			test_grep "ERROR .*line #4: Signed-off-by uses .*<noreply@example.com>" err &&
+			test_grep "ERROR .*Edit the trailers" err &&
+			check_trailers 1 "$bad" "$review" "$private" &&
+			test_grep "ERROR .*line #3: Signed-off-by uses" err &&
+			test_grep "ERROR .*Edit the trailers" err &&
+			if test "$mode" = -qq
+			then
+				test_grep ! -E "Reviewed-by|Keep my email|⚠️ Commit message body" err
+			else
+				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
+				test_grep "Keep my email" err
+			fi &&
+			check_trailers 0 "$ok" "$review" &&
+			test_grep ! ERROR err &&
+			if test "$mode" = -qq
+			then
+				test_grep ! -E "Commit message body|Reviewed-by|Contact email|Edit the trailers" err
+			else
+				test_grep "⚠️ Commit message body" err &&
+				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
+				test_grep "WARNING .*Edit the trailers" err
+			fi &&
+			check_trailers 1 "$ok" "Reviewed-by:" &&
+			test_grep "ERROR .*no colon in signature at line #4" err &&
+			if test "$mode" = -qq
+			then
+				test_grep ! "has no email" err
+			else
+				test_grep "WARNING .*line #4: Reviewed-by has no email" err
+			fi || return 1
+		done &&
+		mode= &&
+		check_trailers 1 "$bad" "Signed-off-by: A <>" &&
+		test_grep "ERROR .*line #3: Signed-off-by uses" err &&
+		test_grep "ERROR .*line #4: Signed-off-by has no email" err &&
+		test_grep "0 passed, 1 failed" err &&
+		check_trailers 0 "$ok" "Reviewed-by: A" "Reviewed-by: A <>" "$private" "Custom-by: X <invalid>" "ReViEwEd-By: A <noreply@example.com>" &&
+		test 5 = "$(grep -c "WARNING .*line #" err)" &&
+		test_grep "WARNING .*line #7: Custom-by has an invalid" err &&
+		test_grep "WARNING .*line #8: ReViEwEd-By uses" err &&
+		test_grep "1 passed\." err &&
+		check_trailers 1 "$bad" "$ok" &&
+		test_grep "ERROR .*line #3: Signed-off-by uses" err &&
+		git cat-file commit HEAD | sed "/^committer /a\\
+encoding bogus
+" >invalid &&
+		oid=$(git hash-object -t commit -w invalid) &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..$oid >out 2>err &&
+		test_grep "unsupported encoding" err && test_grep "Signed-off-by uses" err &&
+		for prefix in "" "$ok"
+		do
+			check_trailers 1 ${prefix:+"$prefix"} "signed-off-by: B <noreply@example.com>" &&
+			test_grep "ERROR .*signed-off-by uses" err &&
+			if test -z "$prefix"
+			then
+				test_grep "cannot find" err
+			else
+				test_grep ! "cannot find" err
+			fi || return 1
+		done &&
+		check_trailers 1 "signed-off-by: A <a@example.com>" "$review" &&
+		test_grep "cannot find" err && test_grep "WARNING .*Reviewed-by uses" err &&
+		GIT_AUTHOR_EMAIL=noreply@example.com check_trailers 1 "$bad" "$review" &&
+		test_grep "author uses" err && test_grep "Signed-off-by uses" err && test_grep "Reviewed-by uses" err &&
+		check_trailers 0 "$review" "" "$ok" "signed-off-by: A <a@example.com>" "Cc: B <noreply@example.com>" &&
+		test_grep ! "Contact email" err
+	)
+'
+
+translation_commit () {
+	printf "\n" >>"po/$3.po" &&
+	git add "po/$3.po" &&
+	GIT_AUTHOR_NAME=$1 GIT_AUTHOR_EMAIL=$1@example.com \
+	GIT_COMMITTER_NAME=$2 GIT_COMMITTER_EMAIL=$2@example.com \
+	git commit -s -m "l10n: update $3"
+}
+
+test_expect_success "group translations by original author and path in traversal order" '
+	git clone "$PO_HELPER_TEST_REPOSITORY" groups &&
+	(
+		cd groups &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		base=$(git rev-parse HEAD) &&
+		cat >po/zh_CN.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "hello"
+		msgstr "hello"
+		EOF
+		translation_commit Alice Alice zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		translation_commit Alice Alice zh_CN &&
+		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+		for mode in "" -q -qq
+		do
+			git $HELPER check-commits $POT_NO $mode "$base"..HEAD 2>err &&
+			case "$mode" in
+			-qq) test_grep ! -E "Multiple translation|commits by|$ids|Squash trivial|git rebase|po/README" err ;;
+			*) test_grep "Multiple translation commits" err &&
+				test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice <Alice@example.com>" err &&
+				test_grep "WARNING .*$ids" err &&
+				test_grep "git rebase -i <base>" err ;;
+			esac || return 1
+		done &&
+		MAX_COMMITS=1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		base=$(git rev-parse HEAD) &&
+		translation_commit Alice Bob zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		translation_commit Alice Bob zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test 2 = "$(grep -c "commits by" err)" &&
+		test_grep "2 commits by Alice" err && test_grep "3 commits by Igor" err &&
+		base=$(git rev-parse HEAD) &&
+		cp po/zh_CN.po po/fr.po &&
+		translation_commit Alice Bob zh_CN &&
+		translation_commit Alice Bob fr &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		translation_commit Alice Alice fr &&
+		translation_commit Alice Alice zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		grep "commits by" err >paths &&
+		test "$(sed -n "1p" paths)" = "    WARNING  po/fr.po: 2 commits by Alice <Alice@example.com>" &&
+		test "$(sed -n "2p" paths)" = "    WARNING  po/zh_CN.po: 2 commits by Alice <Alice@example.com>" &&
+		test 1 = "$(grep -c "Squash trivial commits" err)" &&
+		echo outside >other &&
+		git add other &&
+		git commit -s -m "l10n: outside" &&
+		translation_commit Alice Alice zh_CN &&
+		GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep "break because" err &&
+		test_grep ! "Multiple translation" err
+	)
+'
+
+check_alice_group () {
+	test 1 = "$(grep -c "commits by" err)" &&
+	test_grep "WARNING .*po/zh_CN.po: $1 commits by Alice <Alice@example.com>$" err &&
+	test_grep "WARNING  $2$" err &&
+	test 1 = "$(grep -c "Squash trivial commits" err)"
+}
+
+test_expect_success "interleaved authors stay separate across changes of committer" '
+	(
+		cd groups &&
+		MAX_COMMITS=10 &&
+		export MAX_COMMITS &&
+		base=$(git rev-parse HEAD) &&
+		translation_commit Alice Alice zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		for who in Bob Alice Bob Alice GitHub
+		do
+			translation_commit Alice "$who" zh_CN || return 1
+		done &&
+		for code in 0 1
+		do
+			if test "$code" = 1
+			then
+				GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com \
+					git commit --amend --no-edit
+			fi &&
+			ids=$(git rev-list --author=Alice "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+			test_expect_code "$code" git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			check_alice_group 6 "$ids" &&
+			grep -E "^    (WARNING|ERROR) " err >first &&
+			test_expect_code "$code" git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			grep -E "^    (WARNING|ERROR) " err >second &&
+			test_cmp first second || return 1
+		done &&
+		test_grep "ERROR .*committer uses a no-reply address <noreply@github.com>" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep ! "Multiple translation" err
+	)
+'
+
+test_expect_success "email failures preserve later checks, grouping and signature status" '
+	(
+		cd groups &&
+		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+		MAX_COMMITS=10 GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com &&
+		GIT_COMMITTER_NAME=Alice GIT_COMMITTER_EMAIL=Alice@example.com &&
+		export MAX_COMMITS GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL &&
+		base=$(git rev-parse HEAD) &&
+		translation_commit Alice Alice zh_CN &&
+		c=$(git rev-parse HEAD | cut -c1-7) &&
+		printf "\n" >>po/zh_CN.po &&
+		git commit -a -m "l10n: update B" -m "Signed-off-by: Alice <>" &&
+		b=$(git rev-parse HEAD | cut -c1-7) &&
+		printf "\n" >>po/zh_CN.po &&
+		GIT_COMMITTER_EMAIL=noreply@example.com git commit -a -m "update A" \
+			-m "Signed-off-by: Alice <no-reply@example.org>" &&
+		setup_signed_commit &&
+		a=$(echo "$signed_oid" | cut -c1-7) &&
+		for record in BADSIG ERRSIG VALIDSIG
+		do
+			case $record in
+			BADSIG) code=1 reason="invalid GPG signature" ;;
+			ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" ;;
+			VALIDSIG) code=1 reason= ;;
+			esac &&
+			test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
+				$POT_NO "$base..$signed_oid" 2>err &&
+			test_grep "ERROR .*commit $a: committer uses a no-reply address <noreply@example.com>" err &&
+			test_grep "ERROR .*commit $a: subject .*does not have prefix \"l10n:\"" err &&
+			test_grep "ERROR .*commit $a: line #3: Signed-off-by uses a no-reply address <no-reply@example.org>" err &&
+			test_grep "ERROR .*commit $b: line #3: Signed-off-by has no email address" err &&
+			if test -n "$reason"
+			then
+				test_grep "ERROR .*commit $a: .*$reason" err
+			else
+				test_grep ! "GPG signature" err
+			fi &&
+			check_alice_group 3 "$a $b $c" &&
+			test 1 = "$(grep -c "git config --show-origin" err)" &&
+			test 1 = "$(grep -c "checking commits:" err)" &&
+			test_grep "checking commits: 1 passed, 2 failed" err || return 1
+		done
+	)
 '
 
 test_done

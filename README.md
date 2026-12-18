@@ -40,10 +40,52 @@ following conventions.
 
     Add a "Signed-off-by:" signature automatically by running `git commit -s`.
 
+    Every `Signed-off-by` needs a contact address such as `Alice <alice@example.com>`.
+    Missing, malformed or no-reply addresses cause an ERROR here and in the
+    author and committer fields. Other `*-by` trailers such as `Reviewed-by`
+    and `Co-authored-by` get a WARNING for the same problem. Checks ignore
+    tag case, but at least one exact `Signed-off-by: ` prefix is required.
+    In the final trailer block, `Reviewed-by: Alice` only warns. With a
+    canonical sign-off present, `Reviewed-by:` without a separating space
+    also causes a formatting ERROR. A lowercase `signed-off-by` still
+    gets the full email check even when another sign-off is valid.
+
+    Use one address in angle brackets with no spaces, one `@`, a nonempty
+    local part and at least two nonempty domain labels. The offline check
+    rejects `noreply` and `no-reply` anywhere in the address regardless of
+    case. It cannot verify delivery. GitHub privacy settings or local Git
+    configuration can produce addresses like `alice@users.noreply.github.com`
+    or `123+alice@users.noreply.github.com`. A committer of
+    `GitHub <noreply@github.com>` may mean GitHub committed on your behalf.
+    Commit locally and preserve the original author when applying others’ work.
+
+    Inspect your settings with `git config --show-origin --get user.email`.
+    Set `git config user.email "you@example.com"` in this repository for
+    future commits. If you authored and committed the latest change yourself,
+    verify your identity and staged changes before using
+    `git commit --amend --reset-author --no-edit`. For earlier commits,
+    use `edit` in an interactive rebase and check the sign-offs.
+
+    Use an address you can publish and receive mail at. Edit existing
+    trailers in the commit message with `git commit --amend` for the latest
+    commit. Changing `user.email` or using `--no-edit` leaves them unchanged.
+    Ask other signers to confirm any corrections to their addresses.
+
   - Do not skew your clock to ensure accurate commit datetime.
 
 * Squash trivial commits so that the pull request for each git l10n update
   window contains a clear and small number of commits.
+
+  `check-commits` warns when two or more checked non-merge commits touch
+  the same `po/*.po` file and have the same raw author name and email.
+  For example, `po/zh_CN.po: 6 commits by Alice <alice@example.com>`
+  lists Alice’s six commit IDs even if Bob applied some of them and Igor
+  contributed a separate change in between. The count alone cannot tell
+  whether a change is trivial. Follow the [Git translation guidelines](https://github.com/git/git/blob/master/po/README.md)
+  and decide which updates need independent review or rollback. In
+  `git rebase -i <base>`, keep the first related commit and mark later
+  trivial updates as `squash` or `fixup`. Check each target carefully to
+  keep other authors’ commits separate. Summarize the main changes.
 
 * Check the "XX.po" file using the `msgfmt` command to make sure it has correct
   syntax.
@@ -196,6 +238,12 @@ commits (default 100). Confirm to check the whole range. With
 and checks only the first `MAX_COMMITS` entries in Git revision
 order. The summary counts omitted commits as skipped. Raise
 `MAX_COMMITS` to include more commits in an automated check.
+
+Email errors do not stop the remaining checks. Each failed commit counts
+once. Email and repeated-commit warnings alone exit 0. Both the default
+and `-q` show these warnings and their advice. With `-qq`, only errors
+and their advice remain visible for these checks. Filtering the output
+does not affect counts or exit status.
 
 If the signer's public key is unavailable, `check-commits` warns that
 the signature could not be verified and continues without changing the

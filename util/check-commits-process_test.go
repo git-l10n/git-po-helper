@@ -37,7 +37,7 @@ func TestCommitResults(t *testing.T) {
 	if checkCommits(2, []string{"HEAD", "invalid-object"}) != CheckError {
 		t.Fatal("object read failure must take priority over findings")
 	}
-	if checkCommitLog("invalid-object") != CheckError {
+	if info, result := checkCommitLog("invalid-object", &emailAdvice{}); result != CheckError || info != (commitInfo{}) {
 		t.Fatal("unreadable commit log")
 	}
 	setTestEnv(t, "MAX_COMMITS", "0")

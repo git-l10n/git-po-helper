@@ -1,9 +1,90 @@
 package util
 
 import (
+	"io"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestTrailerEmails(t *testing.T) {
+	const sign = "Signed-off-by: NoReply <alice+git@example.org>\n"
+	const bad = "signed-off-by: Bob <NO-Reply@example.com>"
+	const good = "signed-off-by: Bob <bob@example.com>"
+	for _, tc := range []struct {
+		body, diagnostic string
+		errors, warnings int
+	}{
+		{sign + "Reviewed-by: Alice", "#4: Reviewed-by has no email", 0, 1},
+		{sign + "Reviewed-by: Alice <>", "#4: Reviewed-by has no email", 0, 1},
+		{sign + "Reviewed-by:", "#4: Reviewed-by has no email", 1, 1},
+		{sign + "ReViEwEd-By: Alice <noreply@example.com> (reviewer)", "#4: ReViEwEd-By uses", 0, 1},
+		{sign + "Reviewed-by: Alice <alice@example.org> (reviewer)", "", 0, 0},
+		{sign + "Signed-off-by: A <a@example.org> <b@example.org> (team)", "#4: Signed-off-by has an invalid", 1, 0},
+		{sign + "Signed-off-by: Alice <>", "#4: Signed-off-by has no email", 1, 0},
+		{good, "cannot find", 1, 0}, {bad, "#3: signed-off-by uses", 2, 0},
+		{sign + good, "", 0, 0}, {sign + bad, "#4: signed-off-by uses", 1, 0},
+		{sign + "Signed-off-by: A a@example.com", "#4: Signed-off-by has no email", 1, 0},
+		{sign + "Tested-by: B <a@users.noreply.github.com>", "#4: Tested-by uses", 0, 1},
+		{sign + "Tested-by: B <" + strings.Repeat("x", 80) + "@example.com>", "", 0, 0},
+	} {
+		v := newCommitLog("abcdef0")
+		v.Msg = strings.Split("l10n: subject\n\n"+tc.body, "\n")
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		os.Stderr = w
+		ok := v.checkBody(&emailAdvice{})
+		os.Stderr = old
+		w.Close()
+		data, err := io.ReadAll(r)
+		r.Close()
+		got := string(data)
+		if err != nil || ok != (tc.errors == 0) || strings.Count(got, "ERROR") != tc.errors ||
+			strings.Count(got, "WARNING") != tc.warnings || !strings.Contains(got, tc.diagnostic) {
+			t.Errorf("%q: ok=%t err=%v output=%s", tc.body, ok, err, got)
+		}
+	}
+}
+
+func TestEmailProblem(t *testing.T) {
+	for email, want := range map[string]string{
+		"": "no email", "alice": "invalid", "a@@b.c": "invalid", "a@b..c": "invalid",
+		"alice@b": "invalid", "a b@b.c": "invalid", "alice+git@example.com": "",
+		"NO-REPLY@example.com": "no-reply", "123+alice@users.noreply.github.com": "no-reply",
+		"alice@users.NoReply.github.com": "no-reply",
+	} {
+		if got := emailProblem(email); (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("emailProblem(%q) = %q, want %q", email, got, want)
+		}
+	}
+}
+
+func TestCommitIdentities(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	now := strconv.FormatInt(time.Now().Unix(), 10)
+	author := commitIdentity{"Alice Smith <alice+git@example.com>", "alice+git@example.com"}
+	committer := commitIdentity{"Bob <bob@example.org>", "bob@example.org"}
+	v.Meta["author"] = author.raw + " " + now + " +0800"
+	v.Meta["committer"] = committer.raw + " " + now + " -0500"
+	v.Meta["parent"] = []string{"a", "b"}
+	if info, ok := v.checkAuthorCommitter(); !ok || info != (commitInfo{author, committer, true}) {
+		t.Fatalf("merge identities: %+v, valid=%t", info, ok)
+	}
+	v.Meta["parent"] = []string{"a"}
+	v.Meta["author"] = "bad author"
+	if info, ok := v.checkAuthorCommitter(); ok || info != (commitInfo{committer: committer}) {
+		t.Fatalf("malformed author: %+v, valid=%t", info, ok)
+	}
+	v.Meta["author"] = author.raw + " 99999999999999999999"
+	if info, ok := v.checkAuthorCommitter(); ok || info.author != author {
+		t.Fatalf("bad timestamp: %+v, valid=%t", info, ok)
+	}
+}
 
 func TestCommitMsgDisplayWidth_utf8Punctuation(t *testing.T) {
 	// U+201C LEFT DOUBLE QUOTATION MARK: 3 UTF-8 bytes, display width 1.

@@ -367,6 +367,8 @@ func checkCommits(total int, commits []string) CheckResult {
 		nr        = len(commits)
 		tipCommit = commits[0]
 		poMaps    = make(map[string]bool)
+		groups    = make(translationGroups)
+		advice    emailAdvice
 	)
 
 	for i := 0; i < nr; i++ {
@@ -413,7 +415,13 @@ func checkCommits(total int, commits []string) CheckResult {
 		ReportDiagnostic("Team configuration", log.ErrorLevel, "", files.teams...)
 		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
 		if !stop {
-			current = current.Merge(checkCommitLog(commit))
+			info, logResult := checkCommitLog(commit, &advice)
+			current = current.Merge(logResult)
+			if !info.isMerge {
+				for _, file := range l10nChanges {
+					groups.add(file, info.author.raw, commit)
+				}
+			}
 		}
 		result = result.Merge(current)
 		if current != CheckPassed {
@@ -426,6 +434,8 @@ func checkCommits(total int, commits []string) CheckResult {
 		}
 	}
 
+	advice.report()
+	groups.report()
 	if total > pass+fail {
 		log.Infof("checking commits: %d passed, %d failed, %d skipped.", pass, fail, total-pass-fail)
 	} else if fail != 0 {

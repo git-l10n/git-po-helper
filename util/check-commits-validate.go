@@ -64,75 +64,54 @@ func (v *commitLog) checkCommitDate(date string) error {
 	return nil
 }
 
-func (v *commitLog) checkAuthorCommitter() bool {
-	var (
-		re                = regexp.MustCompile(`^(\S.+ <\S+@.+\.\S+>) ([0-9]+)( ([+-][0-9]+))?$`)
-		m                 []string
-		value             string
-		author, committer string
-		err               error
-		errs              []string
-		warns             []string
-	)
+type commitIdentity struct {
+	raw, email string
+}
 
-	defer func() {
-		const title = "Author and committer"
-		if len(warns) > 0 {
-			ReportSection(title, true, log.WarnLevel, "", warns...)
-		}
-		if len(errs) > 0 {
-			ReportSection(title, false, log.InfoLevel, "", errs...)
-		}
-	}()
+type commitInfo struct {
+	author, committer commitIdentity
+	isMerge           bool
+}
 
-	if _, ok := v.Meta["author"]; !ok {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: cannot find author field in commit",
-				v.CommitID()))
-		return false
-	}
-	if _, ok := v.Meta["committer"]; !ok {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: cannot find committer field in commit",
-				v.CommitID()))
-		return false
-	}
+var commitIdentityRE = regexp.MustCompile(`^(\S[^<>]+ <(\S+@.+\.\S+)>) ([0-9]+)( [+-][0-9]+)?$`)
 
-	value = v.Meta["author"].(string)
-	m = re.FindStringSubmatch(value)
-	if len(m) == 0 {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: bad format for author field: %s",
-				v.CommitID(), value))
-	} else {
-		author = m[1]
-		if err = v.checkCommitDate(m[2]); err != nil {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: bad author date: %s",
-					v.CommitID(), err))
-		}
+func (v *commitLog) checkIdentity(role string) (commitIdentity, string) {
+	value, ok := v.Meta[role].(string)
+	if !ok {
+		return commitIdentity{}, fmt.Sprintf("commit %s: cannot find %s field in commit", v.CommitID(), role)
 	}
+	m := commitIdentityRE.FindStringSubmatch(value)
+	if m == nil {
+		return commitIdentity{}, fmt.Sprintf("commit %s: bad format for %s field: %s", v.CommitID(), role, value)
+	}
+	id := commitIdentity{raw: m[1], email: m[2]}
+	if err := v.checkCommitDate(m[3]); err != nil {
+		return id, fmt.Sprintf("commit %s: bad %s date: %s", v.CommitID(), role, err)
+	}
+	return id, ""
+}
 
-	value = v.Meta["committer"].(string)
-	m = re.FindStringSubmatch(value)
-	if len(m) == 0 {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: bad format for committer field: %s",
-				v.CommitID(), value))
-	} else {
-		committer = m[1]
-		if err = v.checkCommitDate(m[2]); err != nil {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: bad committer date: %s", v.CommitID(), err))
-		}
-	}
-	if author != committer {
-		warns = append(warns,
+func (v *commitLog) checkAuthorCommitter() (commitInfo, bool) {
+	const title = "Author and committer"
+	author, authorErr := v.checkIdentity("author")
+	committer, committerErr := v.checkIdentity("committer")
+	info := commitInfo{author: author, committer: committer, isMerge: v.isMergeCommit()}
+	if author.raw != committer.raw {
+		ReportSection(title, true, log.WarnLevel, "",
 			fmt.Sprintf("commit %s: author (%s) and committer (%s) are different",
-				v.CommitID(), author, committer))
+				v.CommitID(), author.raw, committer.raw))
 	}
-
-	return len(errs) == 0
+	var errs []string
+	if authorErr != "" {
+		errs = append(errs, authorErr)
+	}
+	if committerErr != "" {
+		errs = append(errs, committerErr)
+	}
+	if len(errs) > 0 {
+		ReportSection(title, false, log.InfoLevel, "", errs...)
+	}
+	return info, len(errs) == 0
 }
 
 func abbrevMsg(line string) string {
@@ -264,7 +243,7 @@ func (v *commitLog) checkSubject() bool {
 	return len(errs) == 0
 }
 
-func (v *commitLog) checkBody() bool {
+func (v *commitLog) checkBody(advice *emailAdvice) bool {
 	var (
 		nr        = len(v.Msg)
 		width     int
@@ -277,9 +256,7 @@ func (v *commitLog) checkBody() bool {
 
 	defer func() {
 		const title = "Commit message body"
-		if len(warns) > 0 {
-			ReportSection(title, true, log.WarnLevel, "", warns...)
-		}
+		ReportDiagnostic(title, log.WarnLevel, "", warns...)
 		if len(errs) > 0 {
 			ReportSection(title, false, log.InfoLevel, "", errs...)
 		}
@@ -351,7 +328,11 @@ func (v *commitLog) checkBody() bool {
 	for i := sigStart; i < nr; i++ {
 		if strings.HasPrefix(v.Msg[i], sobPrefix+" ") {
 			hasSobPrefix = true
-			break
+		}
+		if msg, blocking := advice.checkTrailer(v, i); blocking {
+			errs = append(errs, msg)
+		} else if msg != "" {
+			warns = append(warns, msg)
 		}
 	}
 	if hasSobPrefix {
@@ -558,7 +539,7 @@ func (v *commitLog) checkEncoding() bool {
 	return len(errs) == 0
 }
 
-func checkCommitLog(commit string) CheckResult {
+func checkCommitLog(commit string, advice *emailAdvice) (commitInfo, CheckResult) {
 	var (
 		ok        = true
 		commitLog = newCommitLog(commit)
@@ -570,23 +551,25 @@ func checkCommitLog(commit string) CheckResult {
 	data, err := cmd.Output()
 	if err != nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		return CheckError
+		return commitInfo{}, CheckError
 	}
 	if !commitLog.Parse(bytes.NewReader(data)) {
 		ok = false
 	}
 	if commitLog.Meta["author"] == nil || commitLog.Meta["committer"] == nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		return CheckError
+		return commitInfo{}, CheckError
 	}
 
-	ok = commitLog.checkAuthorCommitter() && ok
+	info, valid := commitLog.checkAuthorCommitter()
+	ok = valid && ok
+	ok = advice.checkIdentities(&commitLog, info) && ok
 	ok = commitLog.checkSubject() && ok
-	ok = commitLog.checkBody() && ok
+	ok = commitLog.checkBody(advice) && ok
 	ok = commitLog.checkEncoding() && ok
 	result := commitLog.checkGpg()
 	if !ok {
-		return result.Merge(CheckFailed)
+		return info, result.Merge(CheckFailed)
 	}
-	return result
+	return info, result
 }
