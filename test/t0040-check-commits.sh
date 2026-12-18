@@ -1272,4 +1272,78 @@ encoding bogus
 	)
 '
 
+translation_commit () {
+	printf "\n" >>"po/$3.po" &&
+	git add "po/$3.po" &&
+	GIT_AUTHOR_NAME=$1 GIT_AUTHOR_EMAIL=$1@example.com \
+	GIT_COMMITTER_NAME=$2 GIT_COMMITTER_EMAIL=$2@example.com \
+	git commit -s -m "l10n: update $3"
+}
+
+test_expect_success "group translations by original author and path in traversal order" '
+	git clone "$PO_HELPER_TEST_REPOSITORY" groups &&
+	(
+		cd groups &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		base=$(git rev-parse HEAD) &&
+		cat >po/zh_CN.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "hello"
+		msgstr "hello"
+		EOF
+		translation_commit Alice Alice zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		translation_commit Alice Alice zh_CN &&
+		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+		for mode in "" -q -qq
+		do
+			git $HELPER check-commits $POT_NO $mode "$base"..HEAD 2>err &&
+			case "$mode" in
+			-qq) test_grep ! -E "Multiple translation|commits by|$ids|Squash trivial|git rebase|po/README" err ;;
+			*) test_grep "Multiple translation commits" err &&
+				test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice <Alice@example.com>" err &&
+				test_grep "WARNING .*$ids" err &&
+				test_grep "git rebase -i <base>" err ;;
+			esac || return 1
+		done &&
+		MAX_COMMITS=1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		base=$(git rev-parse HEAD) &&
+		translation_commit Alice Bob zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		translation_commit Alice Bob zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test 2 = "$(grep -c "commits by" err)" &&
+		test_grep "2 commits by Alice" err && test_grep "3 commits by Igor" err &&
+		base=$(git rev-parse HEAD) &&
+		cp po/zh_CN.po po/fr.po &&
+		translation_commit Alice Bob zh_CN &&
+		translation_commit Alice Bob fr &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		translation_commit Alice Alice fr &&
+		translation_commit Alice Alice zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep "fr.po: 2 commits by Alice" err &&
+		test_grep "zh_CN.po: 2 commits by Alice" err &&
+		test 1 = "$(grep -c "Squash trivial commits" err)" &&
+		echo outside >other &&
+		git add other &&
+		git commit -s -m "l10n: outside" &&
+		translation_commit Alice Alice zh_CN &&
+		GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep "break because" err &&
+		test_grep ! "Multiple translation" err
+	)
+'
+
 test_done
