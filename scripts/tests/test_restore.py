@@ -111,7 +111,11 @@ class RecoveryTest(unittest.TestCase):
             OPEN,
             number=7,
             merged=False,
-            base=dict(ref="master", sha=master, repo=dict(full_name="a/b")),
+            base=dict(
+                ref="master",
+                sha=master,
+                repo=dict(full_name="a/b", default_branch="l10n"),
+            ),
             head=dict(repo=dict(full_name="a/c"), sha="b" * 40, ref="topic"),
         )
         ref = {"object": {"sha": master}}

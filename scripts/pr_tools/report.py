@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from .actions import DISPATCH, run_url
+from .actions import run_url
 from .common import Error
 from .duplicates import comment_url
 
@@ -31,7 +31,7 @@ def preview(pr, repo, number, tips, pretty=False, args=None):
     action = (
         "close and reopen to trigger l10n.yml"
         if args and args.use_close_reopen
-        else "dispatch l10n.yml for the latest PR head"
+        else "add the l10n-retest label"
     )
     if not args or not args.no_comment:
         action = "post /retest then " + action
@@ -91,7 +91,7 @@ class TriggerReport:
                         "Confirmation": "Skipped (--yes)" if args.yes else "Required",
                         "Trigger": "close/reopen"
                         if args.use_close_reopen
-                        else "workflow_dispatch",
+                        else "l10n-retest label",
                         "Comment": "Skipped (--no-comment)"
                         if args.no_comment
                         else "/retest",
@@ -123,27 +123,27 @@ class TriggerReport:
             f"      Retrying ({retry}/3)" if retry else f"[3/4] Reopening PR #{number}"
         )
 
-    def success(self, snap, mode, url, *, base=None):
-        manual = mode == "dispatch"
-        base = base or snap.master
+    def success(self, snap, mode, url):
+        base = snap.master
+        if mode == "indirect":
+            print(
+                f"{snap.repo} #{snap.number}: indirect source match, event base unverified",
+                file=sys.stderr,
+            )
         self.finish()
         if self.quiet:
             print(url, flush=True)
         elif self.pretty:
-            message = (
-                "Workflow run located (CI result pending or unchecked)"
-                if manual
-                else "GitHub Actions triggered"
-            )
+            message = "Workflow run located (CI result unchecked)"
             print(f"\n{label('SUCCESS', sys.stdout)} {message}\n")
             print(
                 fields(
                     {
                         "PR": f"{snap.repo} #{snap.number}",
-                        "At preflight" if manual else "PR state": "OPEN",
+                        "PR state": "OPEN",
                         "Workflow": "l10n.yml",
                         "Master": base[:12],
-                        "PR head seen" if manual else "Head": snap.source[2][:12],
+                        "Head": snap.source[2][:12],
                         "Verification": mode.upper(),
                         "URL": url,
                     }
@@ -154,7 +154,7 @@ class TriggerReport:
             print(f"#{snap.number} master={base} {mode} {url}", flush=True)
         self.triggered += 1
 
-    def skip(self, snap, decision, *, recheck=False):
+    def skip(self, snap, decision, *, recheck=False, existing=False):
         warn_unknown(snap, decision)
         if not decision.skip:
             if self.progress and not recheck and decision.result != "UNKNOWN":
@@ -183,7 +183,8 @@ class TriggerReport:
                 title = "Workflow already ran and reported failure"
             print(f"\n{label('SKIPPED', sys.stderr)} {title}", file=sys.stderr)
             print(history_fields(snap, decision), file=sys.stderr)
-            print("Use --trigger --no-check to force a new build.", file=sys.stderr)
+            if not existing:
+                print("Use --trigger --no-check to force a new build.", file=sys.stderr)
         else:
             print(
                 f"{snap.repo} #{snap.number} skipped: {decision.reason} "
@@ -252,11 +253,6 @@ def history_fields(snap, decision, pretty=True):
         status = _field(run.get("status"))
         conclusion = _field(run.get("conclusion"))
         links = run.get("pull_requests")
-        if run.get("event") == DISPATCH:
-            base = run["head_sha"]
-            if decision.result in {"RECENT", "SUCCESS", "FAILED"}:
-                head = snap.source[2]
-            links = []
         if links and all(
             p == links[0] and p.get("number") == snap.number for p in links
         ):
@@ -290,10 +286,7 @@ def report_check(snap, decision):
     pretty = sys.stdout.isatty()
     if pretty:
         print(f"[{decision.result}] {'Skip' if decision.skip else 'Trigger allowed'}")
-    page = (
-        snap.manual if decision.run and decision.run.get("event") == DISPATCH else snap
-    )
-    print(f"Snapshot: {page.since.isoformat()}")
+    print(f"Snapshot: {snap.since.isoformat()}")
     print(history_fields(snap, decision, pretty), end="\n\n", flush=True)
     warn_unknown(snap, decision)
     return 3 if decision.skip else 0

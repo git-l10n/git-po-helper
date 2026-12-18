@@ -2,7 +2,7 @@
 
 Use Python 3.11 or newer and GitHub CLI authenticated with
 `gh auth login --hostname github.com`. Read operations need repository
-access. Changing PR state and posting comments require write access.
+access. Adding labels, changing PR state and posting comments require write access.
 Checking workflow runs also requires Actions read access.
 
 Edit `repository` in the adjacent `github.toml` to target another
@@ -27,8 +27,8 @@ The three `pr-*.py` commands and `github.toml` live directly under
 installation or `PYTHONPATH` setting is required.
 
 The `pr_tools/` package contains configuration and GitHub API calls
-(`common.py`), workflow verification (`actions.py`, `dispatch.py`), history matching
-(`runs.py`, `evidence.py`), PR recovery
+(`common.py`), workflow verification (`actions.py`, `labels.py`), history matching
+(`runs.py`), PR recovery
 (`restore.py`) and comment matching (`duplicates.py`). Tests live in
 `tests/`. Run the suite or one test module from the repository root
 without installing development dependencies.
@@ -68,10 +68,7 @@ the results.
 ## Preview, check or trigger localization runs
 
 Running `python3 scripts/pr-trigger.py 42 43` previews the action for
-each open, unmerged PR targeting master. Dispatch previews and history
-checks read the current master ref because the PR's `base.sha` can lag
-behind it. If master moves after confirmation and before the final
-check, the script stops before posting and asks you to retry.
+each open, unmerged PR targeting master. Preview includes a read-only history check.
 Duplicate numbers are ignored. Use the following commands from the
 repository root.
 
@@ -85,62 +82,56 @@ python3 scripts/pr-trigger.py --trigger --use-close-reopen 42
 
 ### Trigger and confirmation
 
-By default, `--trigger` dispatches only `l10n.yml` on master. Deploy the
-workflow with its `workflow_dispatch` input `pr` on master before using
-this mode. Other workflows listening for a reopened PR stay idle.
+By default, `--trigger` posts `/retest` for the record and adds the
+`l10n-retest` label to request a fresh PR check. Use `--no-comment` to
+omit the comment. The PR stays open and its branch is unchanged. Other
+workflows listening for label events can also run.
 
-Use Pull requests read for previews, plus Actions and Contents read for
-checks. Dispatch needs Actions write. Posting a comment needs Issues or
-Pull requests write. Closing and reopening requires Pull requests write.
-The workflow uses its own token to publish the check report.
+Create the label in the target repository first. Verify on a fork PR
+that the default branch's active `.github/workflows/l10n.yml` handles
+`pull_request_target` for opened, synchronize, reopened and labeled
+events. The script checks the workflow ID and active state. It cannot
+tell whether the label handler is deployed. The target repository name
+must end in `/git-po`, or the source or default branch must contain
+`l10n` (case insensitive).
 
-Review each action on `/dev/tty`. Enter, `y` or `yes` confirms, and `n`
-skips the PR. Use `--yes` with `--trigger` for unattended operation.
-The script checks history before prompting and refreshes it after
-confirmation. It checks eligibility, the active workflow and master
-before writing. If the dispatch head changes, it refreshes the decision
-and asks again in interactive mode. Repeated changes stop the batch.
+Use a maintainer's gh login or a GitHub App installation token that can
+trigger PR events. Read access to pull requests, contents and Actions
+and write access to Issues or Pull requests suffice for the label path.
+Avoid the workflow's own `GITHUB_TOKEN` for triggering other workflows.
 
-Immediately before triggering, the script posts a new comment containing
-exactly `/retest`. The comment records the request. The script sends
-the dispatch itself. No additional checks or prompts intervene. Use
-`--no-comment` to omit the comment in either mode. Preview, standalone
-checks, declined requests, skips and preflight failures never post.
-A failed or unconfirmed comment stops execution. The two writes are
-independent, so a comment can remain if dispatch fails.
+After checking history, the script prompts on `/dev/tty`. Enter accepts,
+`n` skips this PR and Ctrl+C stops the batch. Use `--yes` to skip the
+prompt. Before writing, the script refreshes the PR, workflow, master,
+labels and run baseline. Changes require a fresh decision and, in
+interactive mode, confirmation. Persistent changes stop the command.
 
-The script sends one dispatch POST with API version `2026-03-10`,
-`ref=master` and `inputs.pr` set to the decimal PR number. It verifies
-the returned ID, URLs, repository, workflow, event, branch, title and
-base SHA. For up to 60 seconds the script retries reads of the same
-run ID after transient network failures, initial 404s, missing fields
-or a generic title. A conflicting PR number or other identity mismatch
-stops verification. An uncertain response, including a timeout, 5xx,
-empty body or missing ID, requires inspecting Actions before retrying.
-The script never resends the dispatch or automatically closes the PR.
+An existing label blocks all writes, even with `--yes --no-check`.
+The script reports a matching retest if it can identify one. Otherwise,
+check Actions for a pending request. Manually remove a stale label only
+after confirming it was left behind. The workflow attempts cleanup in
+parallel on the first attempt. Cancellation or cleanup failure can
+leave the label in place even if the cleanup job appears successful.
 
-A verified URL identifies the run. CI may still be queued or fail later.
-The workflow fetches the latest PR head when it runs. Its base is the
-dispatch commit. If master advanced, the script reports both SHAs.
-Check the workflow report for the actual commits.
+A failed or uncertain comment stops the request. A posted comment stays
+on the PR if the label request fails. The script appends the label once
+and never removes it. After an uncertain write, it only reads GitHub
+to locate a run. Inspect Actions before retrying. Concurrent requests
+can share one label event. A later check on the same PR may cancel it.
 
 ### History and skip decisions
 
-Standalone `--check` shares the workflow and both history pages across
-groups of up to four PRs. Triggers check each PR separately. The script
-reads up to 100 runs per event, keeps the latest attempt per run ID and
-compares workflow sequence numbers. A missing match in truncated history
-is UNKNOWN. An incomplete API response can stop the check.
+Preview and standalone `--check` share one history window across PRs,
+fetching up to four PRs in parallel. Triggers refresh history separately.
+Only `pull_request_target` runs count. The newest attempt per run ID
+is considered in descending workflow sequence order. The script matches
+the source repository, branch and head SHA and checks PR links when
+present. A match cannot establish the historical master SHA reliably.
 
-- For `pull_request_target`, match the source repository, branch and
-  head SHA. Check PR links when present. A source match alone cannot
-  verify the historical base. Even a changed linked base can match.
-- For `workflow_dispatch`, match the exact title `L10n retest PR #42`
-  for PR 42 and check master against the run SHA. For a completed
-  success or failure, verify the attempt's clone and helper steps and
-  the commit IDs in its `l10n-report-ID-ATTEMPT` artifact. Missing,
-  expired, oversized (over 8 MiB) or ambiguous evidence gives UNKNOWN.
-  The title alone cannot establish the checked head.
+For matching runs it reads and caches attempt jobs. An unrelated label's
+skipped check is ignored so an earlier failure or success stays visible.
+Both normal PR checks and label retests count regardless of cleanup.
+Incomplete job evidence or no match in truncated history gives UNKNOWN.
 
 Use `--trigger --no-check` to force a new run after master, POT or
 helper updates. It skips history matching while retaining eligibility,
@@ -155,8 +146,10 @@ A run exactly at the limit qualifies.
 
 `--max-age 0` (also `0s`, `0m`, `0h` or `0d`) ignores creation time,
 including missing timestamps. It still checks identity, commits and state
-within the first 100 runs per event. An old source match can suppress a needed build
-after master changes. Use `--no-check` to bypass history entirely.
+within the first 100 runs. An old source match can suppress a needed build
+after master changes. Use `--no-check` to bypass duplicate checking.
+If the label is already present, forced mode still looks for an existing
+retest in the default ten-minute window.
 
 | Result | Action |
 | --- | --- |
@@ -164,7 +157,7 @@ after master changes. Use `--no-check` to bypass history entirely.
 | FAILED within the limit | Skip even when the workflow reported a failure |
 | TIMED-OUT or CANCELLED | Allow a new trigger |
 | EXPIRED (older than the limit, even if still running) | Allow a new trigger |
-| OUTDATED (head or dispatch base differs) or NOT-FOUND | Allow a new trigger |
+| OUTDATED (head differs) or NOT-FOUND | Allow a new trigger |
 | UNKNOWN (ambiguous evidence, invalid time or unknown state) | Warn and allow a new trigger |
 
 A failed workflow counts as a completed check because its purpose is to
@@ -189,14 +182,17 @@ uses that unfiltered page.
 ### Legacy close and reopen
 
 Use `--use-close-reopen` to trigger a new `pull_request_target` event.
-To reproduce the previous unattended forced trigger, run
+This explicit compatibility mode needs no retest label. The script never
+falls back to closing a PR automatically. For an unattended trigger, run
 `python3 scripts/pr-trigger.py --trigger --use-close-reopen --yes --no-check --no-comment 42`.
+
+### Run baseline for both modes
 
 An empty filtered page rules out recent matches only. Before writing,
 the script then reads the latest unfiltered run to record its ID, sequence
 number and response Date. If that run could be recent, it rechecks the
 unfiltered first page. Only an empty unfiltered list gives a sequence
-cutoff of zero. Verification after reopening uses its own full window.
+cutoff of zero. Verification uses its own full window.
 
 With `--no-check`, the latest automatic run still supplies the cutoff.
 Recovery and verification apply even with `--yes`.
@@ -212,20 +208,28 @@ Use `--yes` separately for unattended execution.
 The first failure stops the batch and keeps earlier output. If the PR
 was restored but verification failed, inspect Actions before retrying.
 
-### Verification after reopening
+### Verification for both modes
 
 Checks require an active `l10n.yml` workflow.
-The PR must target master and both tips must stay unchanged across the
-reopen. A direct match checks the run's linked PR and base commit.
+After adding the label or reopening, the PR must still be open and
+target master. Both commits, the source repository and branch must
+remain unchanged. A direct match checks the run's linked PR and base commit.
 If GitHub lists no linked PRs, indirect verification requires a unique
 new run matching the fork, branch and commit. This cannot prove the
 event payload. The run's head SHA identifies the contribution, not master.
 
 Once the PR is confirmed open, the script reads master and the first
-page of new runs in parallel. The master check runs once. If it fails
+page of new runs in parallel. If the master check fails permanently
 or either tip changed, the script discards even a unique match. After
 the baseline passes, the script reads any remaining pages in sequence.
-A unique match returns its link even if still queued.
+Only new IDs and higher sequence numbers created since the baseline
+on attempt one qualify. Both modes require a scheduled
+`Check localization commits` job. A new label request also requires a
+scheduled `Remove retest label` job. A skipped cleanup job cannot
+verify a label request. The script waits for undecided candidates and
+returns a link only for a unique match. This locates the run without
+waiting for the CI result. Redirected output uses `direct` for PR links
+and `indirect` for source matches with an unverified base.
 
 The 60-second deadline includes requests, worker shutdown and waits.
 If no run matches, the list shifts during pagination or a run request
@@ -235,7 +239,7 @@ failure, cancellation, permission error, rate limit,
 interrupt, malformed response, ambiguous match or window larger than
 1,000 runs stops verification. Verification never changes the PR.
 
-## Historical close/reopen timing sample for #978 (before dispatch)
+## Historical close/reopen timing sample for #978
 
 Two rounds on open, eligible `git-l10n/git-po` PR #978 at helper commit
 `268df359a175`. Times in seconds from entry to `main` include real GitHub
@@ -303,7 +307,7 @@ change or allowed comparison against linked SHAs.
 
 The audit found no reliable historical baseline in the list. The
 history check above uses a source match as a heuristic when links are
-missing. Only the audit used logs. Automatic run matching uses the REST list alone.
+missing. Only the audit used logs. Current matching also reads attempt jobs.
 
 ## Preview and send a PR comment
 

@@ -14,7 +14,11 @@ from pr_tools.common import Error
 REPO = "org/repo"
 MASTER = "a" * 40
 HEAD = "b" * 40
-BASE = {"ref": "master", "sha": MASTER, "repo": {"full_name": REPO}}
+BASE = {
+    "ref": "master",
+    "sha": MASTER,
+    "repo": {"full_name": REPO, "default_branch": "l10n"},
+}
 SOURCE = {"ref": "topic", "sha": HEAD, "repo": {"full_name": "fork/repo"}}
 OPEN = {
     "number": 1,
@@ -121,8 +125,6 @@ class TriggerTest(unittest.TestCase):
         def fetch(repo, endpoint, **kwargs):
             if endpoint == "git/ref/heads/master" and "--trigger" not in args:
                 return self.master(repo, endpoint, **kwargs)
-            if endpoint.startswith(actions.MANUAL):
-                return baseline()[1]
             handler = self.read if endpoint.startswith("pulls/") else self.requests
             return handler(repo, endpoint, **kwargs)
 
@@ -132,6 +134,7 @@ class TriggerTest(unittest.TestCase):
             patch("subprocess.run", side_effect=AssertionError("unexpected gh call")),
             patch("pr_tools.common.api", self.read),
             patch.object(actions, "api", fetch),
+            patch("pr_tools.runs.job_evidence", return_value=True),
             patch.object(actions, "_utcnow", return_value=NOW),
             patch("pr_tools.confirm.confirm", side_effect=answers) as self.confirm,
             patch.object(
@@ -148,14 +151,14 @@ class TriggerTest(unittest.TestCase):
 
     def test_preview_normalizes_duplicates_without_writes(self):
         status, out, _ = self.invoke(
-            ["01", "1"], [dict(OPEN, base=dict(BASE, sha="c" * 40))]
+            ["01", "1"], [dict(OPEN, base=dict(BASE, sha="c" * 40))], baseline()
         )
         self.assertEqual(status, 0)
         self.assertIn("#1", out)
         self.assertIn("Target: master " + MASTER, out)
         self.master.assert_called_once()
         self.read.assert_called_once_with(REPO, "pulls/1")
-        self.requests.assert_not_called()
+        self.assertEqual(self.requests.call_count, 2)
         self.confirm.assert_not_called()
         self.write.assert_not_called()
         self.poll.assert_not_called()
@@ -179,7 +182,7 @@ class TriggerTest(unittest.TestCase):
                 tty=True,
             )
         self.assertEqual(status, 1)
-        self.assertIn("[SUCCESS] GitHub Actions triggered", out)
+        self.assertIn("[SUCCESS] Workflow run located", out)
         self.assertIn("INDIRECT", out)
         self.assertIn(MASTER[:12], out)
         self.assertNotIn(MASTER, out)
@@ -452,16 +455,14 @@ class TriggerTest(unittest.TestCase):
         )
         self.assertEqual(status, 0)
         self.assertIn("--trigger [--no-check]", err)
+        self.assertLess(out.index("#2"), out.index("#1"))
+        self.assertIn(f"Source: fork/repo:topic {HEAD}", out)
         self.assertEqual(
-            out,
-            "".join(
-                f"org/repo #{n} (open) Fix  title\n  Author: @a b\n  Target: master {MASTER}\n"
-                f"  Source: fork/repo:topic {HEAD}\n  Action: post /retest then dispatch l10n.yml for the latest PR head\n\n"
-                for n in (2, 1)
-            ),
+            out.count("Action: post /retest then add the l10n-retest label"), 2
         )
+        self.assertEqual(out.count("Result: NOT-FOUND"), 2)
         self.assertEqual(self.read.call_count, 2)
-        self.requests.assert_not_called()
+        self.assertEqual(self.requests.call_count, 2)
         self.confirm.assert_not_called()
         self.write.assert_not_called()
 
@@ -1093,7 +1094,8 @@ class TriggerTest(unittest.TestCase):
             created_at="2026-12-16T12:00:01Z",
             html_url=url,
         )
-        self.assertEqual(snap.match([fresh]), ("direct", url))
+        with patch.object(actions, "job_evidence", return_value=True):
+            self.assertEqual(snap.match([fresh]), ("direct", url))
 
     def test_force_ignores_max_age(self):
         for flags, age in [([], "10"), (["--yes"], "0"), (["--yes"], "30s")]:

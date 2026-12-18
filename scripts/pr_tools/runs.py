@@ -5,17 +5,15 @@ from datetime import datetime, timedelta
 from itertools import islice
 
 from .actions import (
-    DISPATCH,
     EVENT,
     INVALID,
+    job_evidence,
     live_master,
     positive,
     read_batch,
     validate_history_run,
 )
 from .common import Error
-from .dispatch import title
-from .evidence import checked
 
 DEFAULT_MAX_AGE = 600  # seconds
 
@@ -31,7 +29,7 @@ class Selection:
 def _attempts(snap):
     groups = {}
     identities = {}
-    for run in snap.runs + (snap.manual.runs if snap.manual else []):
+    for run in snap.runs:
         validate_history_run(snap.repo, run)
         attempt = run["run_attempt"]
         repo = run["repository"]["full_name"]
@@ -46,21 +44,11 @@ def _attempts(snap):
         attempts.setdefault(attempt, []).append(run)
     for uid, attempts in groups.items():
         repo, workflow, event = identities[uid]
-        if (repo, workflow) == (snap.repo.lower(), snap.workflow) and event in (
-            EVENT,
-            DISPATCH,
-        ):
+        if (repo, workflow) == (snap.repo.lower(), snap.workflow) and event == EVENT:
             yield attempts[max(attempts)]
 
 
 def _related(snap, run):
-    if run["event"] == DISPATCH:
-        if (
-            run["display_title"] == title(snap.number)
-            and run["head_branch"] == "master"
-        ):
-            return Selection(run)
-        return None
     links = run["pull_requests"]
     numbers = {p.get("number") for p in links}
     if numbers and snap.number not in numbers and None not in numbers:
@@ -83,7 +71,7 @@ def _related(snap, run):
     return Selection(run)
 
 
-def select(snap, attempts=None):
+def select(snap, attempts=None, cache=None):
     """Resolve reruns before PR ownership, then compare workflow sequence numbers."""
     try:
         candidates = {}
@@ -100,9 +88,24 @@ def select(snap, attempts=None):
                 candidates[number] = Selection(reason="conflicting attempt data")
             else:
                 candidates[number] = related[0]
-        if candidates:
-            return candidates[max(candidates)]
-        if snap.total > 100 or (snap.manual and snap.manual.total > 100):
+        if cache is None:
+            cache = {}
+        for number in sorted(candidates, reverse=True):
+            candidate = candidates[number]
+            if candidate.reason:
+                return candidate
+            run = candidate.run
+            key = run["id"], run["run_attempt"]
+            if key not in cache:
+                try:
+                    cache[key] = job_evidence(snap.repo, run)
+                except Error:
+                    cache[key] = None
+            if cache[key] is None:
+                return Selection(run, "incomplete check job evidence")
+            if cache[key]:
+                return candidate
+        if snap.total > 100:
             return Selection(reason="truncated history")
         return Selection()
     except INVALID:
@@ -161,23 +164,16 @@ def _current_result(status, conclusion):
 
 
 def _matched_result(snap, run, max_age):
-    manual = run["event"] == DISPATCH
     linked = bool(run.get("pull_requests"))
     result, reason = _current_result(run.get("status"), run.get("conclusion"))
     if not max_age:
         match = "PR link" if linked else "source (base unverified)"
-        if manual:
-            match = "dispatch"
         return Decision(result, f"{reason} (no age limit)", run, match)
 
     match = "PR link + time" if linked else "source + time (base unverified)"
-    if manual:
-        match = "dispatch + time"
     # Use GitHub's clock. Updates and reruns must not renew the creation window.
     try:
-        age = (snap.manual if manual else snap).since - datetime.fromisoformat(
-            run["created_at"]
-        )
+        age = snap.since - datetime.fromisoformat(run["created_at"])
     except INVALID:
         return Decision("UNKNOWN", "invalid or missing run creation time", run)
     if age < timedelta(0):
@@ -210,9 +206,9 @@ def _duration(seconds):
     return f"{seconds}s"
 
 
-def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
+def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None, cache=None):
     """Avoid recent duplicate builds without inferring the event's master SHA."""
-    selected = select(snap, attempts)
+    selected = select(snap, attempts, cache)
     run = selected.run
     if selected.reason:
         return Decision("UNKNOWN", selected.reason, run)
@@ -221,21 +217,6 @@ def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
         if max_age:
             reason = f"no matching workflow within {_duration(max_age)}"
         return Decision("NOT-FOUND", reason)
-    if run["event"] == DISPATCH:
-        if run["head_sha"] != snap.master:
-            return Decision("OUTDATED", "dispatch base differs", run, "dispatch")
-        result = _matched_result(snap, run, max_age)
-        if result.result in {"RECENT", "SUCCESS", "FAILED"}:
-            current = checked(snap, run)
-            if current is None:
-                return Decision(
-                    "UNKNOWN", "dispatch steps or commits unverified", run, "dispatch"
-                )
-            if not current:
-                return Decision(
-                    "OUTDATED", "dispatch report commits differ", run, "dispatch"
-                )
-        return result
     if not run["pull_requests"]:
         # _related already required an exact fork, branch and commit match.
         return _matched_result(snap, run, max_age)
@@ -258,6 +239,7 @@ class CheckBatch:
         self.master = None
         self.attempts = None
         self.pulls = {}
+        self.jobs = {}
 
     def check(self, number):
         if not self.pulls:
@@ -266,6 +248,7 @@ class CheckBatch:
                 self.repo, group, max_age=self.max_age, shared=self.shared
             )
         pr = self.pulls.pop(number).result()
+        self.pr = pr
         snap = self.shared.for_pr(number, pr)
         if self.master is None:
             self.master = live_master(self.repo)
@@ -275,4 +258,4 @@ class CheckBatch:
                 self.attempts = tuple(_attempts(snap))
             except INVALID:
                 raise Error(f"{self.repo} #{number}: invalid run history") from None
-        return snap, decide(snap, self.max_age, attempts=self.attempts)
+        return snap, decide(snap, self.max_age, attempts=self.attempts, cache=self.jobs)

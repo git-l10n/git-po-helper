@@ -4,7 +4,7 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed, wait
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode
@@ -13,8 +13,6 @@ from .common import Error, TransportError, api
 
 WORKFLOW = "actions/workflows/l10n.yml"
 EVENT = "pull_request_target"
-DISPATCH = "workflow_dispatch"
-MANUAL = WORKFLOW + f"/runs?event={DISPATCH}&per_page=100"
 RUNS_PATH = WORKFLOW + f"/runs?event={EVENT}&per_page="
 RUNS = RUNS_PATH + "100"
 LATEST = RUNS_PATH + "1"
@@ -40,14 +38,6 @@ def validate_history_run(repo, run):
     for key in ("status", "conclusion"):
         if run.get(key) is not None and not isinstance(run[key], str):
             raise ValueError
-    if run.get("event") == DISPATCH:
-        if (
-            not isinstance(run["display_title"], str)
-            or not isinstance(run["head_branch"], str)
-            or not re.fullmatch("[0-9a-f]{40}", run["head_sha"])
-        ):
-            raise ValueError
-        return
     links = run["pull_requests"]
     if not isinstance(links, list):
         raise ValueError
@@ -92,7 +82,7 @@ def master_ref(repo, timeout=15):
 
 
 def live_master(repo):
-    """The PR's base.sha can lag behind the branch used for dispatch."""
+    """The PR's base.sha can lag behind the live branch."""
     ref = master_ref(repo)
     try:
         sha = ref["object"]["sha"]
@@ -155,23 +145,6 @@ def _fetch_pr(repo, number):
     return validate_pr(repo, number, api(repo, f"pulls/{number}"))
 
 
-def with_dispatch(snap, number, max_age):
-    endpoint, start = _history_query(max_age)
-    response = api(snap.repo, endpoint.replace(RUNS, MANUAL), headers=True)
-    page = _history_page(
-        snap.repo,
-        number,
-        {"state": "active", "id": snap.workflow},
-        response,
-        start,
-        max_age,
-        history=True,
-        writing=False,
-        event=DISPATCH,
-    )
-    return replace(snap, manual=page)
-
-
 def read_batch(repo, numbers, *, max_age, shared=None):
     """Prefetch a group of read-only PRs and surface their errors in input order."""
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -192,33 +165,7 @@ def read_batch(repo, numbers, *, max_age, shared=None):
             history=True,
             writing=False,
         )
-        shared = with_dispatch(shared, numbers[0], max_age)
     return shared, pulls
-
-
-@dataclass
-class DispatchTarget:
-    repo: str
-    number: int
-    workflow: int
-    master: str
-    source: tuple
-
-
-def dispatch_target(repo, number):
-    """Finish all eligibility checks before the first write, even with --no-check."""
-    workflow = api(repo, WORKFLOW)
-    master = live_master(repo)
-    pr = _fetch_pr(repo, number)
-    _, source = pr_tips(pr)
-    try:
-        if workflow["state"] != "active":
-            raise Error("inactive workflow")
-        return pr, DispatchTarget(
-            repo, number, positive(workflow["id"]), master, source
-        )
-    except INVALID:
-        raise Error("invalid l10n.yml workflow data") from None
 
 
 def snapshot(repo, number, *, history=True, max_age=0, writing=True):
@@ -255,16 +202,14 @@ def snapshot(repo, number, *, history=True, max_age=0, writing=True):
         history=history,
         writing=True,
     )
-    if history:
-        baseline = with_dispatch(baseline, number, max_age)
     return pr, baseline.for_pr(number, pr)
 
 
 def _history_page(
-    repo, number, workflow, response, start, max_age, *, history, writing, event=EVENT
+    repo, number, workflow, response, start, max_age, *, history, writing
 ):
     def parse(response, limit):
-        return _repository_snapshot(repo, number, workflow, response, limit, event)
+        return _repository_snapshot(repo, number, workflow, response, limit)
 
     snap = parse(response, 100 if history else 1)
     if start is None:
@@ -297,9 +242,7 @@ def _history_page(
                 return replace(snap, runs=[], total=0)
 
     # Clock skew or a possible new build requires a full first page.
-    fallback = parse(
-        api(repo, MANUAL if event == DISPATCH else RUNS, headers=True), 100
-    )
+    fallback = parse(api(repo, RUNS, headers=True), 100)
     sequences = {run["id"]: run["run_number"] for run in fallback.runs}
     # Only runs pushed off a truncated page can legitimately disappear.
     oldest = min(sequences.values()) if fallback.total > 100 else 0
@@ -326,14 +269,13 @@ class RepositorySnapshot:
     latest: int
     runs: list
     total: int
-    manual: "RepositorySnapshot | None" = field(default=None, kw_only=True)
 
     def for_pr(self, number, pr):
         master, source = pr_tips(pr)
         return Snapshot(**vars(self), number=number, source=source, master=master)
 
 
-def _repository_snapshot(repo, number, workflow, response, limit, event=EVENT):
+def _repository_snapshot(repo, number, workflow, response, limit):
     try:
         if workflow["state"] != "active":
             raise Error(f"{repo} #{number}: inactive workflow")
@@ -359,7 +301,7 @@ def _repository_snapshot(repo, number, workflow, response, limit, event=EVENT):
         for run in runs:
             if (
                 positive(run["workflow_id"]) != workflow_id
-                or run["event"] != event
+                or run["event"] != EVENT
                 or run["repository"]["full_name"].lower() != repo.lower()
             ):
                 raise ValueError
@@ -377,6 +319,7 @@ class Snapshot(RepositorySnapshot):
     source: tuple
 
     def verify(self, pr, timeout):
+        validate_pr(self.repo, self.number, pr)
         try:
             if tips(self.number, pr, master_ref(self.repo, timeout)) == (
                 self.master,
@@ -385,7 +328,9 @@ class Snapshot(RepositorySnapshot):
                 return
         except INVALID:
             pass
-        raise Error(f"{self.repo} #{self.number}: cannot confirm baseline")
+        raise Error(
+            f"{self.repo} #{self.number}: cannot confirm baseline, review range changed"
+        )
 
     def _candidate(self, run):
         uid = positive(run["id"])
@@ -393,7 +338,7 @@ class Snapshot(RepositorySnapshot):
             uid in self.ids
             or positive(run["run_number"]) <= self.latest
             or positive(run["run_attempt"]) != 1
-            or run["workflow_id"] != self.workflow
+            or positive(run["workflow_id"]) != self.workflow
             or run["event"] != EVENT
             or run["repository"]["full_name"].lower() != self.repo.lower()
             or datetime.fromisoformat(run["created_at"]) < self.since
@@ -411,8 +356,8 @@ class Snapshot(RepositorySnapshot):
             raise ValueError
         if not links:
             return "indirect", url
-        if any(
-            p["number"] == self.number
+        if all(
+            positive(p["number"]) == self.number
             and p["base"]["ref"] == "master"
             and p["base"]["sha"] == self.master
             and p["head"]["sha"] == self.source[2]
@@ -420,15 +365,88 @@ class Snapshot(RepositorySnapshot):
         ):
             return "direct", url
 
-    def match(self, runs):
-        """Accept a complete, deduplicated window of workflow runs."""
+    def match(self, runs, *, deadline=None, label=False, clues=None):
+        """An unresolved candidate prevents a unique match."""
+        matches = []
+        pending = False
         try:
-            matches = list(filter(None, map(self._candidate, runs)))
+            for run in runs:
+                candidate = self._candidate(run)
+                if not candidate:
+                    continue
+                if clues is not None:
+                    clues.add(candidate[1])
+                evidence = job_evidence(self.repo, run, deadline=deadline, label=label)
+                if evidence is None:
+                    pending = True
+                elif evidence:
+                    matches.append(candidate)
         except INVALID:
             raise Error(f"{self.repo} #{self.number}: invalid run data") from None
         if len(matches) > 1:
             raise Error(f"{self.repo} #{self.number}: ambiguous workflow runs")
-        return matches[0] if matches else None
+        return matches[0] if matches and not pending else None
+
+
+CHECK = "Check localization commits"
+CLEANUP = "Remove retest label"
+IGNORE = "Ignore unrelated label (check)"
+
+
+def scheduled(job):
+    if job is None:
+        return None
+    status, conclusion = job.get("status"), job.get("conclusion")
+    if status == "completed":
+        if conclusion == "skipped":
+            return False
+        if conclusion in ("success", "failure", "timed_out"):
+            return True
+    elif (
+        status in ("queued", "in_progress", "waiting", "pending", "requested")
+        and conclusion is None
+    ):
+        return True
+    return None
+
+
+def job_evidence(repo, run, *, deadline=None, label=False):
+    """True for a scheduled check, False for an exclusion, None if unresolved."""
+    path = f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100"
+    page = api(repo, path, timeout=_remaining(deadline) if deadline is not None else 15)
+    try:
+        jobs = page["jobs"]
+        if (
+            not isinstance(jobs, list)
+            or type(page["total_count"]) is not int
+            or page["total_count"] != len(jobs)
+            or any(
+                job.get("run_id", run["id"]) != run["id"]
+                or job.get("run_attempt", run["run_attempt"]) != run["run_attempt"]
+                for job in jobs
+            )
+        ):
+            return None
+        by_name = {job["name"]: job for job in jobs}
+        if len(by_name) != len(jobs):
+            return None
+        if IGNORE in by_name:
+            return (
+                False
+                if CHECK not in by_name and scheduled(by_name[IGNORE]) is False
+                else None
+            )
+        check = scheduled(by_name.get(CHECK))
+        if not label:
+            if deadline is None and check is False:
+                return None
+            return check
+        cleanup = scheduled(by_name.get(CLEANUP))
+        if False in (check, cleanup):
+            return False
+        return check and cleanup
+    except INVALID:
+        return None
 
 
 def _remaining(deadline):
@@ -444,10 +462,10 @@ def _page(snap, deadline, page):
     return api(snap.repo, RUNS + "&" + query, timeout=_remaining(deadline))
 
 
-def _first_page(snap, reopened, deadline):
+def _first_page(snap, pr, deadline):
     # Only speculate on page one. Never paginate before accepting the baseline.
     def verify():
-        snap.verify(reopened, _remaining(deadline))
+        snap.verify(pr, _remaining(deadline))
 
     pool = ThreadPoolExecutor(max_workers=2)
     try:
@@ -490,25 +508,49 @@ def _window(snap, deadline, first):
             return seen.values() if len(seen) == total else None
 
 
-def poll(snap, reopened):
+def poll(snap, pr=None, *, label=False):
+    clues = set()
+    try:
+        return _poll(snap, pr, label, clues)
+    except Error as exc:
+        if label or clues:
+            links = sorted(clues) or [
+                f"https://github.com/{snap.repo}/actions/workflows/l10n.yml"
+            ]
+            raise Error(f"{exc}. Inspect {' '.join(links)}") from None
+        raise
+
+
+def _poll(snap, pr, label, clues):
     """Call immediately after confirming open. Return verification mode and URL."""
     deadline = time.monotonic() + 60
-    first = _first_page(snap, reopened, deadline)
+    verified = False
+    first = None
     while True:
         try:
+            if not verified:
+                if label:
+                    pr = api(
+                        snap.repo, f"pulls/{snap.number}", timeout=_remaining(deadline)
+                    )
+                first = _first_page(snap, pr, deadline)
+                verified = True
             runs = _window(snap, deadline, first)
+            if runs is not None:
+                match = snap.match(runs, deadline=deadline, label=label, clues=clues)
+                if match:
+                    _remaining(deadline)
+                    return match
         except INVALID:
             raise Error("invalid or truncated workflow window") from None
         except Error as exc:
-            if not isinstance(exc, TransportError) and not (
+            transient = isinstance(exc, TransportError) or (
                 exc.status and 500 <= exc.status < 600
+            )
+            if not (verified or label) or not (
+                transient or (label and exc.status == 404)
             ):
                 raise
-        else:
-            match = snap.match(runs) if runs is not None else None
-            if match:
-                _remaining(deadline)
-                return match
         first = None
         time.sleep(min(3, _remaining(deadline)))
         _remaining(deadline)

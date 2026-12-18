@@ -68,7 +68,6 @@ def api(
     data=None,
     timeout=15,
     headers=False,
-    api_version=None,
 ):
     """Return decoded JSON, optionally paired with HTTP response headers."""
     stage = f"{repo} {method} {endpoint.split('?')[0]}"
@@ -79,7 +78,6 @@ def api(
         data,
         timeout,
         headers,
-        api_version=api_version,
     )
 
 
@@ -101,7 +99,7 @@ def graphql(query, variables):
     return result["data"]
 
 
-def request(endpoint, stage, method, data, timeout, headers, *, api_version=None):
+def request(endpoint, stage, method, data, timeout, headers):
     if timeout <= 0:
         raise RequestTimeout(f"{stage}: deadline expired")
     args = [
@@ -114,8 +112,6 @@ def request(endpoint, stage, method, data, timeout, headers, *, api_version=None
         method,
         endpoint,
     ]
-    if api_version is not None:
-        args.extend(["-H", f"X-GitHub-Api-Version: {api_version}"])
     body = b""
     if data is not None:
         args.extend(["--input", "-"])

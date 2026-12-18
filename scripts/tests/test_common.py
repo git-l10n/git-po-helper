@@ -75,14 +75,11 @@ class CommonTests(unittest.TestCase):
         self.assertNotIn("-H", run.call_args.args[0])
         value, headers = pr.api(
             "a/b",
-            "dispatches",
+            "issues/1/labels",
             method="POST",
             data={},
             headers=True,
-            api_version="2026-03-10",
         )
-        args = run.call_args.args[0]
-        self.assertEqual(args[args.index("-H") + 1], "X-GitHub-Api-Version: 2026-03-10")
         self.assertEqual((value, headers["date"]), ({}, "now"))
         self.assertEqual(run.call_args.kwargs["input"], b"{}")
 
