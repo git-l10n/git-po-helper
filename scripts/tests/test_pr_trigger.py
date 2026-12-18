@@ -311,6 +311,8 @@ class TriggerTest(unittest.TestCase):
                 )
             ],
             ["--check", "--yes", "1"],
+            ["--check", "--no-comment", "1"],
+            ["--check", "--use-close-reopen", "1"],
             ["--trigger", "--check", "--no-check", "1"],
         ]:
             with self.subTest(args=args):

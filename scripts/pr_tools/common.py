@@ -27,6 +27,10 @@ class Error(Exception):
         self.status = status
 
 
+class InvalidJSON(Error):
+    """The request succeeded but the response body could not be decoded."""
+
+
 class RequestTimeout(Error):
     """The request exhausted its allotted time."""
 
@@ -161,7 +165,7 @@ def decode(result, stage, headers):
     try:
         value = json.loads(body)
     except (ValueError, RecursionError):
-        raise Error(f"{stage}: invalid JSON") from None
+        raise InvalidJSON(f"{stage}: invalid JSON", status) from None
     if headers:
         return value, BytesHeaderParser().parsebytes(fields)
     return value

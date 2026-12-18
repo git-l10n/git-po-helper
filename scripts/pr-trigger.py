@@ -11,7 +11,14 @@ import sys
 
 from pr_tools import dispatch
 from pr_tools.actions import dispatch_target, poll, pr_tips, snapshot, validate_pr
-from pr_tools.common import Error, api, create_comment, pr_number, repository
+from pr_tools.common import (
+    Error,
+    InvalidJSON,
+    api,
+    create_comment,
+    pr_number,
+    repository,
+)
 from pr_tools.confirm import confirm
 from pr_tools.report import (
     TriggerReport,
@@ -161,7 +168,13 @@ def process(repo, number, args, report, batch):
         )
         if not args.no_comment:
             stage = "comment failed or unconfirmed, trigger not attempted"
-            comment = create_comment(repo, number, "/retest")
+            try:
+                comment = create_comment(repo, number, "/retest")
+            except InvalidJSON as exc:
+                # A 201 confirms creation even if the optional receipt is unusable.
+                if exc.status != 201:
+                    raise
+                comment = {}
         if not legacy:
             stage = "dispatch request"
             run_id = dispatch.dispatch(snap)
@@ -215,11 +228,11 @@ def main():
         description=__doc__,
         allow_abbrev=False,
         epilog="Preview requires Pull requests read access. Checks also read Actions and Contents. "
-        "Dispatch needs Actions write. Comments and close/reopen need write access. "
+        "Dispatch needs Actions write. Comments need Issues or Pull requests write. Close/reopen needs Pull requests write. "
         "If recovery fails, inspect the PR "
         "and reopen it manually with gh pr reopen NUMBER --repo OWNER/REPO if "
         "closed and unmerged. Verification does not wait for a passing build. "
-        "After reopening, the master check and first run query overlap. Verification has a 60-second deadline. "
+        "A successful comment is immediately followed by the trigger request. Inspect Actions before retrying an uncertain dispatch. Verification has a 60-second deadline. "
         "History covers up to 100 runs per event. Automatic runs may have an unverified base. "
         "UNKNOWN may trigger duplicate builds. For unattended execution use "
         "--trigger --yes or force with --trigger --no-check --yes. "

@@ -27,7 +27,8 @@ The three `pr-*.py` commands and `github.toml` live directly under
 installation or `PYTHONPATH` setting is required.
 
 The `pr_tools/` package contains configuration and GitHub API calls
-(`common.py`), workflow verification (`actions.py`), PR recovery
+(`common.py`), workflow verification (`actions.py`, `dispatch.py`), history matching
+(`runs.py`, `evidence.py`), PR recovery
 (`restore.py`) and comment matching (`duplicates.py`). Tests live in
 `tests/`. Run the suite or one test module from the repository root
 without installing development dependencies.
@@ -66,27 +67,79 @@ the results.
 
 ## Preview, check or trigger localization runs
 
-Running `python3 scripts/pr-trigger.py 42 43` now only previews the
-operation. **Update unattended jobs** to use
-`python3 scripts/pr-trigger.py --trigger --yes 42 43`. The `--yes` flag
-requires `--trigger` and skips only the prompt. Spell out each option.
+Running `python3 scripts/pr-trigger.py 42 43` previews the action for
+each open, unmerged PR targeting master. It reads only PR details.
+Duplicate numbers are ignored. Use the following commands from the
+repository root.
 
-Use `python3 scripts/pr-trigger.py --check 42 43` for a read-only history
-report on stdout. Preview reads only the PR, including its advertised
-base and head commits. It does not check workflow availability. History uses only the
-first 100 `pull_request_target` runs for the workflow. A missing match
-means NOT-FOUND in a complete window or UNKNOWN in a truncated one.
+```sh
+python3 scripts/pr-trigger.py --check 42 43
+python3 scripts/pr-trigger.py --trigger 42 43
+python3 scripts/pr-trigger.py --trigger --yes --no-comment 42
+python3 scripts/pr-trigger.py --trigger --no-check 42
+python3 scripts/pr-trigger.py --trigger --use-close-reopen 42
+```
 
-Match the source repository, branch and head SHA. When GitHub supplies
-a PR association, also check the PR number and reject conflicting links.
-The history report displays the PR's current `base.sha` as Master and
-the linked base SHA as Run base when available. A missing or different
-historical base SHA does not invalidate a match. To build again after
-master moves, use `--trigger --no-check`. No logs are downloaded.
+### Trigger and confirmation
 
-`--trigger` and `--trigger --check` check before confirmation, even with
-`--yes`. Compare the latest matching run's `created_at` against GitHub's
-response Date. A rerun or status update does not restart the window.
+By default, `--trigger` dispatches only `l10n.yml` on master. Deploy the
+workflow with its `workflow_dispatch` input `pr` on master before using
+this mode. Other workflows listening for a reopened PR stay idle.
+
+Use Pull requests read for previews, plus Actions and Contents read for
+checks. Dispatch needs Actions write. Posting a comment needs Issues or
+Pull requests write. Closing and reopening requires Pull requests write.
+The workflow uses its own token to publish the check report.
+
+Review each action on `/dev/tty`. Enter, `y` or `yes` confirms, and `n`
+skips the PR. Use `--yes` with `--trigger` for unattended operation.
+The script checks history before prompting and refreshes it after
+confirmation. It checks eligibility, the active workflow and master
+before writing. If the dispatch head changes, it refreshes the decision
+and asks again in interactive mode. Repeated changes stop the batch.
+
+Immediately before triggering, the script posts a new comment containing
+exactly `/retest`. The comment records the request. The script sends
+the dispatch itself. No additional checks or prompts intervene. Use
+`--no-comment` to omit the comment in either mode. Preview, standalone
+checks, declined requests, skips and preflight failures never post.
+A failed or unconfirmed comment stops execution. The two writes are
+independent, so a comment can remain if dispatch fails.
+
+The script sends one dispatch POST with API version `2026-03-10`,
+`ref=master` and `inputs.pr` set to the decimal PR number. It verifies
+the returned ID, URLs, repository, workflow, event, branch, title and
+base SHA. Only transient read failures and initial 404s are retried,
+within 60 seconds. An uncertain response, including a timeout, 5xx,
+empty body or missing ID, requires inspecting Actions before retrying.
+The script never resends the dispatch or automatically closes the PR.
+
+A verified URL identifies the run. CI may still be queued or fail later.
+The workflow fetches the latest PR head when it runs. Its base is the
+dispatch commit. If master advanced, the script reports both SHAs.
+Check the workflow report for the actual commits.
+
+### History and skip decisions
+
+Standalone `--check` shares the workflow and both history pages across
+groups of up to four PRs. Triggers check each PR separately. The script
+reads up to 100 runs per event, keeps the latest attempt per run ID and
+compares workflow sequence numbers. A missing match in truncated history
+is UNKNOWN. An incomplete API response can stop the check.
+
+- For `pull_request_target`, match the source repository, branch and
+  head SHA. Check PR links when present. A source match alone cannot
+  verify the historical base. Even a changed linked base can match.
+- For `workflow_dispatch`, match the exact title `L10n retest PR #42`
+  for PR 42 and check master against the run SHA. For a completed
+  success or failure, verify the attempt's clone and helper steps and
+  the commit IDs in its `l10n-report-ID-ATTEMPT` artifact. Missing,
+  expired, oversized (over 8 MiB) or ambiguous evidence gives UNKNOWN.
+  The title alone cannot establish the checked head.
+
+Use `--trigger --no-check` to force a new run after master, POT or
+helper updates. It skips history matching while retaining eligibility,
+confirmation and new run verification. It conflicts with `--check`.
 
 Use `--max-age DURATION` with `--check` or `--trigger`. With `--no-check`,
 the command validates the duration but ignores it. Preview still rejects
@@ -97,7 +150,7 @@ A run exactly at the limit qualifies.
 
 `--max-age 0` (also `0s`, `0m`, `0h` or `0d`) ignores creation time,
 including missing timestamps. It still checks identity, commits and state
-within the first 100 runs. An old source match can suppress a needed build
+within the first 100 runs per event. An old source match can suppress a needed build
 after master changes. Use `--no-check` to bypass history entirely.
 
 | Result | Action |
@@ -106,7 +159,7 @@ after master changes. Use `--no-check` to bypass history entirely.
 | FAILED within the limit | Skip even when the workflow reported a failure |
 | TIMED-OUT or CANCELLED | Allow a new trigger |
 | EXPIRED (older than the limit, even if still running) | Allow a new trigger |
-| OUTDATED (linked head SHA differs) or NOT-FOUND | Allow a new trigger |
+| OUTDATED (head or dispatch base differs) or NOT-FOUND | Allow a new trigger |
 | UNKNOWN (ambiguous evidence, invalid time or unknown state) | Warn and allow a new trigger |
 
 A failed workflow counts as a completed check because its purpose is to
@@ -115,32 +168,10 @@ its conclusion. `[RETRIGGER]` explains why a previous run allows another
 trigger. `[TRIGGER]` means the queried history had no matching run.
 A skipped failure counts as skipped in the summary, not as a CLI error.
 
-To force execution without history checks use `--trigger --no-check`.
-For the old unattended behavior use
-`python3 scripts/pr-trigger.py --trigger --no-check --yes 42 43`.
-`--no-check` requires `--trigger` and conflicts with `--check`.
-All triggers retain eligibility checks, recovery and new run verification.
-
 Standalone `--check` exits 3 if every PR can be skipped and 0 otherwise.
 Successful previews and triggers (including skips) exit 0. Errors or
 cancellation exit 1, invalid arguments 2 and interrupts 130. When using
 `pr-list.py -q`, filter out PRs targeting branches other than master first.
-
-Before confirmation, a checked trigger reads the PR, active workflow
-and runs in parallel. After confirmation it reads all three again plus
-the master ref and checks for changes to the workflow ID, target and
-source before acting on the refreshed history. With `--yes` the script
-starts with the full preflight. Every run must belong to the target
-repository, workflow ID and `pull_request_target` event.
-
-Standalone `--check` reads the workflow and runs once, with no separate
-master request. It fetches up to four PRs at a time with a total limit
-of four concurrent GETs. Five different PRs normally take seven GETs.
-Results follow input order. An error stops reporting and prevents the
-next group from starting. Other PRs in the current group may already
-have been read. Ages use the shared snapshot time (the runs response
-Date). New runs may be missed until the next invocation. Triggers
-always check each PR separately.
 
 With a positive age limit, both modes ask GitHub for runs created
 since the local UTC time minus the limit and a 60-second margin for
@@ -150,45 +181,23 @@ If the query misses part of the window or the date is out of range,
 the script uses the unfiltered first 100 runs. A zero age limit always
 uses that unfiltered page.
 
+### Legacy close and reopen
+
+Use `--use-close-reopen` to trigger a new `pull_request_target` event.
+To reproduce the previous unattended forced trigger, run
+`python3 scripts/pr-trigger.py --trigger --use-close-reopen --yes --no-check --no-comment 42`.
+
 An empty filtered page rules out recent matches only. Before writing,
 the script then reads the latest unfiltered run to record its ID, sequence
 number and response Date. If that run could be recent, it rechecks the
 unfiltered first page. Only an empty unfiltered list gives a sequence
 cutoff of zero. Verification after reopening uses its own full window.
 
-Run `python3 scripts/pr-trigger.py --trigger 42 43` to review each PR on
-`/dev/tty`. At `[Y/n]`, press Enter or type `y` or `yes` to confirm.
-Type `n` to skip this PR and continue to the next one. Declined
-PRs count as skipped, even if all are declined (exit 0). Ctrl+C stops
-the batch, as does EOF or an unavailable terminal. After confirmation the script
-rechecks eligibility and both tips. A change to the confirmed target
-stops the batch before writing to that PR. With history checks enabled,
-it also compares workflow IDs and checks for new builds again.
+With `--no-check`, the latest automatic run still supplies the cutoff.
+Recovery and verification apply even with `--yes`.
 
-With `--trigger --no-check`, only the PR is fetched before the prompt.
-After confirmation (or immediately with `--yes`), four parallel reads
-refresh the PR, check that l10n.yml is active, fetch the master ref and
-request just the latest run (`per_page=1`). Its ID, number and the
-response date establish the cutoff for new runs. Verification after
-reopening still reads the full time window.
+### Output for both modes
 
-Preview requires Pull requests read access. History checks and triggers
-also require Actions and Contents read access.
-Execution also needs PR write permission to close and reopen each open,
-unmerged PR once in input order. This triggers a new `pull_request_target`
-event. Use an identity allowed to trigger Actions. Duplicate numbers are
-ignored. After confirmation the terminal shows the preflight, close,
-reopen (including retries), and workflow verification on stderr.
-The success report on stdout shows the restored PR state, 12-character
-commit IDs, verification mode and run URL. SUCCESS confirms a new run,
-not completion or a passing build. Terminal batches summarize triggered,
-skipped, failed and unattempted PRs on stderr. Set NO_COLOR to disable color.
-
-In a terminal, `--trigger` shows each PR's history check and confirmation
-settings before reading the PR. History checks are enabled by default
-and with `--check`. The header shows when `--no-check` skips history or
-`--yes` skips confirmation. Both keep the progress and full result.
-Both options still verify the restored PR and the new workflow run.
 With redirected stdout, successful triggers keep the compact
 `#NUMBER master=FULL_SHA MODE URL` format. For only new run URLs, use
 `python3 scripts/pr-trigger.py --trigger -q 42 43` (`--quiet`). Skipped
@@ -197,6 +206,8 @@ Use `--yes` separately for unattended execution.
 
 The first failure stops the batch and keeps earlier output. If the PR
 was restored but verification failed, inspect Actions before retrying.
+
+### Verification after reopening
 
 Checks require an active `l10n.yml` workflow.
 The PR must target master and both tips must stay unchanged across the
@@ -219,7 +230,7 @@ failure, cancellation, permission error, rate limit,
 interrupt, malformed response, ambiguous match or window larger than
 1,000 runs stops verification. Verification never changes the PR.
 
-## Earlier read-only timing sample for #978 (before parallel batch checks)
+## Historical close/reopen timing sample for #978 (before dispatch)
 
 Two rounds on open, eligible `git-l10n/git-po` PR #978 at helper commit
 `268df359a175`. Times in seconds from entry to `main` include real GitHub
@@ -287,7 +298,7 @@ change or allowed comparison against linked SHAs.
 
 The audit found no reliable historical baseline in the list. The
 history check above uses a source match as a heuristic when links are
-missing. Only the audit used logs. Routine checks use the REST list alone.
+missing. Only the audit used logs. Automatic run matching uses the REST list alone.
 
 ## Preview and send a PR comment
 

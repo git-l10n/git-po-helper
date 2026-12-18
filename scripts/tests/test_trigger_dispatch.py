@@ -52,7 +52,22 @@ class TriggerDispatchTest(unittest.TestCase):
             if path.endswith("/comments"):
                 return {"html_url": f"https://github.com/{REPO}/pull/1#issuecomment-5"}
             if path.endswith("/dispatches"):
+                if kw["data"]["inputs"]["pr"] == "2":
+                    return dict(
+                        REPLY,
+                        workflow_run_id=124,
+                        html_url=URL[:-1] + "4",
+                        run_url=REPLY["run_url"][:-1] + "4",
+                    )
                 return REPLY
+            if path == "actions/runs/124":
+                return dict(
+                    RUN,
+                    id=124,
+                    html_url=URL[:-1] + "4",
+                    display_title="L10n retest PR #2",
+                    head_sha=MASTER,
+                )
             if path == "actions/runs/123":
                 return run or RUN | {"head_sha": MASTER}
             raise AssertionError(path)
@@ -85,6 +100,34 @@ class TriggerDispatchTest(unittest.TestCase):
         self.paths = [p for p, _ in events]
         self.out, self.err = out.getvalue(), err.getvalue()
         return result.exception.code
+
+    def test_batch(self):
+        second = dict(OPEN, number=2)
+        self.assertEqual(
+            self.invoke(
+                ["--yes", "-q"], [OPEN, OPEN, second, second], numbers=("1", "01", "2")
+            ),
+            0,
+            self.err,
+        )
+        self.assertEqual(self.out.splitlines(), [URL, URL[:-1] + "4"])
+        for number in ("1", "2"):
+            path = f"issues/{number}/comments"
+            self.assertEqual(self.paths.count(path), 1)
+            post = self.events[self.paths.index(path) + 1]
+            self.assertEqual(post[0], actions.WORKFLOW + "/dispatches")
+            self.assertEqual(post[1]["data"]["inputs"], {"pr": number})
+
+    def test_created_comment_with_unreadable_receipt(self):
+        self.assertEqual(
+            self.invoke(
+                ["--yes"],
+                [OPEN] * 2,
+                failure=("issues/1/comments", common.InvalidJSON("invalid JSON", 201)),
+            ),
+            0,
+        )
+        self.assertEqual(self.paths[-2], actions.WORKFLOW + "/dispatches")
 
     def test_order(self):
         for flags in ([], ["--yes"], ["--no-check"], ["--yes", "--no-check"]):
