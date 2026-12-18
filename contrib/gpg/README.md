@@ -396,26 +396,113 @@ test -n "$oid" &&
 
 If the scan found no SSH rows, skip the remaining SSH examples.
 
-### Check commits matching an archived SSH key
+### Generate an SSH allowed signers file
 
-Choose a public key from `keys/`. The example uses a temporary principal
-to check integrity for matching rows only. Repeat for other fingerprints
-or use `--verify` to check coverage of the full selection.
+If Git reports that `gpg.ssh.allowedSignersFile` must be configured
+and exist, give it an [OpenSSH allowed signers file](https://man.openbsd.org/ssh-keygen#ALLOWED_SIGNERS).
+A bare `.pub` file lacks the principal that identifies the signer.
+SSH keys do not use the GnuPG keyring.
+
+[ssh.tsv](ssh.tsv) maps signer addresses to archived keys. Review the
+addresses and independently confirm the fingerprints before trusting
+the generated file. The script checks consistency with the archive.
+It cannot establish who controls a key, and Git does not enforce a
+match between the principal and the commit's author or committer.
+
+From the helper root, preview the output or write it to a local file.
+
+```sh
+python3 contrib/gpg/inventory.py --allowed-signers
+signers="$PWD/contrib/gpg/allowed_signers"
+python3 contrib/gpg/inventory.py --allowed-signers -o "$signers"
+```
+
+Generation reads only `ssh.tsv` and the referenced public keys. It
+requires no repository scan. Git ignores the generated file. Check
+the exit status before using it. On failure any previous file remains
+in place. The separate `--verify` scan checks embedded SSH keys against
+the archive without changing Git's trust settings.
+
+Use one tab-separated row per distinct public key in `ssh.tsv`.
+
+| Field | Value |
+| --- | --- |
+| `principals` | A signer's email address or comma-separated aliases without spaces or wildcards |
+| `fingerprint` | Full SHA-256 fingerprint from `ssh-keygen -lf "contrib/gpg/keys/Author Name.pub" -E sha256` |
+| `key_file` | Filename under `keys/` containing one OpenSSH public key |
+
+For multiple people, add a row for each key. A signer rotating keys
+can have multiple rows. Keep aliases for the same key on one row.
+The generator verifies each fingerprint, rejects duplicate keys and
+writes one line per key scoped to the Git namespace. For example,
+
+```text
+alice@example.org,alice@work.example namespaces="git" ssh-ed25519 AAAA...
+bob@example.org namespaces="git" ssh-ed25519 AAAA...
+```
+
+### Verify SSH commits without changing Git configuration
+
+Use an absolute path so that `git -C` can find the file. Set `repo`
+and `inventory` as in the discovery scan. To verify one SSH commit,
+use the ID extracted above.
+
+```sh
+git -C "$repo" -c gpg.ssh.allowedSignersFile="$signers" verify-commit "$oid"
+```
+
+To check every SSH row, including keys missing from the mapping, run
 
 ```sh
 (
-    key='contrib/gpg/keys/Yi-Jyun Pan.pub'
-    fp=$(ssh-keygen -lf "$key" -E sha256 | awk '{print $2}')
-    test -n "$fp" || exit 1
-    printf 'inventory-check namespaces="git" %s\n' "$(cat "$key")" >"$work/allowed_signers" || exit 1
-    awk -F '\t' -v fp="$fp" '$8 == "SSH" && $7 == fp {print $1}' \
-        "$inventory" >"$work/ssh-commits" || exit 1
+    work=$(mktemp -d) || exit 1
+    trap 'rm -r -- "$work"' EXIT
+    awk -F '\t' '$8 == "SSH" {print $1}' "$inventory" >"$work/ssh-commits" || exit 1
     test -s "$work/ssh-commits" || exit 1
     while read -r commit; do
-        git -C "$repo" -c gpg.ssh.allowedSignersFile="$work/allowed_signers" \
+        git -C "$repo" -c gpg.ssh.allowedSignersFile="$signers" \
             verify-commit -- "$commit" || exit 1
     done <"$work/ssh-commits"
 )
+```
+
+### Configure a persistent SSH trust file
+
+[Git trusts keys in the configured file](https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgsshallowedSignersFile).
+Keep a reviewed copy outside the checkout so that pulling changes cannot
+silently add trusted signers. Check for an existing setting first.
+
+```sh
+git -C "$repo" config --show-origin --get gpg.ssh.allowedSignersFile
+```
+
+If you already maintain a file, merge only the confirmed entries into
+it. Otherwise, install a copy and choose **one** configuration scope.
+The copy command leaves an existing file untouched.
+
+```sh
+trusted="$HOME/.config/git/allowed_signers"
+mkdir -p "$HOME/.config/git" && cp -n "$signers" "$trusted"
+```
+
+For the selected repository only, run
+
+```sh
+git -C "$repo" config --local gpg.ssh.allowedSignersFile "$trusted"
+```
+
+For all repositories owned by the current user, run
+
+```sh
+git config --global gpg.ssh.allowedSignersFile "$trusted"
+```
+
+Check the effective setting and retry verification without `-c`.
+
+```sh
+git -C "$repo" config --show-origin --get gpg.ssh.allowedSignersFile
+git -C "$repo" verify-commit "$oid"
+git -C "$repo" log --no-merges --show-signature
 ```
 
 ### Compare with an independent source
@@ -459,4 +546,6 @@ git -C "$repo" -c gpg.ssh.allowedSignersFile="$work/allowed_signers" \
 
 For a new distinct key, save the single OpenSSH public key line
 as `contrib/gpg/keys/<Author Name>.pub` and document the actual signer
-for delegated commits. Keep the trust policy separate from this archive.
+for delegated commits. After confirming ownership, add the signer and
+fingerprint to `ssh.tsv`. Regenerate the file and review changes before
+updating any installed copy.
