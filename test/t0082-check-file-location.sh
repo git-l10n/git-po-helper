@@ -49,20 +49,24 @@ cat >expect <<-\EOF
 ℹ️ Syntax check with msgfmt
  INFO [zh_CN.po] 5282 translated messages.
 ❌ msgid/msgstr pattern check
- ERROR [zh_CN.po] pathspec: expected "prefix", found ""
- ERROR [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
- ERROR [zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
- ERROR [zh_CN.po]
- ERROR [zh_CN.po] mismatched patterns: refs/remotes/
- ERROR [zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
- ERROR [zh_CN.po] to delete it, use:
- ERROR [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
- ERROR [zh_CN.po]
- ERROR [zh_CN.po] mismatched patterns: refs/remotes/
- ERROR [zh_CN.po] >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
- ERROR [zh_CN.po] to delete them, use:
- ERROR [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
- ERROR [zh_CN.po]
+EOF
+expect_typo_rows ERROR zh_CN.po >>expect <<-\EOF
+pathspec: expected "prefix", found ""
+>> msgid: invalid parameter for pathspec magic 'prefix'
+>> msgstr: 路径规格包含无效的神奇前缀
+
+mismatched patterns: refs/remotes/
+>> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
+to delete it, use:
+>> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
+
+mismatched patterns: refs/remotes/
+>> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
+to delete them, use:
+>> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
+
+EOF
+cat >>expect <<-\EOF
 ERROR: check-po command failed
 EOF
 
