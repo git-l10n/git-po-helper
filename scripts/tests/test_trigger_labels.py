@@ -23,8 +23,7 @@ UNFILTERED = dict(
     OPEN, base=dict(BASE, repo=dict(full_name=REPO, default_branch="master"))
 )
 LABEL = {"name": "l10n-retest"}
-ADDED = dict(event="labeled", label=LABEL, created_at="2026-12-16T11:55:59Z")
-EVENTS = "issues/1/events?per_page=100&page=1"
+REMOVE = "issues/1/labels/l10n-retest"
 OTHER = {"name": "other"}
 PR = dict(
     OPEN,
@@ -90,7 +89,7 @@ class LabelTest(unittest.TestCase):
                 )
                 return dict(total_count=len(rows), jobs=rows)
             return {
-                EVENTS: [ADDED],
+                REMOVE: [OTHER],
                 "issues/1/comments": {"id": 5},
                 "labels/l10n-retest": LABEL,
                 "issues/1/labels": [OTHER, LABEL],
@@ -184,11 +183,15 @@ class LabelTest(unittest.TestCase):
             (dict(answers=[False]), 0, "declined"),
             (dict(history=[SUCCESS]), 0, "skipped"),
             (dict(pulls=[UNFILTERED]), 1, "filters"),
-            (dict(pulls=[PR, dict(PR, labels=[LABEL])]), 1, "manually remove"),
+            (
+                dict(pulls=[PR, dict(PR, labels=[LABEL])], answers=[True, False]),
+                0,
+                "declined",
+            ),
             (
                 dict(pulls=[dict(PR, labels=[LABEL])], history=[SUCCESS]),
                 0,
-                "already present",
+                "skipped",
             ),
             (
                 dict(overrides={"labels/l10n-retest": Error("missing", 404)}),
@@ -205,76 +208,111 @@ class LabelTest(unittest.TestCase):
                 self.assertEqual(self.invoke(**opts), code, self.err)
                 self.assertIn(reason, self.err)
                 self.assertEqual(self.writes, [])
-        self.assertEqual(
-            self.invoke("--yes", "--no-check", pulls=[dict(PR, labels=[LABEL])] * 2), 1
-        )
-        self.assertIn("already present", self.err)
-        self.assertEqual(self.writes, [])
 
-    def test_label_must_match_current_request(self):
-        tagged = dict(PR, labels=[LABEL])
-        later = dict(ADDED, created_at="2026-12-16T11:58:00Z")
-        moved = dict(PR, base=dict(BASE, sha="c" * 40))
-        for events, row in [
-            ([], SUCCESS),
-            ([ADDED], dict(SUCCESS, created_at="2020-01-01T00:00:00Z")),
-            ([ADDED, later], SUCCESS),
-            ([ADDED, dict(later, event="unlabeled")], SUCCESS),
-            ([ADDED, dict(ADDED, event="unlabeled")], SUCCESS),
-            ([ADDED], dict(SUCCESS, pull_requests=[moved])),
-            ([ADDED], dict(SUCCESS, run_attempt=2)),
-        ]:
-            with self.subTest(events=events, row=row):
-                self.assertEqual(
-                    self.invoke(
-                        "--max-age",
-                        "0",
-                        pulls=[tagged],
-                        history=[row],
-                        overrides={EVENTS: events},
-                    ),
-                    1,
-                )
-                self.assertIn("manually remove", self.err)
-                self.assertEqual(self.writes, [])
-        events = {EVENTS: [dict(ADDED, label=OTHER)] * 100, EVENTS[:-1] + "2": [ADDED]}
+    def test_remove_only_retest_then_refresh_baseline(self):
+        tagged = dict(PR, labels=[OTHER, LABEL])
+        for response in ([OTHER], Error("already gone", 404)):
+            self.assertEqual(
+                self.invoke(
+                    "--no-comment",
+                    pulls=[tagged, tagged, PR, PR],
+                    overrides={REMOVE: response},
+                ),
+                0,
+                self.err,
+            )
+            self.assertEqual(
+                self.writes,
+                [
+                    ("DELETE", REMOVE, None),
+                    ("POST", "issues/1/labels", {"labels": ["l10n-retest"]}),
+                ],
+            )
+            between = self.paths[
+                self.paths.index(REMOVE) + 1 : self.paths.index("issues/1/labels")
+            ]
+            for path in (
+                "pulls/1",
+                actions.WORKFLOW,
+                "git/ref/heads/master",
+                actions.LATEST,
+                "labels/l10n-retest",
+            ):
+                self.assertIn(path, between)
+            self.assertIn("remove existing", self.confirm.call_args.args[0])
         self.assertEqual(
             self.invoke(
-                "--no-check",
                 "--yes",
-                pulls=[tagged] * 2,
-                history=[dict(SUCCESS, pull_requests=[])],
-                overrides=events,
+                "--no-check",
+                "--no-comment",
+                pulls=[tagged, tagged, PR, PR],
+                pages=iter([baseline()[1], baseline()[1], baseline(runs=[SUCCESS])[1]]),
+            ),
+            1,
+        )
+        self.assertIn("timed out", self.err)
+        self.assertEqual(len(self.writes), 2)
+
+    def test_cleanup_races(self):
+        tagged = dict(PR, labels=[LABEL])
+        for reply, latest in [
+            (Error("denied", 403), PR),
+            (RequestTimeout("timeout"), PR),
+            ([LABEL], PR),
+            ([], tagged),
+            (Error("gone", 404), tagged),
+            ([], dict(PR, head=dict(SOURCE, sha="c" * 40))),
+        ]:
+            self.assertEqual(
+                self.invoke(
+                    "--yes",
+                    "--no-check",
+                    pulls=[tagged, tagged, latest],
+                    overrides={REMOVE: reply},
+                ),
+                1,
+            )
+            self.assertEqual(self.writes, [("DELETE", REMOVE, None)])
+        self.assertEqual(
+            self.invoke("--no-comment", pulls=[tagged, PR, PR]), 0, self.err
+        )
+        self.assertNotIn(REMOVE, self.paths)
+        self.assertEqual(
+            self.invoke(
+                "--max-age",
+                "0",
+                pulls=[tagged, tagged, PR],
+                pages=iter([baseline()[1], baseline()[1], baseline(runs=[SUCCESS])[1]]),
             ),
             0,
             self.err,
         )
-        self.assertIn(URL, self.err)
-        self.assertEqual(self.writes, [])
+        self.assertEqual(self.writes, [("DELETE", REMOVE, None)])
+        self.assertIn("skipped", self.err)
 
     def test_read_only_modes_respect_existing_label(self):
         tagged = dict(PR, labels=[LABEL])
         for flags, status in [([], 0), (["--check"], 3)]:
-            for history, expected in [([], 1), ([SUCCESS], status)]:
+            for history, expected in [([], 0), ([SUCCESS], status)]:
                 self.assertEqual(
                     self.invoke(*flags, trigger=False, pulls=[tagged], history=history),
                     expected,
                     self.err,
                 )
                 self.assertIn("already present", self.err)
-                self.assertNotIn("post /retest", self.out)
-                self.assertNotIn("Trigger allowed", self.out)
                 self.assertEqual(self.writes, [])
                 self.confirm.assert_not_called()
                 if history:
                     self.assertIn(URL, self.out)
                 else:
-                    self.assertIn("manually remove", self.err)
+                    self.assertIn("remove and re-add", self.err)
+                    if not flags:
+                        self.assertIn("remove existing", self.out)
         self.assertEqual(
             self.invoke("--use-close-reopen", trigger=False, pulls=[tagged]), 0
         )
         self.assertIn("close and reopen", self.out)
-        self.assertNotIn(EVENTS, self.paths)
+        self.assertNotIn("already present", self.err)
 
     def test_filter(self):
         labels.eligible("org/GIT-PO", UNFILTERED)

@@ -7,6 +7,7 @@ import sys
 from .actions import run_url
 from .common import Error
 from .duplicates import comment_url
+from .labels import present
 
 
 def fields(values):
@@ -27,7 +28,7 @@ def display(text):
     return "".join(c if c.isprintable() else " " for c in text)
 
 
-def preview(pr, repo, number, tips, pretty=False, args=None):
+def preview(pr, repo, number, tips, pretty=False, args=None, *, skip=False):
     action = (
         "close and reopen to trigger l10n.yml"
         if args and args.use_close_reopen
@@ -35,6 +36,10 @@ def preview(pr, repo, number, tips, pretty=False, args=None):
     )
     if not args or not args.no_comment:
         action = "post /retest then " + action
+    if skip:
+        action = "skip and leave l10n-retest unchanged"
+    elif not (args and args.use_close_reopen) and present(pr.get("labels")):
+        action = "remove existing l10n-retest then " + action
     user = pr.get("user")
     author = user.get("login") if isinstance(user, dict) else None
     master, (fork, branch, head) = tips
@@ -154,7 +159,7 @@ class TriggerReport:
             print(f"#{snap.number} master={base} {mode} {url}", flush=True)
         self.triggered += 1
 
-    def skip(self, snap, decision, *, recheck=False, existing=False):
+    def skip(self, snap, decision, *, recheck=False):
         warn_unknown(snap, decision)
         if not decision.skip:
             if self.progress and not recheck and decision.result != "UNKNOWN":
@@ -183,8 +188,7 @@ class TriggerReport:
                 title = "Workflow already ran and reported failure"
             print(f"\n{label('SKIPPED', sys.stderr)} {title}", file=sys.stderr)
             print(history_fields(snap, decision), file=sys.stderr)
-            if not existing:
-                print("Use --trigger --no-check to force a new build.", file=sys.stderr)
+            print("Use --trigger --no-check to force a new build.", file=sys.stderr)
         else:
             print(
                 f"{snap.repo} #{snap.number} skipped: {decision.reason} "

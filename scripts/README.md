@@ -106,21 +106,18 @@ prompt. Before writing, the script refreshes the PR, workflow, master,
 labels and run baseline. Changes require a fresh decision and, in
 interactive mode, confirmation. Persistent changes stop the command.
 
-An existing label blocks all writes, even with `--yes --no-check`.
-Preview and `--check` apply the same rule. They report a verified
-existing retest as a skip and exit 1 for an unresolved label.
-The script checks up to 1,000 PR events for the latest addition. Only a
-unique matching first attempt created since that addition can explain
-the label, even with unlimited history. A missing or ambiguous event
-or a truncated run window leaves the request unconfirmed. In that case,
-check Actions for a pending request. Manually remove a stale label only
-after confirming it was left behind. The workflow attempts cleanup in
-parallel on the first attempt. Cancellation or cleanup failure can
-leave the label in place even if the cleanup job appears successful.
+History determines whether to trigger. A skip leaves every label alone.
+If a new check is needed, the script removes only an existing
+`l10n-retest` after confirmation. If the workflow removed it first,
+a 404 is acceptable only after refreshing the PR and repository label.
+The script checks the target, labels, history and run baseline again
+before adding the label. It stops if the label reappears and never
+loops through delete and add. Use `--no-check` to force a fresh check
+even if another check is active. This may cancel the active check.
 
 A failed or uncertain comment stops the request. A posted comment stays
 on the PR if the label request fails. The script appends the label once
-and never removes it. After an uncertain write, it only reads GitHub
+and leaves cleanup to the workflow. After an uncertain add, it only reads GitHub
 to locate a run. Inspect Actions before retrying. Concurrent requests
 can share one label event. A later check on the same PR may cancel it.
 
@@ -155,8 +152,6 @@ A run exactly at the limit qualifies.
 including missing timestamps. It still checks identity, commits and state
 within the first 100 runs. An old source match can suppress a needed build
 after master changes. Use `--no-check` to bypass duplicate checking.
-If the label is already present, forced mode still looks for an existing
-retest in the default ten-minute window.
 
 | Result | Action |
 | --- | --- |

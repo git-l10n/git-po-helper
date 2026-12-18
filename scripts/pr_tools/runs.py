@@ -1,6 +1,6 @@
 """Match workflow history to PR sources and share reads across checks."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import islice
 
@@ -11,11 +11,9 @@ from .actions import (
     live_master,
     positive,
     read_batch,
-    run_url,
     validate_history_run,
 )
 from .common import AuthenticationError, Error
-from .labels import requested_at
 
 DEFAULT_MAX_AGE = 600  # seconds
 
@@ -232,31 +230,6 @@ def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None, cache=None):
     if link["head"]["sha"] != snap.source[2]:
         return Decision("OUTDATED", "linked PR head differs", run, "PR link")
     return _matched_result(snap, run, max_age)
-
-
-def existing_retest(snap, max_age):
-    """Only accept a unique first attempt since the current label was added."""
-    added = requested_at(snap.repo, snap.number)
-    if added is None or added > snap.since or snap.total > len(snap.runs):
-        return None
-    window = replace(snap, since=added, ids=set(), latest=0)
-    try:
-        groups = list(_attempts(snap))
-    except INVALID:
-        raise Error("invalid retest history") from None
-    if any(len(rows) != 1 for rows in groups):
-        return None
-    runs = [rows[0] for rows in groups]
-    match = window.match(runs, label=True)
-    if not match:
-        return None
-    run = next(row for row in runs if run_url(snap.repo, row) == match[1])
-    if datetime.fromisoformat(run["created_at"]) > snap.since:
-        return None
-    if run["pull_requests"] and not _consistent(snap, run, run["pull_requests"][0]):
-        return None
-    decision = _matched_result(snap, run, max_age)
-    return decision if decision.skip else None
 
 
 class CheckBatch:

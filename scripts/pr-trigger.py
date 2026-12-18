@@ -33,7 +33,7 @@ from pr_tools.report import (
     report_check,
 )
 from pr_tools.restore import RecoveryError, close_and_reopen
-from pr_tools.runs import DEFAULT_MAX_AGE, CheckBatch, decide, existing_retest
+from pr_tools.runs import DEFAULT_MAX_AGE, CheckBatch, decide
 
 
 def duration(value):
@@ -66,24 +66,12 @@ def confirm_target(repo, number, body, legacy):
         raise Error("cannot confirm on terminal") from None
 
 
-def check_existing(snap, max_age):
-    print(
-        f"{snap.repo} #{snap.number}: l10n-retest already present, no comment or label will be added",
-        file=sys.stderr,
-    )
-    decision = existing_retest(snap, max_age)
-    if not decision:
-        raise Error(
-            "Request pending or label left behind. Check Actions and "
-            "manually remove only a stale label before retrying"
-        )
-    return decision
-
-
 def label_target(repo, number, args, report):
     previous = None
+    approved_removal = False
+    removed = False
     baselines = {}
-    for attempt in range(4):
+    for attempt in range(5):
         pr, snap = snapshot(
             repo,
             number,
@@ -101,30 +89,31 @@ def label_target(repo, number, args, report):
             snap.ids.update(prior.ids)
         baselines[snap.workflow] = snap
         existing = labels.present(pr.get("labels"))
-        if existing and args.no_check:
-            # A one-row forced baseline may not include this PR.
-            pr, snap = snapshot(repo, number, max_age=DEFAULT_MAX_AGE)
-            labels.eligible(repo, pr)
-            if not labels.present(pr.get("labels")):
-                raise Error(
-                    "l10n-retest disappeared during preflight. Check Actions before retrying"
-                )
         report.finish()
-        if existing:
-            decision = check_existing(
-                snap, DEFAULT_MAX_AGE if args.no_check else args.max_age
-            )
-            report.skip(snap, decision, existing=True)
-            return None
         if not args.no_check and report.skip(
             snap, decide(snap, args.max_age), recheck=previous is not None
         ):
             return None
         labels.require_label(repo)
         target = snap.master, snap.source, snap.workflow
-        if previous == target:
+        if removed:
+            if previous != target or existing:
+                raise Error(
+                    "PR, workflow or label changed after cleanup. Check Actions before retrying"
+                )
             return snap
-        if attempt == 3:
+        if previous == target and (not existing or approved_removal):
+            if not existing:
+                return snap
+            report.stage = "removing l10n-retest"
+            report.start("Removing existing l10n-retest")
+            labels.remove(repo, number)
+            report.finish()
+            removed = True
+            report.stage = "rechecking after label removal"
+            report.start("Refreshing run baseline")
+            continue
+        if attempt >= 3:
             raise Error("PR or workflow kept changing, try again")
         report.stage = "confirmation"
         if not args.yes and not confirm_target(
@@ -136,6 +125,7 @@ def label_target(repo, number, args, report):
             report.declined(repo, number)
             return None
         previous = target
+        approved_removal = existing
         report.stage = "revalidation"
         report.start("[1/3] Rechecking PR state")
     return None
@@ -198,13 +188,20 @@ def process(repo, number, args, report, batch):
             pr, snap = batch.snapshot(number)
             labels.eligible(repo, pr)
             existing = not args.use_close_reopen and labels.present(pr.get("labels"))
-            decision = (
-                check_existing(snap, args.max_age) if existing else batch.decision(snap)
-            )
+            decision = batch.decision(snap)
             report.finish()
-            if args.check or existing:
-                status = report_check(snap, decision)
-                return status if args.check else 0
+            if existing:
+                action = (
+                    "leave unchanged"
+                    if decision.skip
+                    else "remove and re-add if triggered"
+                )
+                print(
+                    f"{repo} #{number}: l10n-retest already present, {action}",
+                    file=sys.stderr,
+                )
+            if args.check:
+                return report_check(snap, decision)
             print(
                 preview(
                     pr,
@@ -213,6 +210,7 @@ def process(repo, number, args, report, batch):
                     (snap.master, snap.source),
                     report.pretty,
                     args,
+                    skip=decision.skip and existing,
                 ),
                 flush=True,
             )
@@ -291,7 +289,7 @@ def main():
         "closed and unmerged. Verification does not wait for a passing build. "
         "A successful comment is immediately followed by the trigger request. Inspect Actions before retrying an uncertain label request. Verification has a 60-second deadline. "
         "History covers up to 100 pull_request_target runs. Historical bases may be unverified. "
-        "An existing l10n-retest label blocks writes even with --no-check. "
+        "When a new check is needed, remove any existing l10n-retest before adding it. "
         "UNKNOWN may trigger duplicate builds. For unattended execution use "
         "--trigger --yes or force with --trigger --no-check --yes. "
         "Exit 0 on success, 3 for --check alone if all PRs can be skipped, "
