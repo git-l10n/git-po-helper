@@ -1084,19 +1084,23 @@ test_expect_success "existing inactive team and new team with distinct members p
 	git -C team-workdir $HELPER check-commits $POT_NO initial-teams..HEAD
 '
 
-setup_signed_commit () {
+sign_fixture_head () {
 	git cat-file commit HEAD >unsigned &&
 	sed "/^committer /a\\
 gpgsig -----BEGIN PGP SIGNATURE-----
 " unsigned >signed &&
-	signed_oid=$(git hash-object -t commit -w signed) &&
+	signed_oid=$(git hash-object -t commit -w signed)
+}
+
+setup_signed_commit () {
+	sign_fixture_head &&
 	mkdir verify-bin &&
 	write_script verify-bin/git <<-\EOF &&
 	if test "$1" = verify-commit
 	then
 		test "$2" = --raw || exit 3
-		case "$3" in
-		"$signed_oid"|"$second_oid"|"$ssh_oid") ;;
+		case " $signed_oid $second_oid $ssh_oid $fixture_oids " in
+		*" $3 "*) ;;
 		*) exit 3 ;;
 		esac
 		case "$SIGNATURE" in
@@ -1186,6 +1190,81 @@ test_expect_success "signature evidence distinguishes bad signatures from missin
 		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$ssh_oid 2>err &&
 		test_grep "WARNING .*public key unavailable" err &&
 		test_grep ! "gpg --import" err
+	)
+'
+
+test_expect_success "PR 977 combines private emails, missing keys and repeated translations" '
+	git clone "$PO_HELPER_TEST_REPOSITORY" pr977 &&
+	(
+		cd pr977 &&
+		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		GIT_AUTHOR_NAME=Alice GIT_COMMITTER_NAME=Alice &&
+		GIT_AUTHOR_EMAIL=123+alice@users.noreply.github.com &&
+		GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL &&
+		export GIT_AUTHOR_NAME GIT_COMMITTER_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL &&
+		base=$(git rev-parse HEAD) &&
+		fixture_oids= &&
+		export fixture_oids &&
+		for n in 4 3 6 3
+		do
+			cat >po/uk.po <<-EOF &&
+			msgid ""
+			msgstr ""
+			"Project-Id-Version: Git\n"
+			"Content-Type: text/plain; charset=UTF-8\n"
+
+			msgid "hello"
+			msgstr "hello $n"
+			EOF
+			git add po/uk.po &&
+			printf "l10n: uk: update translation\n\n" >message &&
+			case "$n" in
+			4) echo "Reviewed-by: Bob <bob@example.org>" >>message ;;
+			6) printf "Update translations.\nCheck spelling.\n\n" >>message ;;
+			esac &&
+			echo "Signed-off-by: Alice <$GIT_AUTHOR_EMAIL>" >>message &&
+			git commit -F message &&
+			if test -z "$fixture_oids"
+			then
+				setup_signed_commit
+			else
+				sign_fixture_head
+			fi &&
+			git update-ref HEAD "$signed_oid" &&
+			fixture_oids="$signed_oid $fixture_oids" || return 1
+		done &&
+		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+		for mode in "" -q -qq
+		do
+			test_expect_code 1 env SIGNATURE=NO_PUBKEY "$helper" check-commits $mode $POT_NO "$base"..HEAD 2>err &&
+			test 8 = "$(grep -c "^    ERROR " err)" &&
+			test 4 = "$(grep -c "^  *Fix: Amend your commit" err)" &&
+			test 4 = "$(grep -c "^  *Fix: Edit the Signed-off-by trailer" err)" &&
+			test 1 = "$(grep -c "git config --show-origin" err)" &&
+			set -- 3 6 3 4 &&
+			for id in $ids
+			do
+				test_grep "ERROR .*commit $id: author and committer email uses a no-reply" err &&
+				test_grep "ERROR .*commit $id: line #$1: Signed-off-by uses a no-reply" err &&
+				shift || return 1
+			done &&
+			if test "$mode" = -qq
+			then
+				test_grep ! -E "GPG signature|public key|gpg --import|Multiple translation|Squash trivial" err
+			else
+				test 4 = "$(grep -c "WARNING .*public key unavailable" err)" &&
+				test 1 = "$(grep -c "^  *gpg --import" err)" &&
+				test 3 = "$(grep -c "^  *Fix: Verify .*public key" err)" &&
+				test_grep "WARNING .*po/uk.po: 4 commits by Alice" err &&
+				test_grep "^  *Commits: $ids$" err &&
+				test 1 = "$(grep -c "Fix: Squash trivial" err)"
+			fi &&
+			if test -z "$mode"
+			then
+				test_grep "checking commits: 0 passed, 4 failed" err
+			fi || return 1
+		done
 	)
 '
 
