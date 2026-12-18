@@ -3,7 +3,7 @@
 import re
 import time
 
-from .actions import INVALID, WORKFLOW, positive, run_url
+from .actions import INVALID, WORKFLOW, positive
 from .common import Error, RequestTimeout, TransportError, api
 
 EVENT = "workflow_dispatch"
@@ -46,9 +46,56 @@ def dispatch(snap):
     return run_id
 
 
+def _pending_fields(snap, run_id, run):
+    """Allow incomplete metadata, but reject conflicting identities immediately."""
+    if not isinstance(run, dict):
+        raise Error("invalid workflow run response")
+    repo = run.get("repository")
+    if repo is not None and not isinstance(repo, dict):
+        raise Error("invalid run repository")
+    expected = {
+        "id": run_id,
+        "html_url": url(snap.repo, run_id),
+        "repository.full_name": snap.repo,
+        "workflow_id": snap.workflow,
+        "event": EVENT,
+        "head_branch": "master",
+        "head_sha": None,
+        "display_title": title(snap.number),
+    }
+    pending = []
+    for key, wanted in expected.items():
+        value = (
+            (repo or {}).get("full_name")
+            if key == "repository.full_name"
+            else run.get(key)
+        )
+        if value is None or value == "":
+            pending.append(key)
+            continue
+        if key == "head_sha":
+            matches = isinstance(value, str) and re.fullmatch("[0-9a-f]{40}", value)
+        elif key in ("repository.full_name", "html_url"):
+            matches = isinstance(value, str) and value.lower() == wanted.lower()
+        elif (
+            key == "display_title"
+            and isinstance(value, str)
+            and not re.fullmatch(r"L10n retest PR #[0-9]+", value)
+        ):
+            # A newly created run may still have a generic title.
+            pending.append(key)
+            continue
+        else:
+            matches = type(value) is type(wanted) and value == wanted
+        if not matches:
+            raise Error(f"run does not match dispatch: {key}")
+    return pending
+
+
 def verify_run(snap, run_id):
     """Return the actual base, which may have advanced since preflight."""
     deadline = time.monotonic() + 60
+    pending = []
     while (remaining := deadline - time.monotonic()) > 0:
         try:
             run = api(snap.repo, f"actions/runs/{run_id}", timeout=min(15, remaining))
@@ -61,18 +108,9 @@ def verify_run(snap, run_id):
             continue
         if time.monotonic() >= deadline:
             break
-        try:
-            if (
-                run_url(snap.repo, run) == url(snap.repo, run_id)
-                and run["repository"]["full_name"].lower() == snap.repo.lower()
-                and positive(run["workflow_id"]) == snap.workflow
-                and run["event"] == EVENT
-                and run["display_title"] == title(snap.number)
-                and run["head_branch"] == "master"
-                and re.fullmatch("[0-9a-f]{40}", run["head_sha"])
-            ):
-                return run["head_sha"]
-        except INVALID:
-            pass
-        raise Error("run does not match dispatch")
-    raise Error("workflow verification timed out")
+        pending = _pending_fields(snap, run_id, run)
+        if not pending:
+            return run["head_sha"]
+        time.sleep(max(0, min(2, deadline - time.monotonic())))
+    detail = f": unconfirmed fields {', '.join(pending)}" if pending else ""
+    raise Error(f"workflow verification timed out{detail}")

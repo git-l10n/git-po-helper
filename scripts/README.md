@@ -112,8 +112,10 @@ independent, so a comment can remain if dispatch fails.
 The script sends one dispatch POST with API version `2026-03-10`,
 `ref=master` and `inputs.pr` set to the decimal PR number. It verifies
 the returned ID, URLs, repository, workflow, event, branch, title and
-base SHA. Only transient read failures and initial 404s are retried,
-within 60 seconds. An uncertain response, including a timeout, 5xx,
+base SHA. For up to 60 seconds the script retries reads of the same
+run ID after transient network failures, initial 404s, missing fields
+or a generic title. A conflicting PR number or other identity mismatch
+stops verification. An uncertain response, including a timeout, 5xx,
 empty body or missing ID, requires inspecting Actions before retrying.
 The script never resends the dispatch or automatically closes the PR.
 

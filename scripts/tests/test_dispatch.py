@@ -73,11 +73,47 @@ class DispatchTests(unittest.TestCase):
         ):
             d.verify_run(SNAP, 123)
 
+    @patch.object(d.time, "sleep")
+    def test_pending_metadata(self, sleep, api):
+        api.side_effect = [
+            {key: None for key in RUN},
+            RUN | {"display_title": "git-l10n"},
+            RUN,
+        ]
+        self.assertEqual(d.verify_run(SNAP, 123), RUN["head_sha"])
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(api.call_count, 3)
+        for request in api.call_args_list:
+            self.assertEqual(request.args, (SNAP.repo, "actions/runs/123"))
+            self.assertNotIn("method", request.kwargs)
+
+    def test_pending_timeout(self, api):
+        api.return_value = RUN | {"head_sha": None, "display_title": "secret"}
+        with (
+            patch.object(d.time, "monotonic", side_effect=[0, 59, 59, 59, 60]),
+            patch.object(d.time, "sleep") as sleep,
+            self.assertRaisesRegex(Error, "timed out.*head_sha, display_title") as ctx,
+        ):
+            d.verify_run(SNAP, 123)
+        sleep.assert_called_once_with(1)
+        self.assertNotIn("secret", str(ctx.exception))
+
     def test_reject_mismatch(self, api):
-        for key in RUN:
-            api.return_value = RUN | {key: None}
-            with self.assertRaises(Error):
+        for key, value in dict(
+            id=True,
+            html_url="secret",
+            repository={"full_name": "other/repo"},
+            workflow_id=8,
+            event="push",
+            head_branch="next",
+            head_sha="invalid",
+            display_title="L10n retest PR #10",
+        ).items():
+            api.reset_mock()
+            api.return_value = RUN | {key: value}
+            with self.assertRaisesRegex(Error, key):
                 d.verify_run(SNAP, 123)
+            api.assert_called_once()
         api.side_effect = [Error("denied", 403)]
         with self.assertRaisesRegex(Error, "denied"):
             d.verify_run(SNAP, 123)
