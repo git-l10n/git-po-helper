@@ -1,4 +1,4 @@
-"""Inventory OpenPGP and SSH signatures on non-merge commits in a Git repository."""
+"""Inventory signed Git commits or generate an SSH allowed signers file."""
 
 import argparse
 import collections
@@ -78,6 +78,48 @@ def ssh_fingerprint(key):
         ["ssh-keygen", "-lf", "-", "-E", "sha256"], input=key
     )
     return result.split()[1].decode("ascii")
+
+
+def allowed_signers():
+    """Validate all mappings before emitting any trust entries."""
+    entries = []
+    seen = set()
+    with (HERE / "ssh.tsv").open(encoding="utf-8") as source:
+        rows = csv.reader(source, delimiter="\t", quoting=csv.QUOTE_NONE)
+        if next(rows, None) != ["principals", "fingerprint", "key_file"]:
+            raise ValueError("invalid ssh.tsv header")
+        for row in rows:
+            location = f"ssh.tsv:{rows.line_num}"
+            if len(row) != 3:
+                raise ValueError(f"{location}: expected three fields")
+            principals, expected, name = row
+            for address in principals.split(","):
+                if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+", address):
+                    raise ValueError(f"{location}: invalid SSH principal {address!r}")
+            path = HERE / "keys" / name
+            if path.name != name or path.suffix != ".pub" or path.is_symlink():
+                raise ValueError(f"{location}: invalid SSH key filename")
+            if not path.is_file():
+                raise ValueError(f"{location}: missing SSH key {name}")
+            lines = path.read_bytes().splitlines()
+            if len(lines) != 1 or len(lines[0].split()) < 2:
+                raise ValueError(f"{location}: expected one SSH public key in {name}")
+            key = b" ".join(lines[0].split()[:2])
+            try:
+                fingerprint = ssh_fingerprint(key + b"\n")
+            except subprocess.CalledProcessError as exc:
+                raise ValueError(
+                    f"{location}: invalid SSH public key in {name}"
+                ) from exc
+            if fingerprint != expected:
+                raise ValueError(f"{location}: fingerprint mismatch for {name}")
+            if fingerprint in seen:
+                raise ValueError(f"{location}: duplicate SSH key {fingerprint}")
+            seen.add(fingerprint)
+            entries.append(f'{principals} namespaces="git" {key.decode("ascii")}\n')
+    if not entries:
+        raise ValueError("ssh.tsv contains no signers")
+    return "".join(entries)
 
 
 def pgp_issuer(armor):
@@ -240,7 +282,7 @@ def main():
         type=Path,
         default=Path("-"),
         metavar="OUTPUT",
-        help="write the TSV or SSH public key to OUTPUT (default: stdout)",
+        help="write the inventory, public key or allowed signers to OUTPUT (default: stdout)",
     )
     parser.add_argument(
         "paths",
@@ -249,6 +291,11 @@ def main():
         help="optional Git pathspecs relative to REPO_DIR (default: all paths)",
     )
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--allowed-signers",
+        action="store_true",
+        help="generate OpenSSH allowed signers from ssh.tsv and keys/*.pub",
+    )
     mode.add_argument(
         "--ssh-key", metavar="OID", help="print one embedded SSH public key"
     )
@@ -260,9 +307,13 @@ def main():
     args = parser.parse_args()
     if args.ssh_key is not None and args.paths:
         parser.error("path filters cannot be used with --ssh-key")
+    if args.allowed_signers and args.paths:
+        parser.error("path filters cannot be used with --allowed-signers")
     try:
         with output_file(args.output) as output:
-            if args.ssh_key is not None:
+            if args.allowed_signers:
+                output.write(allowed_signers())
+            elif args.ssh_key is not None:
                 oid = git(
                     args.repo,
                     "rev-parse",
