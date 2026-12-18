@@ -29,6 +29,40 @@ func emailProblem(email string) string {
 // Accumulate guidance once per checked range, not once per bad address.
 type emailAdvice struct {
 	personal, platform, github bool
+	signoff, otherTrailer      bool
+}
+
+func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blocking bool) {
+	line := v.Msg[i]
+	colon := strings.IndexByte(line, ':')
+	if colon <= 3 || !strings.EqualFold(line[colon-3:colon], "-by") || strings.ContainsAny(line[:colon], " \t") {
+		return "", false
+	}
+	value := strings.TrimSpace(line[colon+1:])
+	start, end := strings.IndexAny(value, "<>"), strings.LastIndexAny(value, "<>")
+	email := ""
+	if start >= 0 && end > start && value[start] == '<' && value[end] == '>' {
+		email = value[start+1 : end]
+	}
+	problem := emailProblem(email)
+	if problem == "" {
+		return "", false
+	}
+	if email != "" {
+		problem += " <" + email + ">"
+	} else if strings.Contains(value, "@") {
+		problem += " in " + value
+	}
+	blocking = strings.EqualFold(line[:colon+1], sobPrefix)
+	if blocking {
+		a.signoff = true
+	} else if log.IsLevelEnabled(log.WarnLevel) {
+		a.otherTrailer = true
+	}
+	if blocking || a.otherTrailer {
+		a.noteGitHub(email)
+	}
+	return fmt.Sprintf("commit %s: line #%d: %s %s", v.CommitID(), i+1, line[:colon], problem), blocking
 }
 
 func (a *emailAdvice) checkIdentities(v *commitLog, info commitInfo) bool {
@@ -72,6 +106,10 @@ func (a *emailAdvice) note(email string, platform bool) {
 	} else {
 		a.personal = true
 	}
+	a.noteGitHub(email)
+}
+
+func (a *emailAdvice) noteGitHub(email string) {
 	if strings.HasSuffix(strings.ToLower(email), "@users.noreply.github.com") {
 		a.github = true
 	}
@@ -94,5 +132,14 @@ func (a emailAdvice) report() {
 			"  git commit --amend --reset-author --no-edit",
 			"Use edit in interactive rebase for earlier commits. Preserve other authors and check Signed-off-by.")
 	}
-	ReportDiagnostic("Contact email", log.ErrorLevel, "", hints...)
+	level := log.ErrorLevel
+	if a.signoff || a.otherTrailer {
+		if !a.signoff && !a.platform && !a.personal {
+			level = log.WarnLevel
+		}
+		hints = append(hints,
+			"Edit the trailers in the commit message. Changing user.email or using --no-edit leaves existing trailers unchanged.",
+			"Use an address you can publish where maintainers can reach you. Ask other signers to confirm their corrections.")
+	}
+	ReportDiagnostic("Contact email", level, "", hints...)
 }

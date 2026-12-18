@@ -40,6 +40,18 @@ following conventions.
 
     Add a "Signed-off-by:" signature automatically by running `git commit -s`.
 
+    Every `Signed-off-by` needs a contact address such as `Alice <alice@example.com>`.
+    Missing, malformed or no-reply addresses cause an ERROR here and in the
+    author and committer fields. Other `*-by` trailers such as `Reviewed-by`
+    and `Co-authored-by` get a WARNING for the same problem. Checks ignore
+    tag case, but at least one exact `Signed-off-by: ` prefix is required.
+    These offline checks cannot verify delivery.
+
+    Use an address you can publish and receive mail at. Edit existing
+    trailers in the commit message with `git commit --amend` for the latest
+    commit. Changing `user.email` or using `--no-edit` leaves them unchanged.
+    Ask other signers to confirm any corrections to their addresses.
+
   - Do not skew your clock to ensure accurate commit datetime.
 
 * Squash trivial commits so that the pull request for each git l10n update

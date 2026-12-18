@@ -243,7 +243,7 @@ func (v *commitLog) checkSubject() bool {
 	return len(errs) == 0
 }
 
-func (v *commitLog) checkBody() bool {
+func (v *commitLog) checkBody(advice *emailAdvice) bool {
 	var (
 		nr        = len(v.Msg)
 		width     int
@@ -256,9 +256,7 @@ func (v *commitLog) checkBody() bool {
 
 	defer func() {
 		const title = "Commit message body"
-		if len(warns) > 0 {
-			ReportSection(title, true, log.WarnLevel, "", warns...)
-		}
+		ReportDiagnostic(title, log.WarnLevel, "", warns...)
 		if len(errs) > 0 {
 			ReportSection(title, false, log.InfoLevel, "", errs...)
 		}
@@ -330,7 +328,11 @@ func (v *commitLog) checkBody() bool {
 	for i := sigStart; i < nr; i++ {
 		if strings.HasPrefix(v.Msg[i], sobPrefix+" ") {
 			hasSobPrefix = true
-			break
+		}
+		if msg, blocking := advice.checkTrailer(v, i); blocking {
+			errs = append(errs, msg)
+		} else if msg != "" {
+			warns = append(warns, msg)
 		}
 	}
 	if hasSobPrefix {
@@ -563,7 +565,7 @@ func checkCommitLog(commit string, advice *emailAdvice) (commitInfo, CheckResult
 	ok = valid && ok
 	ok = advice.checkIdentities(&commitLog, info) && ok
 	ok = commitLog.checkSubject() && ok
-	ok = commitLog.checkBody() && ok
+	ok = commitLog.checkBody(advice) && ok
 	ok = commitLog.checkEncoding() && ok
 	result := commitLog.checkGpg()
 	if !ok {

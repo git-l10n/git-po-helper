@@ -1184,4 +1184,92 @@ test_expect_success "identity email errors survive quiet modes and do not hide o
 	)
 '
 
+check_trailers () {
+	code=$1 &&
+	shift &&
+	printf "%s\n" "l10n: trailers" "" "$@" >message &&
+	git commit --allow-empty -F message &&
+	test_expect_code "$code" git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err
+}
+
+test_expect_success "each trailer is checked independently of the required sign-off" '
+	(
+		cd workdir &&
+		ok="Signed-off-by: Alice <alice@example.com> (translator)" &&
+		bad="Signed-off-by: Bob <noreply@example.com> (translator)" &&
+		review="Reviewed-by: Bob <noreply@example.com>" &&
+		private="Co-authored-by: A <a@users.noreply.github.com>" &&
+		for mode in "" -q -qq
+		do
+			check_trailers 1 "$ok" "$bad" &&
+			test_grep "❌ Commit message body" err &&
+			test_grep "ERROR .*line #4: Signed-off-by uses .*<noreply@example.com>" err &&
+			test_grep "ERROR .*Edit the trailers" err &&
+			check_trailers 1 "$bad" "$review" "$private" &&
+			test_grep "ERROR .*line #3: Signed-off-by uses" err &&
+			test_grep "ERROR .*Edit the trailers" err &&
+			if test "$mode" = -qq
+			then
+				test_grep ! -E "Reviewed-by|Keep my email|⚠️ Commit message body" err
+			else
+				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
+				test_grep "Keep my email" err
+			fi &&
+			check_trailers 0 "$ok" "$review" &&
+			test_grep ! ERROR err &&
+			if test "$mode" = -qq
+			then
+				test_grep ! -E "Commit message body|Reviewed-by|Contact email|Edit the trailers" err
+			else
+				test_grep "⚠️ Commit message body" err &&
+				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
+				test_grep "WARNING .*Edit the trailers" err
+			fi &&
+			check_trailers 1 "$ok" "Reviewed-by:" &&
+			test_grep "ERROR .*no colon in signature at line #4" err &&
+			if test "$mode" = -qq
+			then
+				test_grep ! "has no email" err
+			else
+				test_grep "WARNING .*line #4: Reviewed-by has no email" err
+			fi || return 1
+		done &&
+		mode= &&
+		check_trailers 1 "$bad" "Signed-off-by: A <>" &&
+		test_grep "ERROR .*line #3: Signed-off-by uses" err &&
+		test_grep "ERROR .*line #4: Signed-off-by has no email" err &&
+		test_grep "0 passed, 1 failed" err &&
+		check_trailers 0 "$ok" "Reviewed-by: A" "Reviewed-by: A <>" "$private" "Custom-by: X <invalid>" "ReViEwEd-By: A <noreply@example.com>" &&
+		test 5 = "$(grep -c "WARNING .*line #" err)" &&
+		test_grep "WARNING .*line #7: Custom-by has an invalid" err &&
+		test_grep "WARNING .*line #8: ReViEwEd-By uses" err &&
+		test_grep "1 passed\." err &&
+		check_trailers 1 "$bad" "$ok" &&
+		test_grep "ERROR .*line #3: Signed-off-by uses" err &&
+		git cat-file commit HEAD | sed "/^committer /a\\
+encoding bogus
+" >invalid &&
+		oid=$(git hash-object -t commit -w invalid) &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..$oid >out 2>err &&
+		test_grep "unsupported encoding" err && test_grep "Signed-off-by uses" err &&
+		for prefix in "" "$ok"
+		do
+			check_trailers 1 ${prefix:+"$prefix"} "signed-off-by: B <noreply@example.com>" &&
+			test_grep "ERROR .*signed-off-by uses" err &&
+			if test -z "$prefix"
+			then
+				test_grep "cannot find" err
+			else
+				test_grep ! "cannot find" err
+			fi || return 1
+		done &&
+		check_trailers 1 "signed-off-by: A <a@example.com>" "$review" &&
+		test_grep "cannot find" err && test_grep "WARNING .*Reviewed-by uses" err &&
+		GIT_AUTHOR_EMAIL=noreply@example.com check_trailers 1 "$bad" "$review" &&
+		test_grep "author uses" err && test_grep "Signed-off-by uses" err && test_grep "Reviewed-by uses" err &&
+		check_trailers 0 "$review" "" "$ok" "signed-off-by: A <a@example.com>" "Cc: B <noreply@example.com>" &&
+		test_grep ! "Contact email" err
+	)
+'
+
 test_done
