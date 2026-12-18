@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from itertools import islice
 
 from .actions import (
+    DISPATCH,
     EVENT,
     INVALID,
     positive,
@@ -12,6 +13,7 @@ from .actions import (
     validate_history_run,
 )
 from .common import Error
+from .dispatch import title
 
 DEFAULT_MAX_AGE = 600  # seconds
 
@@ -27,7 +29,7 @@ class Selection:
 def _attempts(snap):
     groups = {}
     identities = {}
-    for run in snap.runs:
+    for run in snap.runs + (snap.manual.runs if snap.manual else []):
         validate_history_run(snap.repo, run)
         attempt = run["run_attempt"]
         repo = run["repository"]["full_name"]
@@ -41,11 +43,22 @@ def _attempts(snap):
         attempts = groups.setdefault(run["id"], {})
         attempts.setdefault(attempt, []).append(run)
     for uid, attempts in groups.items():
-        if identities[uid] == (snap.repo.lower(), snap.workflow, EVENT):
+        repo, workflow, event = identities[uid]
+        if (repo, workflow) == (snap.repo.lower(), snap.workflow) and event in (
+            EVENT,
+            DISPATCH,
+        ):
             yield attempts[max(attempts)]
 
 
 def _related(snap, run):
+    if run["event"] == DISPATCH:
+        if (
+            run["display_title"] == title(snap.number)
+            and run["head_branch"] == "master"
+        ):
+            return Selection(run)
+        return None
     links = run["pull_requests"]
     numbers = {p.get("number") for p in links}
     if numbers and snap.number not in numbers and None not in numbers:
@@ -87,7 +100,7 @@ def select(snap, attempts=None):
                 candidates[number] = related[0]
         if candidates:
             return candidates[max(candidates)]
-        if snap.total > 100:
+        if snap.total > 100 or (snap.manual and snap.manual.total > 100):
             return Selection(reason="truncated history")
         return Selection()
     except INVALID:
@@ -146,16 +159,23 @@ def _current_result(status, conclusion):
 
 
 def _matched_result(snap, run, max_age):
-    linked = bool(run["pull_requests"])
+    manual = run["event"] == DISPATCH
+    linked = bool(run.get("pull_requests"))
     result, reason = _current_result(run.get("status"), run.get("conclusion"))
     if not max_age:
         match = "PR link" if linked else "source (base unverified)"
+        if manual:
+            match = "dispatch"
         return Decision(result, f"{reason} (no age limit)", run, match)
 
     match = "PR link + time" if linked else "source + time (base unverified)"
+    if manual:
+        match = "dispatch + time"
     # Use GitHub's clock. Updates and reruns must not renew the creation window.
     try:
-        age = snap.since - datetime.fromisoformat(run["created_at"])
+        age = (snap.manual if manual else snap).since - datetime.fromisoformat(
+            run["created_at"]
+        )
     except INVALID:
         return Decision("UNKNOWN", "invalid or missing run creation time", run)
     if age < timedelta(0):
@@ -199,6 +219,13 @@ def decide(snap, max_age=DEFAULT_MAX_AGE, *, attempts=None):
         if max_age:
             reason = f"no matching workflow within {_duration(max_age)}"
         return Decision("NOT-FOUND", reason)
+    if run["event"] == DISPATCH:
+        if run["head_sha"] != snap.master:
+            return Decision("OUTDATED", "dispatch base differs", run, "dispatch")
+        result = _matched_result(snap, run, max_age)
+        if result.result in {"RECENT", "SUCCESS", "FAILED"}:
+            return Decision("UNKNOWN", "dispatch PR head unverified", run, "dispatch")
+        return result
     if not run["pull_requests"]:
         # _related already required an exact fork, branch and commit match.
         return _matched_result(snap, run, max_age)

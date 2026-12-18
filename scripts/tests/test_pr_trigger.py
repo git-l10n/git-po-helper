@@ -116,6 +116,8 @@ class TriggerTest(unittest.TestCase):
         self.requests = Mock(side_effect=snapshots)
 
         def fetch(repo, endpoint, **kwargs):
+            if endpoint.startswith(actions.MANUAL):
+                return baseline()[1]
             handler = self.read if endpoint.startswith("pulls/") else self.requests
             return handler(repo, endpoint, **kwargs)
 

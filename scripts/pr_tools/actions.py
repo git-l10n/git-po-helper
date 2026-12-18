@@ -4,7 +4,7 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed, wait
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode
@@ -13,6 +13,8 @@ from .common import Error, TransportError, api
 
 WORKFLOW = "actions/workflows/l10n.yml"
 EVENT = "pull_request_target"
+DISPATCH = "workflow_dispatch"
+MANUAL = WORKFLOW + f"/runs?event={DISPATCH}&per_page=100"
 RUNS_PATH = WORKFLOW + f"/runs?event={EVENT}&per_page="
 RUNS = RUNS_PATH + "100"
 LATEST = RUNS_PATH + "1"
@@ -35,9 +37,17 @@ def run_url(repo, run):
 def validate_history_run(repo, run):
     run_url(repo, run)
     positive(run["run_attempt"])
-    for field in ("status", "conclusion"):
-        if run.get(field) is not None and not isinstance(run[field], str):
+    for key in ("status", "conclusion"):
+        if run.get(key) is not None and not isinstance(run[key], str):
             raise ValueError
+    if run.get("event") == DISPATCH:
+        if (
+            not isinstance(run["display_title"], str)
+            or not isinstance(run["head_branch"], str)
+            or not re.fullmatch("[0-9a-f]{40}", run["head_sha"])
+        ):
+            raise ValueError
+        return
     links = run["pull_requests"]
     if not isinstance(links, list):
         raise ValueError
@@ -129,6 +139,23 @@ def _fetch_pr(repo, number):
     return validate_pr(repo, number, api(repo, f"pulls/{number}"))
 
 
+def with_dispatch(snap, number, max_age):
+    endpoint, start = _history_query(max_age)
+    response = api(snap.repo, endpoint.replace(RUNS, MANUAL), headers=True)
+    page = _history_page(
+        snap.repo,
+        number,
+        {"state": "active", "id": snap.workflow},
+        response,
+        start,
+        max_age,
+        history=True,
+        writing=False,
+        event=DISPATCH,
+    )
+    return replace(snap, manual=page)
+
+
 def read_batch(repo, numbers, *, max_age, shared=None):
     """Prefetch a group of read-only PRs and surface their errors in input order."""
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -149,6 +176,7 @@ def read_batch(repo, numbers, *, max_age, shared=None):
             history=True,
             writing=False,
         )
+        shared = with_dispatch(shared, numbers[0], max_age)
     return shared, pulls
 
 
@@ -186,14 +214,16 @@ def snapshot(repo, number, *, history=True, max_age=0, writing=True):
         history=history,
         writing=True,
     )
+    if history:
+        baseline = with_dispatch(baseline, number, max_age)
     return pr, baseline.for_pr(number, pr)
 
 
 def _history_page(
-    repo, number, workflow, response, start, max_age, *, history, writing
+    repo, number, workflow, response, start, max_age, *, history, writing, event=EVENT
 ):
     def parse(response, limit):
-        return _repository_snapshot(repo, number, workflow, response, limit)
+        return _repository_snapshot(repo, number, workflow, response, limit, event)
 
     snap = parse(response, 100 if history else 1)
     if start is None:
@@ -226,7 +256,9 @@ def _history_page(
                 return replace(snap, runs=[], total=0)
 
     # Clock skew or a possible new build requires a full first page.
-    fallback = parse(api(repo, RUNS, headers=True), 100)
+    fallback = parse(
+        api(repo, MANUAL if event == DISPATCH else RUNS, headers=True), 100
+    )
     sequences = {run["id"]: run["run_number"] for run in fallback.runs}
     # Only runs pushed off a truncated page can legitimately disappear.
     oldest = min(sequences.values()) if fallback.total > 100 else 0
@@ -253,13 +285,14 @@ class RepositorySnapshot:
     latest: int
     runs: list
     total: int
+    manual: "RepositorySnapshot | None" = field(default=None, kw_only=True)
 
     def for_pr(self, number, pr):
         master, source = pr_tips(pr)
         return Snapshot(**vars(self), number=number, source=source, master=master)
 
 
-def _repository_snapshot(repo, number, workflow, response, limit):
+def _repository_snapshot(repo, number, workflow, response, limit, event=EVENT):
     try:
         if workflow["state"] != "active":
             raise Error(f"{repo} #{number}: inactive workflow")
@@ -285,7 +318,7 @@ def _repository_snapshot(repo, number, workflow, response, limit):
         for run in runs:
             if (
                 positive(run["workflow_id"]) != workflow_id
-                or run["event"] != EVENT
+                or run["event"] != event
                 or run["repository"]["full_name"].lower() != repo.lower()
             ):
                 raise ValueError

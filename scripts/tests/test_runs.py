@@ -2,7 +2,7 @@ import unittest
 from copy import deepcopy
 from unittest.mock import call, patch
 
-from pr_tools.actions import RUNS, WORKFLOW, snapshot
+from pr_tools.actions import MANUAL, RUNS, WORKFLOW, snapshot
 from pr_tools.common import Error
 from pr_tools.runs import CheckBatch, Selection, decide, select, validate_history_run
 
@@ -48,6 +48,10 @@ class HistoryTest(unittest.TestCase):
         responses = {
             "pulls/3": PR,
             WORKFLOW: dict(id=1, state="active"),
+            MANUAL: (
+                dict(total_count=0, workflow_runs=[]),
+                {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"},
+            ),
             RUNS: (page, {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"}),
             "git/ref/heads/master": dict(object=dict(sha=MASTER)),
         }
@@ -80,6 +84,7 @@ class HistoryTest(unittest.TestCase):
                     call("a/x", "pulls/3"),
                     call("a/x", WORKFLOW),
                     call("a/x", RUNS, headers=True),
+                    call("a/x", MANUAL, headers=True),
                     call("a/x", "git/ref/heads/master", timeout=15),
                 ],
             )
@@ -101,6 +106,10 @@ class HistoryTest(unittest.TestCase):
             "pulls/3": PR,
             "pulls/4": other,
             WORKFLOW: dict(id=1, state="active"),
+            MANUAL: (
+                dict(total_count=0, workflow_runs=[]),
+                {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"},
+            ),
             RUNS: (
                 dict(total_count=2, workflow_runs=rows),
                 {"Date": "Wed, 16 Dec 2026 00:00:00 GMT"},
@@ -123,6 +132,34 @@ class HistoryTest(unittest.TestCase):
             self.assertIs(first.runs, second.runs)
             self.assertEqual(validate.call_count, 2)
             self.assertEqual(original, rows)
+
+    def test_mixed_history(self):
+        snap = self.check_page([run(1)], evaluate=lambda s: s)
+        row = run(
+            2,
+            event="workflow_dispatch",
+            display_title="L10n retest PR #3",
+            head_branch="master",
+            head_sha=MASTER,
+            status="queued",
+            conclusion=None,
+        )
+        del row["pull_requests"], row["head_repository"]
+        snap.manual.runs = [row]
+        self.assertEqual(decide(snap).result, "QUEUED")
+        for update, expected in [
+            (dict(display_title="L10n retest PR #30"), "RECENT"),
+            (dict(head_sha=HEAD), "OUTDATED"),
+            (dict(status="in_progress"), "IN-PROGRESS"),
+            (dict(status="completed", conclusion="cancelled"), "CANCELLED"),
+            (dict(created_at="2026-12-15T22:00:00Z"), "EXPIRED"),
+        ]:
+            snap.manual.runs = [row, dict(row, run_attempt=2, **update)]
+            self.assertEqual(decide(snap).result, expected)
+        snap.runs = []
+        snap.manual.runs = []
+        snap.manual.total = 101
+        self.assertEqual(decide(snap).result, "UNKNOWN")
 
     def test_ownership(self):
         old = run(

@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from .actions import run_url
+from .actions import DISPATCH, run_url
 from .common import Error
 
 
@@ -214,7 +214,10 @@ def history_fields(snap, decision, pretty=True):
         number = run["run_number"]
         status = _field(run.get("status"))
         conclusion = _field(run.get("conclusion"))
-        links = run["pull_requests"]
+        links = run.get("pull_requests")
+        if run.get("event") == DISPATCH:
+            base = run["head_sha"]
+            links = []
         if links and all(
             p == links[0] and p.get("number") == snap.number for p in links
         ):

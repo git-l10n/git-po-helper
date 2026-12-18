@@ -39,6 +39,7 @@ class ActionsTest(unittest.TestCase):
             "pulls/3": self.pr,
             WORKFLOW: self.workflow,
             RUNS: self.page,
+            actions.MANUAL: (dict(total_count=0, workflow_runs=[]), self.page[1]),
             "git/ref/heads/master": self.master,
         }
         with patch(
@@ -69,6 +70,10 @@ class ActionsTest(unittest.TestCase):
             WORKFLOW: self.workflow,
             "git/ref/heads/master": self.master,
             endpoint: filtered,
+            endpoint.replace(RUNS, actions.MANUAL): (
+                dict(total_count=0, workflow_runs=[]),
+                self.page[1],
+            ),
             **extras,
         }
         with (
