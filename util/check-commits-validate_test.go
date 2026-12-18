@@ -1,9 +1,33 @@
 package util
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestCommitIdentities(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	now := strconv.FormatInt(time.Now().Unix(), 10)
+	author := commitIdentity{"Alice Smith <alice+git@example.com>", "alice+git@example.com"}
+	committer := commitIdentity{"Bob <bob@example.org>", "bob@example.org"}
+	v.Meta["author"] = author.raw + " " + now + " +0800"
+	v.Meta["committer"] = committer.raw + " " + now + " -0500"
+	v.Meta["parent"] = []string{"a", "b"}
+	if info, ok := v.checkAuthorCommitter(); !ok || info != (commitInfo{author, committer, true}) {
+		t.Fatalf("merge identities: %+v, valid=%t", info, ok)
+	}
+	v.Meta["parent"] = []string{"a"}
+	v.Meta["author"] = "bad author"
+	if info, ok := v.checkAuthorCommitter(); ok || info != (commitInfo{committer: committer}) {
+		t.Fatalf("malformed author: %+v, valid=%t", info, ok)
+	}
+	v.Meta["author"] = author.raw + " 99999999999999999999"
+	if info, ok := v.checkAuthorCommitter(); ok || info.author != author {
+		t.Fatalf("bad timestamp: %+v, valid=%t", info, ok)
+	}
+}
 
 func TestCommitMsgDisplayWidth_utf8Punctuation(t *testing.T) {
 	// U+201C LEFT DOUBLE QUOTATION MARK: 3 UTF-8 bytes, display width 1.

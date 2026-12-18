@@ -413,7 +413,8 @@ func checkCommits(total int, commits []string) CheckResult {
 		ReportDiagnostic("Team configuration", log.ErrorLevel, "", files.teams...)
 		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
 		if !stop {
-			current = current.Merge(checkCommitLog(commit))
+			_, logResult := checkCommitLog(commit)
+			current = current.Merge(logResult)
 		}
 		result = result.Merge(current)
 		if current != CheckPassed {
