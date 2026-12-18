@@ -598,26 +598,33 @@ func commitEncodingValidator(name string) func(string) bool {
 func (v *commitLog) checkEncoding() bool {
 	name := v.Encoding()
 	valid := commitEncodingValidator(name)
-	var errs []string
+	var errs []diagnostic
+	fix := "Check the original bytes and save the commit text in the declared encoding."
 	if valid == nil {
-		errs = append(errs, fmt.Sprintf("commit %s: unsupported encoding %q", v.CommitID(), name))
+		errs = append(errs, diagnostic{
+			Message: fmt.Sprintf("commit %s: unsupported encoding %q in encoding header", v.CommitID(), name),
+		})
+		fix = "Check the encoding header and use a supported encoding for the commit text."
 	} else {
 		if sameEncoding(defaultEncoding, name) {
 			name = "UTF-8"
 		}
-		check := func(line string) {
+		check := func(location, line string) {
 			if !valid(line) {
-				errs = append(errs, fmt.Sprintf(`commit %s: bad %s characters in: "%s"`,
-					v.CommitID(), name, line))
+				errs = append(errs, diagnostic{
+					Message: fmt.Sprintf("commit %s: bad %s characters in: %q", v.CommitID(), name, line),
+					Details: []diagnosticDetail{{"Location", []string{location}}},
+				})
 			}
 		}
-		check(v.Meta["author"].(string))
-		check(v.Meta["committer"].(string))
-		for _, line := range v.Msg {
-			check(line)
+		check("author header", v.Meta["author"].(string))
+		check("committer header", v.Meta["committer"].(string))
+		for i, line := range v.Msg {
+			check(fmt.Sprintf("message line #%d", i+1), line)
 		}
 	}
-	ReportSection("Commit log encoding", len(errs) == 0, log.InfoLevel, "", errs...)
+	reportDiagnostics("Commit log encoding", log.ErrorLevel, reportAlways, "", errs,
+		diagnosticDetail{"Fix", []string{fix, "git config --show-origin --get i18n.commitEncoding"}})
 	return len(errs) == 0
 }
 

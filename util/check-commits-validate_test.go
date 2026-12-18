@@ -9,6 +9,44 @@ import (
 	"time"
 )
 
+func TestEncodingDiagnostics(t *testing.T) {
+	v := newCommitLog("abcdef0")
+	v.Meta["author"] = "Alice\xff"
+	v.Meta["committer"] = "Bob\xfe"
+	v.Msg = []string{"subject", "", "bad\x1b\xff"}
+	check := func(want bool) string {
+		return adviceOutput(t, func() {
+			if v.checkEncoding() != want {
+				t.Errorf("expected encoding validity %t", want)
+			}
+		})
+	}
+	out := check(false)
+	for _, part := range []string{"author header", "committer header", "message line #3", `bad\x1b\xff`, "Check the original bytes"} {
+		if !strings.Contains(out, part) {
+			t.Errorf("missing %q in %s", part, out)
+		}
+	}
+	if strings.Count(out, "Fix:") != 1 || !strings.Contains(out, "i18n.commitEncoding") {
+		t.Error(out)
+	}
+	v.Meta["encoding"] = "bogus"
+	out = check(false)
+	if !strings.Contains(out, `unsupported encoding "bogus" in encoding header`) ||
+		!strings.Contains(out, "use a supported encoding") || strings.Contains(out, "original bytes") {
+		t.Error(out)
+	}
+	v.Meta["encoding"] = "ISO-8859-1"
+	if out = check(true); out != "" {
+		t.Error(out)
+	}
+	v.Meta["encoding"], v.Meta["author"], v.Meta["committer"] = "UTF-8", "Alice", "Bob"
+	v.Msg[2] = "说明"
+	if out = check(true); out != "" {
+		t.Error(out)
+	}
+}
+
 func TestBodyFixes(t *testing.T) {
 	const sign = "Signed-off-by: Alice <alice@example.com>"
 	long := strings.Repeat("x", 73)
