@@ -968,38 +968,42 @@ test_expect_success "existing inactive team and new team with distinct members p
 	git -C team-workdir $HELPER check-commits $POT_NO initial-teams..HEAD
 '
 
+setup_signed_commit () {
+	git cat-file commit HEAD >unsigned &&
+	sed "/^committer /a\\
+gpgsig fixture
+" unsigned >signed &&
+	signed_oid=$(git hash-object -t commit -w signed) &&
+	mkdir verify-bin &&
+	write_script verify-bin/git <<-\EOF &&
+	if test "$1" = verify-commit
+	then
+		test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
+		if test "$SIGNATURE" = NO_PUBKEY
+		then
+			echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
+			echo "[GNUPG:] NO_PUBKEY ABCDEF0123456789" >&2
+			echo "[GNUPG:] FAILURE gpg-exit 33554433" >&2
+			exit 1
+		fi
+		echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
+		test "$SIGNATURE" = VALIDSIG
+		exit $?
+	fi
+	exec "$REAL_GIT" "$@"
+	EOF
+	REAL_GIT=$(command -v git) &&
+	PATH="$PWD/verify-bin:$PATH" &&
+	export REAL_GIT signed_oid PATH &&
+	helper="$TEST_TARGET_DIRECTORY/git-po-helper"
+}
+
 test_expect_success "signature evidence distinguishes bad signatures from missing keys" '
 	(
 		# GitHub Actions skips signature verification by default.
 		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
 		cd team-workdir &&
-		git cat-file commit HEAD >unsigned &&
-		sed "/^committer /a\\
-gpgsig fixture
-" unsigned >signed &&
-		signed_oid=$(git hash-object -t commit -w signed) &&
-		mkdir verify-bin &&
-		write_script verify-bin/git <<-\EOF &&
-		if test "$1" = verify-commit
-		then
-			test "$2" = --raw && test "$3" = "$signed_oid" || exit 3
-			if test "$SIGNATURE" = NO_PUBKEY
-			then
-				echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
-				echo "[GNUPG:] NO_PUBKEY ABCDEF0123456789" >&2
-				echo "[GNUPG:] FAILURE gpg-exit 33554433" >&2
-				exit 1
-			fi
-			echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
-			test "$SIGNATURE" = VALIDSIG
-			exit $?
-		fi
-		exec "$REAL_GIT" "$@"
-		EOF
-		REAL_GIT=$(command -v git) &&
-		PATH="$PWD/verify-bin:$PATH" &&
-		export REAL_GIT signed_oid PATH &&
-		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
+		setup_signed_commit &&
 		range="HEAD^..$signed_oid" &&
 		for level in "" -q -qq -v
 		do
@@ -1333,8 +1337,9 @@ test_expect_success "group translations by original author and path in traversal
 		translation_commit Alice Alice fr &&
 		translation_commit Alice Alice zh_CN &&
 		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep "fr.po: 2 commits by Alice" err &&
-		test_grep "zh_CN.po: 2 commits by Alice" err &&
+		grep "commits by" err >paths &&
+		test "$(sed -n "1p" paths)" = "    WARNING  po/fr.po: 2 commits by Alice <Alice@example.com>" &&
+		test "$(sed -n "2p" paths)" = "    WARNING  po/zh_CN.po: 2 commits by Alice <Alice@example.com>" &&
 		test 1 = "$(grep -c "Squash trivial commits" err)" &&
 		echo outside >other &&
 		git add other &&
@@ -1343,6 +1348,93 @@ test_expect_success "group translations by original author and path in traversal
 		GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
 		test_grep "break because" err &&
 		test_grep ! "Multiple translation" err
+	)
+'
+
+check_alice_group () {
+	test 1 = "$(grep -c "commits by" err)" &&
+	test_grep "WARNING .*po/zh_CN.po: $1 commits by Alice <Alice@example.com>$" err &&
+	test_grep "WARNING  $2$" err &&
+	test 1 = "$(grep -c "Squash trivial commits" err)"
+}
+
+test_expect_success "interleaved authors stay separate across changes of committer" '
+	(
+		cd groups &&
+		MAX_COMMITS=10 &&
+		export MAX_COMMITS &&
+		base=$(git rev-parse HEAD) &&
+		translation_commit Alice Alice zh_CN &&
+		translation_commit Igor Bob zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		for who in Bob Alice Bob Alice GitHub
+		do
+			translation_commit Alice "$who" zh_CN || return 1
+		done &&
+		for code in 0 1
+		do
+			if test "$code" = 1
+			then
+				GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com \
+					git commit --amend --no-edit
+			fi &&
+			ids=$(git rev-list --author=Alice "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+			test_expect_code "$code" git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			check_alice_group 6 "$ids" &&
+			grep -E "^    (WARNING|ERROR) " err >first &&
+			test_expect_code "$code" git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			grep -E "^    (WARNING|ERROR) " err >second &&
+			test_cmp first second || return 1
+		done &&
+		test_grep "ERROR .*committer uses a no-reply address <noreply@github.com>" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep ! "Multiple translation" err
+	)
+'
+
+test_expect_success "email failures preserve later checks, grouping and signature status" '
+	(
+		cd groups &&
+		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+		MAX_COMMITS=10 GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com &&
+		GIT_COMMITTER_NAME=Alice GIT_COMMITTER_EMAIL=Alice@example.com &&
+		export MAX_COMMITS GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL &&
+		base=$(git rev-parse HEAD) &&
+		translation_commit Alice Alice zh_CN &&
+		c=$(git rev-parse HEAD | cut -c1-7) &&
+		printf "\n" >>po/zh_CN.po &&
+		git commit -a -m "l10n: update B" -m "Signed-off-by: Alice <>" &&
+		b=$(git rev-parse HEAD | cut -c1-7) &&
+		printf "\n" >>po/zh_CN.po &&
+		GIT_COMMITTER_EMAIL=noreply@example.com git commit -a -m "update A" \
+			-m "Signed-off-by: Alice <no-reply@example.org>" &&
+		setup_signed_commit &&
+		a=$(echo "$signed_oid" | cut -c1-7) &&
+		for record in BADSIG ERRSIG VALIDSIG
+		do
+			case $record in
+			BADSIG) code=1 reason="invalid GPG signature" ;;
+			ERRSIG) code=2 reason="cannot determine signature validity: exit status 1" ;;
+			VALIDSIG) code=1 reason= ;;
+			esac &&
+			test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
+				$POT_NO "$base..$signed_oid" 2>err &&
+			test_grep "ERROR .*commit $a: committer uses a no-reply address <noreply@example.com>" err &&
+			test_grep "ERROR .*commit $a: subject .*does not have prefix \"l10n:\"" err &&
+			test_grep "ERROR .*commit $a: line #3: Signed-off-by uses a no-reply address <no-reply@example.org>" err &&
+			test_grep "ERROR .*commit $b: line #3: Signed-off-by has no email address" err &&
+			if test -n "$reason"
+			then
+				test_grep "ERROR .*commit $a: .*$reason" err
+			else
+				test_grep ! "GPG signature" err
+			fi &&
+			check_alice_group 3 "$a $b $c" &&
+			test 1 = "$(grep -c "git config --show-origin" err)" &&
+			test 1 = "$(grep -c "checking commits:" err)" &&
+			test_grep "checking commits: 1 passed, 2 failed" err || return 1
+		done
 	)
 '
 
