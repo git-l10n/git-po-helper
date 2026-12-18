@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/git-l10n/git-po-helper/flag"
@@ -163,8 +164,18 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 	}
 	reportDiagnostics("Incomplete translations found", level, reportAlways, prompt, msgs)
 
-	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ)
-	ReportSection("Entry order mismatch", orderOK, log.WarnLevel, prompt, orderMsgs...)
+	// A working-copy argument is relative to the caller's current directory.
+	// A historical path already names the file relative to the repository.
+	orderPath := poFile
+	if commit == "" || commit == "HEAD" {
+		if abs, err := filepath.Abs(poFile); err == nil {
+			if rel, err := GetRepoRelPath(abs); err == nil {
+				orderPath = rel
+			}
+		}
+	}
+	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ, projectName, orderPath)
+	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, orderMsgs)
 	if !unfinishedOK || !orderOK {
 		return CheckFailed
 	}
@@ -336,10 +347,26 @@ func checkUnfinishedPoFile(potJ, poJ *GettextJSON, cfg *ProjectPotConfig, path s
 	return findings, len(missing) == 0 && len(unused) == 0
 }
 
+// Make expands PO_FILE again after shell quoting. Only interpolate plain paths.
+var gitPOPath = regexp.MustCompile(`^po/[a-zA-Z0-9_][a-zA-Z0-9_.@-]*\.po$`)
+
+func entryOrderFix(project, path string) diagnosticDetail {
+	if !strings.EqualFold(project, "Git") {
+		return diagnosticDetail{"Fix", []string{"Reorder the PO entries to match your project's POT template."}}
+	}
+	path = filepath.ToSlash(filepath.Clean(path))
+	steps := []string{"From the Git project root, run:"}
+	if !gitPOPath.MatchString(path) {
+		steps[0] = "From the Git project root, replace XX with the locale in this example:"
+		path = "po/XX.po"
+	}
+	return diagnosticDetail{"Fix", append(steps, "make po-update PO_FILE="+path)}
+}
+
 // checkPoEntryOrder checks that entries present in both POT and PO appear in the
 // same relative order. Entries only in POT or only in PO are ignored. Obsolete
 // (#~) entries are skipped.
-func checkPoEntryOrder(potJ, poJ *GettextJSON) ([]string, bool) {
+func checkPoEntryOrder(potJ, poJ *GettextJSON, project, path string) ([]diagnostic, bool) {
 	potEntries := filterObsolete(potJ.Entries)
 	poEntries := filterObsolete(poJ.Entries)
 
@@ -381,20 +408,13 @@ func checkPoEntryOrder(potJ, poJ *GettextJSON) ([]string, bool) {
 		return nil, true
 	}
 
-	var errs []string
-	errs = append(errs, fmt.Sprintf("%d entr(ies) out of order compared to the POT file", len(outOfOrder)))
-	errs = append(errs, "")
-	for i, e := range outOfOrder {
-		if i >= maxSamples {
-			errs = append(errs, "  > ...")
-			break
-		}
-		errs = append(errs, "  > PO file:"+truncateMsgid(e.MsgID, maxMsgidSampleLen))
-	}
-	errs = append(errs, "")
-	errs = append(errs,
-		"Please run \"make po-update PO_FILE=po/XX.po\" in the Git",
-		"project to reorder entries to match the POT file.",
-		"")
-	return errs, false
+	return []diagnostic{{
+		Message: fmt.Sprintf("%d entr(ies) out of order compared to the POT file", len(outOfOrder)),
+		Details: []diagnosticDetail{
+			translationExamples(outOfOrder, "PO file:"),
+			{"Reason", []string{"Matching the template order reduces unrelated changes in translation diffs."}},
+			entryOrderFix(project, path),
+			{"Note", []string{"Review the changes before committing."}},
+		},
+	}}, false
 }

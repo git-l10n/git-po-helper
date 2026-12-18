@@ -594,6 +594,19 @@ msgstr ""
 ` + extra
 }
 
+func TestEntryOrderFix(t *testing.T) {
+	for _, path := range []string{"po/$(example).po", "po/a b.po", "po/a\nb.po", "po/a;exit.po", "po/../en.po"} {
+		fix := entryOrderFix("Git", path)
+		if len(fix.Lines) != 2 || fix.Lines[1] != "make po-update PO_FILE=po/XX.po" || !strings.Contains(fix.Lines[0], "replace XX") {
+			t.Errorf("unsafe advice for %q: %v", path, fix)
+		}
+	}
+	fix := entryOrderFix("git", "po/zh_CN.po")
+	if len(fix.Lines) != 2 || fix.Lines[1] != "make po-update PO_FILE=po/zh_CN.po" {
+		t.Errorf("missing Git command: %v", fix)
+	}
+}
+
 func TestCheckPoEntryOrder(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -768,13 +781,16 @@ msgstr "d"
 		t.Run(tt.name, func(t *testing.T) {
 			potJ := mustParsePOJSON(t, tt.pot)
 			poJ := mustParsePOJSON(t, tt.po)
-			msgs, ok := checkPoEntryOrder(potJ, poJ)
+			msgs, ok := checkPoEntryOrder(potJ, poJ, "Demo", "po/fr.po")
 			if ok != tt.wantOK {
 				t.Errorf("checkPoEntryOrder() ok = %v, want %v; msgs=%v", ok, tt.wantOK, msgs)
 			}
 			if !tt.wantOK {
-				joined := strings.Join(msgs, "\n")
-				if !strings.Contains(joined, tt.wantSub) {
+				joined := adviceOutput(t, func() {
+					reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, "[fr.po]", msgs)
+				})
+				if !strings.Contains(joined, tt.wantSub) || !strings.Contains(joined, "POT template") ||
+					strings.Contains(joined, "make po-update") || strings.Count(joined, "ERROR") != 1 {
 					t.Errorf("checkPoEntryOrder() msgs = %q, want substring %q", joined, tt.wantSub)
 				}
 			} else if len(msgs) != 0 {
