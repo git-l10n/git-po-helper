@@ -152,10 +152,13 @@ test_expect_success "create new non-l10n commit" '
 
 cat >expect <<-\EOF
 ❌ Changes outside po/
- ERROR commit <OID>: found changes beyond "po/" directory:
- ERROR         A.txt
- ERROR
- ERROR commit <OID>: break because this commit is not for git-l10n
+ ERROR commit <OID>: found changes beyond the allowed localization paths
+ Files:
+ - A.txt
+ Allowed paths: po/ and .github/workflows/l10n.yml
+ Reason: Localization changes are reviewed separately from unrelated changes.
+ Fix: Move unrelated changes to a separate contribution.
+ Impact: Checking stopped at this commit. Remaining commits were not checked.
 INFO: checking commits: 0 passed, 1 failed, 1 skipped.
 ERROR: check-commits command failed
 EOF
@@ -187,10 +190,13 @@ test_expect_success "check-commits --github-action-event=pull_request_target" '
 
 cat >expect <<-\EOF
 ⚠️ Changes outside po/
- WARNING commit <OID>: found changes beyond "po/" directory:
- WARNING         A.txt
- WARNING
- WARNING commit <OID>: break because this commit is not for git-l10n
+ WARNING commit <OID>: found changes beyond the allowed localization paths
+ Files:
+ - A.txt
+ Allowed paths: po/ and .github/workflows/l10n.yml
+ Reason: Localization changes are reviewed separately from unrelated changes.
+ Fix: Move unrelated changes to a separate contribution.
+ Impact: Checking stopped at this commit. Remaining commits were not checked.
 INFO: checking commits: 0 passed, 0 failed, 2 skipped.
 EOF
 

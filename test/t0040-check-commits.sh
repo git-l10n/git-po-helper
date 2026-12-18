@@ -37,9 +37,12 @@ test_expect_success "new commit with changes outside of po/" '
 
 	cat >expect <<-\EOF &&
 	❌ Changes outside po/
-	 ERROR commit <OID>: found changes beyond "po/" directory:
-	 ERROR         C.txt
-	 ERROR
+	 ERROR commit <OID>: found changes beyond the allowed localization paths
+	 Files:
+	 - C.txt
+	 Allowed paths: po/ and .github/workflows/l10n.yml
+	 Reason: Localization changes are reviewed separately from unrelated changes.
+	 Fix: Move unrelated changes to a separate contribution.
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 0 passed, 1 failed.
@@ -1195,6 +1198,7 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 			test 1 = "$(grep -c "Team configuration" err)" &&
 			test 1 = "$(grep -c "File access" err)" &&
 			test_grep "found changes beyond" err &&
+			test_grep ! "Impact: Checking stopped" err &&
 			test_grep "commit .*: bad syntax at po/TEAMS" err &&
 			test_grep "commit .*: fail to read po/TEAMS from first parent" err &&
 			case "$mode" in
@@ -1470,7 +1474,7 @@ test_expect_success "group translations by original author and path in traversal
 		git commit -s -m "l10n: outside" &&
 		translation_commit Alice Alice zh_CN &&
 		GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep "break because" err &&
+		test_grep "Impact: Checking stopped" err &&
 		test_grep ! "Multiple translation" err
 	)
 '
@@ -1693,7 +1697,7 @@ test_expect_success "empty, merged and renamed workflow changes retain existing 
 		test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
 		test_grep "does not have prefix" err &&
 		test_grep "l10n.yaml" err &&
-		test_grep ! "l10n.yml" err &&
+		test_grep ! " - .*l10n.yml" err &&
 		for event in push pull_request pull_request_target
 		do
 			case $event in
@@ -1701,8 +1705,35 @@ test_expect_success "empty, merged and renamed workflow changes retain existing 
 			*) code=1 level=ERROR ;;
 			esac &&
 			test_expect_code "$code" env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "$level .*break because" err &&
+			test_grep "$level .*found changes beyond" err &&
+			test_grep "Impact: Checking stopped at this commit\.$" err &&
 			test_grep ! "Commit subject" err || return 1
+		done
+	)
+'
+
+test_expect_success "group outside paths safely without stopping a mixed commit" '
+	(
+		cd workflows &&
+		odd=$(printf "line\nERROR fake\t\033") &&
+		tab=$(printf "a\tb") &&
+		literal="a\tb" &&
+		quoted=$(printf "it\047s") &&
+		touch "$quoted" "\$(example)" "$odd" "$tab" "$literal" &&
+		echo >>po/zh_CN.po &&
+		git --literal-pathspecs add "$quoted" "\$(example)" "$odd" "$tab" "$literal" po/zh_CN.po &&
+		git commit -s -m "l10n: mixed paths" &&
+		for event in push pull_request pull_request_target
+		do
+			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+			test 1 = "$(grep -c "ERROR .*found changes beyond" err)" &&
+			test_grep -F " - \$(example)" err &&
+			test_grep -F " - $quoted" err &&
+			test_grep -F " - line\nERROR fake\t\x1b" err &&
+			test_grep -F " - a\tb" err &&
+			test_grep -F " - \"a\\\\tb\"" err &&
+			test_grep ! "Impact: Checking stopped" err &&
+			test_grep "checking commits: 0 passed, 1 failed" err || return 1
 		done
 	)
 '
