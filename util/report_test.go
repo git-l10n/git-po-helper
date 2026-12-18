@@ -3,11 +3,80 @@ package util
 import (
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
 	log "github.com/sirupsen/logrus"
 )
+
+func TestDiagnosticLayout(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.ErrorLevel)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	stderr := os.Stderr
+	defer func() { os.Stderr = stderr; refreshReportColors() }()
+	os.Stderr = w
+	prompt := "[翻译.po@abcdef0]"
+	items := []diagnostic{
+		{},
+		{"one\nERROR\x1b[31m", []diagnosticDetail{
+			{"Source", []string{"", "first", "", "  Fix: fake"}},
+			{"Empty", nil},
+		}},
+		{Message: "two"},
+	}
+	fix := diagnosticDetail{"Fix", []string{"Run", "git status"}}
+	if reportDiagnostics("hidden", log.WarnLevel, reportFiltered, prompt, items, fix) ||
+		reportDiagnostics("empty", log.ErrorLevel, reportAlways, "", items[:1], fix) ||
+		!reportDiagnostics("test", log.WarnLevel, reportAlways, prompt, items, fix) {
+		t.Fatal("wrong visibility")
+	}
+	colorError, colorReset = "\033[31m", "\033[0m"
+	writeReportLine(log.ErrorLevel, "", "colored", false)
+	w.Close()
+	data, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := "    WARNING " + prompt + "  "
+	pad := strings.Repeat(" ", 31)
+	want := "⚠️ test\n" + head + "one\\nERROR\\x1b[31m\n" +
+		pad + "Source:\n" + pad + "  first\n" + pad + "\n" + pad + "    Fix: fake\n" +
+		head + "two\n" + pad + "Fix: Run\n" + pad + "  git status\n" +
+		"    \033[31mERROR  \033[0m  colored\n"
+	if string(data) != want {
+		t.Fatalf("got %q, want %q", data, want)
+	}
+}
+
+func TestDiagnosticData(t *testing.T) {
+	url := "https://SECRET:SECRET@example.org/x?token=SECRET#SECRET"
+	const adjacent = "https://one.example/path,https://user:FIRST@two.example/p/https://SECOND@three.example"
+	const safe = "https://one.example/path,https://two.example/p/https://three.example"
+	if diagnosticLine(adjacent+" "+adjacent) != safe+" "+safe || diagnosticLine(safe) != safe {
+		t.Fatal("incorrect redaction of adjacent or nested URLs")
+	}
+	if got := diagnosticLine(url + " " + url + "\r\t"); got != "https://example.org/x https://example.org/x\\r\\t" {
+		t.Fatal("unsafe URL or control characters")
+	}
+	for _, bad := range []string{url, "path\n", "tab\t", "a\rb", "\x1b"} {
+		if shellPath(bad) != "<path>" {
+			t.Fatal("unsafe argument")
+		}
+	}
+	for _, name := range []string{"po/my translation.po", "po/it's.po", "po/-example.po", "-example.po", "po/$(example).po"} {
+		script := "example(){ echo expanded; }; capture(){ test $# = 1 && printf %s \"$1\"; }; capture " + shellPath(name)
+		out, err := exec.Command("sh", "-c", script).Output()
+		if err != nil || strings.TrimPrefix(string(out), "./") != name || strings.HasPrefix(string(out), "-") {
+			t.Fatalf("argument %q: got %q, error %v", name, out, err)
+		}
+	}
+}
 
 func TestReportDiagnosticVisibility(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())

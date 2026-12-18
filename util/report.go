@@ -4,7 +4,11 @@ package util
 import (
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mattn/go-isatty"
 	log "github.com/sirupsen/logrus"
@@ -131,7 +135,7 @@ func messageStartColumnWidth(prompt string) int {
 	if prompt == "" {
 		return reportLevelWidth + len(reportMsgSep)
 	}
-	return reportLevelWidth + 1 + reportPromptWidth + len(reportMsgSep)
+	return reportLevelWidth + 1 + commitMsgDisplayWidth(formatPromptField(prompt)) + len(reportMsgSep)
 }
 
 func writeReportLine(level log.Level, prompt, line string, usePadding bool) {
@@ -200,20 +204,108 @@ func ReportDiagnostic(title string, level log.Level, prompt string, messages ...
 	}
 }
 
-// Indent each finding's details and print shared advice once per section.
-func reportFindings(title string, level log.Level, findings []string, advice ...string) {
-	if len(findings) == 0 || !log.IsLevelEnabled(level) {
-		return
-	}
-	reportSectionStart(level, title)
-	for _, finding := range findings {
-		for i, line := range strings.Split(finding, "\n") {
-			writeReportLine(level, "", line, i > 0)
+type diagnostic struct {
+	Message string
+	Details []diagnosticDetail
+}
+
+// The first line follows Label. Use an empty first line for a block.
+type diagnosticDetail struct {
+	Label string
+	Lines []string
+}
+
+type reportVisibility bool
+
+const (
+	reportAlways   reportVisibility = true // ReportSection
+	reportFiltered reportVisibility = false
+)
+
+var reportURL = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s<>"]+`)
+var reportUserinfo = regexp.MustCompile(`://[^/?#\s<>"]*@`)
+
+func diagnosticLine(s string) string {
+	s = reportURL.ReplaceAllStringFunc(s, func(raw string) string {
+		if i := strings.IndexAny(raw, "?#"); i >= 0 {
+			raw = raw[:i]
+		}
+		// One token may contain several URLs, even inside another URL's path.
+		return reportUserinfo.ReplaceAllString(raw, "://")
+	})
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
 		}
 	}
-	for _, line := range advice {
-		writeReportLine(level, "", line, true)
+	return b.String()
+}
+
+// shellPath is for a single POSIX shell argument, not a Make assignment.
+func shellPath(path string) string {
+	if path == "" || !utf8.ValidString(path) || diagnosticLine(path) != path {
+		return "<path>"
 	}
+	if strings.HasPrefix(path, "-") {
+		path = "./" + path
+	}
+	return "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
+}
+
+func writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
+	for _, detail := range details {
+		for i, line := range detail.Lines {
+			if detail.Label != "" {
+				switch {
+				case i == 0:
+					line = strings.TrimRight(detail.Label+": "+line, " ")
+				case line != "":
+					line = "  " + line
+				}
+			}
+			writeReportLine(level, prompt, diagnosticLine(line), true)
+		}
+	}
+}
+
+// reportDiagnostics returns whether the section was displayed.
+func reportDiagnostics(title string, level log.Level, visibility reportVisibility, prompt string, findings []diagnostic, advice ...diagnosticDetail) bool {
+	if visibility == reportFiltered && !log.IsLevelEnabled(level) {
+		return false
+	}
+	shown := false
+	prompt = diagnosticLine(prompt)
+	if width := commitMsgDisplayWidth(prompt); prompt != "" && width < reportPromptWidth {
+		prompt += strings.Repeat(" ", reportPromptWidth-width)
+	}
+	for _, finding := range findings {
+		if finding.Message == "" {
+			continue
+		}
+		if !shown {
+			reportSectionStart(level, diagnosticLine(title))
+			shown = true
+		}
+		writeReportLine(level, prompt, diagnosticLine(finding.Message), false)
+		writeDetails(level, prompt, finding.Details)
+	}
+	if shown {
+		writeDetails(level, prompt, advice)
+	}
+	return shown
+}
+
+// Adapt existing callers that already supply indented continuation lines.
+func reportFindings(title string, level log.Level, findings []string, advice ...string) {
+	var items []diagnostic
+	for _, finding := range findings {
+		lines := strings.Split(finding, "\n")
+		items = append(items, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
+	}
+	reportDiagnostics(title, level, reportFiltered, "", items, diagnosticDetail{Lines: advice})
 }
 
 func reportResultMessages(sectionTitle string, level log.Level, prompt string, errs []string, withBanner bool) {
