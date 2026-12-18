@@ -13,7 +13,13 @@ from pr_tools import dispatch
 from pr_tools.actions import dispatch_target, poll, pr_tips, snapshot, validate_pr
 from pr_tools.common import Error, api, create_comment, pr_number, repository
 from pr_tools.confirm import confirm
-from pr_tools.report import TriggerReport, check_status, preview, report_check
+from pr_tools.report import (
+    TriggerReport,
+    check_status,
+    comment_note,
+    preview,
+    report_check,
+)
 from pr_tools.restore import RecoveryError, close_and_reopen
 from pr_tools.runs import DEFAULT_MAX_AGE, CheckBatch, decide
 
@@ -78,6 +84,7 @@ def revalidate(repo, number, target, previous, max_age):
 
 
 def process(repo, number, args, report, batch):
+    comment = None
     stage = "preflight"
     try:
         if batch is not None:
@@ -110,7 +117,9 @@ def process(repo, number, args, report, batch):
                     report.declined(repo, number)
                     return 0
                 stage = "revalidation"
-                report.start("[1/4] Checking PR state")
+                report.start(
+                    "[1/4] Checking PR state" if legacy else "[1/3] Checking PR state"
+                )
                 if legacy:
                     snap = revalidate(repo, number, target, snap, args.max_age)
                 elif not args.no_check:
@@ -148,24 +157,26 @@ def process(repo, number, args, report, batch):
             raise Error("PR kept changing, try again")
 
         report.start(
-            f"[2/4] Closing PR #{number}" if legacy else "[2/4] Dispatching l10n.yml"
+            f"[2/4] Closing PR #{number}" if legacy else "[2/3] Dispatching l10n.yml"
         )
         if not args.no_comment:
             stage = "comment failed or unconfirmed, trigger not attempted"
-            create_comment(repo, number, "/retest")
+            comment = create_comment(repo, number, "/retest")
         if not legacy:
-            stage = "dispatch"
+            stage = "dispatch request"
             run_id = dispatch.dispatch(snap)
             url = dispatch.url(repo, run_id)
             stage = f"run unconfirmed {url}"
+            report.finish()
+            report.start("[3/3] Verifying workflow run")
             base = dispatch.verify_run(snap, run_id)
+            report.finish()
             if base != snap.master:
                 print(
                     f"warning: master changed from {snap.master} to {base}. Recheck the report.",
                     file=sys.stderr,
                 )
-            snap.master = base
-            report.success(snap, "dispatch", url)
+            report.success(snap, "dispatch", url, base=base)
             return 0
         stage = "close and reopen"
         if report.progress:
@@ -179,16 +190,23 @@ def process(repo, number, args, report, batch):
         report.success(snap, mode, url)
         return 0
     except RecoveryError as exc:
-        report.error(exc)
+        report.error(str(exc) + comment_note(repo, number, comment))
         return exc.exit_code
     except KeyboardInterrupt:
-        report.error(f"{repo} #{number} {stage}: interrupted")
+        detail = "interrupted"
+        if stage == "dispatch request":
+            detail += ", check Actions before retrying"
+        report.error(
+            f"{repo} #{number} {stage}: {detail}" + comment_note(repo, number, comment)
+        )
         return 130
     except Exception as exc:
         reason = str(exc) if isinstance(exc, Error) else "unexpected failure"
         if args.trigger and stage == "preflight":
             stage = "build not triggered"
-        report.error(f"{repo} #{number} {stage}: {reason}")
+        report.error(
+            f"{repo} #{number} {stage}: {reason}" + comment_note(repo, number, comment)
+        )
         return 1
 
 

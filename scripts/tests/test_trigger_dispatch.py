@@ -131,6 +131,24 @@ class TriggerDispatchTest(unittest.TestCase):
         self.assertEqual(self.paths.count("confirm"), 2)
         self.assertNotIn("issues/1/comments", self.paths)
 
+    def test_verification_diagnostics(self):
+        self.assertEqual(self.invoke(["--yes", "-q"], [OPEN] * 2, run=RUN), 0)
+        self.assertEqual(self.out, URL + "\n")
+        self.assertIn(MASTER, self.err)
+        self.assertIn(RUN["head_sha"], self.err)
+        for path, failure, code in [
+            (actions.WORKFLOW + "/dispatches", KeyboardInterrupt(), 130),
+            ("actions/runs/123", KeyboardInterrupt(), 130),
+            ("actions/runs/123", common.Error("denied", 403), 1),
+        ]:
+            self.assertEqual(
+                self.invoke(["--yes", "-q"], [OPEN] * 2, failure=(path, failure)), code
+            )
+            self.assertEqual(self.out, "")
+            self.assertIn("#issuecomment-5", self.err)
+            self.assertIn(URL if path.endswith("123") else "check Actions", self.err)
+            self.assertEqual(self.paths.count(actions.WORKFLOW + "/dispatches"), 1)
+
     def test_failed_write(self):
         for path in ("issues/1/comments", actions.WORKFLOW + "/dispatches"):
             self.assertEqual(

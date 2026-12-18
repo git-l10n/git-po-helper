@@ -6,6 +6,7 @@ import sys
 
 from .actions import DISPATCH, run_url
 from .common import Error
+from .duplicates import comment_url
 
 
 def fields(values):
@@ -57,6 +58,18 @@ def preview(pr, repo, number, tips, pretty=False, args=None):
     )
 
 
+def comment_note(repo, number, reply):
+    if reply is None:
+        return ""
+    try:
+        link = comment_url(
+            repo, number, reply.get("html_url") if isinstance(reply, dict) else None
+        )
+    except Error:
+        link = f"https://github.com/{repo}/pull/{number}"
+    return f" (/retest posted: {link})"
+
+
 class TriggerReport:
     def __init__(self, args):
         self.max_age = args.max_age
@@ -76,13 +89,23 @@ class TriggerReport:
                         if args.no_check
                         else "Enabled",
                         "Confirmation": "Skipped (--yes)" if args.yes else "Required",
+                        "Trigger": "close/reopen"
+                        if args.use_close_reopen
+                        else "workflow_dispatch",
+                        "Comment": "Skipped (--no-comment)"
+                        if args.no_comment
+                        else "/retest",
                     }
                 ),
                 file=sys.stderr,
                 flush=True,
             )
         if args.yes:
-            self.start("[1/4] Checking PR state")
+            self.start(
+                "[1/4] Checking PR state"
+                if args.use_close_reopen
+                else "[1/3] Checking PR state"
+            )
 
     def start(self, message):
         if self.progress:
@@ -100,20 +123,27 @@ class TriggerReport:
             f"      Retrying ({retry}/3)" if retry else f"[3/4] Reopening PR #{number}"
         )
 
-    def success(self, snap, mode, url):
+    def success(self, snap, mode, url, *, base=None):
+        manual = mode == "dispatch"
+        base = base or snap.master
         self.finish()
         if self.quiet:
             print(url, flush=True)
         elif self.pretty:
-            print(f"\n{label('SUCCESS', sys.stdout)} GitHub Actions triggered\n")
+            message = (
+                "Workflow run located (CI result pending or unchecked)"
+                if manual
+                else "GitHub Actions triggered"
+            )
+            print(f"\n{label('SUCCESS', sys.stdout)} {message}\n")
             print(
                 fields(
                     {
                         "PR": f"{snap.repo} #{snap.number}",
-                        "PR state": "OPEN",
+                        "At preflight" if manual else "PR state": "OPEN",
                         "Workflow": "l10n.yml",
-                        "Master": snap.master[:12],
-                        "Head": snap.source[2][:12],
+                        "Master": base[:12],
+                        "PR head seen" if manual else "Head": snap.source[2][:12],
                         "Verification": mode.upper(),
                         "URL": url,
                     }
@@ -121,7 +151,7 @@ class TriggerReport:
                 flush=True,
             )
         else:
-            print(f"#{snap.number} master={snap.master} {mode} {url}", flush=True)
+            print(f"#{snap.number} master={base} {mode} {url}", flush=True)
         self.triggered += 1
 
     def skip(self, snap, decision, *, recheck=False):
@@ -224,6 +254,8 @@ def history_fields(snap, decision, pretty=True):
         links = run.get("pull_requests")
         if run.get("event") == DISPATCH:
             base = run["head_sha"]
+            if decision.result in {"RECENT", "SUCCESS", "FAILED"}:
+                head = snap.source[2]
             links = []
         if links and all(
             p == links[0] and p.get("number") == snap.number for p in links
@@ -258,7 +290,10 @@ def report_check(snap, decision):
     pretty = sys.stdout.isatty()
     if pretty:
         print(f"[{decision.result}] {'Skip' if decision.skip else 'Trigger allowed'}")
-    print(f"Snapshot: {snap.since.isoformat()}")
+    page = (
+        snap.manual if decision.run and decision.run.get("event") == DISPATCH else snap
+    )
+    print(f"Snapshot: {page.since.isoformat()}")
     print(history_fields(snap, decision, pretty), end="\n\n", flush=True)
     warn_unknown(snap, decision)
     return 3 if decision.skip else 0
