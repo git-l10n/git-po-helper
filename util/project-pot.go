@@ -347,7 +347,7 @@ func (c *ProjectPotConfig) BuildPotFile() (string, error) {
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = buildDir
 	cmd.Stderr = os.Stderr
-	reportSectionStart(log.InfoLevel, "Build pot template")
+	reportBanner(log.InfoLevel, "Build pot template")
 	log.Infof("update pot file by running: %s (in %s)", strings.Join(args, " "), buildDir)
 	if err := cmd.Run(); err != nil {
 		if c.DownloadURL != "" {
@@ -377,7 +377,7 @@ func (c *ProjectPotConfig) DownloadPotFile() (string, error) {
 	tmpfile.Close()
 	path := tmpfile.Name()
 	showProgress := flag.GitHubActionEvent() == ""
-	reportSectionStart(log.InfoLevel, "Download pot template")
+	reportBanner(log.InfoLevel, "Download pot template")
 	log.Infof("downloading pot file from %s", url)
 	if err := httpDownload(url, path, showProgress); err != nil {
 		os.Remove(path)

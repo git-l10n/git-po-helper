@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -167,7 +168,13 @@ func writeReportLine(level log.Level, prompt, line string, usePadding bool) {
 	fmt.Fprintln(os.Stderr, b.String())
 }
 
-// reportSectionStart prints a banner (icon + title) with no indent. Title empty uses a neutral rule.
+func reportBanner(level log.Level, title string) {
+	reportMu.Lock()
+	defer reportMu.Unlock()
+	reportSectionStart(level, title)
+}
+
+// reportSectionStart prints a banner while the caller holds reportMu.
 func reportSectionStart(level log.Level, title string) {
 	refreshReportColors()
 	icon := sectionIcon(level)
@@ -214,6 +221,37 @@ type diagnosticDetail struct {
 	Label string
 	Lines []string
 }
+
+// A top-level check owns one history. Only include the target when the
+// remedy depends on it, so a new commit can still share generic advice.
+type adviceKey struct {
+	rule, condition, target string
+}
+
+type adviceHistory map[adviceKey]bool
+
+func (h *adviceHistory) report(key adviceKey, title string, level log.Level, visibility reportVisibility, prompt string, findings []diagnostic, full, brief []diagnosticDetail) {
+	details := full
+	if (*h)[key] {
+		details = brief
+	}
+	if !reportDiagnostics(title, level, visibility, prompt, findings, details...) || (*h)[key] {
+		return
+	}
+	for _, detail := range full {
+		if len(detail.Lines) == 0 {
+			continue
+		}
+		if *h == nil {
+			*h = make(adviceHistory)
+		}
+		(*h)[key] = true
+		return
+	}
+}
+
+// Keep sections together and protect the shared terminal color state.
+var reportMu sync.Mutex
 
 type reportVisibility bool
 
@@ -276,6 +314,8 @@ func reportDiagnostics(title string, level log.Level, visibility reportVisibilit
 	if visibility == reportFiltered && !log.IsLevelEnabled(level) {
 		return false
 	}
+	reportMu.Lock()
+	defer reportMu.Unlock()
 	shown := false
 	prompt = diagnosticLine(prompt)
 	if width := commitMsgDisplayWidth(prompt); prompt != "" && width < reportPromptWidth {
@@ -312,6 +352,8 @@ func reportResultMessages(sectionTitle string, level log.Level, prompt string, e
 	if len(errs) == 0 {
 		return
 	}
+	reportMu.Lock()
+	defer reportMu.Unlock()
 	refreshReportColors()
 	if withBanner {
 		reportSectionStart(level, sectionTitle)

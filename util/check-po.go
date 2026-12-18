@@ -270,8 +270,9 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 	// by asking downstream checks to parse the same malformed input.
 	if syntax == CheckFailed {
 		if _, err := parsePotEntries(poData); err != nil {
-			writeReportLine(log.InfoLevel, prompt,
-				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.", false)
+			reportResultMessages("", log.InfoLevel, prompt, []string{
+				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.",
+			}, false)
 			// A different stage-0 blob can still be checked independently.
 			if fileRev.Revision == "" && !flag.NoCheckFilter() {
 				msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)

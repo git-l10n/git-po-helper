@@ -108,9 +108,7 @@ func (v *commitLog) checkAuthorCommitter(advice *emailAdvice) (commitInfo, bool)
 	if committerErr != "" {
 		errs = append(errs, committerErr)
 	}
-	errs = advice.checkIdentities(v, info, errs)
-	reportFindings(title, log.ErrorLevel, errs)
-	return info, len(errs) == 0
+	return info, advice.checkIdentities(v, info, errs)
 }
 
 func abbrevMsg(line string) string {
