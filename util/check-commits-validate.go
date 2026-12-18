@@ -232,6 +232,34 @@ func (v *commitLog) subjectLength(width int, preview string) (diagnostic, bool) 
 	return diagnostic{}, false
 }
 
+var signoffCandidate = regexp.MustCompile(`(?i)^signed-off-by([ \t]*:|[ \t]+[^<>]*<[^<>]*>$)`)
+
+func (v *commitLog) reportMissingSignoff(history *adviceHistory, title string, errors []diagnostic) {
+	// A misplaced or malformed sign-off needs editing, not another trailer.
+	for _, line := range v.Msg[1:] {
+		if signoffCandidate.MatchString(strings.TrimSpace(line)) {
+			reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", errors,
+				diagnosticDetail{"Fix", []string{"Correct the existing sign-off and place it in the final trailer block."}},
+				diagnosticDetail{"Example", []string{"Signed-off-by: Your Name <you@example.com>"}})
+			return
+		}
+	}
+	fix := diagnosticDetail{"Fix", []string{"Add your own Signed-off-by trailer in the final block after a blank line."}}
+	history.report(adviceKey{rule: "missing-signoff"}, title, log.ErrorLevel, reportFiltered, "", errors,
+		[]diagnosticDetail{
+			{"Reason", []string{"Signing off certifies your contribution under the Developer Certificate of Origin (DCO)."}},
+			fix,
+			{"Example", []string{"Signed-off-by: Your Name <you@example.com>"}},
+			{"Note", []string{"Sign only for yourself and only if you can certify the contribution.",
+				"For a new commit:",
+				"  git commit -s",
+				"For your own latest commit, check your identity and staged changes first:",
+				"  git commit --amend -s --no-edit",
+				"For earlier commits, use edit in an interactive rebase."}},
+			{"See", []string{"https://github.com/git/git/blob/master/Documentation/SubmittingPatches"}},
+		}, []diagnosticDetail{fix})
+}
+
 func (v *commitLog) checkBody(advice *emailAdvice) bool {
 	var (
 		nr        = len(v.Msg)
@@ -239,14 +267,20 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 		bodyStart int
 		bodyEnd   int
 		sigStart  int
-		errs      []string
+		errs      []diagnostic
 		warns     []string
+		missing   bool
+		wide      bool
 	)
 
 	defer func() {
 		const title = "Commit message body"
 		reportFindings(title, log.WarnLevel, warns)
-		reportFindings(title, log.ErrorLevel, errs)
+		if missing {
+			v.reportMissingSignoff(&advice.history, title, errs)
+		} else {
+			reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", errs)
+		}
 	}()
 
 	if nr == 0 {
@@ -256,20 +290,25 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 
 	if nr == 1 {
 		if v.isMergeCommit() {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: empty body of the commit message, set merge.log=true",
-					v.CommitID()))
+			errs = append(errs, diagnostic{
+				Message: fmt.Sprintf("commit %s: empty body of the commit message", v.CommitID()),
+				Details: []diagnosticDetail{
+					{"Fix", []string{"Add a summary explaining the merge."}},
+					{"Note", []string{"Set merge.log=true to include a shortlog in future merge messages."}},
+				},
+			})
 		} else {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: empty body of the commit message, no s-o-b signature",
-					v.CommitID()))
+			missing = true
+			errs = append(errs, diagnostic{Message: fmt.Sprintf("commit %s: empty body of the commit message, no s-o-b signature",
+				v.CommitID())})
 		}
 		return false
 	}
 	if v.Msg[nr-1] == "" {
-		errs = append(errs,
-			fmt.Sprintf("commit %s: empty line at the end of the commit message",
-				v.CommitID()))
+		errs = append(errs, diagnostic{
+			Message: fmt.Sprintf("commit %s: empty line at the end of the commit message", v.CommitID()),
+			Details: []diagnosticDetail{{"Fix", []string{fmt.Sprintf("Remove trailing blank line #%d.", nr)}}},
+		})
 		return false
 	}
 	emptyLines := 0
@@ -280,10 +319,10 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 			emptyLines = 0
 		}
 		if emptyLines > 1 {
-			errs = append(errs,
-				fmt.Sprintf("commit %s: too many empty lines found at line #%d",
-					v.CommitID(),
-					idx))
+			errs = append(errs, diagnostic{
+				Message: fmt.Sprintf("commit %s: too many empty lines found at line #%d", v.CommitID(), idx),
+				Details: []diagnosticDetail{{"Fix", []string{fmt.Sprintf("Remove extra blank line #%d.", idx+1)}}},
+			})
 			return false
 		}
 	}
@@ -317,7 +356,8 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 			hasSobPrefix = true
 		}
 		if msg, blocking := advice.checkTrailer(v, i); blocking {
-			errs = append(errs, msg)
+			lines := strings.Split(msg, "\n")
+			errs = append(errs, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
 		} else if msg != "" {
 			warns = append(warns, msg)
 		}
@@ -330,35 +370,39 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 		bodyEnd = nr
 	}
 	if !hasSobPrefix {
-		errs = append(errs,
-			fmt.Sprintf(`commit %s: cannot find "%s" signature`,
-				v.CommitID(),
-				sobPrefix))
+		missing = true
+		errs = append(errs, diagnostic{Message: fmt.Sprintf(`commit %s: cannot find "%s" signature`,
+			v.CommitID(),
+			sobPrefix)})
 	}
 
 	// Scan width of lines.
 	for i := bodyStart; i < bodyEnd; i++ {
 		width = commitMsgDisplayWidth(v.Msg[i])
 		if width > bodyWidthHardLimit {
-			errs = append(errs,
-				fmt.Sprintf(`commit %s: line #%d ("%s") is too long: %d > %d`,
-					v.CommitID(),
-					i+1,
-					abbrevMsg(v.Msg[i]),
-					width,
-					bodyWidthHardLimit))
+			wide = true
+			errs = append(errs, diagnostic{Message: fmt.Sprintf(`commit %s: line #%d ("%s") is too long: %d > %d`,
+				v.CommitID(),
+				i+1,
+				abbrevMsg(v.Msg[i]),
+				width,
+				bodyWidthHardLimit)})
 		}
+	}
+
+	if wide {
+		last := &errs[len(errs)-1]
+		last.Details = []diagnosticDetail{{"Fix", []string{"Wrap the commit body at 72 characters."}}}
 	}
 
 	// Make sure all signatures are in format "key: value".
 	if hasSobPrefix {
 		for i := sigStart; i < nr; i++ {
 			if !strings.Contains(v.Msg[i], ": ") {
-				errs = append(errs,
-					fmt.Sprintf(`commit %s: no colon in signature at line #%d: "%s"`,
-						v.CommitID(),
-						i+1,
-						abbrevMsg(v.Msg[i])))
+				errs = append(errs, diagnostic{
+					Message: fmt.Sprintf(`commit %s: no colon in signature at line #%d: "%s"`, v.CommitID(), i+1, abbrevMsg(v.Msg[i])),
+					Details: []diagnosticDetail{{"Fix", []string{"Format the trailer as Key: value with a colon and a space."}}},
+				})
 				break
 			}
 		}

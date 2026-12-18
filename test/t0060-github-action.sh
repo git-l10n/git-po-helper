@@ -119,6 +119,16 @@ cat >expect <<-\EOF
  Example: l10n: zh_CN: update translation
 ❌ Commit message body
  ERROR commit <OID>: empty body of the commit message, no s-o-b signature
+ Reason: Signing off certifies your contribution under the Developer Certificate of Origin (DCO).
+ Fix: Add your own Signed-off-by trailer in the final block after a blank line.
+ Example: Signed-off-by: Your Name <you@example.com>
+ Note: Sign only for yourself and only if you can certify the contribution.
+ For a new commit:
+ git commit -s
+ For your own latest commit, check your identity and staged changes first:
+ git commit --amend -s --no-edit
+ For earlier commits, use edit in an interactive rebase.
+ See: https://github.com/git/git/blob/master/Documentation/SubmittingPatches
 INFO: checking commits: 0 passed, 1 failed.
 ERROR: check-commits command failed
 EOF

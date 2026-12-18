@@ -529,6 +529,21 @@ test_expect_success "empty commit log" '
 	test_cmp expect actual
 '
 
+missing_signoff_advice () {
+	cat <<-\EOF
+	 Reason: Signing off certifies your contribution under the Developer Certificate of Origin (DCO).
+	 Fix: Add your own Signed-off-by trailer in the final block after a blank line.
+	 Example: Signed-off-by: Your Name <you@example.com>
+	 Note: Sign only for yourself and only if you can certify the contribution.
+	 For a new commit:
+	 git commit -s
+	 For your own latest commit, check your identity and staged changes first:
+	 git commit --amend -s --no-edit
+	 For earlier commits, use edit in an interactive rebase.
+	 See: https://github.com/git/git/blob/master/Documentation/SubmittingPatches
+	EOF
+}
+
 test_expect_success "oneline commit message" '
 	(
 		cd workdir &&
@@ -548,6 +563,7 @@ test_expect_success "oneline commit message" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: empty body of the commit message, no s-o-b signature
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -577,6 +593,7 @@ test_expect_success "no s-o-b signature (has body message, but no s-o-b)" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -608,6 +625,7 @@ test_expect_success "no s-o-b signature (has body message, no s-o-b, but has oth
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -692,6 +710,8 @@ test_expect_success "no s-o-b signature (tailing trash message)" '
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
+	 Fix: Correct the existing sign-off and place it in the final trailer block.
+	 Example: Signed-off-by: Your Name <you@example.com>
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -723,6 +743,8 @@ test_expect_success "too long message in commit log body" '
 	❌ Commit message body
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
 	 ERROR commit <OID>: line #3 ("Start body ...") is too long: 84 > 72
+	 Fix: Wrap the commit body at 72 characters.
+	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
 	ERROR: check-commits command failed
 	EOF
@@ -793,7 +815,9 @@ test_expect_success "merge commit subject not start with Merge and no details" '
 	 Fix: Start with "Merge" followed by an ASCII space.
 	 Example: Merge translations
 	❌ Commit message body
-	 ERROR commit <OID>: empty body of the commit message, set merge.log=true
+	 ERROR commit <OID>: empty body of the commit message
+	 Fix: Add a summary explaining the merge.
+	 Note: Set merge.log=true to include a shortlog in future merge messages.
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 1 passed, 1 failed.
@@ -1316,6 +1340,7 @@ test_expect_success "each trailer is checked independently of the required sign-
 			fi &&
 			check_trailers 1 "$ok" "Reviewed-by:" &&
 			test_grep "ERROR .*no colon in signature at line #4" err &&
+			test_grep "^  *Fix: Format the trailer as Key: value" err &&
 			if test "$mode" = -qq
 			then
 				test_grep ! "has no email" err

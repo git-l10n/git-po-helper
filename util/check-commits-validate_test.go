@@ -9,6 +9,39 @@ import (
 	"time"
 )
 
+func TestBodyFixes(t *testing.T) {
+	const sign = "Signed-off-by: Alice <alice@example.com>"
+	long := strings.Repeat("x", 73)
+	for _, tc := range []struct {
+		body, want, avoid string
+	}{
+		{"\n" + sign + "\n", "Remove trailing blank line #4", "git commit -s"},
+		{"\n\n" + sign, "Remove extra blank line #3", "git commit -s"},
+		{"\nSigned-off-by: Alice <>", "Edit the Signed-off-by", "git commit -s"},
+		{"\nsigned-off-by: Alice <>", "Correct the existing sign-off", "git commit -s"},
+		{"\nSigned-off-by Alice <alice@example.com>", "Correct the existing sign-off", "git commit -s"},
+		{"\nSigned-off-by trailers are translated in this update.", "git commit -s", "Correct the existing sign-off"},
+		{"\n" + long[:72] + "\n" + long + "\n\n" + sign, "73 > 72", "line #3"},
+	} {
+		v := newCommitLog("abcdef0")
+		v.Msg = strings.Split("l10n: subject\n"+tc.body, "\n")
+		out := adviceOutput(t, func() { v.checkBody(&emailAdvice{}) })
+		if !strings.Contains(out, tc.want) || strings.Contains(out, tc.avoid) {
+			t.Errorf("body %q: %s", tc.body, out)
+		}
+	}
+	v := newCommitLog("abcdef0")
+	v.Msg = []string{"l10n: subject"}
+	var advice emailAdvice
+	out := adviceOutput(t, func() {
+		v.checkBody(&advice)
+		v.checkBody(&advice)
+	})
+	if strings.Count(out, "Fix: Add your own") != 2 || strings.Count(out, "git commit -s") != 1 {
+		t.Error(out)
+	}
+}
+
 func TestTrailerEmails(t *testing.T) {
 	const sign = "Signed-off-by: NoReply <alice+git@example.org>\n"
 	const bad = "signed-off-by: Bob <NO-Reply@example.com>"
