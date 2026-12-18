@@ -171,13 +171,14 @@ test_expect_success "suppress errors of commit-date drift for github actions" '
 
 personal_email_advice () {
 	cat <<-\EOF
-	❌ Contact email
-	 ERROR Use a public contact address where maintainers can reach you. Check your own settings for future commits:
-	 ERROR git config --show-origin --get user.email
-	 ERROR git config user.email "you@example.com"
-	 ERROR Only if you authored and committed the latest change, check your identity and staged changes before running:
-	 ERROR git commit --amend --reset-author --no-edit
-	 ERROR Use edit in interactive rebase for earlier commits. Preserve other authors and check Signed-off-by.
+	 Fix: Amend your commit with a reachable public email address. Preserve other authors.
+	 Check and set your email for future commits:
+	 git config --show-origin --get user.email
+	 git config user.email "you@example.com"
+	 If you authored and committed the latest change, verify your identity
+	 and staged changes before running:
+	 git commit --amend --reset-author --no-edit
+	 For earlier commits, use edit in interactive rebase. Check Signed-off-by separately.
 	EOF
 }
 
@@ -1143,7 +1144,9 @@ test_expect_success "identity email errors survive quiet modes and do not hide o
 			test_grep "author uses a no-reply" err &&
 			test_grep "committer uses a no-reply" err &&
 			test_grep "does not have prefix" err &&
-			test_grep "Keep my email addresses private" err &&
+			test_grep "Possible cause: .*Keep my email addresses private" err &&
+			test_grep ! "Contact email" err &&
+			test 2 = "$(grep -c "^  *Fix: Amend your commit" err)" &&
 			test 1 = "$(grep -c "git config --show-origin" err)" || return 1
 		done &&
 		GIT_AUTHOR_NAME=GitHub GIT_AUTHOR_EMAIL=noreply@github.com &&
@@ -1159,7 +1162,7 @@ test_expect_success "identity email errors survive quiet modes and do not hide o
 			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
 			test_grep "❌ Author and committer" err &&
 			test_grep "ERROR .*committer uses a no-reply" err &&
-			test_grep "❌ Contact email" err &&
+			test_grep ! "Contact email" err &&
 			test_grep "GitHub may have committed" err &&
 			test_grep ! "reset-author" err || return 1
 		done &&
@@ -1170,7 +1173,7 @@ test_expect_success "identity email errors survive quiet modes and do not hide o
 			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
 			test_grep "❌ Author and committer" err &&
 			test_grep "ERROR .*author uses a no-reply" err &&
-			test_grep "❌ Contact email" err &&
+			test_grep ! "Contact email" err &&
 			test_grep "git config --show-origin" err || return 1
 		done &&
 		for email in "" alice@localhost
@@ -1179,7 +1182,8 @@ test_expect_success "identity email errors survive quiet modes and do not hide o
 			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
 			test_grep "bad format for author field" err &&
 			test_grep ! "author has .*email address" err &&
-			test_grep "❌ Contact email" err || return 1
+			test_grep "^  *Fix: Amend your commit" err &&
+			test_grep ! "Contact email" err || return 1
 		done &&
 		git commit --allow-empty -m "l10n: local commit" -m "$sign" &&
 		git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
@@ -1208,10 +1212,10 @@ test_expect_success "each trailer is checked independently of the required sign-
 			check_trailers 1 "$ok" "$bad" &&
 			test_grep "❌ Commit message body" err &&
 			test_grep "ERROR .*line #4: Signed-off-by uses .*<noreply@example.com>" err &&
-			test_grep "ERROR .*Edit the Signed-off-by trailer" err &&
+			test_grep "^  *Fix: Edit the Signed-off-by trailer" err &&
 			check_trailers 1 "$bad" "$review" "$private" &&
 			test_grep "ERROR .*line #3: Signed-off-by uses" err &&
-			test_grep "ERROR .*Edit the Signed-off-by trailer" err &&
+			test_grep "^  *Fix: Edit the Signed-off-by trailer" err &&
 			if test "$mode" = -qq
 			then
 				test_grep ! -E "Reviewed-by|Keep my email|⚠️ Commit message body" err
@@ -1227,7 +1231,7 @@ test_expect_success "each trailer is checked independently of the required sign-
 			else
 				test_grep "⚠️ Commit message body" err &&
 				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
-				test_grep "WARNING .*Edit the Reviewed-by trailer" err
+				test_grep "^  *Fix: Edit the Reviewed-by trailer" err
 			fi &&
 			check_trailers 1 "$ok" "Reviewed-by:" &&
 			test_grep "ERROR .*no colon in signature at line #4" err &&
@@ -1452,13 +1456,13 @@ Reviewed-by: Bob <noreply@example.org>" &&
 			test_grep ! "Contact email" err &&
 			test 1 = "$(grep -c "Changing user.email" err)" &&
 			grep -A1 "line #3: Signed-off-by has no email" err >signoff &&
-			test_grep "ERROR .*Edit the Signed-off-by trailer" signoff &&
+			test_grep "^  *Fix: Edit the Signed-off-by trailer" signoff &&
 			if test "$mode" = -qq
 			then
 				test_grep ! "Reviewed-by" err
 			else
 				grep -A1 "commit $id: line #4: Reviewed-by uses a no-reply address" err >review &&
-				test_grep "WARNING .*Edit the Reviewed-by trailer" review
+				test_grep "^  *Fix: Edit the Reviewed-by trailer" review
 			fi || return 1
 		done
 	)

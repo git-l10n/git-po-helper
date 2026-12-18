@@ -271,7 +271,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 	if syntax == CheckFailed {
 		if _, err := parsePotEntries(poData); err != nil {
 			writeReportLine(log.InfoLevel, prompt,
-				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.", true, false)
+				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.", false)
 			// A different stage-0 blob can still be checked independently.
 			if fileRev.Revision == "" && !flag.NoCheckFilter() {
 				msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)

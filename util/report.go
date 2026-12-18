@@ -134,15 +134,12 @@ func messageStartColumnWidth(prompt string) int {
 	return reportLevelWidth + 1 + reportPromptWidth + len(reportMsgSep)
 }
 
-// forceFullRow: always print LEVEL and prompt (e.g. blank lines); ignores continuation padding.
-func writeReportLine(level log.Level, prompt, line string, firstLine bool, forceFullRow bool) {
+func writeReportLine(level log.Level, prompt, line string, usePadding bool) {
 	lc := levelColor(level)
 	pc := colorPrompt
 	rs := colorReset
 	levelStr := levelLabelPadded(level)
 	promptFmt := formatPromptField(prompt)
-
-	usePadding := !forceFullRow && ReportContinuationStyle == ReportContinuationPadding && !firstLine
 
 	var b strings.Builder
 	b.WriteString(reportIndent)
@@ -203,6 +200,19 @@ func ReportDiagnostic(title string, level log.Level, prompt string, messages ...
 	}
 }
 
+// Each finding starts with its severity. Indent its advice under the message.
+func reportFindings(title string, level log.Level, findings []string) {
+	if len(findings) == 0 || !log.IsLevelEnabled(level) {
+		return
+	}
+	reportSectionStart(level, title)
+	for _, finding := range findings {
+		for i, line := range strings.Split(finding, "\n") {
+			writeReportLine(level, "", line, i > 0)
+		}
+	}
+}
+
 func reportResultMessages(sectionTitle string, level log.Level, prompt string, errs []string, withBanner bool) {
 	if len(errs) == 0 {
 		return
@@ -215,18 +225,18 @@ func reportResultMessages(sectionTitle string, level log.Level, prompt string, e
 	firstLine := true
 	for _, err := range errs {
 		if err == "" {
-			writeReportLine(level, prompt, "", true, true)
+			writeReportLine(level, prompt, "", false)
 			firstLine = true
 			continue
 		}
 		lines := strings.Split(err, "\n")
 		for _, line := range lines {
 			if line == "" {
-				writeReportLine(level, prompt, "", true, true)
+				writeReportLine(level, prompt, "", false)
 				firstLine = true
 				continue
 			}
-			writeReportLine(level, prompt, line, firstLine, false)
+			writeReportLine(level, prompt, line, !firstLine && ReportContinuationStyle == ReportContinuationPadding)
 			firstLine = false
 		}
 	}

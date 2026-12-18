@@ -91,7 +91,7 @@ func (v *commitLog) checkIdentity(role string) (commitIdentity, string) {
 	return id, ""
 }
 
-func (v *commitLog) checkAuthorCommitter() (commitInfo, bool) {
+func (v *commitLog) checkAuthorCommitter(advice *emailAdvice) (commitInfo, bool) {
 	const title = "Author and committer"
 	author, authorErr := v.checkIdentity("author")
 	committer, committerErr := v.checkIdentity("committer")
@@ -108,9 +108,8 @@ func (v *commitLog) checkAuthorCommitter() (commitInfo, bool) {
 	if committerErr != "" {
 		errs = append(errs, committerErr)
 	}
-	if len(errs) > 0 {
-		ReportSection(title, false, log.InfoLevel, "", errs...)
-	}
+	errs = advice.checkIdentities(v, info, errs)
+	reportFindings(title, log.ErrorLevel, errs)
 	return info, len(errs) == 0
 }
 
@@ -258,10 +257,8 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 
 	defer func() {
 		const title = "Commit message body"
-		ReportDiagnostic(title, log.WarnLevel, "", warns...)
-		if len(errs) > 0 {
-			ReportSection(title, false, log.InfoLevel, "", errs...)
-		}
+		reportFindings(title, log.WarnLevel, warns)
+		reportFindings(title, log.ErrorLevel, errs)
 	}()
 
 	if nr == 0 {
@@ -563,9 +560,8 @@ func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice) (comm
 		return commitInfo{}, CheckError
 	}
 
-	info, valid := commitLog.checkAuthorCommitter()
+	info, valid := commitLog.checkAuthorCommitter(advice)
 	ok = valid && ok
-	ok = advice.checkIdentities(&commitLog, info) && ok
 	if commitLog.Meta["parent"] == nil {
 		// Root commits normally expose only TEAMS to file checks. Compare
 		// against the empty tree solely for the subject prefix decision.
