@@ -1009,7 +1009,9 @@ test_expect_success "first TEAMS file requires a valid Leader for every team" '
 	test_grep ! "File access" out &&
 	test_grep "po/TEAMS: new team \"zz (New)\" needs a valid Leader" out &&
 	test_grep "po/TEAMS: new team \"yy (Invalid)\" needs a valid Leader" out &&
-	test_grep "inactive and will not receive notification emails" out
+	test_grep "^  *Impact: A team without a Leader is inactive and will not receive notification emails" out &&
+	test_grep "^  *Fix: Put the team creator in the Leader field" out &&
+	test_grep ! "Remove the duplicate address" out
 '
 
 test_expect_success "new team cannot repeat its Leader email in Members" '
@@ -1022,7 +1024,9 @@ test_expect_success "new team cannot repeat its Leader email in Members" '
 		git commit -as -m "l10n: add another team"
 	) &&
 	test_expect_code 1 git -C team-workdir $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
-	test_grep "po/TEAMS: new team \"xx (Duplicate)\" lists the Leader email" out &&
+	test_grep "ERROR .*commit .*: po/TEAMS: new team \"xx (Duplicate)\" lists the Leader email \"owner@example.com\" in Members" out &&
+	test_grep "^  *Fix: Remove the duplicate address from Members. Keep it in Leader" out &&
+	test_grep ! "inactive and will not receive" out &&
 	test_grep ! "zz (Renamed)" out
 '
 
@@ -1201,6 +1205,7 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 			test_grep ! "Impact: Checking stopped" err &&
 			test_grep "commit .*: bad syntax at po/TEAMS" err &&
 			test_grep "commit .*: fail to read po/TEAMS from first parent" err &&
+			test_grep ! "needs a valid Leader" err &&
 			case "$mode" in
 			-q*) test_grep ! "checking commits:" err ;;
 			*) test_grep "checking commits: 0 passed, 1 failed" err ;;

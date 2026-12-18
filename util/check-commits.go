@@ -127,7 +127,8 @@ func reportOutsidePaths(commit string, outside []string, result CheckResult, sto
 
 // Collect per-commit diagnostics by origin. The PO checker prints its own.
 type commitFileDiagnostics struct {
-	teams, access []string
+	teams  []diagnostic
+	access []string
 }
 
 func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) CheckResult {
@@ -157,7 +158,11 @@ func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) Che
 }
 
 func (d *commitFileDiagnostics) checkCommitTeams(commit, fileName, filePath string) CheckResult {
-	teams, findings, readErr := parseTeams(filePath, true)
+	teams, syntax, readErr := parseTeams(filePath, true)
+	var findings []diagnostic
+	for _, err := range syntax {
+		findings = append(findings, diagnostic{Message: err.Error()})
+	}
 	existing, parentErr := previousTeamLanguages(commit, fileName)
 	if readErr != nil {
 		d.access = append(d.access, fmt.Sprintf("commit %s: fail to read %s: %v", AbbrevCommit(commit), fileName, readErr))
@@ -167,8 +172,9 @@ func (d *commitFileDiagnostics) checkCommitTeams(commit, fileName, filePath stri
 	} else if readErr == nil {
 		findings = append(findings, checkNewTeams(teams, existing)...)
 	}
-	for _, err := range findings {
-		d.teams = append(d.teams, fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), err))
+	for _, finding := range findings {
+		finding.Message = fmt.Sprintf("commit %s: %s", AbbrevCommit(commit), finding.Message)
+		d.teams = append(d.teams, finding)
 	}
 	if readErr != nil || parentErr != nil {
 		return CheckError
@@ -418,7 +424,7 @@ func checkCommits(total int, commits []string) CheckResult {
 		if len(notL10nChanges) > 0 {
 			reportOutsidePaths(commit, notL10nChanges, pathResult, stop, i+1 < total)
 		}
-		ReportDiagnostic("Team configuration", log.ErrorLevel, "", files.teams...)
+		reportDiagnostics("Team configuration", log.ErrorLevel, reportFiltered, "", files.teams)
 		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
 		if !stop {
 			workflowOnly := len(changes) == 1 && changes[0] == l10nWorkflow
