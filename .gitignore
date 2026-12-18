@@ -5,6 +5,9 @@ git-po-helper
 VERSION-FILE
 BUILD-FLAGS
 
+# Local signature inventory
+/contrib/gpg/commits.tsv
+
 # Node.js dependencies (for husky)
 node_modules/
 package-lock.json
