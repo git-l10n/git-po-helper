@@ -138,6 +138,16 @@ class TriggerTest(unittest.TestCase):
             runpy.run_path(str(script), run_name="__main__")
         return result.exception.code, out.getvalue(), err.getvalue()
 
+    def test_preview_normalizes_duplicates_without_writes(self):
+        status, out, _ = self.invoke(["01", "1"], [OPEN])
+        self.assertEqual(status, 0)
+        self.assertIn("#1", out)
+        self.read.assert_called_once_with(REPO, "pulls/1")
+        self.requests.assert_not_called()
+        self.confirm.assert_not_called()
+        self.write.assert_not_called()
+        self.poll.assert_not_called()
+
     def test_terminal_output(self):
         def reopen(repo, number, progress):
             progress(number, 0, False)
