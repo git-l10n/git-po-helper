@@ -66,6 +66,20 @@ def confirm_target(repo, number, body, legacy):
         raise Error("cannot confirm on terminal") from None
 
 
+def check_existing(snap, max_age):
+    print(
+        f"{snap.repo} #{snap.number}: l10n-retest already present, no comment or label will be added",
+        file=sys.stderr,
+    )
+    decision = existing_retest(snap, max_age)
+    if not decision:
+        raise Error(
+            "Request pending or label left behind. Check Actions and "
+            "manually remove only a stale label before retrying"
+        )
+    return decision
+
+
 def label_target(repo, number, args, report):
     previous = None
     baselines = {}
@@ -97,17 +111,11 @@ def label_target(repo, number, args, report):
                 )
         report.finish()
         if existing:
-            print(f"{repo} #{number}: l10n-retest already present", file=sys.stderr)
-            decision = existing_retest(
+            decision = check_existing(
                 snap, DEFAULT_MAX_AGE if args.no_check else args.max_age
             )
-            if decision:
-                report.skip(snap, decision, existing=True)
-                return None
-            raise Error(
-                "Request pending or label left behind. Check Actions and "
-                "manually remove only a stale label before retrying"
-            )
+            report.skip(snap, decision, existing=True)
+            return None
         if not args.no_check and report.skip(
             snap, decide(snap, args.max_age), recheck=previous is not None
         ):
@@ -187,14 +195,19 @@ def process(repo, number, args, report, batch):
     try:
         if batch is not None:
             report.start(f"Reading PR #{number}")
-            snap, decision = batch.check(number)
-            labels.eligible(repo, batch.pr)
+            pr, snap = batch.snapshot(number)
+            labels.eligible(repo, pr)
+            existing = not args.use_close_reopen and labels.present(pr.get("labels"))
+            decision = (
+                check_existing(snap, args.max_age) if existing else batch.decision(snap)
+            )
             report.finish()
-            if args.check:
-                return report_check(snap, decision)
+            if args.check or existing:
+                status = report_check(snap, decision)
+                return status if args.check else 0
             print(
                 preview(
-                    batch.pr,
+                    pr,
                     repo,
                     number,
                     (snap.master, snap.source),

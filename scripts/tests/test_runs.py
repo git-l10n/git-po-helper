@@ -117,8 +117,10 @@ class HistoryTest(unittest.TestCase):
                 "pr_tools.runs.validate_history_run", wraps=validate_history_run
             ) as validate,
         ):
-            first, successful = batch.check(3)
-            second, failed = batch.check(4)
+            _, first = batch.snapshot(3)
+            successful = batch.decision(first)
+            _, second = batch.snapshot(4)
+            failed = batch.decision(second)
             self.assertEqual(successful.result, "SUCCESS")
             self.assertEqual(failed.result, "FAILED")
             self.assertIs(first.runs, second.runs)

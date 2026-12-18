@@ -43,6 +43,7 @@ class LabelTest(unittest.TestCase):
     def invoke(
         self,
         *flags,
+        trigger=True,
         pulls=(PR, PR, PR),
         history=(),
         pages=None,
@@ -106,7 +107,11 @@ class LabelTest(unittest.TestCase):
             patch.object(actions.time, "monotonic", lambda: self.now),
             patch.object(actions.time, "sleep", sleep),
             patch("pr_tools.confirm.confirm", side_effect=answers) as self.confirm,
-            patch.object(sys, "argv", [script, "--trigger", *flags, *numbers]),
+            patch.object(
+                sys,
+                "argv",
+                [script, *(["--trigger"] if trigger else []), *flags, *numbers],
+            ),
             patch.object(sys, "stdout", io.StringIO()) as out,
             patch.object(sys, "stderr", io.StringIO()) as err,
             self.assertRaises(SystemExit) as result,
@@ -246,6 +251,30 @@ class LabelTest(unittest.TestCase):
         )
         self.assertIn(URL, self.err)
         self.assertEqual(self.writes, [])
+
+    def test_read_only_modes_respect_existing_label(self):
+        tagged = dict(PR, labels=[LABEL])
+        for flags, status in [([], 0), (["--check"], 3)]:
+            for history, expected in [([], 1), ([SUCCESS], status)]:
+                self.assertEqual(
+                    self.invoke(*flags, trigger=False, pulls=[tagged], history=history),
+                    expected,
+                    self.err,
+                )
+                self.assertIn("already present", self.err)
+                self.assertNotIn("post /retest", self.out)
+                self.assertNotIn("Trigger allowed", self.out)
+                self.assertEqual(self.writes, [])
+                self.confirm.assert_not_called()
+                if history:
+                    self.assertIn(URL, self.out)
+                else:
+                    self.assertIn("manually remove", self.err)
+        self.assertEqual(
+            self.invoke("--use-close-reopen", trigger=False, pulls=[tagged]), 0
+        )
+        self.assertIn("close and reopen", self.out)
+        self.assertNotIn(EVENTS, self.paths)
 
     def test_filter(self):
         labels.eligible("org/GIT-PO", UNFILTERED)

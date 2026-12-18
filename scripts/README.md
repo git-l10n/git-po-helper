@@ -107,6 +107,8 @@ labels and run baseline. Changes require a fresh decision and, in
 interactive mode, confirmation. Persistent changes stop the command.
 
 An existing label blocks all writes, even with `--yes --no-check`.
+Preview and `--check` apply the same rule. They report a verified
+existing retest as a skip and exit 1 for an unresolved label.
 The script checks up to 1,000 PR events for the latest addition. Only a
 unique matching first attempt created since that addition can explain
 the label, even with unlimited history. A missing or ambiguous event

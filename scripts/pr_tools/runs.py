@@ -268,21 +268,25 @@ class CheckBatch:
         self.pulls = {}
         self.jobs = {}
 
-    def check(self, number):
+    def snapshot(self, number):
         if not self.pulls:
             group = list(islice(self.numbers, 4))
             self.shared, self.pulls = read_batch(
                 self.repo, group, max_age=self.max_age, shared=self.shared
             )
         pr = self.pulls.pop(number).result()
-        self.pr = pr
         snap = self.shared.for_pr(number, pr)
         if self.master is None:
             self.master = live_master(self.repo)
         snap.master = self.master
+        return pr, snap
+
+    def decision(self, snap):
         if self.attempts is None:
             try:
                 self.attempts = tuple(_attempts(snap))
             except INVALID:
-                raise Error(f"{self.repo} #{number}: invalid run history") from None
-        return snap, decide(snap, self.max_age, attempts=self.attempts, cache=self.jobs)
+                raise Error(
+                    f"{self.repo} #{snap.number}: invalid run history"
+                ) from None
+        return decide(snap, self.max_age, attempts=self.attempts, cache=self.jobs)

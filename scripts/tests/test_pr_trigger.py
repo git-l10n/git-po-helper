@@ -21,6 +21,7 @@ BASE = {
 }
 SOURCE = {"ref": "topic", "sha": HEAD, "repo": {"full_name": "fork/repo"}}
 OPEN = {
+    "labels": [],
     "number": 1,
     "state": "open",
     "merged": False,
