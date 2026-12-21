@@ -72,7 +72,9 @@ printf '%s\000Alice <alice@example.org>\000Alice <alice@example.org>\n' "$oid"
 }
 
 func TestCommitPathSelection(t *testing.T) {
-	preparePoFilterTestRepo(t, "")
+	preparePoFilterTestRepo(t, potCheckPOHeader("msgid \"a\"\nmsgstr \"b\"\n"))
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	viper.Set("pot-file", "no")
 	revisions := []string{"HEAD"}
 	// The fixture has a failing root commit touching po/test.po.
 	if got := CmdCheckCommits(revisions, []string{"HEAD", "--force", "--"}); got != CheckPassed {
@@ -84,21 +86,23 @@ func TestCommitPathSelection(t *testing.T) {
 }
 
 func TestCommitResults(t *testing.T) {
-	preparePoFilterTestRepo(t, "")
+	preparePoFilterTestRepo(t, potCheckPOHeader("msgid \"a\"\nmsgstr \"b\"\n"))
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	viper.Set("pot-file", "no")
 	if CmdCheckCommits([]string{"HEAD..HEAD"}, nil) != CheckPassed {
 		t.Fatal("empty range failed")
 	}
 	decline := func(string, string) string { return "no" }
-	if checkCommitRange([]string{"HEAD", "HEAD"}, 1, true, decline, 30*86400) != CheckError {
+	if checkCommitRange([]string{"HEAD", "HEAD"}, 1, true, decline, 30*86400, nil) != CheckError {
 		t.Fatal("cancellation did not stop the check")
 	}
 	if CmdCheckCommits([]string{"HEAD"}, nil) != CheckFailed {
 		t.Fatal("missing prefix and sign-off should be findings")
 	}
-	if checkCommits(2, []string{"HEAD", "invalid-object"}, 30*86400) != CheckError {
+	if checkCommits(2, []string{"HEAD", "invalid-object"}, 30*86400, nil) != CheckError {
 		t.Fatal("object read failure must take priority over findings")
 	}
-	if info, result := checkCommitLog("invalid-object", false, &emailAdvice{}, nil); result != CheckError || info != (commitInfo{}) {
+	if entry, ok := readCommitLog("invalid-object"); ok || entry != nil {
 		t.Fatal("unreadable commit log")
 	}
 	setTestEnv(t, "MAX_COMMITS", "0")
@@ -142,7 +146,7 @@ diff-tree:*)
 	test "$FAIL_TREE" = yes && exit 1
 	if test -n "$TRACE_DIR" && test "$2" = -r
 	then
-		echo "$6" >>"$TRACE_DIR/checked"
+		(while test "$#" -gt 2; do shift; done; echo "$1") >>"$TRACE_DIR/checked"
 	fi ;;
 esac
 exec "$REAL_GIT" "$@"
@@ -200,7 +204,7 @@ exec "$REAL_GIT" "$@"
 				defer viper.Set(key, viper.Get(key))
 				viper.Set(key, true)
 			}
-			return checkCommitRange(ids, tc.limit, tc.interactive, ask, 30*86400)
+			return checkCommitRange(ids, tc.limit, tc.interactive, ask, 30*86400, nil)
 		}()
 		if tc.count == 0 {
 			if result != CheckError || CmdCheckCommits([]string{"HEAD..HEAD"}, nil) != CheckPassed || Exist(filepath.Join(dir, "prefetch")) {

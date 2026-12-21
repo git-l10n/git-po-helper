@@ -134,7 +134,12 @@ ERROR: check-commits command failed
 EOF
 
 test_expect_success "check-commits (old-oid is zero)" '
-	test_must_fail git -C workdir $HELPER \
+	git init zero-base &&
+	mkdir zero-base/po &&
+	cp workdir/po/TEAMS zero-base/po/TEAMS &&
+	git -C zero-base add po/TEAMS &&
+	git -C zero-base commit -m "Add files from git-2.31.1" &&
+	test_must_fail git -C zero-base $HELPER \
 		check-commits $POT_NO 0000000000000000000000000000000000000000..HEAD >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	test_cmp expect actual
@@ -207,6 +212,292 @@ test_expect_success "check-commits --github-action-event=push" '
 		0000000000000000000000000000000000000000..HEAD >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	test_cmp expect actual
+'
+
+# Keep the invocation identical to the workflow, including the leading --.
+workflow_check () {
+	GITHUB_EVENT_NAME=$1 &&
+	BASE=$2 &&
+	head_oid=$3 &&
+	exit_code=0 &&
+	{
+		git-po-helper check-commits \
+			--github-action-event="$GITHUB_EVENT_NAME" -- \
+			"$BASE..$head_oid" \
+			>git-po-helper.out 2>&1 || exit_code=$?
+	} &&
+	test "$exit_code" = "$4"
+}
+
+test_expect_success "PR checks all commits after an outside change, push keeps its stop policy" '
+	git init coverage &&
+	(
+		cd coverage &&
+		git commit --allow-empty -m base &&
+		git tag common &&
+		echo upstream >upstream &&
+		git add upstream &&
+		git commit -m upstream &&
+		git tag target &&
+		git switch -c topic common &&
+		echo forbidden >outside &&
+		git add outside &&
+		git commit -m "bad subject" &&
+		git rm outside &&
+		git commit -s -m "l10n: revert" &&
+		base=$(git rev-parse target) &&
+		head=$(git rev-parse HEAD) &&
+		common=$(git rev-parse common) &&
+		workflow_check pull_request_target "$base" "$head" 1 &&
+		test_grep "bad subject" git-po-helper.out &&
+		test_grep ! "Checking stopped" git-po-helper.out &&
+		test_grep "merge base $common, head $head" git-po-helper.out &&
+		test_grep "2 of 2 commits checked, 0 final paths" git-po-helper.out &&
+		workflow_check push "$base" "$head" 0 &&
+		test_grep "Remaining commits were not checked" git-po-helper.out &&
+		test_grep ! "PR coverage" git-po-helper.out &&
+		workflow_check push "$ZERO_OID" "$head" 0 &&
+		test_grep "Checking stopped" git-po-helper.out
+	)
+'
+
+test_expect_success "PR rejects truncated, invalid and ambiguous ranges before checking" '
+	(
+		cd coverage &&
+		base=$(git rev-parse target) &&
+		head=$(git rev-parse HEAD) &&
+		common=$(git rev-parse common) &&
+		(
+			MAX_COMMITS=1 &&
+			export MAX_COMMITS &&
+			workflow_check pull_request_target "$base" "$head" 2
+		) &&
+		test_grep "exceed MAX_COMMITS" git-po-helper.out &&
+		test_grep "0 of 2 commits checked, final paths: unknown" git-po-helper.out &&
+		test_grep ! "0 final paths" git-po-helper.out &&
+		workflow_check pull_request_target "$base" "$common" 0 &&
+		test_grep "no commit checked" git-po-helper.out &&
+		test_grep "0 of 0 commits checked, 0 final paths" git-po-helper.out &&
+		workflow_check pull_request_target "$ZERO_OID" "$head" 2 &&
+		workflow_check pull_request_target "$base" "$ZERO_OID" 2 &&
+		missing=$(echo missing | git hash-object --stdin) &&
+		workflow_check pull_request_target "$base" "$missing" 2 &&
+		tree=$(git rev-parse HEAD^{tree}) &&
+		workflow_check pull_request_target "$tree" "$head" 2 &&
+		root=$(git commit-tree "$tree" -m unrelated) &&
+		workflow_check pull_request_target "$root" "$head" 2 &&
+		a=$(git commit-tree "$tree" -p "$base" -p "$head" -m first) &&
+		b=$(git commit-tree "$tree" -p "$head" -p "$base" -m second) &&
+		workflow_check pull_request_target "$a" "$b" 2 &&
+		test_grep "unique PR merge base" git-po-helper.out
+	)
+'
+
+test_expect_success "PR ignores upstream paths inherited by a sync merge in ordinary, bare and partial clones" '
+	(
+		cd coverage &&
+		git switch -c sync common &&
+		mkdir po &&
+		echo text >po/README.md &&
+		git add po &&
+		git commit -s -m "l10n: docs" &&
+		git merge --no-ff -m "Merge target" -m "Synchronize upstream." target &&
+		git config uploadpack.allowFilter true
+	) &&
+	git clone --bare coverage bare.git &&
+	git clone --bare --filter=blob:none "file://$PWD/coverage" partial.git &&
+	for repo in coverage bare.git partial.git
+	do
+		(
+			cd "$repo" &&
+			base=$(git rev-parse target) &&
+			head=$(git rev-parse sync) &&
+			workflow_check pull_request_target "$base" "$head" 0 &&
+			test_grep "2 of 2 commits checked, 1 final path" git-po-helper.out &&
+			test_grep ! "Changes outside" git-po-helper.out
+		) || return 1
+	done
+'
+
+test_expect_success "shallow PR history cannot establish complete coverage" '
+	git clone --depth=2 --bare "file://$PWD/coverage" shallow.git &&
+	(
+		cd shallow.git &&
+		base=$(git rev-parse HEAD^1) &&
+		head=$(git rev-parse HEAD) &&
+		workflow_check pull_request_target "$base" "$head" 2 &&
+		test_grep "fetch complete history" git-po-helper.out
+	)
+'
+
+test_expect_success "local and push checks fail if a shallow clone lacks the selected parent" '
+	git init shallow-source &&
+	(
+		cd shallow-source &&
+		echo inherited >outside &&
+		git add outside &&
+		git commit -m base &&
+		mkdir po &&
+		echo docs >po/README.md &&
+		git add po &&
+		git commit -s -m "l10n: docs"
+	) &&
+	git clone --depth=1 "file://$PWD/shallow-source" shallow-local &&
+	(
+		cd shallow-local &&
+		head=$(git rev-parse HEAD) &&
+		parent=$(git -C ../shallow-source rev-parse HEAD^) &&
+		short=$(echo "$head" | cut -c1-7) &&
+		test_expect_code 2 git po-helper check-commits HEAD 2>err &&
+		test_grep "commit $short: cannot check changes" err &&
+		test_grep "shallow clone.*parent $parent" err &&
+		test_grep "git fetch --unshallow" err &&
+		test_grep ! "1 passed" err &&
+		workflow_check push "$ZERO_OID" "$head" 2 &&
+		test_grep "shallow clone.*parent $parent" git-po-helper.out &&
+		workflow_check pull_request_target "$head" "$head" 2 &&
+		workflow_check pull_request_target "$parent" "$head" 2 &&
+		test_grep "cannot verify PR ancestry in a shallow clone" git-po-helper.out &&
+		echo change >>outside &&
+		git commit -as -m "l10n: change outside" &&
+		test_expect_code 1 git po-helper check-commits HEAD^..HEAD 2>err &&
+		test_grep "Changes outside po/" err &&
+		test_grep ! "shallow clone" err &&
+		git fetch --unshallow &&
+		git po-helper check-commits "$parent..$head" 2>err &&
+		test_grep "1 passed" err
+	)
+'
+
+test_expect_success "failed final tree comparison reports an unknown path count" '
+	(
+		cd coverage &&
+		base=$(git rev-parse target) &&
+		head=$(git rev-parse topic) &&
+		common=$(git rev-parse common) &&
+		real_git=$(command -v git) &&
+		mkdir bin &&
+		write_script bin/git <<-EOF &&
+		case "\$*" in
+		"diff-tree "*" $common $head --") exit 1 ;;
+		esac
+		exec "$real_git" "\$@"
+		EOF
+		PATH="$PWD/bin:$PATH" &&
+		export PATH &&
+		workflow_check pull_request_target "$base" "$head" 2 &&
+		test_grep "git diff-tree failed" git-po-helper.out &&
+		test_grep "2 of 2 commits checked, final paths: unknown" git-po-helper.out &&
+		test_grep ! "0 final paths" git-po-helper.out
+	)
+'
+
+# Only the merge introduces the outside path. Its po/ file comes from
+# the topic commit, so finding errors there requires walking past the merge.
+make_ci_merge () {
+	git commit --allow-empty -m base &&
+	base=$(git rev-parse HEAD) &&
+	git commit --allow-empty -s -m "l10n: prepare" &&
+	first=$(git rev-parse HEAD) &&
+	git switch -c topic "$base" &&
+	mkdir po &&
+	echo "$2" >"po/$1" &&
+	git add po &&
+	git commit -s -m "$3" &&
+	topic=$(git rev-parse HEAD) &&
+	echo resolved >outside &&
+	git add outside &&
+	merged=$(git write-tree) &&
+	head=$(git commit-tree "$merged" -p "$first" -p "$topic" -m "Merge topic" -m "Resolve changes.")
+}
+
+test_expect_success "push warns on an outside merge change and checks the merged commits" '
+	git init push-merge &&
+	(
+		cd push-merge &&
+		make_ci_merge README.md docs "bad subject" &&
+		workflow_check push "$base" "$head" 1 &&
+		test_grep "WARNING .*found changes beyond" git-po-helper.out &&
+		test_grep "bad subject" git-po-helper.out &&
+		test_grep "2 passed, 1 failed" git-po-helper.out &&
+		test_grep ! "Checking stopped" git-po-helper.out &&
+		workflow_check push "$topic" "$head" 0 &&
+		test_grep "WARNING .*found changes beyond" git-po-helper.out &&
+		test_grep "2 passed" git-po-helper.out &&
+		test_grep ! "Checking stopped" git-po-helper.out
+	)
+'
+
+test_expect_success "push checks a malformed PO inherited by a merge with an outside change" '
+	git init push-merge-po &&
+	(
+		cd push-merge-po &&
+		make_ci_merge fr.po "msgid \"unfinished\"" "l10n: translate" &&
+		test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event=push -- "$base..$head" 2>err &&
+		short=$(echo "$topic" | cut -c1-7) &&
+		test_grep "ERROR .*fr.po@$short" err &&
+		test_grep "2 passed, 1 failed" err &&
+		test_grep ! "Checking stopped" err
+	)
+'
+
+test_expect_success "push checks the root message even when all paths are outside po/" '
+	git init push-root &&
+	(
+		cd push-root &&
+		echo unrelated >outside &&
+		git add outside &&
+		git commit -m "bad root" &&
+		head=$(git rev-parse HEAD) &&
+		workflow_check push "$ZERO_OID" "$head" 1 &&
+		test_grep "WARNING .*found changes beyond" git-po-helper.out &&
+		test_grep "bad root.*does not have prefix" git-po-helper.out &&
+		test_grep "no s-o-b signature" git-po-helper.out &&
+		test_grep ! "Checking stopped" git-po-helper.out &&
+		git commit --amend -s -m "l10n: initial import" &&
+		head=$(git rev-parse HEAD) &&
+		workflow_check push "$ZERO_OID" "$head" 0 &&
+		test_grep "WARNING .*found changes beyond" git-po-helper.out &&
+		test_grep "1 passed" git-po-helper.out &&
+		test_grep ! "Checking stopped" git-po-helper.out
+	)
+'
+
+test_expect_success "non-push CI reports both outside paths and root message errors" '
+	git init ci-root &&
+	(
+		cd ci-root &&
+		echo unrelated >outside &&
+		git add outside &&
+		git commit -m "bad root" &&
+		for event in pull_request pull_request_target workflow
+		do
+			test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event="$event" -- -1 HEAD 2>err &&
+			test_grep "ERROR .*found changes beyond" err &&
+			test_grep "bad root.*does not have prefix" err &&
+			test_grep "no s-o-b signature" err &&
+			test_grep ! "Checking stopped" err || exit 1
+		done
+	)
+'
+
+test_expect_success "non-push CI checks inherited PO errors after an outside merge change" '
+	git init ci-merge &&
+	(
+		cd ci-merge &&
+		make_ci_merge fr.po "msgid \"unfinished\"" "l10n: translate" &&
+		git branch target "$base" &&
+		git branch merged "$head" &&
+		short=$(echo "$topic" | cut -c1-7) &&
+		for event in pull_request pull_request_target workflow
+		do
+			test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event="$event" -- target..merged 2>err &&
+			test_grep "ERROR .*found changes beyond" err &&
+			test_grep "ERROR .*fr.po@$short" err &&
+			test_grep "1 passed, 2 failed" err &&
+			test_grep ! "Checking stopped" err || exit 1
+		done
+	)
 '
 
 test_done

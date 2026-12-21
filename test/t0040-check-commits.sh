@@ -1965,9 +1965,9 @@ test_expect_success "workflow-only root and ordinary commits accept ci or l10n" 
 		echo unrelated >outside &&
 		git add outside &&
 		git commit --amend --no-edit &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD 2>err &&
+		test_expect_code 1 env GITHUB_ACTIONS=false GITHUB_EVENT_NAME= git $HELPER check-commits $POT_NO HEAD 2>err &&
 		test_grep "does not have prefix" err &&
-		test_grep ! "Changes outside po/" err &&
+		test_grep "Changes outside po/" err &&
 		git rm "$workflow" &&
 		git commit -s -m "ci: drop workflow" &&
 		mkdir -p .github/workflows &&
@@ -2227,6 +2227,91 @@ test_expect_success "restored PO files get the same POT check from a subdirector
 		test_grep "failed to parse POT file" root.err &&
 		test_expect_code 2 git -C po $HELPER check-commits --no-check-filter --pot-file="$PWD/bad.pot" HEAD~2..HEAD -- fr.po 2>sub.err &&
 		test_grep "failed to parse POT file" sub.err
+	)
+'
+
+test_expect_success "root checks PO content and unrelated paths together" '
+	git init root-content &&
+	(
+		cd root-content &&
+		mkdir po &&
+		echo "msgid \"unfinished\"" >po/fr.po &&
+		echo outside >unrelated &&
+		git add po unrelated &&
+		git commit -s -m "l10n: root" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD 2>err &&
+		test_grep "fr.po@" err &&
+		test_grep " - unrelated$" err
+	)
+'
+
+test_expect_success "merge checks novel content but excludes a version inherited from any parent" '
+	git init merge-content &&
+	(
+		cd merge-content &&
+		git commit --allow-empty -m base &&
+		common=$(git rev-parse HEAD) &&
+		tree=$(git write-tree) &&
+		p1=$(git commit-tree "$tree" -p "$common" -m "l10n: first") &&
+		p2=$(git commit-tree "$tree" -p "$common" -m "l10n: second") &&
+		mkdir po &&
+		echo "msgid \"unfinished\"" >po/fr.po &&
+		git add po &&
+		changed=$(git write-tree) &&
+		merge=$(git commit-tree "$changed" -p "$p1" -p "$p2" -m "Merge topic" -m "Resolve translation.") &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO -- -1 "$merge" 2>err &&
+		test_grep "fr.po@" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$merge" 2>err &&
+		test_grep "fr.po@" err &&
+		sed -n "/PR final changes:/,\$p" err >final &&
+		test_grep "PR final changes: $common..$merge" final &&
+		test_grep ! "fr.po@" final &&
+		p3=$(git commit-tree "$changed" -p "$common" -m "l10n: third") &&
+		head=$(GIT_COMMITTER_DATE="946684800 +0000" git commit-tree "$changed" -p "$p1" -p "$p2" -p "$p3" -m "Merge topics" -m "Take third translation.") &&
+		git $HELPER check-commits $POT_NO -- -1 "$head" 2>err &&
+		test_grep ! "fr.po@" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$head" 2>err &&
+		short=$(echo "$head" | cut -c1-7) &&
+		sed -n "/PR final changes:/,\$p" err >final &&
+		test_grep "fr.po@$short" final &&
+		test_grep "4 of 4 commits checked, 1 final path" err
+	)
+'
+
+test_expect_success "deleting TEAMS is a violation without reading the deleted file" '
+	git init delete-teams &&
+	(
+		cd delete-teams &&
+		mkdir po &&
+		echo "Language:	fr" >po/TEAMS &&
+		git add po &&
+		git commit -s -m "l10n: teams" &&
+		git rm po/TEAMS &&
+		git commit -s -m "l10n: remove teams" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep "cannot delete po/TEAMS" err &&
+		test_grep ! "fail to checkout" err
+	)
+'
+
+test_expect_success "merge checks inherited TEAMS once even when unchanged from first parent" '
+	git init inherited-teams &&
+	(
+		cd inherited-teams &&
+		git commit --allow-empty -m base &&
+		base=$(git rev-parse HEAD) &&
+		mkdir po &&
+		printf "Language:\tzz (Existing)\nBadKey:\tmalformed\n" >po/TEAMS &&
+		git add po &&
+		git commit -s -m "l10n: existing team" &&
+		tree=$(git rev-parse HEAD^{tree}) &&
+		other=$(git commit-tree "$base^{tree}" -p "$base" -m other) &&
+		third=$(git commit-tree "$base^{tree}" -p "$base" -m third) &&
+		merge=$(git commit-tree "$tree" -p HEAD -p "$other" -p "$third" -m "Merge topics" -m "Keep current teams.") &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO "$merge^!" 2>err &&
+		grep "bad syntax at po/TEAMS:2 (unknown key" err >findings &&
+		test_line_count = 1 findings &&
+		test_grep ! "needs a valid Leader" err
 	)
 '
 

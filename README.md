@@ -297,12 +297,41 @@ Paths only filter the commit list. If a selected commit also changes
 `builtin/log.c`, the path check still reports it. The commit limit and
 rolling translation windows apply to the filtered list.
 
+Root commits are compared with the empty tree. A merge is checked for
+changes that differ from every parent, including translations written
+while resolving conflicts. If `po/TEAMS` differs from any parent,
+the helper checks it once and identifies new teams relative to the
+first parent. Merges do not count as repeated translation edits.
+
 `check-commits` prompts before checking more than `MAX_COMMITS`
 commits (default 100). Confirm to check the whole range. With
 `--force` or non-interactive input or output, it skips the prompt
 and checks only the first `MAX_COMMITS` entries in Git revision
 order. The summary counts omitted commits as skipped. Raise
 `MAX_COMMITS` to include more commits in an automated check.
+
+The `pull_request_target` workflow passes a single `base..head` range
+with full commit IDs and no path filter. In this case, the helper checks
+all new commits, including those after a path violation. It also checks
+the final changes from the unique merge base to the PR head. If the
+limit is exceeded, required objects are missing, the repository is
+shallow or the merge base is ambiguous or absent, the check exits 2.
+The coverage summary shows `final paths: unknown` if the final diff
+was skipped or failed. It reports zero when the merge base and head
+are identical or the comparison found no changes.
+
+Fetch complete history or raise the limit as appropriate.
+
+For other CI checks, changes outside the allowed paths with no PO or
+TEAMS changes trigger a warning on push and an error on other events.
+Only a single-parent commit stops the walk in this case. For root and
+merge commits, the helper checks the commit message and continues
+walking the history.
+
+Local and push checks exit 2 if a shallow clone lacks a parent needed
+to check a selected commit. Deepen the clone or run
+`git fetch --unshallow` and retry. Ranges with all required parents
+available still work.
 
 Email errors do not stop the remaining checks. Each failed commit counts
 once. Email and repeated-commit warnings alone exit 0. Both the default

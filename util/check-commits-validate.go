@@ -84,7 +84,6 @@ type commitIdentity struct {
 type commitInfo struct {
 	author, committer commitIdentity
 	isMerge           bool
-	rootPaths         string // NUL-separated paths for grouping root additions
 }
 
 var commitIdentityRE = regexp.MustCompile(`^(\S[^<>]+ <(\S+@.+\.\S+)>) ([0-9]+)( [+-][0-9]+)?$`)
@@ -638,46 +637,27 @@ func (v *commitLog) checkEncoding() bool {
 	return len(errs) == 0
 }
 
-func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice, mapped *mappedIdentities) (commitInfo, CheckResult) {
-	var (
-		ok        = true
-		commitLog = newCommitLog(commit)
-	)
-	cmd := exec.Command("git",
-		"cat-file",
-		"commit",
-		commit)
-	data, err := cmd.Output()
+func readCommitLog(commit string) (*commitLog, bool) {
+	data, err := exec.Command("git", "cat-file", "commit", commit).Output()
 	if err != nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		return commitInfo{}, CheckError
+		return nil, false
 	}
-	if !commitLog.Parse(bytes.NewReader(data)) {
-		ok = false
-	}
-	if commitLog.Meta["author"] == nil || commitLog.Meta["committer"] == nil {
+	entry := newCommitLog(commit)
+	ok := entry.Parse(bytes.NewReader(data))
+	if entry.Meta["author"] == nil || entry.Meta["committer"] == nil {
 		log.Errorf("Fail to get commit log of %s", commit)
-		return commitInfo{}, CheckError
+		return nil, false
 	}
+	return &entry, ok
+}
 
-	info, valid := commitLog.checkAuthorCommitter(advice, mapped)
-	ok = valid && ok
-	if commitLog.Meta["parent"] == nil {
-		// Root commits normally expose only TEAMS to file checks. Compare
-		// against the empty tree for the subject prefix and translation groups.
-		paths, err := exec.Command("git", "diff-tree", "--root", "-r", "-z",
-			"--no-commit-id", "--name-only", commit).Output()
-		if err != nil {
-			log.Errorf("commit %s: cannot list root paths: %s", commitLog.CommitID(), err)
-			return info, CheckError
-		}
-		info.rootPaths = string(paths)
-		workflowOnly = info.rootPaths == l10nWorkflow+"\x00"
-	}
-	ok = commitLog.checkSubject(workflowOnly) && ok
-	ok = commitLog.checkBody(advice) && ok
-	ok = commitLog.checkEncoding() && ok
-	result := commitLog.checkGpg(&advice.history)
+func (v *commitLog) check(workflowOnly bool, advice *emailAdvice, mapped *mappedIdentities) (commitInfo, CheckResult) {
+	info, ok := v.checkAuthorCommitter(advice, mapped)
+	ok = v.checkSubject(workflowOnly) && ok
+	ok = v.checkBody(advice) && ok
+	ok = v.checkEncoding() && ok
+	result := v.checkGpg(&advice.history)
 	if !ok {
 		return info, result.Merge(CheckFailed)
 	}

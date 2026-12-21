@@ -1,0 +1,222 @@
+package util
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+
+	"github.com/git-l10n/git-po-helper/flag"
+	log "github.com/sirupsen/logrus"
+)
+
+type commitRecord struct {
+	parents []string
+	changes []treeChange
+	result  CheckResult
+}
+
+type prCoverage struct {
+	base, mergeBase, head string
+	total                 int
+	history               map[string]*commitRecord
+	final                 []treeChange
+	finalPathsKnown       bool
+	incomplete            []string
+}
+
+func (p *prCoverage) report() {
+	checked := 0
+	for _, record := range p.history {
+		if record.result != CheckError {
+			checked++
+		}
+	}
+	paths := "final paths: unknown"
+	if p.finalPathsKnown {
+		paths = fmt.Sprintf("%d final paths", len(p.final))
+	}
+	log.Infof("PR coverage: base %s, merge base %s, head %s; %d of %d commits checked, %s",
+		p.base, p.mergeBase, p.head, checked, p.total, paths)
+	for _, reason := range p.incomplete {
+		log.Errorf("Incomplete PR coverage: %s", reason)
+	}
+}
+
+const fullOIDPattern = "([[:xdigit:]]{40}|[[:xdigit:]]{64})"
+
+var fullRange = regexp.MustCompile("^" + fullOIDPattern + "[.][.]" + fullOIDPattern + "$")
+var fullObjectID = regexp.MustCompile("^" + fullOIDPattern + "$")
+
+// Only the workflow's single full range has an unambiguous base and head.
+// In particular a push can have an all-zero base or unrelated histories.
+func resolvePR(revisions, paths []string) (*prCoverage, error) {
+	if flag.GitHubActionEvent() != "pull_request_target" || len(paths) != 0 || len(revisions) != 1 {
+		return nil, nil
+	}
+	match := fullRange.FindStringSubmatch(revisions[0])
+	if match == nil {
+		return nil, nil
+	}
+	p := &prCoverage{base: strings.ToLower(match[1]), head: strings.ToLower(match[2])}
+	format, err := exec.Command("git", "rev-parse", "--show-object-format").Output()
+	if err != nil {
+		return nil, fmt.Errorf("cannot determine repository object format: %w", err)
+	}
+	width := map[string]int{"sha1": 40, "sha256": 64}[strings.TrimSpace(string(format))]
+	for _, oid := range []string{p.base, p.head} {
+		if len(oid) != width || strings.Trim(oid, "0") == "" {
+			return nil, fmt.Errorf("invalid PR commit ID %s", oid)
+		}
+	}
+	// A shallow boundary can conceal another best ancestor or a side branch.
+	shallow, err := exec.Command("git", "rev-parse", "--is-shallow-repository").Output()
+	if err != nil {
+		return nil, fmt.Errorf("cannot determine whether the repository is shallow: %w", err)
+	}
+	if string(shallow) != "false\n" {
+		return nil, fmt.Errorf("cannot verify PR ancestry in a shallow clone; fetch complete history with git fetch --unshallow")
+	}
+	for _, oid := range []string{p.base, p.head} {
+		kind, err := exec.Command("git", "cat-file", "-t", oid).Output()
+		if err != nil || string(kind) != "commit\n" {
+			return nil, fmt.Errorf("missing or invalid PR commit %s", oid)
+		}
+	}
+	out, err := exec.Command("git", "merge-base", "--all", p.base, p.head).Output()
+	bases := strings.Fields(string(out))
+	if err != nil || len(bases) != 1 {
+		return nil, fmt.Errorf("expected a unique PR merge base; fetch complete history or rebase the branch")
+	}
+	p.mergeBase = bases[0]
+	return p, nil
+}
+
+type treeChange struct {
+	path   string
+	status byte
+}
+
+var rawChange = regexp.MustCompile("^:[0-7]{6} [0-7]{6} ([0-9a-f]+) ([0-9a-f]+) ([ADMT])$")
+
+func parseTreeChanges(data []byte) ([]treeChange, error) {
+	fields := strings.Split(string(data), "\x00")
+	if len(fields)%2 != 1 || fields[len(fields)-1] != "" {
+		return nil, fmt.Errorf("truncated raw tree diff")
+	}
+	var changes []treeChange
+	for i := 0; i+1 < len(fields); i += 2 {
+		m := rawChange.FindStringSubmatch(fields[i])
+		if m == nil || len(m[1]) != len(m[2]) || (len(m[1]) != 40 && len(m[1]) != 64) || fields[i+1] == "" {
+			return nil, fmt.Errorf("invalid raw tree diff record %q", fields[i])
+		}
+		changes = append(changes, treeChange{fields[i+1], m[3][0]})
+	}
+	return changes, nil
+}
+
+func diffTrees(parent, commit string) ([]treeChange, error) {
+	args := []string{"diff-tree", "-r", "--raw", "-z", "--no-renames", "--no-abbrev", "--no-commit-id", "--ignore-submodules=none"}
+	if parent == "" {
+		args = append(args, "--root")
+	} else {
+		args = append(args, parent)
+	}
+	out, err := exec.Command("git", append(args, commit, "--")...).Output()
+	if err != nil {
+		if parent != "" && missingShallowParent(commit, parent) {
+			return nil, fmt.Errorf("cannot check changes because this shallow clone lacks parent %s; fetch more history or run git fetch --unshallow", parent)
+		}
+		return nil, fmt.Errorf("git diff-tree failed for %s: %w", commit, err)
+	}
+	return parseTreeChanges(out)
+}
+
+// Diagnose only the failed comparison at a recorded shallow boundary.
+// A missing object elsewhere can indicate a damaged repository.
+func missingShallowParent(commit, parent string) bool {
+	path, err := exec.Command("git", "rev-parse", "--git-path", "shallow").Output()
+	if err != nil {
+		return false
+	}
+	data, err := os.ReadFile(strings.TrimSuffix(string(path), "\n"))
+	if err != nil {
+		return false
+	}
+	for _, oid := range strings.Fields(string(data)) {
+		if oid == commit {
+			return exec.Command("git", "cat-file", "-e", parent).Run() != nil
+		}
+	}
+	return false
+}
+
+// A path differs from every parent iff it occurs in every raw diff. Git
+// compares the mode and object ID, including absence on either side.
+// A surviving TEAMS file is special: check it once if it differs from
+// any parent. New team membership is still relative to the first parent.
+func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
+	if len(parents) == 0 {
+		return diffTrees("", commit)
+	}
+	for _, parent := range parents {
+		if !fullObjectID.MatchString(parent) {
+			return nil, fmt.Errorf("invalid parent object ID %q", parent)
+		}
+	}
+	changes, err := diffTrees(parents[0], commit)
+	if err != nil {
+		return nil, err
+	}
+	for _, parent := range parents[1:] {
+		diff, err := diffTrees(parent, commit)
+		if err != nil {
+			return nil, err
+		}
+		changed := make(map[string]bool, len(diff))
+		var teams treeChange
+		for _, change := range diff {
+			changed[change.path] = true
+			if change.path == "po/TEAMS" && change.status != 'D' {
+				teams = change
+			}
+		}
+		common := changes[:0]
+		for _, change := range changes {
+			if changed[change.path] || (change.path == "po/TEAMS" && change.status != 'D') {
+				common = append(common, change)
+				if change.path == "po/TEAMS" {
+					teams = treeChange{}
+				}
+			}
+		}
+		if teams.path != "" {
+			common = append(common, teams)
+		}
+		changes = common
+	}
+	return changes, nil
+}
+
+func (p *prCoverage) checkFinal(poDeleted map[string]bool) CheckResult {
+	log.Infof("PR final changes: %s..%s", p.mergeBase, p.head)
+	var err error
+	p.final, err = diffTrees(p.mergeBase, p.head)
+	if err != nil {
+		p.incomplete = append(p.incomplete, err.Error())
+		return CheckError
+	}
+	p.finalPathsKnown = true
+	checked := make(map[string]bool)
+	if head := p.history[p.head]; head != nil {
+		for _, change := range head.changes {
+			checked[change.path] = true
+		}
+	}
+	_, result, _ := checkChangedFiles(p.head, p.final, poDeleted, checked, false, false)
+	if result == CheckError {
+		p.incomplete = append(p.incomplete, "final file check failed")
+	}
+	return result
+}
