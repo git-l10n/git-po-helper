@@ -2,6 +2,31 @@
 
 Changes of git-po-helper.
 
+## Unreleased
+
+### Localization checks
+
+* Filter commits by path with `git po-helper check-commits main..HEAD -- po/fr.po`.
+  Git resolves paths relative to the current directory. The command
+  checks each selected commit in full, including changes to other files.
+  A leading `--` still passes options to `git rev-list`. Use a second
+  `--` before paths, as in `git po-helper check-commits -- --all -- po/fr.po`.
+* `check-commits` now warns when the same author changes the same
+  `po/*.po` file twice in a rolling 30-day window. Three or more
+  commits in one window fail the check. Only selected non-merge
+  commits count, using author dates. Set `--commit-window=60d` or
+  `--commit-window=2m` to use a 60-day window.
+
+### Git mailmap
+
+* `check-commits` uses Git's mailmap to group commits by author and
+  compare authors with committers. Other checks still use the original
+  names and email addresses.
+* `team` displays canonical names and email addresses for leaders and
+  members. If no mailmap is available or the lookup fails, it warns
+  once and shows the original contacts.
+* Use `--no-use-mailmap` with either command to keep original identities.
+
 ## 0.12.2 (2026-12-18)
 
 ### Pull request maintenance
