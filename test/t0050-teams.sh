@@ -161,4 +161,160 @@ test_expect_success "show all team members (leader + members)" '
 	test_cmp expect actual
 '
 
+test_expect_success "prepare team aliases and a team without a leader" '
+	git init aliases &&
+	mkdir aliases/po &&
+	cat >aliases/po/TEAMS <<-EOF &&
+	Language:	aa (First)
+	Leader:		Old <old AT example.org>
+	Members:	Member <member AT example.org>
+	Language:	bb (Second)
+	Members:	Other <other AT example.org>
+	EOF
+	cat >original <<-EOF &&
+	Old <old@example.org>
+	Member <member@example.org>
+	Other <other@example.org>
+	EOF
+	echo "Leader <new@example.org> <old@example.org>" >root-map &&
+	echo "File <file@example.org> <old@example.org>" >aliases/extra &&
+	echo "Blob <blob@example.org> <old@example.org>" >blob-map &&
+	blob=$(git -C aliases hash-object -w --stdin <blob-map)
+'
+
+test_expect_success "missing sources warn once only when displaying contacts" '
+	git -C aliases $HELPER team --all >actual 2>err &&
+	test_cmp original actual &&
+	test_line_count = 1 err &&
+	grep "no usable mailmap" err &&
+	git -C aliases $HELPER team --no-use-mailmap --all >actual 2>err &&
+	test_cmp original actual &&
+	test_must_be_empty err &&
+	git -C aliases $HELPER team --check 2>err &&
+	test_must_be_empty err &&
+	git -C aliases $HELPER team >actual 2>err &&
+	test_must_be_empty err
+'
+
+test_expect_success "configured sources work independently of the root mailmap" '
+	git -C aliases -c mailmap.file=extra $HELPER team -l >actual 2>err &&
+	test_must_be_empty err &&
+	echo "File <file@example.org>" >expect &&
+	test_cmp expect actual &&
+	git -C aliases -c mailmap.blob="$blob" $HELPER team -l >actual 2>err &&
+	test_must_be_empty err &&
+	echo "Blob <blob@example.org>" >expect &&
+	test_cmp expect actual &&
+	git -C aliases -c mailmap.file=missing -c mailmap.blob=HEAD:missing \
+		$HELPER team -a >actual 2>err &&
+	test_cmp original actual &&
+	test_line_count = 1 err &&
+	grep "no usable mailmap" err
+'
+
+test_expect_success "mapping preserves language headings, member selection and order" '
+	cp root-map aliases/.mailmap &&
+	git -C aliases $HELPER team -m >actual 2>err &&
+	test_must_be_empty err &&
+	echo "Member <member@example.org>" >expect &&
+	test_cmp expect actual &&
+	echo "Mapped <member@example.org>" >>aliases/.mailmap &&
+	git -C aliases $HELPER team -a -L >actual 2>err &&
+	test_must_be_empty err &&
+	{
+		echo "# aa (First):" &&
+		printf "\\t%s\\n" "Leader <new@example.org>" "Mapped <member@example.org>" &&
+		echo "# bb (Second):" &&
+		printf "\\t%s\\n" "Other <other@example.org>"
+	} >expect &&
+	test_cmp expect actual &&
+	git -C aliases $HELPER team -a --no-use-mailmap >actual 2>err &&
+	test_cmp original actual &&
+	test_must_be_empty err
+'
+
+test_expect_success "Git resolves conflicting mailmap sources" '
+	git -C aliases -c mailmap.blob="$blob" -c mailmap.file=extra \
+		$HELPER team -a >actual 2>err &&
+	test_must_be_empty err &&
+	git -C aliases -c mailmap.blob="$blob" -c mailmap.file=extra \
+		check-mailmap --stdin <original >expect &&
+	test_cmp expect actual
+'
+
+test_expect_success "bare repositories default to HEAD:.mailmap and honor overrides" '
+	git -C aliases add .mailmap po/TEAMS &&
+	git -C aliases commit -m "Record team and aliases" &&
+	git clone --bare aliases bare.git &&
+	(
+		GIT_DIR="$PWD/bare.git" &&
+		export GIT_DIR &&
+		cd bare.git &&
+		cp -R ../aliases/po . &&
+		cp ../root-map .mailmap &&
+		git $HELPER team -m >actual 2>err &&
+		test_must_be_empty err &&
+		echo "Mapped <member@example.org>" >expect &&
+		test_cmp expect actual &&
+		override=$(git hash-object -w --stdin <../blob-map) &&
+		git -c mailmap.blob="$override" $HELPER team -l >actual 2>err &&
+		test_must_be_empty err &&
+		echo "Blob <blob@example.org>" >expect &&
+		test_cmp expect actual &&
+		git -c mailmap.blob=HEAD:missing $HELPER team -a >actual 2>err &&
+		test_line_count = 1 err &&
+		grep "no usable mailmap" err &&
+		test_cmp ../original actual
+	)
+'
+
+test_expect_success "an exported tree uses its mailmap without creating a repository there" '
+	mkdir exported scratch &&
+	git -C aliases archive HEAD >export.tar &&
+	(
+		GIT_CEILING_DIRECTORIES="$PWD" &&
+		TMPDIR="$PWD/scratch" &&
+		export GIT_CEILING_DIRECTORIES TMPDIR &&
+		cd exported &&
+		tar -xf ../export.tar &&
+		test_must_fail git rev-parse --git-dir &&
+		git $HELPER team -a >actual 2>err &&
+		test_must_be_empty err &&
+		git -C ../aliases check-mailmap --stdin <../original >expect &&
+		test_cmp expect actual &&
+		test_path_is_missing .git &&
+		test_dir_is_empty "$TMPDIR" &&
+		git $HELPER team -a --no-use-mailmap >actual 2>err &&
+		test_must_be_empty err &&
+		test_cmp ../original actual
+	)
+'
+
+test_expect_success "failed or incomplete mapping falls back to the entire original batch" '
+	mkdir bin &&
+	write_script bin/git <<-\EOF &&
+	if test "$1" = check-mailmap
+	then
+		echo "Partial <partial@example.org>"
+		echo "fatal: test mailmap failure" >&2
+		exit "$MAP_STATUS"
+	fi
+	exec "$REAL_GIT" "$@"
+	EOF
+	(
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/bin:$PATH" &&
+		export REAL_GIT PATH MAP_STATUS &&
+		cd aliases &&
+		for MAP_STATUS in 0 1
+		do
+			git-po-helper --no-special-gettext-versions team -a >actual 2>err &&
+			test_cmp ../original actual &&
+			test_line_count = 1 err &&
+			grep "git check-mailmap" err || return 1
+		done &&
+		grep "fatal: test mailmap failure" err
+	)
+'
+
 test_done

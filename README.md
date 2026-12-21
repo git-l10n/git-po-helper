@@ -337,6 +337,17 @@ the `--report-typos` rules and known coverage gaps.
 | `team` | Show team leader/members. Usage: `team [options] [team]...`. Options: `-a` (all users), `-c` (check members), `-L` (language), `-l` (leaders only), `-m` (members only). |
 | `version` | Display the version of git-po-helper. Options: `--lt`/`--le`/`--gt`/`--ge`/`--eq` `<version>` to assert a version condition (partial constraints like `1` or `0.8` allowed). Comparison uses major.minor.patch only (ignores git-describe distance/`g<oid>`/dirty); the built version must have ≥3 numeric components (tags like `v1.0.0`, not `v1.0`). On failure prints ERROR on stdout and exits -1. |
 
+When displaying leaders or members, `team` uses Git's mailmap to show
+canonical names and email addresses. Git reads the worktree's `.mailmap`
+and any sources configured with `mailmap.blob` and `mailmap.file`.
+In a bare repository, Git defaults to `HEAD:.mailmap` when
+`mailmap.blob` is unset. In an exported tree without Git metadata,
+`team` uses a temporary repository to read the local `.mailmap`.
+If none is available, `team` warns once on stderr and prints the original
+contacts. Unmatched contacts are shown unchanged without a warning.
+Use `git po-helper team --all --no-use-mailmap` to show the identities
+from `po/TEAMS` directly. Language listings and `team --check` skip mapping.
+
 ### Agent commands (AI-assisted translation)
 
 | Command | Description |

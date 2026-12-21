@@ -321,25 +321,42 @@ func ShowTeams(args ...string) CheckResult {
 	if ret == CheckFailed {
 		ret = CheckError
 	}
-	for _, team := range teams {
+	// Keep team boundaries while mapping all displayed contacts in one batch.
+	var contacts []string
+	ends := make([]int, len(teams))
+	for i, team := range teams {
+		if (optLeader || optAll) && team.Leader.Name != "" {
+			contacts = append(contacts, fmt.Sprintf("%s <%s>", team.Leader.Name, team.Leader.Email))
+		}
+		// Only --all includes members of teams without a leader.
+		if (optMembers && team.Leader.Name != "") || optAll {
+			for _, member := range team.Members {
+				contacts = append(contacts, fmt.Sprintf("%s <%s>", member.Name, member.Email))
+			}
+		}
+		ends[i] = len(contacts)
+	}
+	if len(contacts) > 0 && !viper.GetBool("team-no-use-mailmap") {
+		mapped, err := mapTeamContacts(contacts)
+		if err != nil {
+			log.Warnf("%v; showing original identities from po/TEAMS", err)
+		} else {
+			contacts = mapped
+		}
+	}
+	start := 0
+	for i, team := range teams {
 		prefix := ""
 		if optLanguage {
 			fmt.Printf("# %s:\n", team.Language)
 			prefix = "\t"
 		} else if !optLeader && !optMembers && !optAll {
-			// When no options specified, show language code and name
-			fmt.Printf("%s\n", team.Language)
-			continue
+			fmt.Println(team.Language)
 		}
-		if (optLeader || optAll) && team.Leader.Name != "" {
-			fmt.Printf("%s%s <%s>\n", prefix, team.Leader.Name, team.Leader.Email)
+		for _, contact := range contacts[start:ends[i]] {
+			fmt.Println(prefix + contact)
 		}
-		// If no maintainer, not show members
-		if (optMembers && team.Leader.Name != "") || optAll {
-			for _, member := range team.Members {
-				fmt.Printf("%s%s <%s>\n", prefix, member.Name, member.Email)
-			}
-		}
+		start = ends[i]
 	}
 	return ret
 }

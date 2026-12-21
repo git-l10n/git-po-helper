@@ -16,7 +16,7 @@ func (v *teamCommand) Command() *cobra.Command {
 	}
 
 	v.cmd = &cobra.Command{
-		Use:   "team [--leader | --all] [team]...",
+		Use:   "team [--leader | --members | --all] [--no-use-mailmap] [team]...",
 		Short: "Show team leader/members",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
@@ -42,6 +42,8 @@ func (v *teamCommand) Command() *cobra.Command {
 		"c",
 		false,
 		"check team members")
+	v.cmd.Flags().Bool("no-use-mailmap", false, "show original names and emails from po/TEAMS")
+	_ = viper.BindPFlag("team-no-use-mailmap", v.cmd.Flags().Lookup("no-use-mailmap"))
 	_ = viper.BindPFlag("team-leader", v.cmd.Flags().Lookup("leader"))
 	_ = viper.BindPFlag("team-members", v.cmd.Flags().Lookup("members"))
 	_ = viper.BindPFlag("all-team-members", v.cmd.Flags().Lookup("all"))
