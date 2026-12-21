@@ -85,13 +85,27 @@ following conventions.
 * Squash trivial commits so that the pull request for each git l10n update
   window contains a clear and small number of commits.
 
-  `check-commits` warns when two or more checked non-merge commits touch
-  the same `po/*.po` file and have the same author name and email after
-  Git mailmap resolution.
-  For example, `po/zh_CN.po: 6 commits by Alice <alice@example.com>`
-  lists Alice’s six commit IDs even if Bob applied some of them and Igor
-  contributed a separate change in between. The count alone cannot tell
-  whether a change is trivial. Follow the [Git translation guidelines](https://github.com/git/git/blob/master/po/README.md)
+  `check-commits` counts checked non-merge commits separately for each
+  author and each `.po` file directly under `po/`. It uses Git mailmap
+  identities and author dates. Additions, edits and deletions count.
+  A rename counts as a deletion and an addition on the respective paths.
+  Only commits in the checked range count, subject to the commit limit.
+
+  By default, two commits in any rolling 30-day window trigger a warning.
+  Three or more fail the check (exit status 1). Set `--commit-window` to
+  a positive integer followed by `d` (days) or `m` (30-day months).
+  For example, `git po-helper check-commits --commit-window=2m main..HEAD`
+  uses the same window as `--commit-window=60d`. Commits exactly one
+  window apart never count together.
+
+  Windows sharing commits produce one report listing each commit once.
+  The peak count in a single window determines severity. For example,
+  edits on January 1, 16 and 31 at the same UTC time produce one warning
+  with three IDs and a peak of two under `30d`. With `60d`, all three
+  fit in one window and the check fails.
+
+  The count alone cannot tell whether a change is trivial. Follow the
+  [Git translation guidelines](https://github.com/git/git/blob/master/po/README.md)
   and decide which updates need independent review or rollback. In
   `git rebase -i <base>`, keep the first related commit and mark later
   trivial updates as `squash` or `fixup`. Check each target carefully to
@@ -321,7 +335,7 @@ esac
 
 | Command | Description |
 |---------|-------------|
-| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [<range>]`. Options: `--force`, `--no-gpg`, `--no-use-mailmap`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [<range>]`. Options: `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 | `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 
 Initial ASCII letter case checking is disabled by default because translations

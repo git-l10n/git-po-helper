@@ -185,13 +185,14 @@ func TestSharedDateAdvice(t *testing.T) {
 
 func TestCommitIdentities(t *testing.T) {
 	v := newCommitLog("abcdef0")
-	now := strconv.FormatInt(time.Now().Unix(), 10)
-	author := commitIdentity{"Alice Smith <alice+git@example.com>", "alice+git@example.com"}
-	committer := commitIdentity{"Bob <bob@example.org>", "bob@example.org"}
+	ts := time.Now().Unix()
+	now := strconv.FormatInt(ts, 10)
+	author := commitIdentity{"Alice Smith <alice+git@example.com>", "alice+git@example.com", ts}
+	committer := commitIdentity{"Bob <bob@example.org>", "bob@example.org", ts}
 	v.Meta["author"] = author.raw + " " + now + " +0800"
 	v.Meta["committer"] = committer.raw + " " + now + " -0500"
 	v.Meta["parent"] = []string{"a", "b"}
-	if info, ok := v.checkAuthorCommitter(&emailAdvice{}, nil); !ok || info != (commitInfo{author, committer, true}) {
+	if info, ok := v.checkAuthorCommitter(&emailAdvice{}, nil); !ok || info != (commitInfo{author: author, committer: committer, isMerge: true}) {
 		t.Fatalf("merge identities: %+v, valid=%t", info, ok)
 	}
 	v.Meta["parent"] = []string{"a"}
@@ -200,6 +201,7 @@ func TestCommitIdentities(t *testing.T) {
 		t.Fatalf("malformed author: %+v, valid=%t", info, ok)
 	}
 	v.Meta["author"] = author.raw + " 99999999999999999999"
+	author.timestamp = -1
 	if info, ok := v.checkAuthorCommitter(&emailAdvice{}, nil); ok || info.author != author {
 		t.Fatalf("bad timestamp: %+v, valid=%t", info, ok)
 	}

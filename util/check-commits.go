@@ -38,7 +38,7 @@ const (
 	defaultEncoding       = "utf-8"
 )
 
-func getCommitChanges(commit string) ([]string, bool) {
+func getCommitChanges(commit string) ([]string, map[string]bool, bool) {
 	var changes []string
 
 	// Notes:
@@ -51,18 +51,26 @@ func getCommitChanges(commit string) ([]string, bool) {
 		"-r",
 		"-z",
 		"--no-renames",
-		"--name-only",
+		"--name-status",
 		commit)
 	buffer, err := cmd.Output()
 	if err != nil {
 		log.Errorf("commit %s: fail to run git-diff-tree: %s", AbbrevCommit(commit), err)
-		return nil, false
+		return nil, nil, false
 	}
-	for i, file := range strings.Split(string(buffer), "\000") {
-		if i == 0 || file == "" {
-			continue
-		}
+	// With rename detection disabled, each status has exactly one path.
+	// Deleted catalogs count toward the window but have no content to check.
+	var deleted map[string]bool
+	fields := strings.Split(string(buffer), "\x00")
+	for i := 1; i+1 < len(fields); i += 2 {
+		file := fields[i+1]
 		changes = append(changes, file)
+		if fields[i] == "D" && strings.HasSuffix(file, ".po") {
+			if deleted == nil {
+				deleted = make(map[string]bool)
+			}
+			deleted[file] = true
+		}
 	}
 	if len(buffer) == 0 {
 		// The default diff omits merge and root commits. Check TEAMS in
@@ -71,13 +79,13 @@ func getCommitChanges(commit string) ([]string, bool) {
 			"--no-commit-id", "--name-only", "--diff-filter=AMT", commit, "--", "po/TEAMS").Output()
 		if err != nil {
 			log.Errorf("commit %s: fail to check changes to po/TEAMS: %s", AbbrevCommit(commit), err)
-			return nil, false
+			return nil, nil, false
 		}
 		if len(out) > 0 {
 			changes = append(changes, "po/TEAMS")
 		}
 	}
-	return changes, true
+	return changes, deleted, true
 }
 
 // Stop in CI only when no PO or TEAMS changes remain to check.
@@ -288,6 +296,11 @@ func sendBlobIDs(cmd *exec.Cmd, blobs []string) ([]byte, error) {
 
 // CmdCheckCommits implements check-commits sub command.
 func CmdCheckCommits(args ...string) CheckResult {
+	window, err := parseCommitWindow(flag.CommitWindow())
+	if err != nil {
+		log.Error(err)
+		return CheckError
+	}
 	if err := repository.RequireOpened(); err != nil {
 		log.Errorf("check-commits requires a git repository: %s", err)
 		return CheckError
@@ -348,10 +361,10 @@ func CmdCheckCommits(args ...string) CheckResult {
 		return CheckError
 	}
 	interactive := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
-	return checkCommitRange(commits, maxCommits, interactive, GetUserInput)
+	return checkCommitRange(commits, maxCommits, interactive, GetUserInput, window)
 }
 
-func checkCommitRange(commits []string, maxCommits int, interactive bool, ask func(string, string) string) CheckResult {
+func checkCommitRange(commits []string, maxCommits int, interactive bool, ask func(string, string) string, window int64) CheckResult {
 	nr := len(commits)
 	if nr > maxCommits {
 		if flag.Force() || !interactive {
@@ -376,7 +389,7 @@ func checkCommitRange(commits []string, maxCommits int, interactive bool, ask fu
 		log.Info("Continuing with on-demand object retrieval.")
 	}
 
-	return checkCommits(nr, commits)
+	return checkCommits(nr, commits, window)
 }
 
 // The comparison keys belong to a commit, not a raw byte string: the same
@@ -412,14 +425,14 @@ func mapCommitRange(commits []string) (map[string]*mappedIdentities, error) {
 	return result, nil
 }
 
-func checkCommits(total int, commits []string) CheckResult {
+func checkCommits(total int, commits []string, window int64) CheckResult {
 	result := CheckPassed
 	var (
 		pass           = 0
 		fail           = 0
 		nr             = len(commits)
 		tipCommit      = commits[0]
-		poMaps         = make(map[string]bool)
+		poDeleted      = make(map[string]bool)
 		groups         = make(translationGroups)
 		advice         emailAdvice
 		mappedByCommit map[string]*mappedIdentities
@@ -435,14 +448,12 @@ func checkCommits(total int, commits []string) CheckResult {
 	for i := 0; i < nr; i++ {
 		var (
 			commit         = commits[i]
-			changes        []string
 			notL10nChanges []string
 			l10nChanges    []string
-			ok             bool
 		)
 
 		// Get file changes of the commit
-		changes, ok = getCommitChanges(commit)
+		changes, deleted, ok := getCommitChanges(commit)
 		if !ok {
 			result = CheckError
 			fail++
@@ -455,7 +466,7 @@ func checkCommits(total int, commits []string) CheckResult {
 				l10nChanges = append(l10nChanges, change)
 			} else if strings.HasSuffix(change, ".po") {
 				l10nChanges = append(l10nChanges, change)
-				poMaps[change] = true
+				poDeleted[change] = poDeleted[change] || deleted[change]
 			}
 		}
 
@@ -464,7 +475,9 @@ func checkCommits(total int, commits []string) CheckResult {
 		var files commitFileDiagnostics
 		if !stop {
 			for _, fileName := range l10nChanges {
-				current = current.Merge(files.checkCommitL10nFile(commit, fileName))
+				if !deleted[fileName] {
+					current = current.Merge(files.checkCommitL10nFile(commit, fileName))
+				}
 			}
 		}
 		if len(notL10nChanges) > 0 {
@@ -477,13 +490,16 @@ func checkCommits(total int, commits []string) CheckResult {
 			mapped := mappedByCommit[commit]
 			info, logResult := checkCommitLog(commit, workflowOnly, &advice, mapped)
 			current = current.Merge(logResult)
-			if !info.isMerge {
+			if !info.isMerge && info.author.timestamp >= 0 {
 				author := info.author.raw
 				if mapped != nil && author != "" {
 					author = mapped.author
 				}
+				if info.rootPaths != "" {
+					l10nChanges = strings.Split(info.rootPaths, "\x00")
+				}
 				for _, file := range l10nChanges {
-					groups.add(file, author, commit)
+					groups.add(file, author, commit, info.author.timestamp)
 				}
 			}
 		}
@@ -498,8 +514,11 @@ func checkCommits(total int, commits []string) CheckResult {
 		}
 	}
 
-	groups.report()
-	if total > pass+fail {
+	if violations := groups.report(window); violations > 0 {
+		result = result.Merge(CheckFailed)
+		log.Infof("checking commits: %d passed, %d failed, %d skipped. Translation window violations: %d.",
+			pass, fail, total-pass-fail, violations)
+	} else if total > pass+fail {
 		log.Infof("checking commits: %d passed, %d failed, %d skipped.", pass, fail, total-pass-fail)
 	} else if fail != 0 {
 		log.Infof("checking commits: %d passed, %d failed.", pass, fail)
@@ -509,7 +528,15 @@ func checkCommits(total int, commits []string) CheckResult {
 
 	// We can disable this check using "--pot-file=no".
 	poFiles := []string{}
-	for file := range poMaps {
+	for file, deleted := range poDeleted {
+		// A later commit or a merge can restore a deleted translation.
+		// Only skip the final comparison if the tip confirms its absence.
+		if deleted {
+			entry, err := exec.Command("git", "--literal-pathspecs", "ls-tree", "-z", tipCommit, "--", file).Output()
+			if err == nil && len(entry) == 0 {
+				continue
+			}
+		}
 		poFiles = append(poFiles, file)
 	}
 	return result.Merge(CheckUnfinishedPoFiles(tipCommit, poFiles))

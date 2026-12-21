@@ -77,13 +77,13 @@ func TestCommitResults(t *testing.T) {
 		t.Fatal("empty range failed")
 	}
 	decline := func(string, string) string { return "no" }
-	if checkCommitRange([]string{"HEAD", "HEAD"}, 1, true, decline) != CheckError {
+	if checkCommitRange([]string{"HEAD", "HEAD"}, 1, true, decline, 30*86400) != CheckError {
 		t.Fatal("cancellation did not stop the check")
 	}
 	if CmdCheckCommits("HEAD") != CheckFailed {
 		t.Fatal("missing prefix and sign-off should be findings")
 	}
-	if checkCommits(2, []string{"HEAD", "invalid-object"}) != CheckError {
+	if checkCommits(2, []string{"HEAD", "invalid-object"}, 30*86400) != CheckError {
 		t.Fatal("object read failure must take priority over findings")
 	}
 	if info, result := checkCommitLog("invalid-object", false, &emailAdvice{}, nil); result != CheckError || info != (commitInfo{}) {
@@ -188,7 +188,7 @@ exec "$REAL_GIT" "$@"
 				defer viper.Set(key, viper.Get(key))
 				viper.Set(key, true)
 			}
-			return checkCommitRange(ids, tc.limit, tc.interactive, ask)
+			return checkCommitRange(ids, tc.limit, tc.interactive, ask, 30*86400)
 		}()
 		if tc.count == 0 {
 			if result != CheckError || CmdCheckCommits("HEAD..HEAD") != CheckPassed || Exist(filepath.Join(dir, "prefetch")) {

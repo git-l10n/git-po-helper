@@ -25,6 +25,9 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	v.cmd.Flags().Bool("no-gpg",
 		false,
 		"do no verify gpg-signed commit")
+	v.cmd.Flags().String("commit-window", "30d",
+		"rolling author-date window per author and PO file (d = days, m = 30 days); warn at 2 commits, fail at 3")
+	_ = viper.BindPFlag("check-commits--commit-window", v.cmd.Flags().Lookup("commit-window"))
 	v.cmd.Flags().Bool("no-use-mailmap", false,
 		"use original identities when comparing authors and committers and grouping translations")
 	v.cmd.Flags().BoolP("force",

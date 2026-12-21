@@ -84,7 +84,7 @@ func TestVisibleEmailAndGroupAdvice(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
 	run := func() {
 		var a emailAdvice
-		id := commitIdentity{"Alice <a@users.noreply.github.com>", "a@users.noreply.github.com"}
+		id := commitIdentity{"Alice <a@users.noreply.github.com>", "a@users.noreply.github.com", 0}
 		groups := translationGroups{}
 		for i, oid := range []string{"abc1234", "def5678", "1122334"} {
 			log.SetLevel(log.ErrorLevel)
@@ -93,11 +93,11 @@ func TestVisibleEmailAndGroupAdvice(t *testing.T) {
 			}
 			v := newCommitLog(oid)
 			a.checkIdentities(&v, commitInfo{author: id, committer: id}, nil)
-			groups.add("po/fr.po", id.raw, oid)
-			groups.add("po/de.po", id.raw, oid)
+			groups.add("po/fr.po", id.raw, oid, 0)
+			groups.add("po/de.po", id.raw, oid, 0)
 		}
 		log.SetLevel(log.WarnLevel)
-		groups.report()
+		groups.report(30 * 86400)
 	}
 	got := adviceOutput(t, run)
 	for _, s := range []string{"commit def5678:", "commit 1122334:", "Possible cause:", "git config --show-origin",

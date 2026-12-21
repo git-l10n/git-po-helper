@@ -1238,7 +1238,7 @@ test_expect_success "PR 977 combines private emails, missing keys and repeated t
 		for mode in "" -q -qq
 		do
 			test_expect_code 1 env SIGNATURE=NO_PUBKEY "$helper" check-commits $mode $POT_NO "$base"..HEAD 2>err &&
-			test 8 = "$(grep -c "^    ERROR " err)" &&
+			test 9 = "$(grep -c "^    ERROR " err)" &&
 			test 4 = "$(grep -c "^  *Fix: Amend your commit" err)" &&
 			test 4 = "$(grep -c "^  *Fix: Edit the Signed-off-by trailer" err)" &&
 			test 1 = "$(grep -c "git config --show-origin" err)" &&
@@ -1249,16 +1249,16 @@ test_expect_success "PR 977 combines private emails, missing keys and repeated t
 				test_grep "ERROR .*commit $id: line #$1: Signed-off-by uses a no-reply" err &&
 				shift || return 1
 			done &&
+			test_grep "ERROR .*po/uk.po: 4 commits by Alice" err &&
+			test_grep "^  *Commits: $ids$" err &&
+			test 1 = "$(grep -c "Fix: Squash trivial" err)" &&
 			if test "$mode" = -qq
 			then
-				test_grep ! -E "GPG signature|public key|gpg --import|Multiple translation|Squash trivial" err
+				test_grep ! -E "GPG signature|public key|gpg --import" err
 			else
 				test 4 = "$(grep -c "WARNING .*public key unavailable" err)" &&
 				test 1 = "$(grep -c "^  *gpg --import" err)" &&
-				test 3 = "$(grep -c "^  *Fix: Verify .*public key" err)" &&
-				test_grep "WARNING .*po/uk.po: 4 commits by Alice" err &&
-				test_grep "^  *Commits: $ids$" err &&
-				test 1 = "$(grep -c "Fix: Squash trivial" err)"
+				test 3 = "$(grep -c "^  *Fix: Verify .*public key" err)"
 			fi &&
 			if test -z "$mode"
 			then
@@ -1575,9 +1575,10 @@ test_expect_success "group translations by original author and path in traversal
 		translation_commit Alice Bob zh_CN &&
 		translation_commit Igor Bob zh_CN &&
 		translation_commit Igor Bob zh_CN &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test 2 = "$(grep -c "WARNING .*commits by" err)" &&
-		test_grep "2 commits by Alice" err && test_grep "3 commits by Igor" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep "WARNING .*2 commits by Alice" err &&
+		test_grep "ERROR .*3 commits by Igor" err &&
+		test 1 = "$(grep -c "Fix: Squash trivial" err)" &&
 		base=$(git rev-parse HEAD) &&
 		cp po/zh_CN.po po/fr.po &&
 		translation_commit Alice Bob zh_CN &&
@@ -1604,11 +1605,87 @@ test_expect_success "group translations by original author and path in traversal
 '
 
 check_alice_group () {
-	test 1 = "$(grep -c "WARNING .*commits by" err)" &&
-	test_grep "WARNING .*po/zh_CN.po: $1 commits by Alice <Alice@example.com>$" err &&
+	level=WARNING &&
+	if test "$1" -ge 3
+	then
+		level=ERROR
+	fi &&
+	test 1 = "$(grep -c "$level .*commits by" err)" &&
+	test_grep "$level .*po/zh_CN.po: $1 commits by Alice <Alice@example.com>$" err &&
 	test_grep "^  *Commits: $2$" err &&
 	test 1 = "$(grep -c "Squash trivial commits" err)"
 }
+
+test_expect_success "commit-window requires a positive duration in days or months" '
+	for bad in "" 0d 1 2w -1m 999999999999999m
+	do
+		test_expect_code 2 git -C groups $HELPER check-commits --commit-window="$bad" HEAD..HEAD 2>err &&
+		test_grep "invalid --commit-window" err || return 1
+	done
+'
+
+test_expect_success "rolling windows use author dates and merge reports without adding peaks" '
+	git clone groups windows &&
+	(
+		cd windows &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		echo "Alice <Alice@example.com> <Alias@example.com>" >.mailmap &&
+		base=$(git rev-parse HEAD) &&
+		export GIT_AUTHOR_DATE &&
+		GIT_AUTHOR_DATE="2001-01-01 00:00:00 +0000" &&
+		translation_commit Alice Alice zh_CN &&
+		GIT_AUTHOR_DATE="2001-01-31 00:00:00 +0000" &&
+		translation_commit Alice Alice zh_CN &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		GIT_AUTHOR_DATE="2001-01-16 00:00:00 +0000" &&
+		translation_commit Alias Alice zh_CN &&
+		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test 1 = "$(grep -c "WARNING .*3 commits by Alice" err)" &&
+		test_grep "Peak: 2 commits in 30d" err &&
+		test_grep "^  *Commits: $ids$" err &&
+		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		for duration in 60d 2m
+		do
+			test_expect_code 1 git $HELPER check-commits --commit-window="$duration" $POT_NO "$base"..HEAD 2>err &&
+			check_alice_group 3 "$ids" &&
+			test_grep "Peak: 3 commits in 60d" err &&
+			test_grep "Translation window violations: 1" err || return 1
+		done &&
+		git $HELPER check-commits --commit-window=2m $POT_NO HEAD^..HEAD 2>err &&
+		test_grep ! "Multiple translation" err
+	)
+'
+
+test_expect_success "root PO additions, edits and deletions count without reading deleted files" '
+	git init root-window &&
+	(
+		cd root-window &&
+		mkdir po &&
+		cp ../groups/po/zh_CN.po po/zh_CN.po &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		translation_commit Alice Alice zh_CN &&
+		translation_commit Alice Alice zh_CN &&
+		git $HELPER check-commits $POT_NO HEAD 2>err &&
+		test_grep "WARNING .*2 commits by Alice" err &&
+		git rm po/zh_CN.po &&
+		GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com git commit -s -m "l10n: delete" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD 2>err &&
+		test_grep "ERROR .*3 commits by Alice" err &&
+		test_grep ! "fail to checkout" err &&
+		mkdir -p po &&
+		cp ../groups/po/zh_CN.po po/zh_CN.po &&
+		translation_commit Alice Alice zh_CN &&
+		git mv po/zh_CN.po po/fr.po &&
+		GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com git commit -s -m "l10n: rename" &&
+		translation_commit Alice Alice fr &&
+		git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
+		test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice" err &&
+		test_grep "WARNING .*po/fr.po: 2 commits by Alice" err
+	)
+'
 
 test_expect_success "mailmap unifies translation authors and equivalent committers only" '
 	(
@@ -1781,18 +1858,18 @@ test_expect_success "interleaved authors stay separate across changes of committ
 		do
 			translation_commit Alice "$who" zh_CN || return 1
 		done &&
-		for code in 0 1
+		for who in normal noreply
 		do
-			if test "$code" = 1
+			if test "$who" = noreply
 			then
 				GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com \
 					git commit --amend --no-edit
 			fi &&
 			ids=$(git rev-list --author=Alice "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
-			test_expect_code "$code" git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
 			check_alice_group 6 "$ids" &&
 			grep -E "^    (WARNING|ERROR) " err >first &&
-			test_expect_code "$code" git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
 			grep -E "^    (WARNING|ERROR) " err >second &&
 			test_cmp first second || return 1
 		done &&

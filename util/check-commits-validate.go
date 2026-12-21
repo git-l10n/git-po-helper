@@ -45,12 +45,11 @@ func getDuration(s int64) string {
 	return d.String()
 }
 
-func (v *commitLog) checkCommitDate(role, date string, oldDates *[]diagnostic) diagnostic {
+func (v *commitLog) checkCommitDate(role, date string, ts int64, oldDates *[]diagnostic) diagnostic {
 	problem := diagnostic{}
 	prefix := fmt.Sprintf("commit %s: bad %s date: ", v.CommitID(), role)
 	// Timestamp of a commit is in UTC
-	ts, err := strconv.ParseInt(date, 10, 64)
-	if err != nil {
+	if ts < 0 {
 		return diagnostic{prefix + "bad timestamp: " + date, []diagnosticDetail{
 			{"Fix", []string{"Inspect the raw timestamp with git cat-file commit " + v.CommitID()}},
 		}}
@@ -79,11 +78,13 @@ func (v *commitLog) inspectDates() diagnosticDetail {
 
 type commitIdentity struct {
 	raw, email string
+	timestamp  int64 // Unix seconds, or -1 for an unparseable timestamp
 }
 
 type commitInfo struct {
 	author, committer commitIdentity
 	isMerge           bool
+	rootPaths         string // NUL-separated paths for grouping root additions
 }
 
 var commitIdentityRE = regexp.MustCompile(`^(\S[^<>]+ <(\S+@.+\.\S+)>) ([0-9]+)( [+-][0-9]+)?$`)
@@ -101,7 +102,12 @@ func (v *commitLog) checkIdentity(role string, oldDates *[]diagnostic) (commitId
 		}
 	}
 	id := commitIdentity{raw: m[1], email: m[2]}
-	return id, v.checkCommitDate(role, m[3], oldDates)
+	ts, err := strconv.ParseInt(m[3], 10, 64)
+	if err != nil {
+		ts = -1
+	}
+	id.timestamp = ts
+	return id, v.checkCommitDate(role, m[3], ts, oldDates)
 }
 
 func (v *commitLog) checkAuthorCommitter(advice *emailAdvice, mapped *mappedIdentities) (commitInfo, bool) {
@@ -658,14 +664,15 @@ func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice, mappe
 	ok = valid && ok
 	if commitLog.Meta["parent"] == nil {
 		// Root commits normally expose only TEAMS to file checks. Compare
-		// against the empty tree solely for the subject prefix decision.
+		// against the empty tree for the subject prefix and translation groups.
 		paths, err := exec.Command("git", "diff-tree", "--root", "-r", "-z",
 			"--no-commit-id", "--name-only", commit).Output()
 		if err != nil {
 			log.Errorf("commit %s: cannot list root paths: %s", commitLog.CommitID(), err)
 			return info, CheckError
 		}
-		workflowOnly = string(paths) == l10nWorkflow+"\x00"
+		info.rootPaths = string(paths)
+		workflowOnly = info.rootPaths == l10nWorkflow+"\x00"
 	}
 	ok = commitLog.checkSubject(workflowOnly) && ok
 	ok = commitLog.checkBody(advice) && ok

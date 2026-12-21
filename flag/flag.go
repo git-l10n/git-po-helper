@@ -56,6 +56,15 @@ func firstNonEmptyViperString(keys ...string) string {
 	return ""
 }
 
+// CommitWindow returns the rolling window for translation commits.
+func CommitWindow() string {
+	const key = "check-commits--commit-window"
+	if viper.Get(key) == nil {
+		return "30d"
+	}
+	return viper.GetString(key)
+}
+
 // NoUseMailmap disables identity mapping for check-commits.
 func NoUseMailmap() bool {
 	return viper.GetBool("check-commits--no-use-mailmap")
