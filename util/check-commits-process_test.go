@@ -71,16 +71,28 @@ printf '%s\000Alice <alice@example.org>\000Alice <alice@example.org>\n' "$oid"
 	}
 }
 
+func TestCommitPathSelection(t *testing.T) {
+	preparePoFilterTestRepo(t, "")
+	revisions := []string{"HEAD"}
+	// The fixture has a failing root commit touching po/test.po.
+	if got := CmdCheckCommits(revisions, []string{"HEAD", "--force", "--"}); got != CheckPassed {
+		t.Fatalf("paths matching a revision, option or separator selected a commit: %v", got)
+	}
+	if got := CmdCheckCommits(revisions, []string{"--", "po/test.po"}); got != CheckFailed {
+		t.Fatalf("matching path after a literal -- did not select the commit: %v", got)
+	}
+}
+
 func TestCommitResults(t *testing.T) {
 	preparePoFilterTestRepo(t, "")
-	if CmdCheckCommits("HEAD..HEAD") != CheckPassed {
+	if CmdCheckCommits([]string{"HEAD..HEAD"}, nil) != CheckPassed {
 		t.Fatal("empty range failed")
 	}
 	decline := func(string, string) string { return "no" }
 	if checkCommitRange([]string{"HEAD", "HEAD"}, 1, true, decline, 30*86400) != CheckError {
 		t.Fatal("cancellation did not stop the check")
 	}
-	if CmdCheckCommits("HEAD") != CheckFailed {
+	if CmdCheckCommits([]string{"HEAD"}, nil) != CheckFailed {
 		t.Fatal("missing prefix and sign-off should be findings")
 	}
 	if checkCommits(2, []string{"HEAD", "invalid-object"}, 30*86400) != CheckError {
@@ -90,7 +102,7 @@ func TestCommitResults(t *testing.T) {
 		t.Fatal("unreadable commit log")
 	}
 	setTestEnv(t, "MAX_COMMITS", "0")
-	if CmdCheckCommits("HEAD") != CheckError {
+	if CmdCheckCommits([]string{"HEAD"}, nil) != CheckError {
 		t.Fatal("invalid limit")
 	}
 }
@@ -138,7 +150,7 @@ exec "$REAL_GIT" "$@"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if CmdCheckCommits("invalid-ref") != CheckError || fetchBlobsInPartialClone([]string{"HEAD"}) == nil {
+	if CmdCheckCommits([]string{"invalid-ref"}, nil) != CheckError || fetchBlobsInPartialClone([]string{"HEAD"}) == nil {
 		t.Fatal("expected enumeration and prefetch failures")
 	}
 	for _, fail := range []string{"no", "yes", "no"} {
@@ -147,7 +159,7 @@ exec "$REAL_GIT" "$@"
 		if fail == "yes" {
 			want = CheckError
 		}
-		if CmdCheckCommits("HEAD^..HEAD") != want {
+		if CmdCheckCommits([]string{"HEAD^..HEAD"}, nil) != want {
 			t.Fatalf("unexpected fallback with FAIL_TREE=%s", fail)
 		}
 	}
@@ -191,7 +203,7 @@ exec "$REAL_GIT" "$@"
 			return checkCommitRange(ids, tc.limit, tc.interactive, ask, 30*86400)
 		}()
 		if tc.count == 0 {
-			if result != CheckError || CmdCheckCommits("HEAD..HEAD") != CheckPassed || Exist(filepath.Join(dir, "prefetch")) {
+			if result != CheckError || CmdCheckCommits([]string{"HEAD..HEAD"}, nil) != CheckPassed || Exist(filepath.Join(dir, "prefetch")) {
 				t.Fatal("unexpected prefetch or cancellation result")
 			}
 			continue

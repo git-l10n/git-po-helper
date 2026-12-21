@@ -1,6 +1,10 @@
 package cmd
 
 import (
+	"os"
+	"os/exec"
+	"strings"
+
 	"github.com/git-l10n/git-po-helper/util"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -16,10 +20,19 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	}
 
 	v.cmd = &cobra.Command{
-		Use:   "check-commits [<range>]",
+		Use:   "check-commits [--] [<revision> ...] [-- <path> ...]",
 		Short: "Check commits for l10n conventions",
+		Long: "Check commits for l10n conventions. The range defaults to HEAD@{u}..HEAD.\n" +
+			"Use a leading -- to pass options to git rev-list and a second -- before paths.\n" +
+			"With only a leading --, the first argument determines whether all arguments\n" +
+			"are revisions or paths. Existing paths take precedence over revisions.\n" +
+			"Paths select commits. Each selected commit is checked in full.",
+		Example: `  git po-helper check-commits -- -1 HEAD
+  git po-helper check-commits -- --all -- po/fr.po
+  git po-helper check-commits upstream..HEAD -- po/
+  git po-helper check-commits -- po/fr.po`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return v.Execute(args)
+			return v.Execute(splitCommitArgs(args, cmd.ArgsLenAtDash()))
 		},
 	}
 	v.cmd.Flags().Bool("no-gpg",
@@ -55,8 +68,44 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	return v.cmd
 }
 
-func (v checkCommitsCommand) Execute(args []string) error {
-	return checkResultError(util.CmdCheckCommits(args...), NewStandardError("check-commits command failed"))
+// Cobra removes the first -- but leaves any subsequent -- in args.
+func splitCommitArgs(args []string, dash int) (revisions, paths []string) {
+	if dash < 0 {
+		return args, nil
+	}
+	if dash > 0 {
+		return args[:dash], args[dash:]
+	}
+	for i, arg := range args {
+		if arg == "--" {
+			return args[:i], args[i+1:]
+		}
+	}
+	if len(args) > 0 && isCommitPath(args[0]) {
+		return nil, args
+	}
+	return args, nil
+}
+
+func isCommitPath(arg string) bool {
+	if strings.HasPrefix(arg, "-") {
+		return false
+	}
+	if _, err := os.Lstat(arg); err == nil {
+		return true
+	}
+	// Plain names default to revisions. Only probe Git when a path-like
+	// spelling could also be a revision or range, e.g. origin/main..HEAD.
+	if !strings.ContainsAny(arg, "/*?[") && !strings.HasSuffix(arg, ".po") && !strings.HasPrefix(arg, ":") {
+		return false
+	}
+	// --revs-only can succeed with empty output for an unknown revision.
+	out, err := exec.Command("git", "rev-parse", "--revs-only", arg).Output()
+	return err != nil || len(out) == 0
+}
+
+func (v checkCommitsCommand) Execute(revisions, paths []string) error {
+	return checkResultError(util.CmdCheckCommits(revisions, paths), NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}

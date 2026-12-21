@@ -294,8 +294,8 @@ func sendBlobIDs(cmd *exec.Cmd, blobs []string) ([]byte, error) {
 	return out.Bytes(), closeErr
 }
 
-// CmdCheckCommits implements check-commits sub command.
-func CmdCheckCommits(args ...string) CheckResult {
+// CmdCheckCommits checks whole commits selected by revisions and Git pathspecs.
+func CmdCheckCommits(revisions, paths []string) CheckResult {
 	window, err := parseCommitWindow(flag.CommitWindow())
 	if err != nil {
 		log.Error(err)
@@ -306,42 +306,27 @@ func CmdCheckCommits(args ...string) CheckResult {
 		return CheckError
 	}
 
-	var (
-		cmdArgs = []string{
-			"git",
-			"rev-list",
-		}
-		maxCommits  int
-		hasDashDash = false
-	)
-
+	maxCommits := defaultMaxCommits
 	if max, err := strconv.ParseInt(os.Getenv("MAX_COMMITS"), 10, 32); err == nil {
 		maxCommits = int(max)
-	} else {
-		maxCommits = defaultMaxCommits
 	}
-	if len(args) > 0 {
-		// GitHub Actions may pass 40-digit (or 64-digit for SHA-256) zero oid
-		// as source commit in commit range like "<000...0000>..<commit>", We
-		// need to strip the leading zeros for git-rev-list to work.
-		re := regexp.MustCompile(`^(0{40,}\.\.)`)
-		for _, arg := range args {
-			if re.MatchString(arg) {
-				arg = re.ReplaceAllString(arg, "")
-			}
-			if arg == "--" {
-				hasDashDash = true
-			}
-			cmdArgs = append(cmdArgs, arg)
-		}
-	} else {
-		cmdArgs = append(cmdArgs, "HEAD@{u}..HEAD")
+
+	if len(revisions) == 0 {
+		revisions = []string{"HEAD@{u}..HEAD"}
 	}
-	if !hasDashDash {
-		cmdArgs = append(cmdArgs, "--")
+	// Only revisions can have an all-zero starting OID from GitHub Actions.
+	zeroBase := regexp.MustCompile(`^0{40,}\.\.`)
+	cmdArgs := []string{"rev-list"}
+	for _, rev := range revisions {
+		cmdArgs = append(cmdArgs, zeroBase.ReplaceAllString(rev, ""))
 	}
-	cmd := exec.Command(cmdArgs[0], cmdArgs[1:]...)
-	cmd.Dir = repository.GitDir()
+	cmdArgs = append(cmdArgs, "--")
+	cmdArgs = append(cmdArgs, paths...)
+	cmd := exec.Command("git", cmdArgs...)
+	// Resolve pathspecs from the caller's directory, just like git rev-list.
+	if len(paths) == 0 || repository.IsBare() {
+		cmd.Dir = repository.GitDir()
+	}
 	var revListStderr bytes.Buffer
 	cmd.Stderr = &revListStderr
 	commits, err := scanRevisions(cmd, "")
@@ -532,7 +517,7 @@ func checkCommits(total int, commits []string, window int64) CheckResult {
 		// A later commit or a merge can restore a deleted translation.
 		// Only skip the final comparison if the tip confirms its absence.
 		if deleted {
-			entry, err := exec.Command("git", "--literal-pathspecs", "ls-tree", "-z", tipCommit, "--", file).Output()
+			entry, err := exec.Command("git", "--literal-pathspecs", "ls-tree", "--full-tree", "-z", tipCommit, "--", file).Output()
 			if err == nil && len(entry) == 0 {
 				continue
 			}

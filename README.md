@@ -267,6 +267,32 @@ Flags:
 Use "git-po-helper [command] --help" for more information about a command.
 ```
 
+Use `--` followed by one or more Git pathspecs to select commits in a
+range. For example, `git po-helper check-commits v2.50.0..v2.51.0 -- po/fr.po po/de.po`
+checks commits touching either translation. From the `po/` directory,
+`git po-helper check-commits -- fr.po` uses the default range
+`HEAD@{u}..HEAD`. Quote patterns such as `'po/*.po'` to let Git match them.
+
+To pass options to `git rev-list`, put `--` before the revision arguments.
+Use a second `--` before paths. For example:
+
+```sh
+git po-helper check-commits -- -1 HEAD
+git po-helper check-commits -- --all -- po/fr.po
+```
+
+With just a leading `--`, the first argument determines how the whole
+list is interpreted. A leading dash selects revision arguments. Otherwise,
+an existing path takes precedence over a Git revision or range. If neither
+matches, a slash, a `.po` suffix, a wildcard or a leading `:` indicates
+a pathspec. Other names go to Git as revisions so it can report typos.
+Use `-- po/README --` to select a branch named like a file, or
+`-- -- README` to select a deleted file in the default range.
+
+Paths only filter the commit list. If a selected commit also changes
+`builtin/log.c`, the path check still reports it. The commit limit and
+rolling translation windows apply to the filtered list.
+
 `check-commits` prompts before checking more than `MAX_COMMITS`
 commits (default 100). Confirm to check the whole range. With
 `--force` or non-interactive input or output, it skips the prompt
@@ -335,7 +361,7 @@ esac
 
 | Command | Description |
 |---------|-------------|
-| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [<range>]`. Options: `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 | `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 
 Initial ASCII letter case checking is disabled by default because translations

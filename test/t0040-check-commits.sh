@@ -2096,4 +2096,138 @@ test_expect_success "group outside paths safely without stopping a mixed commit"
 	)
 '
 
+test_expect_success "pathspecs select commits before the limit and default to the upstream range" '
+	git init paths &&
+	(
+		cd paths &&
+		mkdir po &&
+		echo base >po/README &&
+		git add po/README &&
+		git commit -s -m "l10n: base" &&
+		git branch upstream &&
+		git branch --set-upstream-to=upstream &&
+		echo update >>po/README &&
+		git commit -as -m "l10n: update" &&
+		echo other >"po/other file" &&
+		git add po &&
+		git commit -s -m "l10n: other" &&
+		git branch po/README &&
+		MAX_COMMITS=1 git $HELPER check-commits $POT_NO -- po/README 2>err &&
+		test_grep "checking commits: 1 passed" err &&
+		test_grep ! "skipped" err &&
+		git $HELPER check-commits $POT_NO upstream..HEAD -- po/README "po/other file" 2>err &&
+		test_grep "checking commits: 2 passed" err &&
+		git $HELPER check-commits $POT_NO upstream..HEAD -- po/missing 2>err &&
+		test_grep "no commit checked" err &&
+		git -C po $HELPER check-commits $POT_NO -- "R*" 2>err &&
+		test_grep "checking commits: 1 passed" err &&
+		git -C po $HELPER check-commits $POT_NO -- ":(top)po/other file" 2>err &&
+		test_grep "checking commits: 1 passed" err
+	)
+'
+
+test_expect_success "leading -- passes revision options and a second -- separates paths" '
+	(
+		cd paths &&
+		git branch topic/base upstream &&
+		git $HELPER check-commits $POT_NO -- -1 HEAD 2>err &&
+		test_grep "checking commits: 1 passed" err &&
+		git $HELPER check-commits $POT_NO -- --all 2>err &&
+		test_grep "checking commits: 3 passed" err &&
+		git $HELPER check-commits $POT_NO -- topic/base..HEAD 2>err &&
+		test_grep "checking commits: 2 passed" err &&
+		git $HELPER check-commits $POT_NO -- --all -- po/README 2>err &&
+		test_grep "checking commits: 2 passed" err &&
+		git $HELPER check-commits $POT_NO -- po/README -- 2>err &&
+		test_grep "checking commits: 3 passed" err &&
+		git $HELPER check-commits $POT_NO -- -- missing 2>err &&
+		test_grep "no commit checked" err &&
+		git $HELPER check-commits $POT_NO -- po/missing 2>err &&
+		test_grep "no commit checked" err &&
+		test_must_fail git $HELPER check-commits $POT_NO -- missing 2>err &&
+		test_grep "missing" err
+	)
+'
+
+test_expect_success "Cobra splits revisions and paths after parsing interspersed options" '
+	(
+		cd paths &&
+		git $HELPER check-commits HEAD --force ^upstream $POT_NO -- po/README 2>err &&
+		test_grep "checking commits: 1 passed" err &&
+		git $HELPER check-commits upstream..HEAD $POT_NO -- 2>err &&
+		test_grep "checking commits: 2 passed" err &&
+		git $HELPER check-commits $POT_NO -- 2>err &&
+		test_grep "checking commits: 2 passed" err
+	)
+'
+
+test_expect_success "pathspecs preserve option-like names and zero prefixes" '
+	(
+		cd paths &&
+		zeros=$(printf "%040d" 0) &&
+		echo file >"po/$zeros..README" &&
+		echo file >po/--force &&
+		echo file >po/-- &&
+		git add po &&
+		git commit -s -m "l10n: unusual filenames" &&
+		for file in "$zeros..README" --force --
+		do
+			git -C po $HELPER check-commits $POT_NO "$zeros..HEAD" -- "$file" 2>err &&
+			test_grep "checking commits: 1 passed" err || return 1
+		done
+	)
+'
+
+test_expect_success "a path selects the whole commit including other PO files and outside paths" '
+	(
+		cd paths &&
+		echo update >>po/README &&
+		cat >po/fr.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "hello"
+		msgstr "bonjour"
+		EOF
+		echo outside >outside &&
+		git add po outside &&
+		git commit -s -m "l10n: mixed" &&
+		test_expect_code 1 git -C po $HELPER check-commits $POT_NO --no-check-filter HEAD^..HEAD -- README 2>err &&
+		test_grep "found changes beyond" err &&
+		test_grep " - outside" err &&
+		test_grep "fr.po@" err &&
+		test_grep "checking commits: 0 passed, 1 failed" err
+	)
+'
+
+test_expect_success "restored PO files get the same POT check from a subdirectory" '
+	git init restored &&
+	(
+		cd restored &&
+		mkdir po &&
+		cat >po/fr.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "hello"
+		msgstr "bonjour"
+		EOF
+		git add po/fr.po &&
+		git commit -s -m "l10n: add French translation" &&
+		git rm po/fr.po &&
+		git commit -s -m "l10n: remove French translation" &&
+		git checkout HEAD^ -- po/fr.po &&
+		git commit -s -m "l10n: restore French translation" &&
+		echo invalid >bad.pot &&
+		test_expect_code 2 git $HELPER check-commits --no-check-filter --pot-file="$PWD/bad.pot" HEAD~2..HEAD -- po/fr.po 2>root.err &&
+		test_grep "failed to parse POT file" root.err &&
+		test_expect_code 2 git -C po $HELPER check-commits --no-check-filter --pot-file="$PWD/bad.pot" HEAD~2..HEAD -- fr.po 2>sub.err &&
+		test_grep "failed to parse POT file" sub.err
+	)
+'
+
 test_done

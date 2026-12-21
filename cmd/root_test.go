@@ -31,7 +31,7 @@ func TestRepositoryDiscoveryFailure(t *testing.T) {
 	if repository.GitDir() != "" || repository.WorkDir() != "" || repository.IsBare() || repository.Config() != nil {
 		t.Fatal("unexpected repository state after discovery failed")
 	}
-	if code := ExitCode(checkCommitsCmd.Execute([]string{"HEAD"})); code != 2 {
+	if code := ExitCode(checkCommitsCmd.Execute([]string{"HEAD"}, nil)); code != 2 {
 		t.Fatalf("check-commits outside a repository: got %d, want 2", code)
 	}
 	if err := (versionCommand{}).Execute(nil); err != nil {
