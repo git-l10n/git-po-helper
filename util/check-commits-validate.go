@@ -104,7 +104,7 @@ func (v *commitLog) checkIdentity(role string, oldDates *[]diagnostic) (commitId
 	return id, v.checkCommitDate(role, m[3], oldDates)
 }
 
-func (v *commitLog) checkAuthorCommitter(advice *emailAdvice) (commitInfo, bool) {
+func (v *commitLog) checkAuthorCommitter(advice *emailAdvice, mapped *mappedIdentities) (commitInfo, bool) {
 	const title = "Author and committer"
 	var oldDates []diagnostic
 	author, authorErr := v.checkIdentity("author", &oldDates)
@@ -118,7 +118,11 @@ func (v *commitLog) checkAuthorCommitter(advice *emailAdvice) (commitInfo, bool)
 	reportDiagnostics("Commit date", log.WarnLevel, reportFiltered, "", oldDates,
 		diagnosticDetail{"Note", []string{"This can be expected when checking older history."}}, v.inspectDates())
 	info := commitInfo{author: author, committer: committer, isMerge: v.isMergeCommit()}
-	if author.raw != committer.raw {
+	sameIdentity := author.raw == committer.raw
+	if mapped != nil && author.raw != "" && committer.raw != "" {
+		sameIdentity = mapped.author == mapped.committer
+	}
+	if !sameIdentity {
 		reportDiagnostics(title, log.WarnLevel, reportAlways, "", []diagnostic{{
 			Message: fmt.Sprintf("commit %s: author and committer are different", v.CommitID()),
 			Details: []diagnosticDetail{
@@ -628,7 +632,7 @@ func (v *commitLog) checkEncoding() bool {
 	return len(errs) == 0
 }
 
-func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice) (commitInfo, CheckResult) {
+func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice, mapped *mappedIdentities) (commitInfo, CheckResult) {
 	var (
 		ok        = true
 		commitLog = newCommitLog(commit)
@@ -650,7 +654,7 @@ func checkCommitLog(commit string, workflowOnly bool, advice *emailAdvice) (comm
 		return commitInfo{}, CheckError
 	}
 
-	info, valid := commitLog.checkAuthorCommitter(advice)
+	info, valid := commitLog.checkAuthorCommitter(advice, mapped)
 	ok = valid && ok
 	if commitLog.Meta["parent"] == nil {
 		// Root commits normally expose only TEAMS to file checks. Compare

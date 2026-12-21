@@ -1,11 +1,14 @@
 package util
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	log "github.com/sirupsen/logrus"
 )
 
 func readableMailmap(path string) bool {
@@ -52,7 +55,7 @@ func hasTeamMailmap(root string, bare bool) bool {
 	return err == nil && string(kind) == "blob\n"
 }
 
-func teamGitError(command string, err error) error {
+func mailmapGitError(command string, err error) error {
 	if exit, ok := err.(*exec.ExitError); ok {
 		if detail := strings.TrimSpace(string(exit.Stderr)); detail != "" {
 			return fmt.Errorf("git %s failed: %w: %s", command, err, detail)
@@ -73,7 +76,7 @@ func teamMailmapLocation() (root string, bare, exported bool, err error) {
 		if ok && os.Getenv("GIT_DIR") == "" && strings.HasPrefix(string(exit.Stderr), "fatal: not a git repository") {
 			return "", false, true, nil
 		}
-		return "", false, false, teamGitError("rev-parse", err)
+		return "", false, false, mailmapGitError("rev-parse", err)
 	}
 	fields := strings.SplitN(string(mode), "\n", 2)
 	if len(fields) == 2 {
@@ -106,28 +109,86 @@ func mapTeamContacts(contacts []string) ([]string, error) {
 			"GIT_CONFIG_GLOBAL=" + os.DevNull,
 		}
 		if _, err := initRepo.Output(); err != nil {
-			return nil, teamGitError("init", err)
+			return nil, mailmapGitError("init", err)
 		}
 		args = []string{"--git-dir=" + dir, "--work-tree=."}
 	}
 	cmd := exec.Command("git", append(args, "check-mailmap", "--stdin")...)
-	cmd.Stdin = strings.NewReader(strings.Join(contacts, "\n") + "\n")
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, teamGitError("check-mailmap", err)
-	}
-	return parseMappedContacts(string(out), len(contacts))
+	return readTeamContacts(cmd, contacts)
 }
 
-func parseMappedContacts(output string, count int) ([]string, error) {
-	lines := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
-	if len(lines) != count {
-		return nil, fmt.Errorf("git check-mailmap returned %d contacts, expected %d", len(lines), count)
+func readTeamContacts(cmd *exec.Cmd, contacts []string) ([]string, error) {
+	var mapped []string
+	err := runMailmapGit("check-mailmap", cmd, contacts, func(line string) error {
+		if !validMappedContact(line) {
+			return fmt.Errorf("invalid contact from git check-mailmap")
+		}
+		mapped = append(mapped, line)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	for _, line := range lines {
-		if !strings.Contains(line, "<") || !strings.HasSuffix(line, ">") {
-			return nil, fmt.Errorf("invalid contact from git check-mailmap")
+	return mapped, nil
+}
+
+func validMappedContact(contact string) bool {
+	// Git can omit the name or return a local address. Check the record
+	// structure here and leave email policy to the original identity checks.
+	open := strings.IndexByte(contact, '<')
+	if open < 0 || !strings.HasSuffix(contact, ">") || (open > 0 && contact[open-1] != ' ') {
+		return false
+	}
+	address := contact[open+1 : len(contact)-1]
+	return strings.TrimSpace(address) != "" && !strings.ContainsAny(contact[:open], ">\x00\r\n") &&
+		!strings.ContainsAny(address, "<>\x00\r\n")
+}
+
+func runMailmapGit(name string, cmd *exec.Cmd, input []string, consume func(string) error) error {
+	// Keep Git's diagnostic prefixes predictable. Trace and Trace2 also
+	// write to stderr, but their output must not become mailmap warnings.
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Stdin = strings.NewReader(strings.Join(input, "\n") + "\n")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	var diagnostics []string
+	seen := make(map[string]bool)
+	for _, line := range strings.Split(strings.TrimSuffix(stderr.String(), "\n"), "\n") {
+		switch {
+		case strings.HasPrefix(line, "error:"), strings.HasPrefix(line, "warning:"), strings.HasPrefix(line, "fatal:"):
+			// git log may read the same mailmap source twice.
+			if !seen[line] {
+				diagnostics = append(diagnostics, line)
+				seen[line] = true
+			}
+		case line != "":
+			fmt.Fprintln(os.Stderr, line)
 		}
 	}
-	return lines, nil
+	detail := strings.Join(diagnostics, "\n")
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			exit.Stderr = []byte(detail)
+		}
+		return mailmapGitError(name, err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(lines) != len(input) {
+		err = fmt.Errorf("git %s returned %d records, expected %d", name, len(lines), len(input))
+	} else {
+		for _, line := range lines {
+			if err = consume(line); err != nil {
+				break
+			}
+		}
+	}
+	if detail != "" {
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, diagnosticLine(detail))
+		}
+		// Git can report an unreadable source and still use the other sources.
+		log.Warnf("git %s: %s", name, diagnosticLine(detail))
+	}
+	return err
 }

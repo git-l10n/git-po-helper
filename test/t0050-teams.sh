@@ -290,6 +290,22 @@ test_expect_success "an exported tree uses its mailmap without creating a reposi
 	)
 '
 
+test_expect_success "team keeps Git trace separate from mailmap diagnostics" '
+	GIT_TRACE=1 GIT_TRACE2_EVENT=1 git -C aliases $HELPER team -l >actual 2>err &&
+	grep "trace: .*check-mailmap" err &&
+	test_grep ! "WARNING: git check-mailmap" err &&
+	echo "Leader <new@example.org>" >expect &&
+	test_cmp expect actual
+'
+
+test_expect_success "team warns about an invalid blob while using the valid worktree map" '
+	git -C aliases -c mailmap.blob=HEAD $HELPER team -l >actual 2>err &&
+	test_line_count = 1 err &&
+	grep "mailmap is not a blob" err &&
+	echo "Leader <new@example.org>" >expect &&
+	test_cmp expect actual
+'
+
 test_expect_success "failed or incomplete mapping falls back to the entire original batch" '
 	mkdir bin &&
 	write_script bin/git <<-\EOF &&

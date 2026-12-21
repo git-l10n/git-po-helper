@@ -86,7 +86,8 @@ following conventions.
   window contains a clear and small number of commits.
 
   `check-commits` warns when two or more checked non-merge commits touch
-  the same `po/*.po` file and have the same raw author name and email.
+  the same `po/*.po` file and have the same author name and email after
+  Git mailmap resolution.
   For example, `po/zh_CN.po: 6 commits by Alice <alice@example.com>`
   lists Alice’s six commit IDs even if Bob applied some of them and Igor
   contributed a separate change in between. The count alone cannot tell
@@ -95,6 +96,17 @@ following conventions.
   `git rebase -i <base>`, keep the first related commit and mark later
   trivial updates as `squash` or `fixup`. Check each target carefully to
   keep other authors’ commits separate. Summarize the main changes.
+
+  `check-commits` also uses Git's mailmap to compare the author and
+  committer. If they still differ, the warning shows both original
+  identities. Git uses the current repository's mapping sources,
+  including `mailmap.file` and `mailmap.blob`, for the entire range.
+  A single `git log` call resolves identities with `%aN`, `%aE`, `%cN` and
+  `%cE`. If a malformed message prevents Git from converting a commit to
+  UTF-8, its names may fail to match the mailmap. If the lookup fails or
+  returns incomplete results, the entire range uses the original identities.
+  Use `--no-use-mailmap` to compare and group by the original identities.
+  Email, trailer and signature checks always use the original commit.
 
 * Check the "XX.po" file using the `msgfmt` command to make sure it has correct
   syntax.
@@ -309,7 +321,7 @@ esac
 
 | Command | Description |
 |---------|-------------|
-| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [<range>]`. Options: `--force`, `--no-gpg`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [<range>]`. Options: `--force`, `--no-gpg`, `--no-use-mailmap`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 | `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 
 Initial ASCII letter case checking is disabled by default because translations

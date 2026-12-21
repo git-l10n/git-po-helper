@@ -25,6 +25,8 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	v.cmd.Flags().Bool("no-gpg",
 		false,
 		"do no verify gpg-signed commit")
+	v.cmd.Flags().Bool("no-use-mailmap", false,
+		"use original identities when comparing authors and committers and grouping translations")
 	v.cmd.Flags().BoolP("force",
 		"f",
 		false,
@@ -41,6 +43,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		false,
 		"skip Git filter attribute and PO location comment checks")
 	_ = viper.BindPFlag("check-commits--no-gpg", v.cmd.Flags().Lookup("no-gpg"))
+	_ = viper.BindPFlag("check-commits--no-use-mailmap", v.cmd.Flags().Lookup("no-use-mailmap"))
 	_ = viper.BindPFlag("check-commits--force", v.cmd.Flags().Lookup("force"))
 	_ = viper.BindPFlag("check-commits--report-typos", v.cmd.Flags().Lookup("report-typos"))
 	_ = viper.BindPFlag("check-commits--check-initial-letter-case", v.cmd.Flags().Lookup("check-initial-letter-case"))

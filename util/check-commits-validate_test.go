@@ -152,7 +152,7 @@ func TestIdentityAdvice(t *testing.T) {
 	v.Meta["author"] = "Alice <noreply@example.com> 99999999999999999999 +0000"
 	v.Meta["committer"] = "Bob <bob@example.com> 1234567890 +0000"
 	out := adviceOutput(t, func() {
-		if _, ok := v.checkAuthorCommitter(&emailAdvice{}); ok {
+		if _, ok := v.checkAuthorCommitter(&emailAdvice{}, nil); ok {
 			t.Error("invalid timestamp and email accepted")
 		}
 	})
@@ -174,7 +174,7 @@ func TestSharedDateAdvice(t *testing.T) {
 	v.Meta["author"] = "Alice <alice@example.com> " + overflow + " +0000"
 	for _, date := range []string{overflow, strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)} {
 		v.Meta["committer"] = "Bob <bob@example.com> " + date + " +0000"
-		out := adviceOutput(t, func() { v.checkAuthorCommitter(&emailAdvice{}) })
+		out := adviceOutput(t, func() { v.checkAuthorCommitter(&emailAdvice{}, nil) })
 		if !strings.Contains(out, "bad author date") || !strings.Contains(out, "bad committer date") ||
 			strings.Count(out, "git cat-file commit abcdef0") != 1 ||
 			strings.Contains(out, "git show --no-patch") != (date != overflow) {
@@ -191,16 +191,16 @@ func TestCommitIdentities(t *testing.T) {
 	v.Meta["author"] = author.raw + " " + now + " +0800"
 	v.Meta["committer"] = committer.raw + " " + now + " -0500"
 	v.Meta["parent"] = []string{"a", "b"}
-	if info, ok := v.checkAuthorCommitter(&emailAdvice{}); !ok || info != (commitInfo{author, committer, true}) {
+	if info, ok := v.checkAuthorCommitter(&emailAdvice{}, nil); !ok || info != (commitInfo{author, committer, true}) {
 		t.Fatalf("merge identities: %+v, valid=%t", info, ok)
 	}
 	v.Meta["parent"] = []string{"a"}
 	v.Meta["author"] = "bad author"
-	if info, ok := v.checkAuthorCommitter(&emailAdvice{}); ok || info != (commitInfo{committer: committer}) {
+	if info, ok := v.checkAuthorCommitter(&emailAdvice{}, nil); ok || info != (commitInfo{committer: committer}) {
 		t.Fatalf("malformed author: %+v, valid=%t", info, ok)
 	}
 	v.Meta["author"] = author.raw + " 99999999999999999999"
-	if info, ok := v.checkAuthorCommitter(&emailAdvice{}); ok || info.author != author {
+	if info, ok := v.checkAuthorCommitter(&emailAdvice{}, nil); ok || info.author != author {
 		t.Fatalf("bad timestamp: %+v, valid=%t", info, ok)
 	}
 }

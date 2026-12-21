@@ -1610,6 +1610,163 @@ check_alice_group () {
 	test 1 = "$(grep -c "Squash trivial commits" err)"
 }
 
+test_expect_success "mailmap unifies translation authors and equivalent committers only" '
+	(
+		cd groups &&
+		base=$(git rev-parse HEAD) &&
+		translation_commit Old Alias zh_CN &&
+		translation_commit Alice Alice zh_CN &&
+		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+		cat >aliases <<-EOF &&
+		Alice <Alice@example.com> Old <Old@example.com>
+		Alice <Alice@example.com> <Alias@example.com>
+		Alice <Alice@example.com> <noreply@example.com>
+		EOF
+		git -c log.mailmap=false -c mailmap.file=aliases $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		check_alice_group 2 "$ids" &&
+		test_grep ! "author and committer are different" err &&
+		cp aliases .mailmap &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		check_alice_group 2 "$ids" &&
+		test_grep ! "author and committer are different" err &&
+		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD 2>err &&
+		test_grep ! "Multiple translation" err &&
+		test_grep "author and committer are different" err &&
+		translation_commit Old Bob zh_CN &&
+		git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep "Author: Old <Old@example.com>" err &&
+		test_grep "Committer: Bob <Bob@example.com>" err &&
+		translation_commit noreply Alice zh_CN &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+		test_grep "author uses a no-reply address <noreply@example.com>" err &&
+		test_grep ! "author and committer are different" err &&
+		rm .mailmap aliases
+	)
+'
+
+test_expect_success "check-commits uses mailmap.blob without a worktree mailmap" '
+	git clone groups blob-map &&
+	(
+		cd blob-map &&
+		translation_commit Old Alice zh_CN &&
+		translation_commit Alice Alice zh_CN &&
+		ids=$(git rev-list HEAD~2..HEAD | cut -c1-7 | paste -sd " " -) &&
+		echo "Alice <Alice@example.com> <Old@example.com>" >aliases &&
+		blob=$(git hash-object -w aliases) &&
+		test_path_is_missing .mailmap &&
+		git -c mailmap.blob="$blob" $HELPER check-commits --no-check-filter $POT_NO HEAD~2..HEAD 2>err &&
+		check_alice_group 2 "$ids" &&
+		test_grep ! "author and committer are different" err
+	)
+'
+
+test_expect_success "bare check-commits uses HEAD:.mailmap for an earlier range" '
+	mv blob-map/aliases blob-map/.mailmap &&
+	git -C blob-map add .mailmap &&
+	git -C blob-map commit -m "add mailmap" &&
+	git clone --bare blob-map blob-map.git &&
+	(
+		cd blob-map.git &&
+		ids=$(git rev-list HEAD~3..HEAD^ | cut -c1-7 | paste -sd " " -) &&
+		git $HELPER check-commits --no-check-filter $POT_NO HEAD~3..HEAD^ 2>err &&
+		check_alice_group 2 "$ids" &&
+		test_grep ! "author and committer are different" err &&
+		git $HELPER check-commits --no-use-mailmap --no-check-filter $POT_NO HEAD~3..HEAD^ 2>err &&
+		test_grep ! "Multiple translation" err &&
+		test_grep "author and committer are different" err
+	)
+'
+
+test_expect_success "transcode author and committer names before mapping a range" '
+	git clone groups encoded &&
+	(
+		cd encoded &&
+		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		base=$(git rev-parse HEAD) &&
+		cat >.mailmap <<-EOF &&
+		Alice <Alice@example.com> José <old@example.com>
+		Alice <Alice@example.com> 小明 <old@example.com>
+		EOF
+		latin=$(printf "José" | iconv -f UTF-8 -t ISO-8859-1) &&
+		gbk=$(printf "小明" | iconv -f UTF-8 -t GBK) &&
+		printf "\n" >>po/zh_CN.po &&
+		GIT_AUTHOR_NAME="$latin" GIT_AUTHOR_EMAIL=old@example.com \
+		GIT_COMMITTER_NAME=Alice GIT_COMMITTER_EMAIL=Alice@example.com \
+			git -c i18n.commitEncoding=ISO-8859-1 commit -a -s -m "l10n: first" &&
+		printf "\n" >>po/zh_CN.po &&
+		GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com \
+		GIT_COMMITTER_NAME="$gbk" GIT_COMMITTER_EMAIL=old@example.com \
+			git -c i18n.commitEncoding=GBK commit -a -s -m "l10n: second" &&
+		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		check_alice_group 2 "$ids" &&
+		test_grep ! "author and committer are different" err &&
+		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD 2>raw &&
+		test 2 = "$(grep -c "author and committer are different" raw)" &&
+		test_grep ! "Multiple translation" raw &&
+		git -c mailmap.blob=HEAD $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test 1 = "$(grep -c "mailmap is not a blob" err)" &&
+		check_alice_group 2 "$ids"
+	)
+'
+
+test_expect_success "mailmap comparison follows git log even with a malformed GBK body" '
+	(
+		cd encoded &&
+		git cat-file commit HEAD >bad-body &&
+		printf "\377\n" >>bad-body &&
+		bad=$(git hash-object -w -t commit bad-body) &&
+		ids=$(git rev-list HEAD~2.."$bad" | cut -c1-7 | paste -sd " " -) &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD~2.."$bad" 2>err &&
+		test_grep "bad GBK characters" err &&
+		git log -1 --encoding=UTF-8 --format="%aN <%aE>" "$bad" >author &&
+		git log -1 --encoding=UTF-8 --format="%cN <%cE>" "$bad" >committer &&
+		if cmp -s author committer
+		then
+			test_grep ! "author and committer are different" err
+		else
+			test_grep "author and committer are different" err
+		fi &&
+		check_alice_group 2 "$ids"
+	)
+'
+
+test_expect_success "check-commits keeps Git trace separate from mailmap diagnostics" '
+	(
+		cd encoded &&
+		GIT_TRACE=1 git $HELPER check-commits $POT_NO HEAD~2..HEAD 2>err &&
+		test_grep "trace: .*log --no-walk" err &&
+		test_grep ! "WARNING: git log" err &&
+		GIT_TRACE=1 git -c mailmap.blob=HEAD $HELPER check-commits $POT_NO HEAD~2..HEAD 2>err &&
+		test_grep "WARNING: git log: error: mailmap is not a blob" err &&
+		test_grep ! "WARNING: .*trace:" err
+	)
+'
+
+test_expect_success "partial mailmap output restores raw comparisons and groups for the entire range" '
+	(
+		cd encoded &&
+		mkdir bin &&
+		write_script bin/git <<-\EOF &&
+		if test "$1" = log
+		then
+			read -r oid &&
+			cat >/dev/null &&
+			printf "%s\000Alice <Alice@example.com>\000Alice <Alice@example.com>\n" "$oid"
+			exit 0
+		fi
+		exec "$REAL_GIT" "$@"
+		EOF
+		REAL_GIT=$(command -v git) &&
+		PATH="$PWD/bin:$PATH" &&
+		export REAL_GIT PATH &&
+		git-po-helper --no-special-gettext-versions check-commits $POT_NO HEAD~2..HEAD 2>err &&
+		test 1 = "$(grep -c "using original identities for the entire range" err)" &&
+		test 2 = "$(grep -c "author and committer are different" err)" &&
+		test_grep ! "Multiple translation" err
+	)
+'
+
 test_expect_success "interleaved authors stay separate across changes of committer" '
 	(
 		cd groups &&

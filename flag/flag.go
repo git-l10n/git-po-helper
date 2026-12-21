@@ -56,6 +56,11 @@ func firstNonEmptyViperString(keys ...string) string {
 	return ""
 }
 
+// NoUseMailmap disables identity mapping for check-commits.
+func NoUseMailmap() bool {
+	return viper.GetBool("check-commits--no-use-mailmap")
+}
+
 // NoGPG returns option "--no-gpg".
 // In GitHub Actions this is always true (no override): CI jobs typically have no usable signing keys.
 func NoGPG() bool {

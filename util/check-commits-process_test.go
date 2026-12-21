@@ -22,6 +22,55 @@ func TestCommitPipes(t *testing.T) {
 	}
 }
 
+func TestCommitMailmap(t *testing.T) {
+	bin := t.TempDir()
+	setTestEnv(t, "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	trace := filepath.Join(bin, "contacts")
+	setTestEnv(t, "MAILMAP_TRACE", trace)
+	const script = `#!/bin/sh
+test "$1" = log || exit 1
+echo batch >>"$MAILMAP_TRACE"
+cat >>"$MAILMAP_TRACE"
+printf 'second\000Alice <alice@example.org>\000Other <other@example.org>\n'
+oid=first
+case "$MAP_STATUS" in
+fail) exit 1 ;;
+short) exit 0 ;;
+duplicate) oid=second ;;
+unexpected) oid=third ;;
+malformed) echo broken; exit 0 ;;
+truncated) printf 'first\000Alice <alice@example.org>\000Alice\n'; exit 0 ;;
+empty-author) printf 'first\000 <>\000Alice <alice@example.org>\n'; exit 0 ;;
+empty-committer) printf 'first\000Alice <alice@example.org>\000broken<>\n'; exit 0 ;;
+esac
+printf '%s\000Alice <alice@example.org>\000Alice <alice@example.org>\n' "$oid"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	const alice = "Alice <alice@example.org>"
+	commits := []string{"first", "second"}
+	setTestEnv(t, "MAP_STATUS", "ok")
+	m, err := mapCommitRange(commits)
+	if err != nil || len(m) != 2 || *m["first"] != (mappedIdentities{alice, alice}) ||
+		*m["second"] != (mappedIdentities{alice, "Other <other@example.org>"}) {
+		t.Fatalf("unexpected identity mapping: %v, %v", m, err)
+	}
+	const want = "batch\nfirst\nsecond\n"
+	if got, err := os.ReadFile(trace); err != nil || string(got) != want {
+		t.Fatalf("unexpected mailmap lookups %q, err %v", got, err)
+	}
+	for _, status := range []string{
+		"fail", "short", "duplicate", "unexpected", "malformed", "truncated",
+		"empty-author", "empty-committer",
+	} {
+		setTestEnv(t, "MAP_STATUS", status)
+		if m, err := mapCommitRange(commits); m != nil || err == nil {
+			t.Errorf("%s: expected entire batch to be discarded, got %v, %v", status, m, err)
+		}
+	}
+}
+
 func TestCommitResults(t *testing.T) {
 	preparePoFilterTestRepo(t, "")
 	if CmdCheckCommits("HEAD..HEAD") != CheckPassed {
@@ -37,7 +86,7 @@ func TestCommitResults(t *testing.T) {
 	if checkCommits(2, []string{"HEAD", "invalid-object"}) != CheckError {
 		t.Fatal("object read failure must take priority over findings")
 	}
-	if info, result := checkCommitLog("invalid-object", false, &emailAdvice{}); result != CheckError || info != (commitInfo{}) {
+	if info, result := checkCommitLog("invalid-object", false, &emailAdvice{}, nil); result != CheckError || info != (commitInfo{}) {
 		t.Fatal("unreadable commit log")
 	}
 	setTestEnv(t, "MAX_COMMITS", "0")

@@ -379,17 +379,58 @@ func checkCommitRange(commits []string, maxCommits int, interactive bool, ask fu
 	return checkCommits(nr, commits)
 }
 
+// The comparison keys belong to a commit, not a raw byte string: the same
+// bytes can represent different names under different commit encodings.
+type mappedIdentities struct {
+	author, committer string
+}
+
+func mapCommitRange(commits []string) (map[string]*mappedIdentities, error) {
+	// Uppercase placeholders ask Git to apply mailmap even with log.mailmap=false.
+	cmd := exec.Command("git", "log", "--no-walk=unsorted", "--stdin", "--no-patch",
+		"--no-notes", "--no-show-signature", "--encoding=UTF-8",
+		"--format=%H%x00%aN <%aE>%x00%cN <%cE>")
+	result := make(map[string]*mappedIdentities, len(commits))
+	for _, oid := range commits {
+		result[oid] = nil
+	}
+	err := runMailmapGit("log", cmd, commits, func(line string) error {
+		fields := strings.Split(line, "\x00")
+		if len(fields) != 3 || !validMappedContact(fields[1]) || !validMappedContact(fields[2]) {
+			return fmt.Errorf("invalid identity record from git log")
+		}
+		oid := fields[0]
+		if pair, expected := result[oid]; !expected || pair != nil {
+			return fmt.Errorf("unexpected or duplicate commit from git log: %q", oid)
+		}
+		result[oid] = &mappedIdentities{author: fields[1], committer: fields[2]}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func checkCommits(total int, commits []string) CheckResult {
 	result := CheckPassed
 	var (
-		pass      = 0
-		fail      = 0
-		nr        = len(commits)
-		tipCommit = commits[0]
-		poMaps    = make(map[string]bool)
-		groups    = make(translationGroups)
-		advice    emailAdvice
+		pass           = 0
+		fail           = 0
+		nr             = len(commits)
+		tipCommit      = commits[0]
+		poMaps         = make(map[string]bool)
+		groups         = make(translationGroups)
+		advice         emailAdvice
+		mappedByCommit map[string]*mappedIdentities
 	)
+	if !flag.NoUseMailmap() {
+		var err error
+		mappedByCommit, err = mapCommitRange(commits)
+		if err != nil {
+			log.Warnf("%v; using original identities for the entire range", err)
+		}
+	}
 
 	for i := 0; i < nr; i++ {
 		var (
@@ -433,11 +474,16 @@ func checkCommits(total int, commits []string) CheckResult {
 		ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
 		if !stop {
 			workflowOnly := len(changes) == 1 && changes[0] == l10nWorkflow
-			info, logResult := checkCommitLog(commit, workflowOnly, &advice)
+			mapped := mappedByCommit[commit]
+			info, logResult := checkCommitLog(commit, workflowOnly, &advice, mapped)
 			current = current.Merge(logResult)
 			if !info.isMerge {
+				author := info.author.raw
+				if mapped != nil && author != "" {
+					author = mapped.author
+				}
 				for _, file := range l10nChanges {
-					groups.add(file, info.author.raw, commit)
+					groups.add(file, author, commit)
 				}
 			}
 		}
