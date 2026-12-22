@@ -15,6 +15,8 @@ type poAssessment struct {
 	native        msgfmtResult
 	findings      FormatFindings
 	extractionErr error
+	configErr     error
+	warning       string
 	status        CheckResult
 }
 

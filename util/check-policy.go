@@ -13,6 +13,7 @@ type catalogRevision struct{ revision, path string }
 type CheckInvocation struct {
 	NoGoFormatCheck bool
 	OverrideWarning sync.Once
+	formatRules     []poFormatRule
 }
 
 // A session spans both history and final comparisons. A nil Git config

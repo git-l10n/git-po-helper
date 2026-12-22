@@ -214,7 +214,7 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 }
 
 func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
-	return (&checkSession{load: load}).checkPoFileWithPrompt(locale, compareWithPot, prompt, fileRev)
+	return (&checkSession{invocation: new(CheckInvocation), load: load}).checkPoFileWithPrompt(locale, compareWithPot, prompt, fileRev)
 }
 
 func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
@@ -243,8 +243,15 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		return CheckError
 	}
 
-	syntax := reportPoSyntax(poFile, prompt)
-	result := syntax
+	native := collectPoSyntax(poFile)
+	poData, err := os.ReadFile(poFile)
+	syntax := native.status
+	assessment := poAssessment{native: native, status: syntax}
+	if err == nil && s.invocation != nil && !s.invocation.NoGoFormatCheck {
+		assessment = s.assessFormats(native, fileRev, locale, poData)
+	}
+	assessment.report(prompt)
+	result := assessment.status
 	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {
 		ReportSection(title, ok, level, prompt, msgs...)
 		if !ok {
@@ -262,7 +269,6 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		reportCheck("Locale name", false, log.InfoLevel, msgs...)
 	}
 
-	poData, err := os.ReadFile(poFile)
 	if err != nil {
 		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
 		return CheckError
