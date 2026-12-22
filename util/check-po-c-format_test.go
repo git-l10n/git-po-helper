@@ -28,7 +28,7 @@ func TestCDirectives(t *testing.T) {
 		}
 	}
 	got, _ := cDirectives("文%% %zu%d")
-	if !reflect.DeepEqual(got, []cDirective{{3, 5, "", 0}, {6, 9, "%zu", 0}, {9, 11, "%d", 0}}) {
+	if !reflect.DeepEqual(got, []cDirective{{3, 5, "", 0, nil}, {6, 9, "%zu", 0, nil}, {9, 11, "%d", 0, nil}}) {
 		t.Error(got)
 	}
 }
@@ -75,6 +75,63 @@ func TestCArgumentPositions(t *testing.T) {
 			}
 		} else if len(got) != 1 || a.status != CheckFailed || got[0].Reason != tc.reason || got[0].Argument != tc.position {
 			t.Errorf("%q: %+v", tc.value, got)
+		}
+	}
+}
+
+func TestCStarArguments(t *testing.T) {
+	for _, value := range []string{"%*.*s", "%3$*1$.*2$s", "%3$*2$.*1$s", "%d %.*s", "%*m %d %s", "%1$d %3$.*2$s"} {
+		want := formatArguments{{position: 1}: "%d", {position: 2}: "%d", {position: 3}: "%s"}
+		got, issue := parseCArguments(value)
+		if issue != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v %+v", value, got, issue)
+		}
+	}
+	for value, reason := range map[string]string{
+		"%1$*s":   "mixed argument numbering",
+		"%.*1$s":  "mixed argument numbering",
+		"%1$*1$s": "conflicting argument types",
+		"%3$*1$s": "argument numbering gap",
+	} {
+		if got, issue := parseCArguments(value); got != nil || issue == nil || issue.reason != reason {
+			t.Errorf("%q: %v %+v", value, got, issue)
+		}
+	}
+	for _, value := range []string{"%*0$d", "%*2s", "%.*2s", "%**s", "%*$d", "%.*999999999999999999999999$d"} {
+		if got, issue := parseCArguments(value); got != nil || issue != nil {
+			t.Errorf("%q: %v %+v", value, got, issue)
+		}
+	}
+}
+
+func TestCFormatAssessment(t *testing.T) {
+	const header = "msgid \"\"\nmsgstr \"Plural-Forms: nplurals=2; plural=(n!=1);\\n\"\n\n#, c-format\n"
+	const plural = `msgid "One file" msgid_plural "%d files" msgstr[0] `
+	for _, tc := range []struct {
+		entry, reason string
+		arg, form     int
+		status        CheckResult
+	}{
+		{`msgid "%*.*s" msgstr "%3$*1$.*2$s"`, "", 0, 0, CheckPassed},
+		{`msgid "x %d" msgstr "%*%"`, "", 0, 0, CheckPassed},
+		{`msgid "x %d" msgstr "%.*%"`, "", 0, 0, CheckPassed},
+		{`msgid "x %d" msgstr "%*1$%"`, "", 0, 0, CheckPassed},
+		{`msgid "x %*%" msgstr "x %%"`, "missing", 1, 0, CheckFailed},
+		{`msgid "x %*.*%" msgstr "x %*%"`, "missing", 2, 0, CheckFailed},
+		{`msgid "%*d" msgstr "%d"`, "missing", 2, 0, CheckFailed},
+		{`msgid "%1$*2$s" msgstr "%s"`, "missing", 2, 0, CheckFailed},
+		{`msgid "%.*Q" msgstr "%s"`, "unsupported directive in msgid", 0, 0, CheckPassed},
+		{`msgid "%*s" msgstr "%Q %Q"`, "unsupported directive in msgstr", 0, 0, CheckPassed},
+		{plural + `"One" msgstr[1] "%d files"`, "", 0, 0, CheckPassed},
+		{plural + `"One" msgstr[1] "Many"`, "missing", 1, 1, CheckFailed},
+		{plural + `"One %s" msgstr[1] "%d files"`, "type", 1, 0, CheckFailed},
+	} {
+		s := checkSession{invocation: new(CheckInvocation)}
+		a := s.assessFormats(msgfmtResult{status: CheckPassed}, &FileRevision{File: "fr.po"}, "fr", []byte(header+tc.entry))
+		got := a.findings.Ordered()
+		if a.status != tc.status || (tc.reason == "" && len(got) != 0) ||
+			(tc.reason != "" && (len(got) != 1 || got[0].Family != "c" || got[0].Reason != tc.reason || got[0].Argument != tc.arg || got[0].Form != tc.form)) {
+			t.Errorf("%s: %v %+v", tc.entry, a.status, got)
 		}
 	}
 }

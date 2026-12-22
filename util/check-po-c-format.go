@@ -12,9 +12,15 @@ type cDirective struct {
 	start, end int
 	typ        string
 	position   int
+	stars      []int // width then precision, zero denotes implicit numbering
 }
 
-var cConversion = regexp.MustCompile(`(?s)^(?:([0-9]+)\$)?[-+ #0']*[0-9]*(?:\.[0-9]*)?(hh|ll|[hlLqjztZ]|wf?(?:8|16|32|64))?(.?)`)
+// Match a star before the empty numeric alternative so it cannot
+// be consumed as the conversion character.
+const cWidth = `(?:(\*(?:[0-9]+\$)?)|[0-9]*)`
+
+var cConversion = regexp.MustCompile(`(?s)^(?:([0-9]+)\$)?[-+ #0']*` +
+	cWidth + `(?:\.` + cWidth + `)?(hh|ll|[hlLqjztZ]|wf?(?:8|16|32|64))?(.?)`)
 var cIntegerMacro = regexp.MustCompile(`^<PRI([diouxX])((?:FAST|LEAST)?(?:8|16|32|64)|MAX|PTR)>`)
 
 // Return nil for malformed syntax and the unsupported spelling for an
@@ -29,15 +35,31 @@ func cDirectives(value string) ([]cDirective, string) {
 		start := offset + i
 		parts := cConversion.FindStringSubmatch(value[start+1:])
 		offset = start + 1 + len(parts[0])
-		position := 0
-		if parts[1] != "" {
-			n, err := strconv.Atoi(parts[1])
-			if err != nil || n == 0 {
-				return nil, ""
+		d := cDirective{start: start}
+		for i, arg := range parts[1:4] {
+			if arg == "" {
+				continue
 			}
-			position = n
+			position := 0
+			if arg != "*" {
+				n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(arg, "*"), "$"))
+				if err != nil || n == 0 {
+					return nil, ""
+				}
+				position = n
+			}
+			if i == 0 {
+				d.position = position
+			} else {
+				d.stars = append(d.stars, position)
+			}
 		}
-		size, conv := parts[2], parts[3]
+		size, conv := parts[4], parts[5]
+		// A number following a star must end in '$'. Otherwise the
+		// pattern consumes its first digit as the conversion.
+		if len(d.stars) > 0 && len(conv) == 1 && strings.ContainsAny(conv, "0123456789*$") {
+			return nil, ""
+		}
 		if conv == "<" && size == "" {
 			macro := cIntegerMacro.FindStringSubmatch(value[offset-1:])
 			if macro == nil {
@@ -65,7 +87,7 @@ func cDirectives(value string) ([]cDirective, string) {
 		case "":
 			return nil, ""
 		case "%":
-			if parts[0] != "%" && parts[0] != parts[1]+"$%" {
+			if len(d.stars) == 0 && parts[0] != "%" && parts[0] != parts[1]+"$%" {
 				return nil, ""
 			}
 		case "m":
@@ -96,7 +118,8 @@ func cDirectives(value string) ([]cDirective, string) {
 		default:
 			return nil, value[start:offset]
 		}
-		dirs = append(dirs, cDirective{start: start, end: offset, typ: typ, position: position})
+		d.end, d.typ = offset, typ
+		dirs = append(dirs, d)
 	}
 	return dirs, ""
 }
@@ -132,6 +155,11 @@ func parseCArguments(value string) (formatArguments, *argumentIssue) {
 	}
 	a := cArguments{args: formatArguments{}}
 	for _, d := range dirs {
+		for _, position := range d.stars {
+			if issue := a.add(position, "%d"); issue != nil {
+				return nil, issue
+			}
+		}
 		if d.typ != "" {
 			if issue := a.add(d.position, d.typ); issue != nil {
 				return nil, issue
