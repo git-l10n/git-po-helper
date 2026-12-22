@@ -217,3 +217,5 @@ After correction there were no unexplained blockers, missing inventory
 items or repeated identities. Expected, observed, missing, extra and
 duplicate warnings were all zero. These are reviewed differences on
 unlabelled catalogs. Overall false positive and miss rates remain unknown.
+
+See the [cross-version report](matrix.md) for results after activation.
