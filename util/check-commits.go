@@ -114,14 +114,26 @@ func (d *commitFileDiagnostics) checkBlob(commit, fileName, oid string, filters 
 	if fileName == "po/TEAMS" {
 		return d.checkCommitTeams(commit, fileName, filePath)
 	}
+	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	if oid != "" && !catalogPath(fileName) {
-		// Nested PO files in complete ranges need syntax checks only.
-		return reportPoSyntax(filePath, fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit)))
+		// Nested PO files have no project, locale or template requirements.
+		prompt := fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit))
+		if d.session == nil || !d.session.formatsEnabled() {
+			return reportPoSyntax(filePath, prompt)
+		}
+		native := collectPoSyntax(filePath)
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			(poAssessment{native: native, extractionErr: err}).report(prompt)
+			return CheckError
+		}
+		a := d.session.assessFormats(native, tmpFile, locale, data)
+		a.report(prompt)
+		return a.status
 	}
 	if filter, ok := filters[fileName]; ok {
 		tmpFile.filter = &filter
 	}
-	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	prompt := fmt.Sprintf("[%s@%s]",
 		locale+".po",
 		AbbrevCommit(commit))

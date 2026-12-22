@@ -158,6 +158,55 @@ func TestInheritedFormats(t *testing.T) {
 			}
 		}
 	}
+
+	t.Run("nested", func(t *testing.T) {
+		viper.Set("github-action-event", "pull_request")
+		viper.Set("check-commits--policy", "generic")
+		viper.Set("pot-file", pot)
+		cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
+		defer func(old string) { cfg.MinGettextVersion = old }(cfg.MinGettextVersion)
+		cfg.MinGettextVersion = "1.1"
+
+		const path = "po/sub/example.po"
+		if err := os.Mkdir("po/sub", 0700); err != nil {
+			t.Fatal(err)
+		}
+		body = strings.Replace(body, `msgid "A"`, `msgid "outside template"`, 1)
+		write(path)
+		git("add", path)
+		tip := git("commit-tree", git("write-tree"), "-p", head, "-m", `l10n: Example
+
+Signed-off-by: Test Writer <t@t.com>`)
+		for _, off := range []bool{true, false, false} {
+			var nested, top int
+			rule := func(locale string, c *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) {
+				e := entries[0]
+				if !c.GenericOnly() {
+					t.Fatal("expected generic project configuration")
+				}
+				if e.Path != path {
+					top++
+					return
+				}
+				nested++
+				if locale != "example" || e.Revision != tip {
+					t.Fatal(locale, e.Revision)
+				}
+				out.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Path: e.Path, FirstLine: e.FirstLine, Rule: "format.nested"}, Level: log.ErrorLevel})
+			}
+			inv := &CheckInvocation{NoGoFormatCheck: off, formatRules: []poFormatRule{rule}}
+			var got CheckResult
+			output := adviceOutput(t, func() { got = inv.CheckCommits([]string{"HEAD.." + tip}, nil, pot) })
+			warnings := strings.Count(output, "is unverified")
+			ok := got == CheckPassed && nested == 0 && top == 0 && warnings == 0
+			if !off {
+				ok = got == CheckFailed && nested == 1 && top > 0 && warnings == 1 && strings.Count(output, "format.nested") == 1
+			}
+			if !ok || !strings.Contains(output, path+"@") {
+				t.Fatalf("off=%v got %v nested=%d top=%d\n%s", off, got, nested, top, output)
+			}
+		}
+	})
 }
 
 func TestPendingFormats(t *testing.T) {

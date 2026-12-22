@@ -234,20 +234,24 @@ test_expect_success "restoring a catalog cannot hide a directory replacement" '
 	)
 '
 
-test_expect_success "nested PO files require review and syntax checks only" '
+test_expect_success "nested PO files skip project, locale and template checks" '
 	mkdir nested-po &&
 	(
 		cd nested-po &&
 		setup_tree &&
 		mkdir po/sub &&
-		cp po/fr.po po/sub/example.po &&
+		sed "s/Version: Git/Version: Example/" po/fr.po >po/sub/example.po &&
 		echo "sub/example.po -filter" >>po/.gitattributes &&
 		save_tree &&
+		check_range 0 --pot-file=missing.pot --no-go-format-check &&
+		check_range 0 --pot-file=missing.pot --no-go-format-check=false &&
 		check_range 0 --pot-file=missing.pot &&
 		test_grep "tree.review-required .*po/sub/example.po" out &&
 		test_grep "po/sub/example.po@.*translated message" out &&
 		echo "msgid \"unfinished\"" >po/sub/example.po &&
 		save_tree &&
+		check_range 1 --no-check-filter --no-go-format-check=true &&
+		test_grep "po/sub/example.po@.*missing .*msgstr" out &&
 		check_range 1 --no-check-filter &&
 		test_grep "po/sub/example.po@.*missing .*msgstr" out &&
 		test_grep ! "Locale name" out
