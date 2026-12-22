@@ -184,6 +184,35 @@ additional Go format and compatibility checks for one invocation.
 Native `msgfmt` and existing project and POT checks still run.
 The option is command-line only and defaults to false.
 
+#### Migrating projects that use message contexts
+
+Generic PO checks now assume gettext 0.14 when a project has no minimum
+version, including unknown projects and projects with only a POT setting.
+Previously these projects skipped the compatibility check, so a local
+`msgfmt` that understood `msgctxt` could accept the file.
+
+If your project requires gettext 0.15 or newer, set its actual minimum
+in `.git-po-helper.yaml`. For a PO with `Project-Id-Version: Demo 1.0`,
+the following setting permits `msgctxt`, previous contexts (`#| msgctxt`)
+and obsolete contexts (`#~ msgctxt`).
+
+```yaml
+projects:
+  Demo:
+    min_gettext_version: "0.15"
+```
+
+Use at least `"0.16"` for obsolete previous strings (`#~|`). Quote the
+version to preserve every decimal component. An invalid nonempty version
+causes exit 2. The default 0.14 uses evidence starting at 0.14.4.
+An unverified minimum such as 0.24 produces one warning per invocation
+and selects only measured versions at or above that minimum.
+
+For a one-off check, `git po-helper check-po --no-go-format-check po/fr.po`
+restores the previous behavior. A project with no minimum can use
+`msgctxt` if the local `msgfmt` accepts it. An explicit `"0.14"` still
+rejects it. Neither choice overrides a native failure.
+
 ### PO filter and location checks
 
 `check-po` checks syntax, translations and POT coverage in the working-tree

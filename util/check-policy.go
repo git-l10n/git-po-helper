@@ -72,7 +72,11 @@ func (s *checkSession) project(name, path string) *ProjectPotConfig {
 		cfg := *s.git
 		return &cfg
 	}
-	return GetProjectPotConfig(name, path)
+	cfg := GetProjectPotConfig(name, path)
+	if s.formatsEnabled() && cfg.MinGettextVersion == "" {
+		cfg.MinGettextVersion = "0.14"
+	}
+	return cfg
 }
 
 type headerField struct {

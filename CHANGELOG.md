@@ -12,6 +12,10 @@ Changes of git-po-helper.
 
 ### Breaking changes
 
+* Generic PO checks now default to gettext 0.14 even if a project only
+  configures a POT file. Projects using `msgctxt` can declare a minimum
+  of `"0.15"` or newer. See the [migration example](README.md#migrating-projects-that-use-message-contexts)
+  for configuration and the temporary opt-out.
 * HTTPS template downloads now verify the server certificate and
   hostname for all projects. If your template server uses a private
   certificate authority, install its CA certificate in the trust store

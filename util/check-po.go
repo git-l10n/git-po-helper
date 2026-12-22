@@ -136,9 +136,11 @@ func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bo
 	if minGettextVersion == "" {
 		return nil, true
 	}
-	need015 := gettextVersionAtLeast(minGettextVersion, "0.15")
-	need016 := gettextVersionAtLeast(minGettextVersion, "0.16")
+	return checkPoFeatures(po, gettextVersionAtLeast(minGettextVersion, "0.15"),
+		gettextVersionAtLeast(minGettextVersion, "0.16"))
+}
 
+func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]string, bool) {
 	var errs []string
 	for i, e := range po.Entries {
 		msgid := e.MsgID
@@ -336,13 +338,23 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	errs, ok := checkPoMetaEscapeChars(po)
 	reportCheck("Syntax of PO header meta lines", ok, log.InfoLevel, errs...)
 
-	// Compatibility checks (only when project sets MinGettextVersion): 0.15+ msgctxt/#|/#~ msgctxt, 0.16+ #~|.
+	// Use the legacy two-component comparison only when format checks are disabled.
 	projectName := po.GetProject()
 	if s.git != nil {
 		projectName = "Git"
 	}
 	cfg := s.project(projectName, poFile)
-	if cfg.MinGettextVersion != "" {
+	if s.formatsEnabled() {
+		target, err := ParseGettextTargetVersion(cfg.MinGettextVersion)
+		if err == nil {
+			errs, ok = checkPoFeatures(po, target.Compare(measuredVersion("0.15")) >= 0,
+				target.Compare(measuredVersion("0.16")) >= 0)
+			reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
+		} else if assessment.configErr == nil {
+			reportCheck("gettext compatibility", false, log.ErrorLevel, err.Error())
+			result = CheckError
+		}
+	} else if cfg.MinGettextVersion != "" {
 		errs, ok = checkPoCompatibility(po, cfg.MinGettextVersion)
 		reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
 	}

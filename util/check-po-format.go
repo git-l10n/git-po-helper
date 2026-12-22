@@ -1,7 +1,6 @@
 package util
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 
@@ -41,7 +40,7 @@ func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, lo
 	var warning string
 	a := native.assessPo(file.File, file.Revision, data, nil, func(entries []decodedPoEntry, out *FormatFindings) {
 		cfg := s.project(decodedProject(entries), file.File)
-		coverage, err := NewFormatCoverage(cmp.Or(cfg.MinGettextVersion, "0.14"))
+		coverage, err := NewFormatCoverage(cfg.MinGettextVersion)
 		if err != nil {
 			configErr = err
 			return

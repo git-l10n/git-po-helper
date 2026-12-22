@@ -245,29 +245,50 @@ msgstr "文件"
 	}
 }
 
-func TestCheckPoFileWithPrompt_CompatibilitySkippedWhenNoMinVersion(t *testing.T) {
-	tmpDir := t.TempDir()
-	poPath := filepath.Join(tmpDir, "zh_CN.po")
-	// Project without MinGettextVersion: compatibility check is skipped, so msgctxt does not cause failure.
-	poContent := `msgid ""
-msgstr ""
-"Project-Id-Version: OtherProj 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-
-msgctxt "Menu"
-msgid "File"
-msgstr "文件"
-`
-	if err := os.WriteFile(poPath, []byte(poContent), 0644); err != nil {
-		t.Fatalf("write temp po: %v", err)
+func TestGenericGettextMinimum(t *testing.T) {
+	for _, key := range []string{"check--no-check-filter", "check--allow-obsolete"} {
+		defer viper.Set(key, viper.Get(key))
+		viper.Set(key, true)
 	}
-
-	viper.Set("check-po--no-check-filter", true)
-	defer viper.Set("check-po--no-check-filter", nil)
-
-	result := CheckPoFileWithPrompt("zh_CN", false, "[zh_CN.po]", &FileRevision{Revision: "", File: poPath})
-	if result != CheckPassed {
-		t.Error("CheckPoFileWithPrompt expected ok when project has no MinGettextVersion (compatibility skipped), got !ok")
+	configs := getMergedProjectPotConfigs()
+	defer func() { cachedMergedProjectPotConfigs = configs }()
+	path := filepath.Join(t.TempDir(), "fr.po")
+	const context = "msgctxt \"Menu\"\nmsgid \"File\"\nmsgstr \"Fichier\"\n"
+	const previous = "#~| msgid \"Old\"\n#~ msgid \"File\"\n#~ msgstr \"Fichier\"\n"
+	for _, tc := range []struct {
+		minimum, entry    string
+		enabled, disabled CheckResult
+	}{
+		{"unknown", context, CheckFailed, CheckPassed},
+		{"", context, CheckFailed, CheckPassed}, // template only
+		{"0.14", context, CheckFailed, CheckFailed},
+		{"0.15", context, CheckPassed, CheckPassed},
+		{"0.15.0", context, CheckPassed, CheckFailed}, // legacy comparison
+		{"0.15", previous, CheckFailed, CheckFailed},
+		{"0.16", previous, CheckPassed, CheckPassed},
+		{"0.16.1", previous, CheckPassed, CheckFailed},
+		{"bad", context, CheckError, CheckFailed},
+	} {
+		cfg := &ProjectPotConfig{ProjectName: "OtherProj", PotFilenameRel: "other.pot", MinGettextVersion: tc.minimum}
+		cachedMergedProjectPotConfigs = configs
+		if tc.minimum != "unknown" {
+			cachedMergedProjectPotConfigs = append(configs, cfg)
+		}
+		data := strings.Replace(potCheckPOHeader(tc.entry), "Git", "OtherProj", 1)
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, disabled := range []bool{true, false, true} {
+			s := &checkSession{invocation: &CheckInvocation{NoGoFormatCheck: disabled}}
+			want := tc.enabled
+			if disabled {
+				want = tc.disabled
+			}
+			got := s.checkPoFileWithPrompt("fr", false, "", &FileRevision{File: path})
+			if got != want || cfg.MinGettextVersion != tc.minimum {
+				t.Errorf("%+v disabled=%v: got %v, want %v, config %q", tc, disabled, got, want, cfg.MinGettextVersion)
+			}
+		}
 	}
 }
 

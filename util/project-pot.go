@@ -106,7 +106,7 @@ type ProjectPotConfig struct {
 	DefaultAction DefaultPotAction
 	// MinGettextVersion is the minimum gettext version required for this project (e.g. "0.14").
 	// When set, check-po runs gettext compatibility checks (0.15+: msgctxt, #|, #~ msgctxt; 0.16+: #~|).
-	// Empty means skip compatibility checks.
+	// Empty falls back to 0.14 unless Go format checks are disabled.
 	MinGettextVersion string
 
 	// actualPotFile is the explicit or acquired path for this instance.
