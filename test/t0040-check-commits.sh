@@ -780,10 +780,11 @@ test_expect_success "too long message in commit log body" '
 	test_cmp expect actual
 '
 
-test_expect_success "merge commit with details" '
+test_expect_success "merge ignores long generated subject and shortlog lines" '
 	(
 		cd workdir &&
-		git checkout -b topic/1 master &&
+		topic=topic/$(printf "%072d" 1) &&
+		git checkout -b "$topic" master &&
 		cat >.git/commit-message <<-\EOF &&
 		l10n: topic/1
 
@@ -795,7 +796,9 @@ test_expect_success "merge commit with details" '
 		git commit --allow-empty -F .git/commit-message &&
 
 		git checkout master &&
-		git -c merge.log=true merge --no-ff topic/1
+		git -c merge.log=true merge --no-ff "$topic" &&
+		git log -1 --format=%s | grep -F "$topic" &&
+		git log -1 --format=%b | grep -F "$topic"
 	) &&
 
 	git -C workdir $HELPER \
@@ -828,7 +831,7 @@ test_expect_success "merge commit subject not start with Merge and no details" '
 		git commit --allow-empty -F .git/commit-message &&
 
 		git checkout master &&
-		git -c merge.log=false merge --no-ff -m "l10n: a merge commit" topic/2
+		git -c merge.log=false merge --no-ff -m "l10n: a merge commit with a subject over fifty characters" topic/2
 	) &&
 
 	test_must_fail git -C workdir $HELPER \

@@ -41,9 +41,10 @@ following conventions.
 
   - Do not use non-ASCII characters in the subject of a commit.
 
-  - The subject (the first line) of the commit log should have characters no more than 50.
-
-  - Other lines of the commit log should not exceed 72 characters.
+  - For non-merge commits, keep the subject within 50 columns. Subjects
+    and body lines over 72 columns fail the check. Merge commits skip
+    both length checks because Git may include long branch names and
+    commit subjects in the generated message.
 
   - Like other git commits, add a "Signed-off-by:" signature in the trailer of the commit log.
 

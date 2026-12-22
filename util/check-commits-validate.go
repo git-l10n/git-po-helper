@@ -247,6 +247,10 @@ func (v *commitLog) checkSubject(workflowOnly bool) bool {
 }
 
 func (v *commitLog) subjectLength(width int, preview string) (diagnostic, bool) {
+	// Git includes branch names in generated merge subjects.
+	if v.isMergeCommit() {
+		return diagnostic{}, false
+	}
 	for _, band := range []struct{ limit, percent int }{{subjectWidthHardLimit, 98}, {64, 90}, {50, 63}} {
 		if width <= band.limit {
 			continue

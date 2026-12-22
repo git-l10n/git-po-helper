@@ -24,6 +24,8 @@ Changes of git-po-helper.
 
 ### Localization checks
 
+* `check-commits` now skips subject length checks for merge commits,
+  matching the existing exemption for body lines.
 * Edited direct catalogs in complete ranges require a supported filter
   in the committed attributes. Use `--no-check-filter` to skip both
   filter and location checks.

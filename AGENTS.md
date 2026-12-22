@@ -178,8 +178,9 @@ conventions:
      `l10n: adjust checks and docs` when also changing `po/README.md`.
      Merge subjects require `Merge `.
    - Subject must not contain non-ASCII characters
-   - Subject length must not exceed 50 characters
-   - Other lines must not exceed 72 characters
+   - For non-merge commits, subjects over 50 columns trigger a warning.
+     Subjects and body lines over 72 columns fail. Merge commits skip
+     both length checks.
    - Must include "Signed-off-by:" signature
 3. **.po File Syntax**: Use `msgfmt` to verify syntax correctness
 4. **Completeness**: Ensure all translatable strings are present in
