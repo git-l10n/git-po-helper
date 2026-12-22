@@ -94,3 +94,30 @@ rm "$mixed"
 Each exit 1 reported “format specifications in 'msgid' and 'msgstr' for
 argument 1 are not the same” at the indicated line. All runs completed.
 Other versions and rules remain untested in this matrix.
+
+### Header evidence
+
+From this directory, select each measured msgfmt on PATH and run the
+following with Python 3. All eleven points in formatMatrix returned
+1, 0, 1, 1, 0, 0 for duplicate-entry, duplicate-field, invalid-utf8,
+invalid-ascii, latin1 and an octal escape, respectively. With invalid
+bytes, a lowercase field name returned 1 and an earlier Latin-1
+declaration returned 0 on all eleven versions.
+
+```python
+import os, subprocess
+from pathlib import Path
+
+data = Path("valid/fr.po").read_bytes()
+field = next(x for x in data.splitlines(True) if x.startswith(b'"Content-Type:'))
+cases = [data.split(b"\n\n")[0] + b"\n\n" + data, data.replace(field, field * 2)]
+for encoding in (b"UTF-8", b"ASCII", b"ISO-8859-1"):
+    cases.append(data.replace(b"UTF-8", encoding).replace(b"Fichier", b"\xe9"))
+cases.append(data.replace(b"Fichier", br"\351"))
+bad = data.replace(b"Fichier", b"\xe9")
+cases.append(bad.replace(b"Content-Type:", b"content-type:"))
+cases.append(bad.replace(b"Content-Type:", br"X-Previous: charset=ISO-8859-1\nContent-Type:"))
+for case in cases:
+    print(subprocess.run(["msgfmt", "--check", "-o", os.devnull, "-"],
+                         input=case, env=dict(os.environ, LC_ALL="C")).returncode)
+```

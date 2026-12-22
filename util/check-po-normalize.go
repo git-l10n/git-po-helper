@@ -30,6 +30,7 @@ type decodedPoEntry struct {
 	rawPoEntry
 	Fields    []decodedPoField
 	DecodeErr error
+	Header    []string // decoded logical lines, including duplicates and original spacing
 }
 
 func decodePoCatalog(path, revision string, data []byte) ([]decodedPoEntry, error) {
@@ -38,7 +39,7 @@ func decodePoCatalog(path, revision string, data []byte) ([]decodedPoEntry, erro
 	var firstErr error
 	for i, entry := range raw {
 		fields, err := entry.decodedFields()
-		entries[i] = decodedPoEntry{entry, fields, err}
+		entries[i] = decodedPoEntry{rawPoEntry: entry, Fields: fields, DecodeErr: err}
 		if firstErr == nil {
 			firstErr = err
 		}
