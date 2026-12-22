@@ -9,6 +9,7 @@ import (
 
 func TestFormatPlurals(t *testing.T) {
 	const header = "msgid \"\"\nmsgstr \"Plural-Forms: nplurals=2; plural=(n!=1);\\n\"\n\n"
+	repeated := strings.Replace(header, "Plural-Forms:", "Plural-Forms: Plural-Forms:", 1)
 	const entry = `msgctxt "a" msgid "x" msgid_plural "xs" `
 	const first = `msgstr[0] "a" `
 	const valid = entry + first + `msgstr[1] ""`
@@ -22,6 +23,9 @@ func TestFormatPlurals(t *testing.T) {
 		{entry, "missing form"},
 		{entry + `msgstr "x"`, "missing form"},
 		{header + valid, ""},
+		{repeated + valid, ""},
+		{strings.Replace(repeated, "2", "0", 1), "invalid nplurals"},
+		{repeated + entry + first, "form count"},
 		{header + entry + `msgstr[0] ""`, ""},
 		{header + "#, fuzzy\n" + entry + first, ""},
 		{header + "#, fuzzy\n" + entry, "missing form"},

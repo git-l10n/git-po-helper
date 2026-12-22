@@ -50,7 +50,10 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 				continue
 			}
 			present = true
-			count = pluralDecimal(pluralField(value, "nplurals="))
+			// Git v2.56.0 bg.po repeats the label. All measured msgfmt
+			// versions still use the count and formula that follow it.
+			fields := strings.TrimPrefix(strings.TrimSpace(value), "Plural-Forms:")
+			count = pluralDecimal(pluralField(fields, "nplurals="))
 			var targets []string
 			for _, group := range coverage.Groups("header") {
 				targets = append(targets, group.Versions...)
@@ -59,7 +62,7 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 				report(key(e), targets, "invalid nplurals", "positive integer", value)
 				count = ""
 			}
-			distribution = checkPluralFormula(pluralField(value, "plural="), count, key(e), targets, out)
+			distribution = checkPluralFormula(pluralField(fields, "plural="), count, key(e), targets, out)
 			break
 		}
 		if present {

@@ -145,3 +145,75 @@ for case in cases:
     print(subprocess.run(["msgfmt", "--check", "-o", os.devnull, "-"],
                          input=case, env=dict(os.environ, LC_ALL="C")).returncode)
 ```
+
+## Git v2.56.0 calibration before enabling trusted checks
+
+Use the [frozen manifest](manifest-v2.56.0.json) and the Real catalogs
+recipe above. Set BASE to the 0cd118f binary, CANDIDATE to an absolute
+output path and BIN to the gettext 1.0 bin directory. Run at the helper
+revision introducing this manifest. Repeat the Go test at 0c79f7e for
+the pre-fix record. Use the same OUT for both.
+
+```sh
+go build -o "$CANDIDATE" .
+FORMAT_SNAPSHOT="$OUT" go test ./util -run '^TestFormatCalibration$' -count=1 -v >calibration.log &&
+    sed -n 's/.*calibration=//p' calibration.log >calibration.json
+grep -E 'RUN |manifest=|PASS:' calibration.log
+shasum -a 256 "$OUT/manifest.json" calibration.json
+PATH="$BIN:$PATH" python3 -B test/format-eval/replay.py "$BASE" "$CANDIDATE" "$OUT" >report.json
+```
+
+TestFormatCalibration passed with 22 cases and 124342 entries.
+The manifest and corrected record had these respective SHA-256 values.
+A new POT timestamp changes both hashes. Compare the normalized POT
+and PO inputs, then the cases object across such builds.
+
+```text
+131b2f571c2c5d3e5f664a71acebaa90d6ed78eddd7df41f52dc2f375548572a
+b2d14e59a8e5638b26b773ab42ed3afb60c3fa394ee2d68d403da4edda5c9b6a
+```
+
+Both CLI policies matched baseline exit 1 and both normalized streams
+exactly, including existing completeness failures. No migration changes
+appeared. The adapter adds the following Git policy errors. Each PO
+declaration was checked against its matching POT entry. Numbers are first
+lines, and stage prompts follow mode, deletion, addition, hunk order
+where present. A missing C and extra Perl flag count separately.
+
+| Message | PO lines | Difference from POT |
+| --- | --- | --- |
+| Apply? | el 7791, ko 5672 | missing c-format |
+| could not find author | vi 5910 | missing c-format |
+| HEAD up to date, ordinary and forced | el 15885/15895, ko 16332/16342 | extra sh-format |
+| .gitmodules in working tree | el 18051, it 22405 | extra sh-format |
+| bisect run success | es 2532, pl 11382, pt_PT 11546 | extra c-format |
+| Stage mode/deletion/hunk | el 20938/20943/20948, ko 17432/17437/17442 | missing c-format and extra perl-format |
+| Stage all four prompts | es 175/179/183/187, it 242/247/252/257 | extra perl-format |
+| Stage all four prompts | pl 288/293/298/303, pt_PT 461/466/471/476 | extra perl-format |
+
+The 40 distinct errors across 34 entries match the independent flag
+inventory over 106140 matched entries. Older PO references still cite
+Perl and shell implementations. The current template requires C alone
+for staging. Even untranslated entries must preserve declarations.
+
+Only bg.po changed between adapter runs. Its repeated Plural-Forms
+label at line 312 caused one false blocker (invalid nplurals) and two
+unexpected missing-argument warnings at 16414 and 16423. Form zero
+is singular only, so both bundle messages correctly omit the count.
+All eleven releases listed above accepted 6322 translations and rejected
+a three-form control with nplurals = 3. Repeat for each BIN.
+
+```sh
+control=$(mktemp)
+sed '312s/nplurals=2/nplurals=3/' "$OUT/po/bg.po" >"$control"
+for po in "$OUT/po/bg.po" "$control"; do
+    LC_ALL=C PATH="$BIN:/usr/bin" msgfmt --check --statistics -o /dev/null "$po"
+    echo "$po $?"
+done
+rm "$control"
+```
+
+After correction there were no unexplained blockers, missing inventory
+items or repeated identities. Expected, observed, missing, extra and
+duplicate warnings were all zero. These are reviewed differences on
+unlabelled catalogs. Overall false positive and miss rates remain unknown.
