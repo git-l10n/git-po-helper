@@ -508,7 +508,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 	for _, item := range toCheck {
 		result = result.Merge(s.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
 		if flag.Core() {
-			result = result.Merge(CheckCorePoFile(item.locale, item.poFile))
+			result = result.Merge(s.checkCorePoFile(item.locale, item.poFile))
 		}
 	}
 

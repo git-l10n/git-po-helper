@@ -58,6 +58,10 @@ func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, lo
 func (a poAssessment) report(prompt string) {
 	msgs, status := a.native.messages()
 	ReportSection("Syntax check with msgfmt", status == CheckPassed, log.InfoLevel, prompt, msgs...)
+	a.reportCompatibility(prompt)
+}
+
+func (a poAssessment) reportCompatibility(prompt string) {
 	const title = "PO format compatibility"
 	if a.warning != "" {
 		ReportDiagnostic(title, log.WarnLevel, prompt, a.warning)
