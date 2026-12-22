@@ -21,7 +21,8 @@ type FormatFindingKey struct {
 	HasForm                          bool
 	Form                             int
 	Phase, Rule, Family, Reason      string
-	Argument                         int // one-based, zero when absent
+	SourceField                      string // msgid or msgid_plural for argument checks
+	Argument                         int    // one-based, zero when absent
 	Variable                         string
 	Occurrence                       int // distinguishes repeated uses of one argument
 	Expected, Actual                 string

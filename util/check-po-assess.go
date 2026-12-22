@@ -32,7 +32,7 @@ func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error
 		return assessment
 	}
 	extracted, err := extractPoForChecks(path, revision, data)
-	reliable := extracted.Original[:0]
+	var reliable []decodedPoEntry
 	for _, entry := range extracted.Original {
 		if entry.DecodeErr == nil {
 			reliable = append(reliable, entry)
@@ -47,5 +47,6 @@ func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error
 			assessment.status = assessment.status.Merge(CheckFailed)
 		}
 	}
+	assessment.associateNative(extracted.Original)
 	return assessment
 }

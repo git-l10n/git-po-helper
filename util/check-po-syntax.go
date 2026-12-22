@@ -59,6 +59,7 @@ type msgfmtLine struct {
 
 // Keep stderr in order, separate from the process error added by the helper.
 type msgfmtResult struct {
+	input  string
 	status CheckResult
 	lines  []msgfmtLine
 	err    error
@@ -94,7 +95,10 @@ func collectMsgfmt(cmd *exec.Cmd) msgfmtResult {
 		return msgfmtResult{status: CheckError, err: err}
 	}
 
-	var result msgfmtResult
+	result := msgfmtResult{input: cmd.Args[len(cmd.Args)-1]}
+	if result.input == "-" {
+		result.input = "<stdin>"
+	}
 	var rejected bool
 	scanner := bufio.NewScanner(stderr)
 	for scanner.Scan() {
