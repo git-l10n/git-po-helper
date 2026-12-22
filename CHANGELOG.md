@@ -12,6 +12,10 @@ Changes of git-po-helper.
 
 ### Breaking changes
 
+* HTTPS template downloads now verify the server certificate and
+  hostname for all projects. If your template server uses a private
+  certificate authority, install its CA certificate in the trust store
+  on each machine or CI runner that downloads the template.
 * `check-commits` now checks every commit and the final merge-base diff
   for a single two-dot range without path filters, including the default
   upstream range. Shallow clones and ranges exceeding `MAX_COMMITS` exit

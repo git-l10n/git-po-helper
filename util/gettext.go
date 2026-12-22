@@ -852,9 +852,32 @@ func numericEscape(line string, pos int) (string, int) {
 	return poEscape(string([]byte{byte(n)})), end - 1
 }
 
+// Gettext permits horizontal whitespace between a declaration and its
+// literal. Keep indentation, comments and whitespace inside quotes intact.
+func normalizePoSeparator(line string) string {
+	start := strings.IndexByte(line, '"')
+	if start < 1 {
+		return line
+	}
+	prefix := strings.TrimRight(line[:start], " \t")
+	if len(prefix) == start || line[len(prefix):start] == " " {
+		return line
+	}
+	key := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(prefix), "#~ "))
+	switch key {
+	case "msgid", "msgstr", "msgid_plural", "msgctxt":
+	default:
+		if !strings.HasPrefix(key, "msgstr[") || !strings.HasSuffix(key, "]") {
+			return line
+		}
+	}
+	return prefix + " " + line[start:]
+}
+
 // normalizePoLine keeps GettextEntry's escaped spelling. Decode numeric
 // escapes inside each literal, before a following digit can extend them.
 func normalizePoLine(line string) string {
+	line = normalizePoSeparator(line)
 	content := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "#~ "))
 	start := strings.IndexByte(line, '"')
 	if start < 0 || strings.HasPrefix(content, "#") || strings.Count(line, "\"") == 2 && !strings.Contains(line, "\\") {
@@ -899,6 +922,10 @@ func normalizePoLine(line string) string {
 }
 
 func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
+	return parseCatalog(data, strict, false)
+}
+
+func parseCatalog(data []byte, strict, gitPolicy bool) (*GettextPO, error) {
 	lines := strings.Split(string(data), "\n")
 	for i, line := range lines {
 		lines[i] = normalizePoLine(line)
@@ -1102,6 +1129,9 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 			st.msgidPluralValue.WriteString(value)
 
 		case poLineMsgstrN:
+			if gitPolicy && st.msgidPluralValue.Len() == 0 {
+				return nil, fmt.Errorf("empty msgid_plural at line %d", line1Based)
+			}
 			st.inMsgid = false
 			st.inMsgidPlural = false
 			st.inMsgstr = true

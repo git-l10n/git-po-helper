@@ -3,6 +3,7 @@ package util
 import (
 	"fmt"
 	"strings"
+	"sync"
 )
 
 type catalogRevision struct{ revision, path string }
@@ -10,8 +11,9 @@ type catalogRevision struct{ revision, path string }
 // A session spans both history and final comparisons. A nil Git config
 // leaves project selection and template caching to the generic checker.
 type checkSession struct {
-	git  *ProjectPotConfig
-	load templateLoader
+	git      *ProjectPotConfig
+	snapshot func() (*templateSnapshot, error)
+	load     templateLoader
 	// A merge can inherit a file that was never checked at the tip.
 	checkedProjects map[catalogRevision]bool
 }
@@ -38,7 +40,11 @@ func commitSession(event, option string) (*checkSession, error) {
 	}
 	cfg := cloneProjectPotConfig(findProjectByName(projectPotConfigs, "Git"))
 	cfg.effectiveAction, cfg.actualPotFile = action, path
+	cfg.trustedDownload = true
 	s.git = cfg
+	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
+		return loadGitSnapshot(cfg)
+	})
 	s.checkedProjects = make(map[catalogRevision]bool)
 	return s, nil
 }

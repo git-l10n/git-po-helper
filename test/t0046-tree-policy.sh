@@ -851,4 +851,26 @@ test_expect_success "PR policy checks the project even with POT disabled or a pa
 	)
 '
 
+test_expect_success "PR snapshot reports project and coverage failures together" '
+	mkdir snapshot &&
+	(
+	cd snapshot &&
+	setup_tree &&
+	sed "s/Version: Git/Version: Gitk/" po/fr.po >po/de.po &&
+	cp po/fr.po po/es.po &&
+	save_tree &&
+	cp po/fr.po local.pot &&
+	printf "\nmsgid \"more\"\nmsgstr \"\"\n" >>local.pot &&
+	check_range 1 --pot-file=local.pot &&
+	test_grep "expected Git in Project-Id-Version" out &&
+	test $(grep -c "new string(s) in POT" out) -eq 2 &&
+	test $(grep -c "SHA-256 " out) -eq 2 &&
+	test $(sed -n "s/.*SHA-256 //p" out | sort -u | wc -l) -eq 1 &&
+	check_range 2 --pot-file=missing.pot &&
+	test_grep "expected Git in Project-Id-Version" out &&
+	test_grep "de.po@.*missing.pot" out &&
+	test_grep "es.po@.*missing.pot" out
+	)
+'
+
 test_done

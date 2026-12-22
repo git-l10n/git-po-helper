@@ -79,7 +79,7 @@ func hasPoViolation(data []byte) bool {
 			lines[i] = ""
 			continue
 		}
-		switch classifyPoLine(line) {
+		switch classifyPoLine(normalizePoSeparator(line)) {
 		case poLineUnknown:
 			return false
 		case poLineMsgidPlural:

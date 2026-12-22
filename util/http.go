@@ -1,7 +1,6 @@
 package util
 
 import (
-	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -26,9 +25,6 @@ func httpClient() *http.Client {
 			Timeout:   timeout * time.Second,
 			KeepAlive: timeout * time.Second,
 		}).DialContext,
-		TLSClientConfig: &tls.Config{
-			InsecureSkipVerify: true,
-		},
 		TLSHandshakeTimeout:   timeout * time.Second,
 		ResponseHeaderTimeout: timeout * time.Second,
 		ExpectContinueTimeout: timeout * time.Second,
@@ -41,7 +37,18 @@ func httpClient() *http.Client {
 	return &http.Client{Transport: tr}
 }
 
-func httpDownload(URL string, fileName string, showProgress bool) error {
+func checkGitDownload(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return fmt.Errorf("too many POT redirects")
+	}
+	if req.URL.Scheme != "https" || req.URL.User != nil || (req.URL.Host != "github.com" && req.URL.Host != "raw.githubusercontent.com") {
+		return fmt.Errorf("untrusted Git POT URL %s", diagnosticLine(req.URL.String()))
+	}
+	return nil
+}
+
+func (c *ProjectPotConfig) httpDownload(fileName string, showProgress bool) error {
+	URL := c.DownloadURL
 	var (
 		done = make(chan int, 1)
 		wg   sync.WaitGroup
@@ -56,13 +63,20 @@ func httpDownload(URL string, fileName string, showProgress bool) error {
 		return err
 	}
 
+	if c.trustedDownload {
+		if err := checkGitDownload(req, nil); err != nil {
+			return err
+		}
+		client.CheckRedirect = checkGitDownload
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 300 {
+	c.resolvedURL = resp.Request.URL.String()
+	if resp.StatusCode >= 300 || (c.trustedDownload && resp.StatusCode != http.StatusOK) {
 		return fmt.Errorf("cannot access %s (status: %d)", displayURL, resp.StatusCode)
 	}
 

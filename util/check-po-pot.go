@@ -199,18 +199,22 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 			log.Info("POT comparison and dependent checks disabled by --pot-file=no")
 		}
 		for _, file := range poFiles {
-			if !s.checkedProjects[catalogRevision{commit, file}] {
-				data, err := readCatalogBlob(file, commit, blobs[file])
-				if err != nil {
-					result = reportComparisonFailure(commit, file, err.Error(), "Check the PO revision.")
-					continue
-				}
+			checked := s.checkedProjects[catalogRevision{commit, file}]
+			if checked && s.git.GetEffectiveAction() == DefaultPotActionNo {
+				continue
+			}
+			data, err := readCatalogBlob(file, commit, blobs[file])
+			if err != nil {
+				result = reportComparisonFailure(commit, file, err.Error(), "Check the PO revision.")
+				continue
+			}
+			if !checked {
 				if err := validateGitProject(data); err != nil {
 					log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), err)
 					result = result.Merge(CheckFailed)
 				}
 			}
-			result = result.Merge(s.checkWithPotBlob(commit, "Git", file, blobs[file]))
+			result = result.Merge(s.compareGitCatalog(commit, file, data))
 		}
 		return result
 	}
@@ -291,16 +295,9 @@ func parsePotEntries(data []byte) (*GettextPO, error) {
 // loadTemplate owns the download. Only the validated, read-only catalog
 // is needed after parsing, even when checking multiple translations.
 func loadTemplate(cfg *ProjectPotConfig, projectName, poFile string) (*GettextJSON, error) {
-	path, err := cfg.AcquirePotFile(projectName, poFile)
+	data, path, err := readTemplate(cfg, projectName, poFile)
 	if err != nil || path == "" {
 		return nil, err
-	}
-	if cfg.GetEffectiveAction() == DefaultPotActionDownload {
-		defer os.Remove(path)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read POT file: %w", err)
 	}
 	pot, err := loadRequiredTemplate(data, path)
 	if err != nil {
@@ -310,6 +307,21 @@ func loadTemplate(cfg *ProjectPotConfig, projectName, poFile string) (*GettextJS
 		return nil, fmt.Errorf("no catalog data in POT file: %s", path)
 	}
 	return pot, nil
+}
+
+func readTemplate(cfg *ProjectPotConfig, projectName, poFile string) ([]byte, string, error) {
+	path, err := cfg.AcquirePotFile(projectName, poFile)
+	if err != nil || path == "" {
+		return nil, "", err
+	}
+	if cfg.GetEffectiveAction() == DefaultPotActionDownload {
+		defer os.Remove(path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to read POT file: %w", err)
+	}
+	return data, path, nil
 }
 
 func translationExamples(entries []GettextEntry, prefix string) diagnosticDetail {
@@ -358,6 +370,10 @@ func checkUnfinishedPoFile(potJ, poJ *GettextJSON, cfg *ProjectPotConfig, path s
 		potKeys[entryKey(e)] = true
 	}
 	fuzzy, untranslated, _ := GetEntriesByState(poJ, potKeys)
+	return translationFindings(missing, unused, fuzzy, untranslated, cfg, path)
+}
+
+func translationFindings(missing, unused, fuzzy, untranslated []GettextEntry, cfg *ProjectPotConfig, path string) ([]diagnostic, bool) {
 
 	var findings []diagnostic
 	add := func(entries []GettextEntry, message, prefix string, advice ...diagnosticDetail) {
@@ -438,6 +454,10 @@ func checkPoEntryOrder(potJ, poJ *GettextJSON, project, path string) ([]diagnost
 		prev = idx
 	}
 
+	return orderFindings(outOfOrder, project, path)
+}
+
+func orderFindings(outOfOrder []GettextEntry, project, path string) ([]diagnostic, bool) {
 	if len(outOfOrder) == 0 {
 		return nil, true
 	}

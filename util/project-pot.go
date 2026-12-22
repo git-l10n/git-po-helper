@@ -110,7 +110,9 @@ type ProjectPotConfig struct {
 	MinGettextVersion string
 
 	// actualPotFile is the explicit or acquired path for this instance.
-	actualPotFile string
+	actualPotFile   string
+	trustedDownload bool
+	resolvedURL     string
 	// buildDir is the working directory for executing build cmd (inferred from poFile).
 	// E.g. repo root when poFile is "po/zh_CN.po".
 	buildDir string
@@ -407,7 +409,7 @@ func (c *ProjectPotConfig) DownloadPotFile() (string, error) {
 	showProgress := flag.GitHubActionEvent() == ""
 	reportBanner(log.InfoLevel, "Download pot template")
 	log.Infof("downloading pot file from %s", diagnosticLine(url))
-	if err := httpDownload(url, path, showProgress); err != nil {
+	if err := c.httpDownload(path, showProgress); err != nil {
 		os.Remove(path)
 		return "", fmt.Errorf("fail to download: %w", err)
 	}
