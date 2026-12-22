@@ -1,0 +1,17 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: demo 1\n"
+"Report-Msgid-Bugs-To: bugs@example.org\n"
+"POT-Creation-Date: 2026-12-01 12:00+0000\n"
+"PO-Revision-Date: 2026-12-02 12:00+0000\n"
+"Last-Translator: Example <demo@example.org>\n"
+"Language-Team: French <fr@example.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#, c-format
+msgid "File %Q"
+msgstr "Fichier"

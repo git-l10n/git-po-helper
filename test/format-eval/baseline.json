@@ -1,0 +1,15 @@
+{
+  "helper": "0cd118fa3031f347493b2ac652f034bc16fd39ff",
+  "details": {
+    "pass": ["1 translated message."],
+    "reject": ["invalid/fr.po:17: format specifications in 'msgid' and 'msgstr' for argument 1 are not the same", "msgfmt: found 1 fatal error", "1 translated message."],
+    "missing": ["gettext is not installed"]
+  },
+  "cases": {
+    "valid":   {"exit": 0, "native": "pass"},
+    "invalid": {"exit": 1, "native": "reject"},
+    "legacy":  {"exit": 0, "native": "pass"},
+    "missing": {"exit": 2, "native": "missing"},
+    "warning": {"exit": 0, "native": "pass"}
+  }
+}
