@@ -37,3 +37,20 @@ supplied original.pot and po/git.pot with a fixed header creation date.
 Compare normalized hashes across builds. Identical inputs and tool
 versions reproduce the same manifest regardless of output location.
 The 22 PO files come from committed blobs. Keep snapshots outside Git.
+
+## Compare two helpers
+
+Set BIN to the absolute directory of the gettext release to test.
+
+```sh
+PATH="$BIN:$PATH" python3 -B test/format-eval/replay.py "$BASE" "$CANDIDATE" "$OUT" >report.json
+python3 -B -m unittest discover -s test/format-eval
+```
+
+Replay keeps the first msgfmt directory and /usr/bin and /bin on PATH.
+Each invocation gets a separate copy of the verified inputs. Inspect
+runs.default and runs.git for exit codes, raw streams and equality after
+temporary path replacement. Replay exits 0 for completed comparisons,
+including differences and check violations (helper exit 1). Exit 2
+indicates a snapshot or execution error. Check stderr for setup failures
+and the JSON report for errors from individual helper invocations.
