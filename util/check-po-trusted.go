@@ -8,16 +8,21 @@ import (
 
 // Trusted policy compares declarations across both comment syntaxes,
 // independently of which ones the installed msgfmt understands.
-type trustedDeclarations map[string]bool
+type trustedDeclarations map[string][]rawPoLine
 
 func (d trustedDeclarations) add(line string) {
 	line = strings.TrimSpace(strings.ReplaceAll(line, "\\\n", ""))
 	if !strings.HasPrefix(line, "#,") && !strings.HasPrefix(line, "#=") {
 		return
 	}
+	for token := range strings.SplitSeq(line[2:], ",") {
+		if flag := strings.TrimSpace(token); strings.HasPrefix(flag, "range:") {
+			d[flag] = append(d[flag], rawPoLine{Raw: line})
+		}
+	}
 	for _, flag := range strings.Fields(strings.ReplaceAll(line[2:], ",", " ")) {
 		if strings.HasSuffix(flag, "-format") && knownPoFlag(flag) {
-			d[flag] = true
+			d[flag] = append(d[flag], rawPoLine{Raw: line})
 		}
 	}
 }
@@ -25,7 +30,7 @@ func (d trustedDeclarations) add(line string) {
 func (d trustedDeclarations) names(family string) string {
 	var names []string
 	for _, prefix := range []string{"", "no-", "possible-"} {
-		if name := prefix + family; d[name] {
+		if name := prefix + family; d[name] != nil {
 			names = append(names, name)
 		}
 	}
@@ -66,9 +71,9 @@ func (s *templateSnapshot) trustedMatch(e decodedPoEntry) (GettextEntry, bool) {
 }
 
 // With no template, report only conflicting PO declarations.
-func compareTrustedFlags(locale string, source *GettextEntry, e decodedPoEntry, out *FormatFindings) {
+func compareTrustedFlags(locale string, source *GettextEntry, e decodedPoEntry, out *FormatFindings) trustedDeclarations {
 	if e.Obsolete || !e.HasID {
-		return
+		return nil
 	}
 	want, got := trustedDeclarations{}, trustedDeclarations{}
 	if source != nil {
@@ -83,19 +88,20 @@ func compareTrustedFlags(locale string, source *GettextEntry, e decodedPoEntry, 
 	}
 	key := declarationKey(locale, e)
 	if !key.HasContext && key.MsgID == "" {
-		return
+		return nil
 	}
+	differs := func(name string) bool { return (want[name] != nil) != (got[name] != nil) }
 	for _, family := range []string{"c", "perl", "sh"} {
 		name := family + "-format"
 		level := log.ErrorLevel
 		switch {
-		case got["no-"+name] && (got[name] || got["possible-"+name]):
+		case (poFlagSet{lines: got}).conflict(name):
 			key.Reason = "conflict"
 		case source == nil:
 			continue
-		case want[name] != got[name] || want["no-"+name] != got["no-"+name]:
+		case differs(name) || differs("no-"+name):
 			key.Reason = "mismatch"
-		case want["possible-"+name] != got["possible-"+name]:
+		case differs("possible-" + name):
 			key.Reason, level = "possible mismatch", log.WarnLevel
 		default:
 			continue
@@ -106,5 +112,39 @@ func compareTrustedFlags(locale string, source *GettextEntry, e decodedPoEntry, 
 			key.Expected, label = "consistent declarations", "Go"
 		}
 		out.Add(FormatFinding{FormatFindingKey: key, Level: level, Sources: []string{label}})
+	}
+	return want
+}
+
+// checkTrusted uses the exact source confirmed by trustedMatch. Only fuzzy
+// comes from the PO. All active groups share the same template constraints,
+// including an unrestricted distribution when the POT omits range.
+func (s *templateSnapshot) checkTrusted(locale string, coverage *FormatCoverage, entries []decodedPoEntry, d pluralDistribution, out *FormatFindings) {
+	if s == nil || coverage == nil {
+		return
+	}
+	parsers := formatParsers()
+	for _, e := range entries {
+		if e.DecodeErr != nil {
+			continue
+		}
+		source, ok := s.trustedMatch(e)
+		if !ok {
+			continue
+		}
+		flags := poFlagSet{lines: compareTrustedFlags(locale, &source, e, out)}
+		if !flags.positive("c-format") && !flags.positive("perl-format") && !flags.positive("sh-format") {
+			continue
+		}
+		active := false
+		for _, po := range e.effectiveFlags(coverage) {
+			if !po.fuzzy() {
+				active = true
+				flags.versions = append(flags.versions, po.versions...)
+			}
+		}
+		if active {
+			parsers.checkEntry(locale, e, flags, d, "Git POT", out)
+		}
 	}
 }

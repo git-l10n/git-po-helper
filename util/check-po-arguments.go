@@ -23,6 +23,10 @@ type argumentIssue struct {
 // unsupported directive. Only malformed translations are errors.
 type argumentParsers map[string]func(string) (formatArguments, *argumentIssue)
 
+func formatParsers() argumentParsers {
+	return argumentParsers{"c": parseCArguments, "perl": parsePerlArguments, "sh": parseShellArguments}
+}
+
 func (p argumentParsers) check(locale string, coverage *FormatCoverage, entries []decodedPoEntry, d pluralDistribution, out *FormatFindings) {
 	if len(p) == 0 {
 		return

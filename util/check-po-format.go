@@ -51,11 +51,7 @@ func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, lo
 		checkFormatHeader(locale, coverage, entries, out)
 		checkFormatNewlines(locale, coverage, entries, out)
 		plurals = checkFormatPlurals(locale, coverage, entries, out)
-		argumentParsers{
-			"c":    parseCArguments,
-			"perl": parsePerlArguments,
-			"sh":   parseShellArguments,
-		}.check(locale, coverage, entries, plurals, out)
+		formatParsers().check(locale, coverage, entries, plurals, out)
 		for _, rule := range s.invocation.formatRules {
 			rule(locale, coverage, entries, out)
 		}
