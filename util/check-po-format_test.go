@@ -312,3 +312,160 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestFinalTrustedFormats(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	const head = "abcdef123456"
+	const flag = "#, c-format\n"
+	const id = "msgid \"file %s\"\n"
+	const bad = id + "msgstr \"fichier %d\"\n"
+	path := filepath.Join(t.TempDir(), "git.pot")
+	if err := os.WriteFile(path, []byte(flag+id+"msgstr \"\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, data       string
+		off, inherited   bool
+		want             CheckResult
+		flags, arguments int
+	}{
+		{"disabled", bad, true, true, CheckPassed, 0, 0},
+		{"recovery", id + "msgstr \"\\q\"\n", false, false, CheckError, 0, 0},
+		{"inherited", bad, false, true, CheckFailed, 1, 1},
+		{"checked", bad, false, false, CheckFailed, 1, 1},
+		{"missing", id + "msgstr \"fichier %s\"\n", false, false, CheckFailed, 1, 0},
+		{"merged", flag + bad, false, false, CheckFailed, 0, 1},
+		{"conflict", flag + "#, no-c-format\n" + id + "msgstr \"fichier %s\"\n", false, false, CheckFailed, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			inv := &CheckInvocation{NoGoFormatCheck: tc.off, formatRules: []poFormatRule{
+				func(string, *FormatCoverage, []decodedPoEntry, *FormatFindings) { calls++ },
+			}}
+			s, err := inv.commitSession("pull_request", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := catalogRevision{head, "po/fr.po"}
+			data := []byte(potCheckPOHeader(tc.data))
+			if tc.name == "recovery" {
+				dir := t.TempDir()
+				t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+				script := `#!/bin/sh
+/bin/cat >/dev/null
+/bin/mkdir "$0.ran" || exit 7
+printf '%s' '` + potCheckPOHeader(bad) + `'`
+				if err := os.WriteFile(filepath.Join(dir, "msgcat"), []byte(script), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.beginFormats(head)
+			const message = "fr.po:8: format specifications in 'msgid' and 'msgstr' for argument 1 are not the same"
+			out := adviceOutput(t, func() {
+				defer s.drainFormats()
+				if !tc.inherited {
+					native := msgfmtResult{status: CheckPassed}
+					if tc.name == "merged" {
+						native = msgfmtResult{input: "fr.po", status: CheckFailed, lines: []msgfmtLine{{msgfmtDiagnostic, message}}}
+					}
+					a := s.assessFormats(native, &FileRevision{File: key.path, Revision: head}, "fr", data)
+					if tc.name == "recovery" && a.status != CheckPassed {
+						t.Fatalf("first recovery failed: %v", a.extractionErr)
+					}
+					s.reportFormats(key, "[fr.po]", a)
+					s.checked = map[catalogRevision]catalogStatus{key: {native.status, a.status}}
+				}
+				if got := s.compareGitCatalog(head, key.path, data); got != tc.want {
+					t.Errorf("got %v want %v", got, tc.want)
+				}
+			})
+			if tc.name == "recovery" && strings.Count(out, "exit status 7") != 1 {
+				t.Error(out)
+			}
+			if strings.Count(out, "format.flags") != tc.flags || strings.Count(out, "format.argument-mismatch") != tc.arguments || !tc.off && calls != 1 {
+				t.Errorf("%d generic checks: %s", calls, out)
+			}
+			if tc.name == "merged" {
+				for _, source := range []string{"Go", "native", "Git POT", message} {
+					if strings.Count(out, source) != 1 {
+						t.Errorf("expected %q once in %s", source, out)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestFinalFormatIsolation(t *testing.T) {
+	const head = "abcdef123456"
+	const entry = "msgid \"file %s\"\nmsgstr \"file %s\"\n"
+	const flag = "#, c-format\n"
+	path := filepath.Join(t.TempDir(), "git.pot")
+	if err := os.WriteFile(path, []byte(flag+entry), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := new(CheckInvocation).commitSession("pull_request", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		file, flags string
+		want        CheckResult
+	}{
+		{"po/fr.po", "", CheckFailed},
+		{"po/de.po", flag, CheckPassed},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			t.Parallel()
+			// Independent histories share the same lazy read-only snapshot.
+			session := *s
+			session.beginFormats(head)
+			defer session.drainFormats()
+			history := &FileRevision{Revision: "123456abcdef", File: tc.file}
+			locale := strings.TrimSuffix(filepath.Base(tc.file), ".po")
+			a := session.assessFormats(msgfmtResult{status: CheckPassed}, history, locale, []byte(potCheckPOHeader(entry)))
+			session.reportFormats(catalogRevision{history.Revision, history.File}, "[old]", a)
+			if a.status != CheckPassed || len(session.pending.files) != 0 {
+				t.Fatal("template applied or diagnostics deferred for an earlier revision")
+			}
+			data := []byte(potCheckPOHeader(tc.flags + entry))
+			if got := session.compareGitCatalog(head, tc.file, data); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFinalFormatSwitches(t *testing.T) {
+	const head = "abcdef123456"
+	const entry = "msgid \"file %s\"\nmsgstr \"file %s\"\n"
+	const other = "msgid \"other\"\nmsgstr \"autre\"\n"
+	snap, err := parseSnapshot([]byte("#, c-format\n"+entry+other), "git.pot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, option := range []string{"no", "download"} {
+		s, err := (&CheckInvocation{NoGoFormatCheck: option == "download"}).commitSession("pull_request", option)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.snapshot = func() (*templateSnapshot, error) {
+			if option == "no" {
+				t.Fatal("disabled comparison requested a snapshot")
+			}
+			return snap, nil
+		}
+		s.beginFormats(head)
+		for _, input := range []string{entry, other + entry} {
+			want := CheckPassed
+			if option == "download" {
+				// Missing and out-of-order entries still fail without Go formats.
+				want = CheckFailed
+			}
+			if got := s.compareGitCatalog(head, "po/fr.po", []byte(potCheckPOHeader(input))); got != want {
+				t.Errorf("%s: got %v, want %v", option, got, want)
+			}
+		}
+	}
+}

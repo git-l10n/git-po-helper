@@ -96,6 +96,10 @@ func compareTrustedFlags(locale string, source *GettextEntry, e decodedPoEntry, 
 		level := log.ErrorLevel
 		switch {
 		case (poFlagSet{lines: got}).conflict(name):
+			// Generic checks report the PO conflict even without a match.
+			if source != nil {
+				continue
+			}
 			key.Reason = "conflict"
 		case source == nil:
 			continue

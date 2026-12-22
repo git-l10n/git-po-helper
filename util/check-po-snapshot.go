@@ -3,9 +3,11 @@ package util
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -195,12 +197,12 @@ func (s *checkSession) compareGitCatalog(commit, file string, data []byte) Check
 			result = result.Merge(CheckFailed)
 		}
 	}
-	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax))
+	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax, data))
 }
 
 // Both entry points pass the same parsed catalog and snapshot to the
 // comparison. Additional checks can use these indexes without another read.
-func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error, syntax CheckResult) CheckResult {
+func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error, syntax CheckResult, finalBlob []byte) CheckResult {
 	name := file
 	if commit != "" {
 		name += "@" + AbbrevCommit(commit)
@@ -225,7 +227,27 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	if parseErr != nil {
 		return syntax
 	}
-	result := s.finishFormats(catalogRevision{commit, file}, prompt, nil)
+	key := catalogRevision{commit, file}
+	result := CheckPassed
+	var additions FormatFindings
+	if finalBlob != nil && s.formatsEnabled() {
+		// Restore original locations and declarations from the final blob.
+		entries, err := extractPoForChecks(file, commit, finalBlob)
+		coverage, _ := NewFormatCoverage(s.git.MinGettextVersion)
+		var prior pendingFile
+		if s.pending != nil {
+			prior = s.pending.files[key]
+		}
+		if err != nil && !(syntax == CheckFailed && errors.Is(err, errPoContent)) {
+			result = CheckError
+			if err.Error() != prior.extractionFailure {
+				(poAssessment{extractionErr: err}).reportCompatibility(prompt)
+			}
+		}
+		locale := strings.TrimSuffix(filepath.Base(file), ".po")
+		snap.checkTrusted(locale, coverage, entries.Original, prior.plurals, &additions)
+	}
+	result = result.Merge(s.finishFormats(key, prompt, additions.items))
 	diff := snap.messages.compare(idx)
 	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file)
 	level := log.WarnLevel

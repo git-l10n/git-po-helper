@@ -1,6 +1,7 @@
 package util
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -125,6 +126,8 @@ type pendingFile struct {
 	plurals  pluralDistribution
 	prompt   string
 	findings FormatFindings
+
+	extractionFailure string
 }
 
 func (s *checkSession) beginFormats(head string) {
@@ -149,7 +152,10 @@ func (s *checkSession) reportFormats(key catalogRevision, prompt string, a poAss
 			}
 			file.findings.Add(f)
 		}
-		if file.plurals.expr != nil || len(file.findings.items) > 0 {
+		if cause := errors.Unwrap(a.extractionErr); cause != nil {
+			file.extractionFailure = cause.Error()
+		}
+		if file.extractionFailure != "" || file.plurals.expr != nil || len(file.findings.items) > 0 {
 			if !exists {
 				p.order = append(p.order, key)
 				file.prompt = prompt

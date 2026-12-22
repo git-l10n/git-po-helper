@@ -300,7 +300,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			}
 		}
 		if compareWithPot {
-			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax))
+			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil))
 		} else if err != nil && syntax == CheckPassed {
 			log.Errorf("%s %v", prompt, err)
 			result = CheckError
