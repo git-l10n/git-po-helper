@@ -20,10 +20,10 @@ func pluralDecimal(value string) string {
 	return "0"
 }
 
-func pluralCount(line string) string {
+func pluralField(line, prefix string) string {
 	for field := range strings.SplitSeq(line, ";") {
-		if value, ok := strings.CutPrefix(strings.TrimSpace(field), "nplurals="); ok {
-			return pluralDecimal(value)
+		if value, ok := strings.CutPrefix(strings.TrimSpace(field), prefix); ok {
+			return value
 		}
 	}
 	return ""
@@ -49,15 +49,16 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 				continue
 			}
 			present = true
-			count = pluralCount(value)
+			count = pluralDecimal(pluralField(value, "nplurals="))
+			var targets []string
+			for _, group := range coverage.Groups("header") {
+				targets = append(targets, group.Versions...)
+			}
 			if count == "" || count == "0" {
-				var targets []string
-				for _, group := range coverage.Groups("header") {
-					targets = append(targets, group.Versions...)
-				}
 				report(key(e), targets, "invalid nplurals", "positive integer", value)
 				count = ""
 			}
+			checkPluralFormula(pluralField(value, "plural="), count, key(e), targets, out)
 			break
 		}
 		if present {
@@ -103,6 +104,54 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 			if count != "" && count != strconv.Itoa(len(fields)) {
 				report(k, flags.versions, "form count", count, strconv.Itoa(len(fields)))
 			}
+		}
+	}
+}
+
+func checkPluralFormula(formula, count string, key FormatFindingKey, targets []string, out *FormatFindings) {
+	// Keep one witness per problem. A width-dependent result or exhausted
+	// budget at one n says nothing about failures at other sample points.
+	seen := make(map[string]bool)
+	report := func(level log.Level, reason, actual string) {
+		seen[reason] = true
+		key.Reason, key.Actual = reason, actual
+		out.Add(FormatFinding{FormatFindingKey: key, Level: level, Sources: []string{"Go"}, TargetGroups: targets})
+	}
+	expr, err := parsePlural(formula)
+	if err != nil {
+		level := log.WarnLevel
+		if err == errPluralSyntax {
+			level = log.ErrorLevel
+		}
+		report(level, err.Error(), "Plural-Forms")
+		return
+	}
+	// A declaration larger than uint64 covers every representable result.
+	limit, countErr := strconv.ParseUint(count, 10, 64)
+	for n := uint64(0); n <= 1000; n++ {
+		a, ea := expr.eval(n, 32)
+		b, eb := expr.eval(n, 64)
+		var reason string
+		level := log.WarnLevel
+		switch {
+		case ea == errPluralLimit || eb == errPluralLimit:
+			reason = errPluralLimit.Error()
+		case ea == errPluralZero && eb == errPluralZero:
+			level, reason = log.ErrorLevel, errPluralZero.Error()
+		case ea != nil && ea == eb:
+			reason = ea.Error()
+		case countErr == nil && (ea == errPluralZero || a >= limit) && (eb == errPluralZero || b >= limit):
+			level, reason = log.ErrorLevel, "plural result outside declared range"
+			if ea != eb {
+				reason = "plural expression fails on both word sizes"
+			}
+		case ea != eb || a != b:
+			reason = "plural result depends on word size"
+		default:
+			continue
+		}
+		if !seen[reason] {
+			report(level, reason, "n="+strconv.FormatUint(n, 10))
 		}
 	}
 }
