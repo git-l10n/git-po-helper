@@ -8,15 +8,15 @@ import (
 )
 
 func TestArgumentDispatch(t *testing.T) {
-	parse := func(value string) (formatArguments, string) {
+	parse := func(value string) (formatArguments, *argumentIssue) {
 		if strings.Contains(value, "%?") {
-			return nil, "%?"
+			return nil, &argumentIssue{unsupported: "%?"}
 		}
 		args := formatArguments{}
 		if i := strings.IndexByte(value, '%'); i >= 0 {
 			args[argumentID{position: 1}] = value[i : i+2]
 		}
-		return args, ""
+		return args, nil
 	}
 	p := argumentParsers{"c": parse, "perl": parse, "sh": parse}
 	check := func(minimum, data string) poAssessment {

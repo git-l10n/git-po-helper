@@ -13,9 +13,15 @@ type argumentID struct {
 
 type formatArguments map[argumentID]string
 
-// Parsers return canonical types per identity, or the first unsupported
-// directive. A nil map without a directive means malformed syntax.
-type argumentParsers map[string]func(string) (formatArguments, string)
+type argumentIssue struct {
+	unsupported string
+	reason      string
+	position    int
+}
+
+// A nil map means malformed syntax unless the parser found an
+// unsupported directive. Only malformed translations are errors.
+type argumentParsers map[string]func(string) (formatArguments, *argumentIssue)
 
 func (p argumentParsers) check(locale string, coverage *FormatCoverage, entries []decodedPoEntry, d pluralDistribution, out *FormatFindings) {
 	if len(p) == 0 {
@@ -81,9 +87,9 @@ func (p argumentParsers) checkEntry(locale string, e decodedPoEntry, flags poFla
 			key.Reason, key.Expected, key.Actual = reason, expected, actual
 			out.Add(FormatFinding{FormatFindingKey: key, Level: level, Sources: sources, TargetGroups: flags.versions})
 		}
-		want, unknown := parse(source)
-		if unknown != "" {
-			report(k, argumentID{}, "unsupported directive in "+k.SourceField, "", unknown, log.WarnLevel)
+		want, issue := parse(source)
+		if issue != nil && issue.unsupported != "" {
+			report(k, argumentID{}, "unsupported directive in "+k.SourceField, "", issue.unsupported, log.WarnLevel)
 			continue
 		}
 		if want == nil {
@@ -92,12 +98,16 @@ func (p argumentParsers) checkEntry(locale string, e decodedPoEntry, flags poFla
 		for i, f := range fields {
 			key := k
 			key.HasForm, key.Form = e.HasPlural, i
-			got, unknown := parse(f.Value)
-			if unknown != "" {
-				report(key, argumentID{}, "unsupported directive in msgstr", "", unknown, log.WarnLevel)
+			got, issue := parse(f.Value)
+			if issue != nil && issue.unsupported != "" {
+				report(key, argumentID{}, "unsupported directive in msgstr", "", issue.unsupported, log.WarnLevel)
 				continue
 			}
 			if got == nil {
+				if issue != nil {
+					report(key, argumentID{position: issue.position}, issue.reason, "valid format", f.Value, log.ErrorLevel)
+					continue
+				}
 				report(key, argumentID{}, "invalid msgstr", "valid format", f.Value, log.ErrorLevel)
 				continue
 			}
