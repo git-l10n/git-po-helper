@@ -49,6 +49,7 @@ func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, lo
 			s.invocation.OverrideWarning.Do(func() { warning = msg })
 		}
 		checkFormatHeader(locale, coverage, entries, out)
+		checkFormatNewlines(locale, coverage, entries, out)
 		for _, rule := range s.invocation.formatRules {
 			rule(locale, coverage, entries, out)
 		}

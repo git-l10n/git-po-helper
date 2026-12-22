@@ -20,6 +20,7 @@ type FormatGroup struct {
 
 var formatMatrix = []FormatGroup{
 	{[]string{"0.14.4", "0.15", "0.16", "0.17", "0.18", "0.19", "0.21", "0.22", "0.23"}, []FormatEvidence{
+		{"newline", "empty-later-form", true},
 		{"header", "duplicate-entry", true},
 		{"header", "duplicate-field", false},
 		{"header", "invalid-utf8", true},
@@ -31,6 +32,7 @@ var formatMatrix = []FormatGroup{
 		{"fuzzy", "mixed", true},
 	}},
 	{[]string{"0.26", "1.0"}, []FormatEvidence{
+		{"newline", "empty-later-form", true},
 		{"header", "duplicate-entry", true},
 		{"header", "duplicate-field", false},
 		{"header", "invalid-utf8", true},

@@ -34,11 +34,16 @@ func (e rawPoEntry) onlyFamily(family string) bool {
 // Compare complete C-locale messages, including the source declaration
 // and translation index. Counts alone cannot identify an argument.
 func (k FormatFindingKey) nativeText(e rawPoEntry, text string) bool {
-	if k.Phase != "translation" || k.HasForm != e.HasPlural || k.Form < 0 {
+	if k.Phase != "translation" || k.HasForm && !e.HasPlural || k.Form < 0 {
 		return false
 	}
 	target := "msgstr"
-	if k.HasForm {
+	if e.HasPlural && !k.HasForm {
+		if k.Rule != "format.newline" || k.SourceField != "msgid_plural" {
+			return false
+		}
+		target = "msgid_plural"
+	} else if k.HasForm {
 		target += fmt.Sprintf("[%d]", k.Form)
 	}
 	switch k.Rule {
