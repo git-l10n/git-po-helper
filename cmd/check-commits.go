@@ -35,6 +35,9 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			return v.Execute(splitCommitArgs(args, cmd.ArgsLenAtDash()))
 		},
 	}
+	v.cmd.Flags().String("policy", "auto",
+		"project rules: auto (Git on pull requests) or generic (use each PO's project)")
+	_ = viper.BindPFlag("check-commits--policy", v.cmd.Flags().Lookup("policy"))
 	v.cmd.Flags().Bool("no-gpg",
 		false,
 		"do no verify gpg-signed commit")
@@ -105,7 +108,11 @@ func isCommitPath(arg string) bool {
 }
 
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
-	return checkResultError(util.CmdCheckCommits(revisions, paths), NewStandardError("check-commits command failed"))
+	option := ""
+	if f := v.cmd.Flags().Lookup("pot-file"); f != nil && f.Changed {
+		option = f.Value.String()
+	}
+	return checkResultError(util.CmdCheckCommitsWithPot(revisions, paths, option), NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}

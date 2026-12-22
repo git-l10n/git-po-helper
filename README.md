@@ -376,7 +376,15 @@ the signature could not be verified and continues without changing the
 exit status. An invalid signature still fails the check. Use `--no-gpg`
 to skip signature verification entirely.
 
-`check-po`, `check-commits` and `update` accept `--pot-file` with
+By default, `check-commits` enforces Git project rules on `pull_request`
+and `pull_request_target` events. It downloads the coordinator's template
+unless you supply a POT path or disable comparison with `--pot-file=no`.
+It rejects local builds and `use_if_exist` in this mode. For Gitk or
+other projects, pass `check-commits --policy=generic` to keep per-file
+project detection and template settings. This leaves range coverage and
+CI reporting unchanged. Push and local checks remain generic by default.
+
+In generic mode, `check-po`, `check-commits` and `update` accept `--pot-file` with
 `auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
 `false`) or `use_if_exist`. An empty value selects `auto`. Actions are
 case-insensitive. A value containing `/` or ending in `.pot` (any case)

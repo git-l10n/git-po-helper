@@ -16,6 +16,7 @@ type commitRecord struct {
 }
 
 type prCoverage struct {
+	session               *checkSession
 	base, mergeBase, head string
 	total                 int
 	history               map[string]*commitRecord

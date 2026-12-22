@@ -143,6 +143,11 @@ func GetPotFileRaw() string {
 	return viper.GetString("pot-file")
 }
 
+// CommitPolicy selects the project rules independently of CI reporting.
+func CommitPolicy() string {
+	return viper.GetString("check-commits--policy")
+}
+
 // Core returns option "--core".
 func Core() bool {
 	return viper.GetBool("check--core") || viper.GetBool("check-po--core")

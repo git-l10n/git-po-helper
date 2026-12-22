@@ -107,15 +107,15 @@ func (load templateLoader) cached() templateLoader {
 }
 
 func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) CheckResult {
-	return load.checkWithPotBlob(commit, projectName, poFile, "")
+	return (&checkSession{load: load}).checkWithPotBlob(commit, projectName, poFile, "")
 }
 
-func (load templateLoader) checkWithPotBlob(commit, projectName, poFile, oid string) CheckResult {
-	cfg := GetProjectPotConfig(projectName, poFile)
+func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string) CheckResult {
+	cfg := s.project(projectName, poFile)
 	if cfg.GetEffectiveAction() == DefaultPotActionNo {
 		return CheckPassed
 	}
-	potJ, err := load(cfg, projectName, poFile)
+	potJ, err := s.load(cfg, projectName, poFile)
 	if err != nil {
 		return reportComparisonFailure(commit, poFile, err.Error(), templateFix(cfg))
 	}
@@ -189,16 +189,37 @@ func (load templateLoader) checkWithPotBlob(commit, projectName, poFile, oid str
 
 // CheckUnfinishedPoFiles resolves the template independently for each project.
 func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
-	return checkUnfinishedBlobs(commit, poFiles, nil)
+	return (&checkSession{}).checkUnfinishedBlobs(commit, poFiles, nil)
 }
 
-func checkUnfinishedBlobs(commit string, poFiles []string, blobs map[string]string) CheckResult {
+func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blobs map[string]string) CheckResult {
+	if s.git != nil {
+		result := CheckPassed
+		if len(poFiles) > 0 && s.git.GetEffectiveAction() == DefaultPotActionNo {
+			log.Info("POT comparison and dependent checks disabled by --pot-file=no")
+		}
+		for _, file := range poFiles {
+			if !s.checkedProjects[catalogRevision{commit, file}] {
+				data, err := readCatalogBlob(file, commit, blobs[file])
+				if err != nil {
+					result = reportComparisonFailure(commit, file, err.Error(), "Check the PO revision.")
+					continue
+				}
+				if err := validateGitProject(data); err != nil {
+					log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), err)
+					result = result.Merge(CheckFailed)
+				}
+			}
+			result = result.Merge(s.checkWithPotBlob(commit, "Git", file, blobs[file]))
+		}
+		return result
+	}
 	switch strings.ToLower(flag.GetPotFileRaw()) {
 	case "no", "false":
 		return CheckPassed
 	}
 	result := CheckPassed
-	load := templateLoader(loadTemplate).cached()
+	s.load = templateLoader(loadTemplate).cached()
 	for _, poFile := range poFiles {
 		projectName, err := getProjectNameFromPoFile(poFile, commit, blobs[poFile])
 		if err != nil {
@@ -206,24 +227,14 @@ func checkUnfinishedBlobs(commit string, poFiles []string, blobs map[string]stri
 				"Check that the PO file is accessible and its project header is readable.")
 			continue
 		}
-		result = result.Merge(load.checkWithPotBlob(commit, projectName, poFile, blobs[poFile]))
+		result = result.Merge(s.checkWithPotBlob(commit, projectName, poFile, blobs[poFile]))
 	}
 	return result
 }
 
 // getProjectNameFromPoFile reads Project-Id-Version from a PO file.
 func getProjectNameFromPoFile(poFile, commit, oid string) (string, error) {
-	fileToRead := poFile
-	if commit != "" && commit != "HEAD" {
-		tmpFile := FileRevision{Revision: commit, File: poFile, blobOID: oid}
-		defer tmpFile.Cleanup()
-		path, err := tmpFile.GetFile()
-		if err != nil {
-			return "", err
-		}
-		fileToRead = path
-	}
-	data, err := os.ReadFile(fileToRead)
+	data, err := readCatalogBlob(poFile, commit, oid)
 	if err != nil {
 		return "", err
 	}
@@ -232,6 +243,20 @@ func getProjectNameFromPoFile(poFile, commit, oid string) (string, error) {
 		return "", err
 	}
 	return po.GetProject(), nil
+}
+
+func readCatalogBlob(poFile, commit, oid string) ([]byte, error) {
+	fileToRead := poFile
+	if commit != "" && commit != "HEAD" {
+		tmpFile := FileRevision{Revision: commit, File: poFile, blobOID: oid}
+		defer tmpFile.Cleanup()
+		path, err := tmpFile.GetFile()
+		if err != nil {
+			return nil, err
+		}
+		fileToRead = path
+	}
+	return os.ReadFile(fileToRead)
 }
 
 const maxMsgidSampleLen = 30

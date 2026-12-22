@@ -799,4 +799,56 @@ test_expect_success "omitted endpoints use HEAD and revision searches retain Git
 	)
 '
 
+test_expect_success "generic PR policy preserves non-Git projects and range coverage" '
+	mkdir gitk &&
+	(
+		cd gitk &&
+		setup_tree &&
+		sed "s/Version: Git/Version: Gitk/" po/fr.po >changed &&
+		mv changed po/fr.po &&
+		save_tree &&
+		cp po/fr.po gitk.pot &&
+		for event in pull_request pull_request_target
+		do
+			test_expect_code 1 env GITHUB_EVENT_NAME="$event" git-po-helper check-commits --pot-file=no base..HEAD >out 2>&1 &&
+			test_grep "expected Git in Project-Id-Version" out &&
+			GITHUB_EVENT_NAME="$event" git-po-helper check-commits --policy=generic --pot-file=gitk.pot base..HEAD >out 2>&1 &&
+			test_grep "1 of 1 commits checked" out &&
+			test_grep ! "expected Git" out &&
+			GITHUB_EVENT_NAME="$event" git-po-helper check-commits --policy=generic --pot-file=no base..HEAD || exit 1
+		done &&
+		test_expect_code 2 git-po-helper check-commits --policy=unknown base..HEAD
+	)
+'
+
+test_expect_success "PR policy checks the project even with POT disabled or a path filter" '
+	mkdir project &&
+	(
+	cd project &&
+	setup_tree &&
+	sed "s/Version: Git/Version: Other/" po/fr.po >changed &&
+	mv changed po/fr.po &&
+	save_tree &&
+	git clone --bare . ../project.git &&
+	(
+	cd ../project.git &&
+	for event in pull_request pull_request_target
+	do
+	test_expect_code 1 git-po-helper check-commits --github-action-event="$event" --pot-file=no base..HEAD >out 2>&1 &&
+	test_grep "expected Git in Project-Id-Version" out &&
+	test_grep "POT comparison and dependent checks disabled" out &&
+	test_expect_code 1 git-po-helper check-commits --github-action-event="$event" --pot-file=false HEAD -- po/fr.po >out 2>&1 &&
+	test_grep "expected Git in Project-Id-Version" out || exit 1
+	done &&
+	git-po-helper check-commits --github-action-event=push base..HEAD &&
+	env -u GITHUB_EVENT_NAME git-po-helper check-commits base..HEAD
+	) &&
+	git checkout base -- po/fr.po &&
+	save_tree &&
+	check_range 1 &&
+	test_grep "expected Git in Project-Id-Version" out &&
+	test_grep ! "final .*expected Git" out
+	)
+'
+
 test_done

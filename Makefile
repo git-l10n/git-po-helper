@@ -114,7 +114,7 @@ test: $(TARGET) lint ut it ## Run lint, unit and integration tests
 
 # Variables set for github-test (simulate a GitHub-hosted runner; see flag.GitHubActionEvent,
 # checkCommitDate slack, ReportTypos defaults, checkPoFilterContent skip, etc.).
-GITHUB_TEST_ENV = GITHUB_ACTIONS=true CI=true
+GITHUB_TEST_ENV = -u GITHUB_EVENT_NAME GITHUB_ACTIONS=true CI=true
 
 ut: $(TARGET) ## Run unit tests
 	$(call message,Testing git-po-helper for unit tests)
@@ -135,7 +135,7 @@ gh-it: $(TARGET) ## Run integration tests with GitHub Actions defaults
 	env $(GITHUB_TEST_ENV) $(MAKE) -C test GIT_TEST_OPTS="--debug --verbose-log -x" DEFAULT_TEST_TARGET=prove
 
 # Same coverage as "make test" (lint + unit + integration) under GITHUB_ACTIONS=true and CI=true.
-# GITHUB_EVENT_NAME is left unset so GitHubActionEvent() uses the GITHUB_ACTIONS fallback ("workflow").
+# Clear the host event so only tests that select an event use its policy.
 github-test: $(TARGET) lint gh-ut gh-it ## Run lint and both GitHub Actions test suites
 
 clean: ## Remove build artifacts

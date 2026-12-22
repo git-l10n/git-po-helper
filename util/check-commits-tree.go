@@ -357,7 +357,7 @@ func (s *treeSnapshot) checkFilter(stage, commit, path string) CheckResult {
 	return CheckFailed
 }
 
-func (p *treePolicy) checkTemplates(head string, touched map[string]bool) CheckResult {
+func (p *treePolicy) checkTemplates(head string, touched map[string]bool, session *checkSession) CheckResult {
 	if len(touched) == 0 {
 		return CheckPassed
 	}
@@ -388,5 +388,5 @@ func (p *treePolicy) checkTemplates(head string, touched map[string]bool) CheckR
 		log.Error(err)
 		return CheckError
 	}
-	return result.Merge(checkUnfinishedBlobs(head, paths, blobs))
+	return result.Merge(session.checkUnfinishedBlobs(head, paths, blobs))
 }

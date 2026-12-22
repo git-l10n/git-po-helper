@@ -86,8 +86,9 @@ func reportOutsidePaths(commit string, outside []string, result CheckResult, sto
 
 // Collect per-commit diagnostics by origin. The PO checker prints its own.
 type commitFileDiagnostics struct {
-	teams  []diagnostic
-	access []string
+	session *checkSession
+	teams   []diagnostic
+	access  []string
 	// Complete ranges read the previous registry by validated blob ID.
 	previousTeams map[string]bool
 }
@@ -127,6 +128,10 @@ func (d *commitFileDiagnostics) checkBlob(commit, fileName, oid string, filters 
 	// Do not compare with POT template for tmpFile, because:
 	// 1. we only know path of tmpfile, not the real PO file, fail to build POT,
 	// 2. the temporary PO file is translated based on a history POT template.
+	if d.session != nil && d.session.git != nil {
+		prompt = fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit))
+		return d.session.checkPoFileWithPrompt(locale, false, prompt, tmpFile)
+	}
 	return CheckPoFileWithPrompt(locale, false, prompt, tmpFile)
 }
 
@@ -269,6 +274,26 @@ func sendBlobIDs(cmd *exec.Cmd, blobs []string) ([]byte, error) {
 
 // CmdCheckCommits checks whole commits selected by revisions and Git pathspecs.
 func CmdCheckCommits(revisions, paths []string) CheckResult {
+	return CmdCheckCommitsWithPot(revisions, paths, "")
+}
+
+// CmdCheckCommitsWithPot receives only the command-line POT option.
+func CmdCheckCommitsWithPot(revisions, paths []string, option string) CheckResult {
+	s := &checkSession{}
+	switch policy := flag.CommitPolicy(); policy {
+	case "", "auto":
+		var err error
+		s, err = commitSession(flag.GitHubActionEvent(), option)
+		if err != nil {
+			log.Error(err)
+			return CheckError
+		}
+	case "generic":
+		// Keep the actual event for CI reporting and range handling.
+	default:
+		log.Errorf("unknown check-commits policy %q", policy)
+		return CheckError
+	}
 	window, err := parseCommitWindow(flag.CommitWindow())
 	if err != nil {
 		log.Error(err)
@@ -341,10 +366,10 @@ func CmdCheckCommits(revisions, paths []string) CheckResult {
 		return CheckError
 	}
 	interactive := isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
-	return checkCommitRange(commits, maxCommits, interactive, GetUserInput, window, pr)
+	return s.checkCommitRange(commits, maxCommits, interactive, GetUserInput, window, pr)
 }
 
-func checkCommitRange(commits []string, maxCommits int, interactive bool, ask func(string, string) string, window int64, pr *prCoverage) CheckResult {
+func (s *checkSession) checkCommitRange(commits []string, maxCommits int, interactive bool, ask func(string, string) string, window int64, pr *prCoverage) CheckResult {
 	nr := len(commits)
 	if nr > maxCommits {
 		if pr != nil {
@@ -375,7 +400,7 @@ func checkCommitRange(commits []string, maxCommits int, interactive bool, ask fu
 		}
 	}
 
-	return checkCommits(nr, commits, window, pr)
+	return s.checkCommits(nr, commits, window, pr)
 }
 
 // The comparison keys belong to a commit, not a raw byte string: the same
@@ -412,9 +437,9 @@ func mapCommitRange(commits []string) (map[string]*mappedIdentities, error) {
 }
 
 // Keep the original path rules outside complete two-dot ranges.
-func checkChangedFiles(commit string, changes []treeChange, poDeleted map[string]bool, allowStop, more bool) ([]string, CheckResult, bool) {
+func (s *checkSession) checkChangedFiles(commit string, changes []treeChange, poDeleted map[string]bool, allowStop, more bool) ([]string, CheckResult, bool) {
 	var outside, l10n []string
-	var files commitFileDiagnostics
+	files := commitFileDiagnostics{session: s}
 	result := CheckPassed
 	for _, change := range changes {
 		path := change.path
@@ -449,7 +474,7 @@ func checkChangedFiles(commit string, changes []treeChange, poDeleted map[string
 	return l10n, result.Merge(pathResult), stop
 }
 
-func checkCommits(total int, commits []string, window int64, pr *prCoverage) CheckResult {
+func (s *checkSession) checkCommits(total int, commits []string, window int64, pr *prCoverage) CheckResult {
 	result := CheckPassed
 	var (
 		pass           = 0
@@ -461,6 +486,7 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 		mappedByCommit map[string]*mappedIdentities
 	)
 	if pr != nil {
+		pr.session = s
 		tipCommit = pr.head
 		pr.history = make(map[string]*commitRecord, total)
 		log.Infof("Range history: %s..%s", pr.base, pr.head)
@@ -508,7 +534,7 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 		if pr != nil {
 			l10nChanges, current = pr.checkTree("history", commit, record.parents, changes, poDeleted)
 		} else {
-			l10nChanges, current, stop = checkChangedFiles(commit, changes, poDeleted, len(record.parents) == 1, i+1 < total)
+			l10nChanges, current, stop = s.checkChangedFiles(commit, changes, poDeleted, len(record.parents) == 1, i+1 < total)
 		}
 		if !stop {
 			workflowOnly := len(changes) == 1 && changes[0].path == l10nWorkflow
@@ -557,7 +583,7 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 
 	if pr != nil {
 		result = result.Merge(pr.checkFinal(poDeleted))
-		template := pr.policy.checkTemplates(pr.head, poDeleted)
+		template := pr.policy.checkTemplates(pr.head, poDeleted, s)
 		if template == CheckError {
 			pr.incomplete = append(pr.incomplete, "final template comparison failed")
 		}
@@ -583,5 +609,5 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 		poFiles = append(poFiles, file)
 	}
 	sort.Strings(poFiles)
-	return result.Merge(CheckUnfinishedPoFiles(tipCommit, poFiles))
+	return result.Merge(s.checkUnfinishedBlobs(tipCommit, poFiles, nil))
 }

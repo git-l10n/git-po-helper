@@ -111,7 +111,7 @@ func (p *prCoverage) checkTree(stage, commit string, parents []string, changes [
 		ready = append(ready, c)
 		ids = append(ids, c.newOID)
 	}
-	var files commitFileDiagnostics
+	files := commitFileDiagnostics{session: p.session}
 	if err := p.prepareContent(commit, ready, ids, &files, finding); err != nil {
 		return failed(err)
 	}

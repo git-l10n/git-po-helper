@@ -214,6 +214,11 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 }
 
 func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
+	return (&checkSession{load: load}).checkPoFileWithPrompt(locale, compareWithPot, prompt, fileRev)
+}
+
+func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
+	load := s.load
 	if fileRev == nil {
 		log.Errorf("CheckPoFileWithPrompt: fileRev is nil")
 		return CheckError
@@ -259,6 +264,12 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
 		return CheckError
 	}
+	if s.git != nil {
+		s.checkedProjects[catalogRevision{fileRev.Revision, fileRev.File}] = true
+		if err := validateGitProject(poData); err != nil {
+			reportCheck("Project name", false, log.ErrorLevel, err.Error())
+		}
+	}
 	// Do not turn a confirmed syntax violation into a load failure
 	// by asking downstream checks to parse the same malformed input.
 	if syntax == CheckFailed {
@@ -296,7 +307,10 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 
 	// Compatibility checks (only when project sets MinGettextVersion): 0.15+ msgctxt/#|/#~ msgctxt, 0.16+ #~|.
 	projectName := po.GetProject()
-	cfg := GetProjectPotConfig(projectName, poFile)
+	if s.git != nil {
+		projectName = "Git"
+	}
+	cfg := s.project(projectName, poFile)
 	if cfg.MinGettextVersion != "" {
 		errs, ok = checkPoCompatibility(po, cfg.MinGettextVersion)
 		reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
