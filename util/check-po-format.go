@@ -35,6 +35,10 @@ func decodedProject(entries []decodedPoEntry) string {
 }
 
 func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, locale string, data []byte) poAssessment {
+	return s.assessWithSnapshot(native, file, locale, data, nil)
+}
+
+func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevision, locale string, data []byte, snap *templateSnapshot) poAssessment {
 	var plurals pluralDistribution
 	var configErr error
 	var warning string
@@ -52,6 +56,10 @@ func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, lo
 		checkFormatNewlines(locale, coverage, entries, out)
 		plurals = checkFormatPlurals(locale, coverage, entries, out)
 		formatParsers().check(locale, coverage, entries, plurals, out)
+		for _, e := range entries {
+			compareTrustedFlags(locale, nil, e, out)
+		}
+		snap.checkTrusted(locale, coverage, entries, plurals, out)
 		for _, rule := range s.invocation.formatRules {
 			rule(locale, coverage, entries, out)
 		}

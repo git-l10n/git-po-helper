@@ -250,7 +250,12 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	syntax := native.status
 	assessment := poAssessment{native: native, status: syntax}
 	if err == nil && s.formatsEnabled() {
-		assessment = s.assessFormats(native, fileRev, locale, poData)
+		var snap *templateSnapshot
+		if compareWithPot && fileRev.Revision == "" && s.git != nil && s.git.GetEffectiveAction() != DefaultPotActionNo {
+			// compareGitEntries reports cached load errors even if PO extraction fails.
+			snap, _ = s.snapshot()
+		}
+		assessment = s.assessWithSnapshot(native, fileRev, locale, poData, snap)
 	}
 	if compareWithPot && fileRev.Revision == "" {
 		s.beginFormats("")

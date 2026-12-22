@@ -194,4 +194,79 @@ test_expect_success "native PO rejection, valid alternate spelling and broken Gi
 	)
 '
 
+test_expect_success "offline Git policy compares format declarations and merges parameter evidence" '
+	mkdir formats &&
+	(
+		cd formats &&
+		opts="check-po --policy=git-l10n --no-check-filter" &&
+		cat >git.pot <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		#, c-format
+		msgid "hello %s"
+		msgstr ""
+		EOF
+		sed "/^#,/d;\$s/msgstr \"\"/msgstr \"bonjour %s\"/" git.pot >fr.po &&
+		test_expect_code 1 git-po-helper $opts --pot-file=git.pot fr.po >out 2>&1 &&
+		test_grep "format.flags c mismatch" out &&
+		test_grep ! "format.argument-mismatch" out &&
+		git-po-helper $opts --no-go-format-check --pot-file=git.pot fr.po >out 2>&1 &&
+		test_grep "SHA-256" out &&
+		test_grep ! "format.flags" out &&
+		sed "s/bonjour %s/bonjour %d/" fr.po >de.po &&
+		test_expect_code 1 git-po-helper $opts --pot-file=git.pot de.po >out 2>&1 &&
+		test_grep "format.flags c mismatch" out &&
+		test_grep "format.argument-mismatch c type" out &&
+		sed "\$s/msgstr \"\"/msgstr \"bonjour %d\"/" git.pot >it.po &&
+		test_expect_code 1 git-po-helper $opts --pot-file=git.pot it.po >out 2>&1 &&
+		test $(grep -c "format.argument-mismatch c type" out) -eq 1 &&
+		test_grep "Sources: Go" out &&
+		test_grep "Git POT" out &&
+		test_grep "msgfmt: .*format specifications" out &&
+		sed "s/c-format/c-format, no-c-format/;s/bonjour %d/bonjour %s/" it.po >es.po &&
+		for policy in "--pot-file=no" "--policy=git-l10n --pot-file=git.pot"
+		do
+			test_expect_code 1 git-po-helper check-po --no-check-filter $policy es.po >out 2>&1 &&
+			test $(grep -c "format.flags c conflict" out) -eq 1 || exit 1
+		done
+	)
+'
+
+test_expect_success "offline Git snapshot validation and coverage survive the format switch" '
+	(
+		cd formats &&
+		opts="check-po --policy=git-l10n --no-check-filter" &&
+		sed "s/c-format/c-format, no-c-format/" git.pot >bad.pot &&
+		cat >>git.pot <<-\EOF &&
+
+		msgid "next"
+		msgstr ""
+
+		msgid "missing"
+		msgstr ""
+		EOF
+		sed "/^msgid .*hello/,\$d" fr.po >pt.po &&
+		cat >>pt.po <<-\EOF &&
+		msgid "next"
+		msgstr "suite"
+
+		msgid "hello %s"
+		msgstr "bonjour %s"
+		EOF
+		for mode in --no-go-format-check=false --no-go-format-check
+		do
+			test_expect_code 2 git-po-helper $opts $mode fr.po &&
+			test_expect_code 2 git-po-helper $opts $mode --pot-file=bad.pot fr.po >out 2>&1 &&
+			test_grep "invalid POT" out &&
+			test_expect_code 1 git-po-helper $opts $mode --pot-file=git.pot pt.po >out 2>&1 &&
+			test_grep "SHA-256" out &&
+			test_grep "Incomplete translations" out &&
+			test_grep "out of order" out || exit 1
+		done
+	)
+'
+
 test_done
