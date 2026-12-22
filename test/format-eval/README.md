@@ -54,3 +54,19 @@ temporary path replacement. Replay exits 0 for completed comparisons,
 including differences and check violations (helper exit 1). Exit 2
 indicates a snapshot or execution error. Check stderr for setup failures
 and the JSON report for errors from individual helper invocations.
+
+## Score labelled runs
+
+Run `python3 test/format-eval/score.py observed.json` with the same
+cases, paths and findings structure as targets.json. Use one case per
+invocation. Supply an optional case tmp_root to strip a temporary directory
+prefix from its path. Include one finding per top-level display, keeping
+native details nested. Mark uncertain matches with `"ambiguous": true`
+for separate review. Omit disabled warnings from the expected findings
+in a separate `--target FILE`, retaining all required blockers.
+
+Errors and failures match by case, path, ID and severity. Repeated
+displays of the same identity count as duplicates even across severities.
+Warning hits, misses and extras count unique identities. Extra warning
+identities are listed for review. A null rate means no denominator.
+Real catalog comparisons lack labels and remain unscored.
