@@ -38,6 +38,30 @@ Compare normalized hashes across builds. Identical inputs and tool
 versions reproduce the same manifest regardless of output location.
 The 22 PO files come from committed blobs. Keep snapshots outside Git.
 
+## Calibrate generic and trusted checks
+
+Run from the helper root with OUT set to the absolute snapshot directory.
+The first test uses a built-in pair. The second uses Python 3 to verify
+the snapshot with replay.verify and checks the verified bytes.
+
+```sh
+unset FORMAT_SNAPSHOT
+go test ./util -run '^TestFormatCalibration$' -count=1 -v
+FORMAT_SNAPSHOT="$OUT" go test ./util -run '^TestFormatCalibration$' -count=1 -v >calibration.log &&
+    sed -n 's/.*calibration=//p' calibration.log >calibration.json
+```
+
+Check the manifest SHA-256 and case count before comparing runs.
+Each case is a PO file. The entry count includes headers and obsolete
+entries. IDs hash the full finding key shown beside each result. Use
+score.py with a matching --target inventory. Comparing two runs checks
+repeatability only. The adapter omits native PO diagnostics.
+
+The built-in pair yielded one case with six entries. Two separate
+frozen copies yielded identical JSON for 22 cases and 124342 entries.
+An empty directory, an unreadable manifest and a modified fr.po each
+failed the explicit run without emitting a calibration record.
+
 ## Compare two helpers
 
 Set BIN to the absolute directory of the gettext release to test.
