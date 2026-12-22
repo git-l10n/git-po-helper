@@ -1,0 +1,62 @@
+package util
+
+import (
+	"bytes"
+	"fmt"
+	"os/exec"
+)
+
+func normalizePoCatalog(data []byte) ([]byte, error) {
+	cmd := exec.Command("msgcat", "--no-wrap", "--force-po", "-")
+	cmd.Stdin = bytes.NewReader(data)
+	return cmd.Output()
+}
+
+type decodedPoEntry struct {
+	rawPoEntry
+	Fields    []decodedPoField
+	DecodeErr error
+}
+
+func decodePoCatalog(path, revision string, data []byte) ([]decodedPoEntry, error) {
+	raw := scanRawPoEntries(path, revision, data)
+	entries := make([]decodedPoEntry, len(raw))
+	var firstErr error
+	for i, entry := range raw {
+		fields, err := entry.decodedFields()
+		entries[i] = decodedPoEntry{entry, fields, err}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	return entries, firstErr
+}
+
+// Keep the copy separate until message identities and declarations have
+// been verified. Its comments and line numbers cannot replace the originals.
+type poExtraction struct {
+	Original, Normalized []decodedPoEntry
+}
+
+// extractPoForChecks is independent of msgfmt status. Always return the
+// original entries, even when the single catalog-wide fallback fails.
+func extractPoForChecks(path, revision string, data []byte) (poExtraction, error) {
+	original, err := decodePoCatalog(path, revision, data)
+	result := poExtraction{Original: original}
+	if err == nil {
+		return result, nil
+	}
+	copyData, err := normalizePoCatalog(data)
+	if err != nil {
+		return result, fmt.Errorf("msgcat: %w", err)
+	}
+	normalized, err := decodePoCatalog(path, revision, copyData)
+	if err != nil {
+		return result, fmt.Errorf("invalid msgcat output: %w", err)
+	}
+	if len(normalized) == 0 {
+		return result, fmt.Errorf("msgcat returned no entries")
+	}
+	result.Normalized = normalized
+	return result, nil
+}

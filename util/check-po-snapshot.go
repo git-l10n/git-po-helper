@@ -106,9 +106,7 @@ func extractGitCatalog(data []byte, syntax CheckResult) (*GettextPO, []byte, err
 	if err == nil || syntax != CheckPassed {
 		return po, data, err
 	}
-	cmd := exec.Command("msgcat", "--no-wrap", "--force-po", "-")
-	cmd.Stdin = bytes.NewReader(data)
-	normalized, normalizeErr := cmd.Output()
+	normalized, normalizeErr := normalizePoCatalog(data)
 	if normalizeErr != nil {
 		return nil, data, fmt.Errorf("cannot extract catalog after msgfmt succeeded: %v (msgcat: %w)", err, normalizeErr)
 	}
