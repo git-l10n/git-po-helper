@@ -57,6 +57,9 @@ func extractPoForChecks(path, revision string, data []byte) (poExtraction, error
 	if len(normalized) == 0 {
 		return result, fmt.Errorf("msgcat returned no entries")
 	}
+	if err := recoverPoEntries(original, normalized); err != nil {
+		return result, err
+	}
 	result.Normalized = normalized
 	return result, nil
 }
