@@ -227,6 +227,9 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	if prompt == "" {
 		prompt = fmt.Sprintf("[%s]", locale+".po")
+		if s.git != nil {
+			prompt = diagnosticLine("[" + fileRev.File + "]")
+		}
 	}
 
 	poFile, err := fileRev.GetFile()
@@ -272,30 +275,37 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 	// Do not turn a confirmed syntax violation into a load failure
 	// by asking downstream checks to parse the same malformed input.
-	if syntax == CheckFailed {
-		if _, err := parsePotEntries(poData); err != nil {
-			reportResultMessages("", log.InfoLevel, prompt, []string{
-				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.",
-			}, false)
-			// A different stage-0 blob can still be checked independently.
-			if fileRev.Revision == "" && !flag.NoCheckFilter() {
-				msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)
-				result = result.Merge(reportPoFilter(fileRev, prompt, msgs, filter))
-			}
-			// Explicit templates can be validated without a project name.
-			if compareWithPot && flag.IsPotFileSet() {
-				cfg := GetProjectPotConfig("", poFile)
-				if cfg.GetActualPotFile() != "" {
-					if _, err := load(cfg, "", poFile); err != nil {
-						reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
-						result = result.Merge(CheckError)
-					}
+	var po *GettextPO
+	if s.git != nil && compareWithPot {
+		po, err = parseCatalog(poData, true, true)
+		result = result.Merge(s.compareGitEntries("", fileRev.File, po, err))
+	} else if syntax == CheckFailed {
+		_, err = parsePotEntries(poData)
+	}
+	if err != nil {
+		reportResultMessages("", log.InfoLevel, prompt, []string{
+			"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.",
+		}, false)
+		// A different stage-0 blob can still be checked independently.
+		if fileRev.Revision == "" && !flag.NoCheckFilter() {
+			msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)
+			result = result.Merge(reportPoFilter(fileRev, prompt, msgs, filter))
+		}
+		// Explicit templates can be validated without a project name.
+		if s.git == nil && compareWithPot && flag.IsPotFileSet() {
+			cfg := GetProjectPotConfig("", poFile)
+			if cfg.GetActualPotFile() != "" {
+				if _, err := load(cfg, "", poFile); err != nil {
+					reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
+					result = result.Merge(CheckError)
 				}
 			}
-			return result
 		}
+		return result
 	}
-	po, err := ParsePoEntries(poData)
+	if po == nil {
+		po, err = ParsePoEntries(poData)
+	}
 	if err != nil {
 		log.Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, err)
 		return CheckError
@@ -343,7 +353,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).
-	if compareWithPot {
+	if compareWithPot && s.git == nil {
 		result = result.Merge(load.checkWithPotFile("HEAD", projectName, poFile))
 	}
 
@@ -383,6 +393,30 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, fil
 // or a file (.po or .pot). All found/listed .po files are checked; .pot files are checked
 // for CamelCase config variables when Project-Id-Version indicates Git.
 func CmdCheckPo(args ...string) CheckResult {
+	return CmdCheckPoWithPolicy("generic", "", args...)
+}
+
+// CmdCheckPoWithPolicy selects a single project policy for all PO inputs.
+func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
+	var s *checkSession
+	switch policy {
+	case "generic":
+		s = &checkSession{load: templateLoader(loadTemplate).cached()}
+	case "git-l10n":
+		if flag.Core() {
+			log.Error("--core conflicts with --policy=git-l10n")
+			return CheckError
+		}
+		var err error
+		s, err = gitSession(option, true)
+		if err != nil {
+			log.Error(err)
+			return CheckError
+		}
+	default:
+		log.Errorf("unknown check-po policy %q", policy)
+		return CheckError
+	}
 	result := CheckPassed
 
 	if len(args) == 0 {
@@ -424,6 +458,10 @@ func CmdCheckPo(args ...string) CheckResult {
 		// file
 		ext := filepath.Ext(arg)
 		if ext == ".pot" {
+			if s.git != nil {
+				log.Error("--policy=git-l10n accepts POT files only via --pot-file=<path>")
+				return CheckError
+			}
 			potFilesToCheck = append(potFilesToCheck, arg)
 			continue
 		}
@@ -442,9 +480,8 @@ func CmdCheckPo(args ...string) CheckResult {
 		return CheckError
 	}
 
-	load := templateLoader(loadTemplate).cached()
 	for _, item := range toCheck {
-		result = result.Merge(load.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
+		result = result.Merge(s.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
 		if flag.Core() {
 			result = result.Merge(CheckCorePoFile(item.locale, item.poFile))
 		}

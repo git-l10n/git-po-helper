@@ -197,6 +197,14 @@ func (v *rootCommand) AddCommand(cmds ...*cobra.Command) {
 	v.Command().AddCommand(cmds...)
 }
 
+// Git policy accepts template overrides only from the invoking command.
+func explicitPotOption(cmd *cobra.Command) string {
+	if f := cmd.Flags().Lookup("pot-file"); f != nil && f.Changed {
+		return f.Value.String()
+	}
+	return ""
+}
+
 // potFileVisibleCommands lists commands that use --pot-file; the flag is shown only for them.
 var potFileVisibleCommands = map[string]bool{
 	"check-po": true, "check-commits": true,

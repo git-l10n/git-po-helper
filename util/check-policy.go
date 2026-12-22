@@ -19,13 +19,19 @@ type checkSession struct {
 }
 
 func commitSession(event, option string) (*checkSession, error) {
-	s := &checkSession{load: templateLoader(loadTemplate).cached()}
 	if event != "pull_request" && event != "pull_request_target" {
-		return s, nil
+		return &checkSession{}, nil
 	}
+	return gitSession(option, false)
+}
+
+func gitSession(option string, offline bool) (*checkSession, error) {
 	action, path, err := ParsePotOption(option)
 	if err != nil {
 		return nil, err
+	}
+	if offline && path == "" {
+		return nil, fmt.Errorf("--policy=git-l10n requires an explicit --pot-file=<path>")
 	}
 	switch action {
 	case DefaultPotActionAuto, DefaultPotActionDownload:
@@ -41,7 +47,7 @@ func commitSession(event, option string) (*checkSession, error) {
 	cfg := cloneProjectPotConfig(findProjectByName(projectPotConfigs, "Git"))
 	cfg.effectiveAction, cfg.actualPotFile = action, path
 	cfg.trustedDownload = true
-	s.git = cfg
+	s := &checkSession{git: cfg}
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
 		return loadGitSnapshot(cfg)
 	})

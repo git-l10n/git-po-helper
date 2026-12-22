@@ -116,4 +116,58 @@ test_expect_success "check core update of zh_CN.po" '
 	test_cmp expect actual
 '
 
+test_expect_success "offline Git policy requires one explicit POT and PO inputs" '
+	mkdir offline &&
+	(
+		cd offline &&
+		cat >fr.po <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: git French Localization Project\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "hello"
+		msgstr "bonjour"
+		EOF
+		cp fr.po git.pot &&
+		cp fr.po de.po &&
+		opts="check-po --policy=git-l10n --no-check-filter" &&
+		git-po-helper $opts --pot-file=git.pot . >out 2>&1 &&
+		test $(grep -c "SHA-256 " out) -eq 2 &&
+		test_grep ! "downloading" out &&
+		test_expect_code 2 git-po-helper $opts fr.po &&
+		for option in auto download build make update no false use_if_exist missing.pot ./
+		do
+			test_expect_code 2 git-po-helper $opts --pot-file="$option" fr.po || exit 1
+		done &&
+		test_expect_code 2 git-po-helper $opts --core --pot-file=git.pot fr.po &&
+		test_expect_code 2 git-po-helper $opts --pot-file=git.pot fr.po git.pot &&
+		test_expect_code 2 git-po-helper check-po --policy=unknown fr.po &&
+		echo "{}" >invalid.pot &&
+		test_expect_code 2 git-po-helper $opts --pot-file=invalid.pot fr.po &&
+		sed "s/Version: git/Version: Other/" fr.po >es.po &&
+		test_expect_code 1 git-po-helper $opts --pot-file=git.pot es.po fr.po >out 2>&1 &&
+		test_grep "expected Git in Project-Id-Version" out &&
+		test_grep "fr.po.*SHA-256" out &&
+		test_expect_code 2 git-po-helper $opts --pot-file=missing.pot es.po >out 2>&1 &&
+		test_grep "expected Git in Project-Id-Version" out &&
+		test_grep "missing.pot" out &&
+		git-po-helper check-po --no-check-filter es.po &&
+		cat >>es.po <<-\EOF &&
+
+		msgid "exit code $res from $command is < 0 or >= 128"
+		msgstr "code de sortie"
+		EOF
+		test_expect_code 1 git-po-helper $opts --report-typos=warn --pot-file=git.pot es.po >out 2>&1 &&
+		test_grep "msgid/msgstr pattern check" out &&
+		test_grep "expected Git in Project-Id-Version" out &&
+		test_grep "obsolete string(s)" out &&
+		cp git.pot "more strings.pot" &&
+		printf "\nmsgid \"extra\"\nmsgstr \"\"\n" >>"more strings.pot" &&
+		test_expect_code 1 git-po-helper $opts --pot-file="more strings.pot" fr.po >out 2>&1 &&
+		test_grep "git-po-helper check-po --policy=git-l10n --pot-file=.*more strings.pot.*fr.po" out &&
+		test_grep "git-po-helper update --pot-file=.*more strings.pot.*fr.po" out
+	)
+'
+
 test_done

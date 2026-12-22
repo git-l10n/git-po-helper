@@ -348,7 +348,11 @@ func missingTranslationAdvice(cfg *ProjectPotConfig, path string) []diagnosticDe
 			diagnosticDetail{"Note", []string{"Sync your branch with upstream before updating."}})
 	}
 	args := shellPath(path)
-	if option := flag.GetPotFileRaw(); flag.IsPotFileSet() && option != "" {
+	check := "git-po-helper check-po "
+	if cfg.trustedDownload && cfg.GetEffectiveAction() == DefaultPotActionUseIfExist && cfg.GetActualPotFile() != "" {
+		check += "--policy=git-l10n "
+		args = "--pot-file=" + shellPath(cfg.GetActualPotFile()) + " " + args
+	} else if option := flag.GetPotFileRaw(); flag.IsPotFileSet() && option != "" {
 		args = "--pot-file=" + shellPath(option) + " " + args
 	}
 	if strings.Contains(args, "<path>") {
@@ -359,7 +363,7 @@ func missingTranslationAdvice(cfg *ProjectPotConfig, path string) []diagnosticDe
 	return append(advice, diagnosticDetail{"Fix", []string{
 		"Update the working copy, translate the new entries and check again.",
 		"git-po-helper update " + args,
-		"git-po-helper check-po " + args,
+		check + args,
 	}})
 }
 

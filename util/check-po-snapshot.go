@@ -44,6 +44,16 @@ func indexMessages(entries []GettextEntry) (messageIndex, error) {
 	return idx, nil
 }
 
+// lookup preserves the original comments, location and plural spelling.
+// Consumers share entries in template order and must not mutate their slices.
+func (idx messageIndex) lookup(key messageKey) (GettextEntry, int, bool) {
+	pos, ok := idx.positions[key]
+	if !ok {
+		return GettextEntry{}, 0, false
+	}
+	return idx.entries[pos], pos, true
+}
+
 type templateSnapshot struct {
 	messages messageIndex
 	source   string
@@ -113,21 +123,21 @@ type catalogDifference struct {
 	missing, extra, plural, order, fuzzy, untranslated []GettextEntry
 }
 
-func (pot messageIndex) compare(po messageIndex) catalogDifference {
+func (idx messageIndex) compare(po messageIndex) catalogDifference {
 	var d catalogDifference
-	for _, e := range pot.entries {
-		if _, ok := po.positions[identity(e)]; !ok {
+	for _, e := range idx.entries {
+		if _, _, ok := po.lookup(identity(e)); !ok {
 			d.missing = append(d.missing, e)
 		}
 	}
 	prev := -1
 	for _, e := range po.entries {
-		pos, ok := pot.positions[identity(e)]
+		original, pos, ok := idx.lookup(identity(e))
 		if !ok {
 			d.extra = append(d.extra, e)
 			continue
 		}
-		if e.MsgIDPlural != pot.entries[pos].MsgIDPlural {
+		if e.MsgIDPlural != original.MsgIDPlural {
 			d.plural = append(d.plural, e)
 		}
 		if pos < prev {
@@ -148,23 +158,31 @@ func (s *checkSession) compareGitCatalog(commit, file string, data []byte) Check
 	if s.git.GetEffectiveAction() == DefaultPotActionNo {
 		return CheckPassed
 	}
-	snap, err := s.snapshot()
-	if err != nil {
-		return reportComparisonFailure(commit, file, err.Error(), templateFix(s.git))
-	}
+	po, err := parseCatalog(data, true, true)
+	return s.compareGitEntries(commit, file, po, err)
+}
+
+// Both entry points pass the same parsed catalog and snapshot to the
+// comparison. Additional checks can use these indexes without another read.
+func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error) CheckResult {
 	name := file
 	if commit != "" {
 		name += "@" + AbbrevCommit(commit)
 	}
 	prompt := diagnosticLine("[" + name + "]")
-	log.Infof("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)
-	po, err := parseCatalog(data, true, true)
 	var idx messageIndex
-	if err == nil {
-		idx, err = indexMessages(po.Entries)
+	if parseErr == nil {
+		idx, parseErr = indexMessages(po.Entries)
 	}
+	if parseErr != nil {
+		reportComparison(prompt, log.ErrorLevel, parseErr.Error(), "Correct the PO entries.")
+	}
+	snap, err := s.snapshot()
 	if err != nil {
-		reportComparison(prompt, log.ErrorLevel, err.Error(), "Correct the PO entries.")
+		return reportComparisonFailure(commit, file, err.Error(), templateFix(s.git))
+	}
+	log.Infof("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)
+	if parseErr != nil {
 		return CheckFailed
 	}
 	diff := snap.messages.compare(idx)
@@ -175,7 +193,10 @@ func (s *checkSession) compareGitCatalog(commit, file string, data []byte) Check
 	}
 	reportDiagnostics("Incomplete translations found", level, reportAlways, prompt, msgs)
 	if len(diff.plural) > 0 {
-		reportDiagnostics("Plural mismatch", log.ErrorLevel, reportAlways, prompt, []diagnostic{{Message: fmt.Sprintf("%d changed msgid_plural declaration(s)", len(diff.plural)), Details: []diagnosticDetail{translationExamples(diff.plural, "PO file:")}}})
+		reportDiagnostics("Plural mismatch", log.ErrorLevel, reportAlways, prompt, []diagnostic{{
+			Message: fmt.Sprintf("%d changed msgid_plural declaration(s)", len(diff.plural)),
+			Details: []diagnosticDetail{translationExamples(diff.plural, "PO file:")},
+		}})
 	}
 	order, ordered := orderFindings(diff.order, "Git", file)
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, order)

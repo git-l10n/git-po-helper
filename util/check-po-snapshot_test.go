@@ -117,6 +117,20 @@ func TestGitSnapshotIdentity(t *testing.T) {
 	}
 }
 
+func TestGitIndexPreservesTemplateMetadata(t *testing.T) {
+	snap, err := parseSnapshot([]byte("#, c-format\nmsgctxt \"\"\nmsgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"\"\nmsgstr[1] \"\"\n"), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, pos, ok := snap.messages.lookup(messageKey{hasContext: true, id: "one"})
+	if !ok || pos != 0 || e.EntryLocation != 3 || e.MsgIDPlural != "many" || !e.hasCFormatFlag() {
+		t.Fatalf("lost metadata: %+v", e)
+	}
+	if _, _, ok := snap.messages.lookup(messageKey{id: "one"}); ok {
+		t.Fatal("matched absent context")
+	}
+}
+
 func TestGitSnapshotBatch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "local.pot")
 	session := func() *checkSession {

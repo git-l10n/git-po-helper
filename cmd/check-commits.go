@@ -108,11 +108,7 @@ func isCommitPath(arg string) bool {
 }
 
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
-	option := ""
-	if f := v.cmd.Flags().Lookup("pot-file"); f != nil && f.Changed {
-		option = f.Value.String()
-	}
-	return checkResultError(util.CmdCheckCommitsWithPot(revisions, paths, option), NewStandardError("check-commits command failed"))
+	return checkResultError(util.CmdCheckCommitsWithPot(revisions, paths, explicitPotOption(v.cmd)), NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}
