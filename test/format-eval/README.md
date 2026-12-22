@@ -70,3 +70,27 @@ displays of the same identity count as duplicates even across severities.
 Warning hits, misses and extras count unique identities. Extra warning
 identities are listed for review. A null rate means no denominator.
 Real catalog comparisons lack labels and remain unscored.
+
+## Format capability evidence
+
+Run in this directory with BIN set to each GNU gettext bin directory.
+
+```sh
+mixed=$(mktemp)
+awk '{print} /^#, c-format$/ {print "#= fuzzy"}' invalid/fr.po >"$mixed"
+for po in valid/fr.po invalid/fr.po legacy/fr.po "$mixed"; do
+    LC_ALL=C PATH="$BIN:/usr/bin" msgfmt --check --statistics -o /dev/null "$po"
+    echo "$po $?"
+done
+rm "$mixed"
+```
+
+| Measured releases | valid | invalid | legacy | mixed |
+| --- | --- | --- | --- | --- |
+| 0.14.4 | 0 | 1 (16) | 0 | 1 (17) |
+| 0.15, 0.16, 0.17, 0.18, 0.19, 0.21, 0.22, 0.23 | 0 | 1 (17) | 0 | 1 (18) |
+| 0.26, 1.0 | 0 | 1 (17) | 1 (17) | 0 (fuzzy) |
+
+Each exit 1 reported “format specifications in 'msgid' and 'msgstr' for
+argument 1 are not the same” at the indicated line. All runs completed.
+Other versions and rules remain untested in this matrix.
