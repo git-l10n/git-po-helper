@@ -41,3 +41,52 @@ func TestPerlUnusableSource(t *testing.T) {
 		}
 	}
 }
+
+func TestPerlFormatAssessment(t *testing.T) {
+	const header = "msgid \"\"\nmsgstr \"Plural-Forms: nplurals=2; plural=(n!=1);\\n\"\n\n#, perl-format\n"
+	const plural = `msgid "one" msgid_plural "%s %d" msgstr[0] `
+	for _, tc := range []struct {
+		entry, reason string
+		arg, form     int
+		status        CheckResult
+	}{
+		{`msgid "%s %d" msgstr "%2$i %s %2$d"`, "", 0, 0, CheckPassed},
+		{`msgid "%1$s %1$s" msgstr "%s"`, "", 0, 0, CheckPassed},
+		{`msgid "%2$s" msgstr "%2$s"`, "", 0, 0, CheckPassed},
+		{`msgid "%*.*s" msgstr "%3$*2$.*1$s"`, "", 0, 0, CheckPassed},
+		{`msgid "%d" msgstr "%1$*1$.*1$d"`, "", 0, 0, CheckPassed},
+		{`msgid "%s" msgstr "%1$*1$s"`, "conflicting argument types", 1, 0, CheckFailed},
+		{`msgid "%s" msgstr "%1$s %d"`, "conflicting argument types", 1, 0, CheckFailed},
+		{`msgid "%1$s %d" msgstr "%d"`, "", 0, 0, CheckPassed},
+		{`msgid "%1$.*2$s" msgstr "%s"`, "missing", 2, 0, CheckFailed},
+		{`msgid "%s" msgstr "%d"`, "type", 1, 0, CheckFailed},
+		{`msgid "%s" msgstr "%"`, "invalid msgstr", 0, 0, CheckFailed},
+		{`msgid "%s" msgstr "%Q %Q"`, "unsupported directive in msgstr", 0, 0, CheckPassed},
+		{`msgid "%Q" msgstr "%d"`, "unsupported directive in msgid", 0, 0, CheckPassed},
+		{plural + `"%s" msgstr[1] "%s %d"`, "", 0, 0, CheckPassed},
+		{plural + `"%2$d" msgstr[1] "%s %d"`, "", 0, 0, CheckPassed},
+		{plural + `"one" msgstr[1] "%2$d"`, "missing", 1, 1, CheckFailed},
+		{plural + `"%d" msgstr[1] "%s %d"`, "type", 1, 0, CheckFailed},
+		{plural + `"%3$s" msgstr[1] "%s %d"`, "extra", 3, 0, CheckFailed},
+	} {
+		s := checkSession{invocation: new(CheckInvocation)}
+		a := s.assessFormats(msgfmtResult{status: CheckPassed}, &FileRevision{File: "fr.po"}, "fr", []byte(header+tc.entry))
+		got := a.findings.Ordered()
+		if a.status != tc.status || (tc.reason == "" && len(got) != 0) ||
+			(tc.reason != "" && (len(got) != 1 || got[0].Family != "perl" || got[0].Reason != tc.reason || got[0].Argument != tc.arg || got[0].Form != tc.form)) {
+			t.Errorf("%s: %v %+v", tc.entry, a.status, got)
+		}
+	}
+}
+
+func TestPerlNativeAssessment(t *testing.T) {
+	const data = "#, perl-format\nmsgid \"%s\"\nmsgstr \"%d\"\n"
+	const line = "<stdin>:3: format specifications in 'msgid' and 'msgstr' for argument 1 are not the same"
+	r := msgfmtResult{input: "<stdin>", status: CheckFailed, lines: []msgfmtLine{{msgfmtDiagnostic, line}}}
+	s := checkSession{invocation: new(CheckInvocation)}
+	a := s.assessFormats(r, &FileRevision{File: "fr.po"}, "fr", []byte(data))
+	got := a.findings.Ordered()
+	if a.status != CheckFailed || len(a.native.lines) != 0 || len(got) != 1 || !reflect.DeepEqual(got[0].NativeDetails, []string{line}) {
+		t.Fatalf("assessment = %+v", a)
+	}
+}

@@ -100,3 +100,25 @@ func perlArguments(value string) ([]perlArgument, string) {
 		}
 	}
 }
+
+func parsePerlArguments(value string) (formatArguments, *argumentIssue) {
+	refs, unknown := perlArguments(value)
+	if unknown != "" {
+		return nil, &argumentIssue{unsupported: unknown}
+	}
+	if refs == nil {
+		return nil, nil
+	}
+
+	// Perl allows gaps and mixed numbering. Reusing a position is
+	// valid only if every reference, including stars, agrees on its type.
+	args := formatArguments{}
+	for _, ref := range refs {
+		id := argumentID{position: ref.position}
+		if prev, ok := args[id]; ok && prev != ref.typ {
+			return nil, &argumentIssue{reason: "conflicting argument types", position: ref.position}
+		}
+		args[id] = ref.typ
+	}
+	return args, nil
+}
