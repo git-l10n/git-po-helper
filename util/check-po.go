@@ -250,7 +250,11 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	if err == nil && s.formatsEnabled() {
 		assessment = s.assessFormats(native, fileRev, locale, poData)
 	}
-	assessment.report(prompt)
+	if compareWithPot && fileRev.Revision == "" {
+		s.beginFormats("")
+		defer s.drainFormats()
+	}
+	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
 	result := assessment.status
 	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {
 		ReportSection(title, ok, level, prompt, msgs...)

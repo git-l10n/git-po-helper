@@ -225,6 +225,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	if parseErr != nil {
 		return syntax
 	}
+	result := s.finishFormats(catalogRevision{commit, file}, prompt, nil)
 	diff := snap.messages.compare(idx)
 	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file)
 	level := log.WarnLevel
@@ -241,7 +242,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	order, ordered := orderFindings(diff.order, "Git", file)
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, order)
 	if !ok || !ordered || len(diff.plural) > 0 {
-		return CheckFailed
+		return result.Merge(CheckFailed)
 	}
-	return CheckPassed
+	return result
 }

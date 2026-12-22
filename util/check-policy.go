@@ -27,6 +27,7 @@ type checkSession struct {
 	load       templateLoader
 	// A merge can inherit a file that was never checked at the tip.
 	checked map[catalogRevision]catalogStatus
+	pending *pendingFormats
 }
 
 func (inv *CheckInvocation) commitSession(event, option string) (*checkSession, error) {

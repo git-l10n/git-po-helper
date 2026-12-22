@@ -67,7 +67,12 @@ func (a poAssessment) report(prompt string) {
 			reportDiagnostics(title, log.ErrorLevel, reportAlways, prompt, []diagnostic{{Message: err.Error()}})
 		}
 	}
-	for _, f := range a.findings.Ordered() {
+	a.findings.report(prompt)
+}
+
+func (s *FormatFindings) report(prompt string) {
+	const title = "PO format compatibility"
+	for _, f := range s.Ordered() {
 		msg := fmt.Sprintf("%s:%d: %s %s %s", f.Path, f.FirstLine, f.Rule, f.Family, f.Reason)
 		if f.HasForm {
 			msg += fmt.Sprintf(" msgstr[%d]", f.Form)
@@ -84,5 +89,79 @@ func (a poAssessment) report(prompt string) {
 		}
 		d.Details = append(d.Details, diagnosticDetail{"Sources", f.Sources}, diagnosticDetail{"Targets", f.TargetGroups}, diagnosticDetail{"msgfmt", f.NativeDetails})
 		reportDiagnostics(title, f.Level, reportFiltered, prompt, []diagnostic{d})
+	}
+}
+
+// Only the selected Git revision can receive additional template evidence.
+// Keep display records separate from the already counted catalog status.
+type pendingFormats struct {
+	head  string
+	order []catalogRevision
+	files map[catalogRevision]pendingFile
+}
+
+type pendingFile struct {
+	prompt   string
+	findings FormatFindings
+}
+
+func (s *checkSession) beginFormats(head string) {
+	if s.git != nil && s.formatsEnabled() && s.git.GetEffectiveAction() != DefaultPotActionNo {
+		s.pending = &pendingFormats{head: head, files: make(map[catalogRevision]pendingFile)}
+	}
+}
+
+func (s *checkSession) reportFormats(key catalogRevision, prompt string, a poAssessment) {
+	p := s.pending
+	if p != nil && p.head == key.revision && (p.head == "" || catalogPath(key.path)) && len(a.findings.items) > 0 {
+		file, exists := p.files[key]
+		var immediate FormatFindings
+		for _, f := range a.findings.items {
+			if f.Phase != "translation" || f.Rule != "format.argument-mismatch" {
+				immediate.Add(f)
+				continue
+			}
+			if !exists {
+				p.order = append(p.order, key)
+				file.prompt, exists = prompt, true
+			}
+			file.findings.Add(f)
+		}
+		if exists {
+			p.files[key] = file
+		}
+		a.findings = immediate
+	}
+	a.report(prompt)
+}
+
+// Count only template additions here. The history result is already final.
+func (s *checkSession) finishFormats(key catalogRevision, prompt string, additions []FormatFinding) CheckResult {
+	var findings FormatFindings
+	if p := s.pending; p != nil {
+		if file, ok := p.files[key]; ok {
+			prompt, findings = file.prompt, file.findings
+			delete(p.files, key)
+		}
+	}
+	result := CheckPassed
+	for _, f := range additions {
+		findings.Add(f)
+		if f.Level <= log.ErrorLevel {
+			result = CheckFailed
+		}
+	}
+	findings.report(prompt)
+	return result
+}
+
+func (s *checkSession) drainFormats() {
+	if p := s.pending; p != nil {
+		for _, key := range p.order {
+			if file, ok := p.files[key]; ok {
+				file.findings.report(file.prompt)
+			}
+		}
+		s.pending = nil
 	}
 }

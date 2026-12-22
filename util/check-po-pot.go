@@ -254,7 +254,7 @@ func (s *checkSession) checkInherited(commit, file string, data []byte) catalogS
 	if s.formatsEnabled() {
 		locale := strings.TrimSuffix(filepath.Base(file), ".po")
 		a := s.assessFormats(native, &FileRevision{File: file, Revision: commit}, locale, data)
-		a.report(diagnosticLine(fmt.Sprintf("[%s@%s]", file, AbbrevCommit(commit))))
+		s.reportFormats(catalogRevision{commit, file}, diagnosticLine(fmt.Sprintf("[%s@%s]", file, AbbrevCommit(commit))), a)
 		return catalogStatus{native.status, a.status}
 	}
 	if native.status != CheckPassed {

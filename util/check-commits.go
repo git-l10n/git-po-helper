@@ -497,6 +497,8 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		pr.history = make(map[string]*commitRecord, total)
 		log.Infof("Range history: %s..%s", pr.base, pr.head)
 	}
+	s.beginFormats(tipCommit)
+	defer s.drainFormats()
 	if !flag.NoUseMailmap() {
 		var err error
 		mappedByCommit, err = mapCommitRange(commits)

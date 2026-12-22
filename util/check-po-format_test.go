@@ -159,3 +159,98 @@ func TestInheritedFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingFormats(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	key := catalogRevision{"abcdef123456", "po/fr.po"}
+	f := FormatFinding{FormatFindingKey: FormatFindingKey{Path: key.path, Revision: key.revision,
+		Phase: "translation", Rule: "format.argument-mismatch", Argument: 1, Family: "c", Reason: "type"},
+		Level: log.ErrorLevel, Sources: []string{"history/go", "native"}, NativeDetails: []string{"native detail"}}
+	var a poAssessment
+	a.findings.Add(f)
+	a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Rule: "format.newline"}, Level: log.ErrorLevel})
+	for _, tc := range []struct {
+		option, head string
+		off, delay   bool
+	}{
+		{"no", key.revision, false, false},
+		{"local.pot", key.revision, true, false},
+		{"local.pot", "other", false, false},
+		{"local.pot", key.revision, false, true},
+	} {
+		s, err := (&CheckInvocation{NoGoFormatCheck: tc.off}).commitSession("pull_request", tc.option)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.beginFormats(tc.head)
+		out := adviceOutput(t, func() { s.reportFormats(key, "[fr.po]", a) })
+		if strings.Contains(out, f.Rule) == tc.delay || !strings.Contains(out, "format.newline") {
+			t.Fatalf("%+v: %s", tc, out)
+		}
+		if !tc.delay {
+			continue
+		}
+		extra := f
+		extra.Sources = []string{"final/template"}
+		extra.NativeDetails = nil
+		out = adviceOutput(t, func() {
+			if s.finishFormats(key, "", []FormatFinding{extra}) != CheckFailed {
+				t.Error("missing template failure")
+			}
+			s.drainFormats()
+		})
+		for _, part := range []string{f.Rule, "history/go", "native detail", "final/template"} {
+			if strings.Count(out, part) != 1 {
+				t.Fatalf("%s: %s", part, out)
+			}
+		}
+	}
+}
+
+func TestDrainFormatsOnFailure(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	inv := new(CheckInvocation)
+	key := catalogRevision{"abcdef123456", "po/fr.po"}
+	data := []byte(potCheckPOHeader("msgid \"one\"\nmsgstr \"un\"\n"))
+	path := filepath.Join(t.TempDir(), "retry.pot")
+	for _, stage := range []string{"early", "missing", "retry"} {
+		s, err := inv.commitSession("pull_request", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := adviceOutput(t, func() {
+			s.beginFormats(key.revision)
+			defer s.drainFormats()
+			s.checked = map[catalogRevision]catalogStatus{key: {CheckPassed, CheckPassed}}
+			if stage == "retry" {
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if got := s.compareGitCatalog(key.revision, key.path, data); got != CheckPassed {
+					t.Fatalf("retry got %v", got)
+				}
+				return
+			}
+			var a poAssessment
+			a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Path: key.path, Revision: key.revision,
+				Phase: "translation", Rule: "format.argument-mismatch"}, Level: log.ErrorLevel})
+			s.reportFormats(key, "[fr.po]", a)
+			if stage == "early" {
+				return
+			}
+			s.checked[key] = catalogStatus{CheckPassed, CheckFailed}
+			if got := s.compareGitCatalog(key.revision, key.path, data); got != CheckError {
+				t.Fatalf("got %v", got)
+			}
+		})
+		want := 1
+		if stage == "retry" {
+			want = 0
+		}
+		if strings.Count(out, "format.argument-mismatch") != want || stage == "missing" && !strings.Contains(out, "retry.pot") || s.pending != nil {
+			t.Fatalf("%s: %s", stage, out)
+		}
+	}
+}
