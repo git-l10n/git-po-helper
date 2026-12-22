@@ -25,7 +25,9 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			"Use a leading -- to pass options to git rev-list and a second -- before paths.\n" +
 			"With only a leading --, the first argument determines whether all arguments\n" +
 			"are revisions or paths. Existing paths take precedence over revisions.\n" +
-			"Paths select commits. Each selected commit is checked in full.",
+			"Paths select commits. Each selected commit is checked in full.\n" +
+			"PO format checks supplement msgfmt in history and at the final revision.\n" +
+			"Git policy also compares declarations with the selected final POT.",
 		Example: `  git po-helper check-commits -- -1 HEAD
   git po-helper check-commits -- --all -- po/fr.po
   git po-helper check-commits upstream..HEAD -- po/

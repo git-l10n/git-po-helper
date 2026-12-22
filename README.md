@@ -178,11 +178,33 @@ The integration tests use the `iconv` command to generate GBK fixtures.
 
 ### Additional PO format checks
 
-Use `git po-helper check-po --no-go-format-check po/fr.po` or
-`git po-helper check-commits --no-go-format-check base..head` to skip
-additional Go format and compatibility checks for one invocation.
-Native `msgfmt` and existing project and POT checks still run.
-The option is command-line only and defaults to false.
+By default, `check-po`, `check-commits` and `update` supplement native
+`msgfmt` checks with checks for header and encoding problems, mismatched
+newlines, plural forms and C, Perl and shell format arguments. For
+example, a tool that ignores `#= c-format` can accept a translation
+that changes `%s` to `%d`. The Go checker catches this mismatch.
+Git policy also checks format declarations and arguments against
+matching entries in the trusted POT, even if the PO drops a flag.
+
+To skip these additional checks for one invocation, use the command-line
+option alone or with `=true`. Explicit `=false` keeps them enabled.
+
+```sh
+git po-helper check-po --no-go-format-check po/fr.po
+git po-helper check-commits --no-go-format-check base..head
+git po-helper update --no-go-format-check --pot-file=po/git.pot po/fr.po po/de.po
+```
+
+Native checks, existing project rules and POT coverage checks still
+apply. For generic checks, `--pot-file=no` skips template comparison
+independently of Go checks. Offline Git policy still requires a POT
+path and cannot be combined with `--core`. The format option applies
+to both the full PO and core copy, and to history and final PO checks.
+
+`update` processes files in order and validates each after replacement.
+The first failure returns 2 and leaves later files untouched. Earlier
+updates remain in place. If validation fails, the current file also
+stays updated. Review it before retrying, even with Go checks disabled.
 
 #### Migrating projects that use message contexts
 
@@ -502,8 +524,8 @@ esac
 
 | Command | Description |
 |---------|-------------|
-| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
-| `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--no-go-format-check`, `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--no-go-format-check`, `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 
 Initial ASCII letter case checking is disabled by default because translations
 may legitimately change word order or capitalization. Enable it explicitly with
@@ -521,7 +543,7 @@ the `--report-typos` rules and known coverage gaps.
 | `msg-cat` | Concatenate and merge PO/POT/JSON files. Usage: `msg-cat -o <output> [--json] [inputfile]...`. Output to file or stdout (`-o -`). Duplicate msgid: first occurrence by file order wins. |
 | `msg-select` | Extract entries from PO/POT file by index range. Usage: `msg-select --range "3,5,9-13" <po-file>`. Range format: `3,5` (entries 3 and 5), `9-13` (entries 9–13), `-5` (first 5), `50-` (from 50 to end). |
 | `stat` | Report statistics for a PO file. Usage: `stat <po-file>`. Outputs: translated, untranslated, same (msgstr equals msgid), fuzzy, obsolete. With `-c`/`--count`: print only content entry count (excluding header); missing files print `0` on stdout and an error on stderr. For review JSON report use `agent-run report`. |
-| `update` | Update XX.po file. Usage: `update <XX.po>...`. Options: `--no-location`, `--no-line-number`, `--pot-file`. |
+| `update` | Update XX.po file. Usage: `update <XX.po>...`. Options: `--no-go-format-check`, `--no-location`, `--no-line-number`, `--pot-file`. |
 
 ### Team and version
 

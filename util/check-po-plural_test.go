@@ -42,7 +42,7 @@ func TestFormatPlurals(t *testing.T) {
 		{header + entry + first + `msgstr[` + huge + `] "b"`, "invalid form index"},
 	} {
 		s := checkSession{invocation: new(CheckInvocation)}
-		a := s.assessFormats(msgfmtResult{status: CheckPassed}, &FileRevision{File: "fr.po"}, "fr", []byte(tc.data))
+		a := s.assessWithSnapshot(msgfmtResult{status: CheckPassed}, &FileRevision{File: "fr.po"}, "fr", []byte(tc.data), nil, false)
 		items := a.findings.Ordered()
 		if tc.reason == "" {
 			if len(items) != 0 || a.status != CheckPassed {

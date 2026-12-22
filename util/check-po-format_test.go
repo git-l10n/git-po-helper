@@ -469,3 +469,26 @@ func TestFinalFormatSwitches(t *testing.T) {
 		}
 	}
 }
+
+func TestStandaloneFeatures(t *testing.T) {
+	const body = "msgid \"a\"\nmsgstr \"b\"\n"
+	const obsolete = "#~| msgid \"old\"\n#~ msgid \"a\"\n#~ msgstr \"b\"\n"
+	for _, tc := range []struct{ input, minimum, reason string }{
+		{"msgctxt \"\"\n" + body, "0.14", "msgctxt"},
+		{"msgctxt \"\"\n" + body, "0.15", ""},
+		{"#| msgctxt \"old\"\n" + body, "0.14", "previous msgctxt"},
+		{obsolete, "0.15", "obsolete previous"},
+		{obsolete, "0.16", ""},
+	} {
+		s := checkSession{invocation: new(CheckInvocation), git: &ProjectPotConfig{MinGettextVersion: tc.minimum}}
+		a := s.assessFormats(msgfmtResult{status: CheckPassed}, &FileRevision{File: "po/sub/fr.po"}, "fr", []byte(potCheckPOHeader(tc.input)))
+		got := a.findings.Ordered()
+		if tc.reason == "" {
+			if a.status != CheckPassed || len(got) != 0 {
+				t.Errorf("%+v: %+v", tc, a)
+			}
+		} else if a.status != CheckFailed || len(got) != 1 || !strings.HasPrefix(got[0].Reason, tc.reason) {
+			t.Errorf("%+v: %+v", tc, a)
+		}
+	}
+}

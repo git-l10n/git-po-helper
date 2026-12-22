@@ -14,6 +14,9 @@ func TestFormatFlag(t *testing.T) {
 	t.Setenv("NO_GO_FORMAT_CHECK", "true")
 	const option = "--no-go-format-check"
 	for _, cmd := range []*cobra.Command{checkPoCmd.Command(), checkCommitsCmd.Command(), updateCmd.Command()} {
+		if !strings.Contains(cmd.Long, "msgfmt") || !strings.Contains(cmd.Long, "format") {
+			t.Fatalf("%s missing format check description", cmd.Name())
+		}
 		if !strings.Contains(cmd.Flags().FlagUsages(), option) {
 			t.Fatalf("%s missing format option", cmd.Name())
 		}

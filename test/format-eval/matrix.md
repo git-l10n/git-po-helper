@@ -130,3 +130,85 @@ assert all(s.startswith("+ ") for s in delta)
 assert sum("format.flags" in s for s in delta) == 40
 print(len(delta), hashlib.sha256(("\n".join(delta) + "\n").encode()).hexdigest())
 ```
+
+## Delivery checks
+
+Compared the candidate in this commit against 0cd118f on macOS with
+GNU gettext 1.0 unless specified. Each paired probe checked exit code
+and output for baseline versus bare and explicit true, and default
+versus explicit false. Disabled checks added no warnings. The enabled
+0.24 gap appeared once per invocation, including three-file updates.
+The [labelled results](#labelled-cases) account for directive warnings.
+
+| Probe | Baseline / disabled | Enabled |
+| --- | --- | --- |
+| Three valid demo POs, no POT, normal, -q, -qq, -v | 0 | 0, identical |
+| Demo context, no minimum or POT setting only | 0 | 1 |
+| Demo context, explicit 0.14 / 0.15 / 0.15.0 | 1 / 0 / 1 | 1 / 0 / 0 |
+| Git context, home 0.15 / repository 0.14 | 1 / 1 | 0 / 1 |
+| Git missing flag / missing or invalid template | 0 / 2 | 1 / 2 |
+| Git order and coverage / valid standalone POT | 1 / 0 | 1 / 0 |
+| Core, valid full PO and copy | 0 | 0, two native checks |
+| Signed merge inheriting French and adding German, no POT | 0 | 0, three native checks |
+| Nested PR context below 0.15 | 0 | 1 |
+| Update success / native rejection | 0 / 2 | 0 / 2 |
+| Update context below 0.15 or legacy mismatch | 0 | 2 after replacement |
+
+The merge ran in temporary repositories under generic and auto policies
+for push and pull_request. Update used fresh fr.po, de.po and zh_CN.po
+copies. Compared all three file contents and msgmerge and msgfmt call
+logs. Injected the legacy fixture as merge output with msgfmt 0.21,
+and tested native rejection with invalid/fr.po, each in positions one
+and two. Later files stayed untouched after failure. A real merge of
+a template with msgctxt exposed a missing minimum check on the first
+file. The corrected check also runs on core copies, inherited blobs
+and nested POs. The normal project check still reports this once.
+Compare, msg-cat and msg-select (including PO to JSON and back) matched
+the baseline exactly on valid inputs.
+
+## Performance
+
+Apple M3 Pro, Darwin 27, Go 1.27.4 darwin/amd64. Use the frozen
+[22 catalogs](manifest-v2.56.0.json) and both replay.py commands from
+their root. Rotate the baseline, default and disabled order each round.
+The table shows three-run wall medians in seconds, highest helper RSS
+in MiB and native calls per run. Measure elapsed time with Python
+time.perf_counter and RSS via os.wait4 (bytes on macOS). Count calls
+in a separate warmup with PATH wrappers logging before exec.
+
+| Policy | 0cd118f | Enabled | Disabled | msgfmt in each mode |
+| --- | --- | --- | --- | --- |
+| Generic | 1.778 / 39.7 | 3.006 / 44.5 | 1.746 / 42.0 | 22 |
+| Git | 1.276 / 38.1 | 2.765 / 43.8 | 1.279 / 36.7 | 23 |
+
+The extra Git invocation compiles the template. No other wrapped
+Git or gettext tool ran. The helper checks one PO at a time. All
+runs returned 1 with the same differences as the unlabelled replay.
+
+At 5ab6c26 enabled checks added 1.11 s generic and 1.42 s Git.
+The table shows a repeat after the standalone compatibility fix,
+adding 1.23 s and 1.49 s with identical output. Profiling the
+snapshot calibration with go test -cpuprofile and -memprofile showed
+0.67 CPU seconds in decodePoCatalog (0.36 scanning and 0.29 decoding
+fields), 0.21 in checkTrusted and 179 MiB cumulative allocations
+in effectiveFlags. This extra processing remains a cost on large POs.
+
+Smaller controls below used the same rotation, with wrappers active
+during measurement and integration tests running concurrently. Each
+cell gives median milliseconds and maximum MiB. Counts include only
+msgfmt and msgmerge, excluding Git and make. The demo directory held
+three copies of valid/fr.po. Explicit config set demo to 0.15.
+
+| Control | 0cd118f | Enabled | Disabled | Calls per run |
+| --- | --- | --- | --- | --- |
+| demo.pot | 265 / 14.8 | 239 / 14.7 | 271 / 14.8 | 3 |
+| No POT | 229 / 14.5 | 220 / 14.7 | 225 / 14.8 | 3 |
+| No POT with config | 179 / 14.9 | 167 / 15.2 | 171 / 15.0 | 3 |
+| Core copy of fr.po | 288 / 14.8 | 218 / 14.5 | 239 / 14.6 | 3 |
+| Three-file update | 254 / 14.3 | 264 / 14.8 | 242 / 15.0 | 6 |
+| PR merge, auto, no POT | 821 / 16.9 | 844 / 17.6 | 864 / 16.2 | 3 |
+
+Final checks passed with make lint, make ut, make gh-ut, make it and
+make gh-it (42 scripts and 439 tests in each integration run). All 15
+format-eval Python tests passed. Repeating the eight labelled cases
+on all eleven gettext releases reproduced the scores above.

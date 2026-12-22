@@ -18,6 +18,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 	v.cmd = &cobra.Command{
 		Use:   "check-po <XX.po>...",
 		Short: "Check syntax of XX.po file",
+		Long:  "Check PO formats alongside msgfmt, including both stages of --core.\nGit policy also checks declarations against the required POT.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
 		},

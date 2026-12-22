@@ -17,6 +17,7 @@ func (v *updateCommand) Command() *cobra.Command {
 	v.cmd = &cobra.Command{
 		Use:   "update <XX.po>...",
 		Short: "Update XX.po file",
+		Long:  "Merge each PO and validate it with msgfmt and Go format checks.\nStop at the first failure (exit 2). Files already replaced stay updated.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
 		},

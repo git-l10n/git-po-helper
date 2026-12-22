@@ -48,6 +48,7 @@ var formatMatrix = []FormatGroup{
 // FormatCoverage is shared by all files and phases of one invocation.
 // Leave it nil when checks are disabled.
 type FormatCoverage struct {
+	target GettextTargetVersion
 	groups []FormatGroup
 	gap    string
 	warned atomic.Bool
@@ -67,7 +68,7 @@ func NewFormatCoverage(minimum string) (*FormatCoverage, error) {
 	if err != nil {
 		return nil, err
 	}
-	coverage := new(FormatCoverage)
+	coverage := &FormatCoverage{target: target}
 	covered := target.Compare(measuredVersion("0.14")) == 0
 	for _, profile := range formatMatrix {
 		group := FormatGroup{Evidence: profile.Evidence}

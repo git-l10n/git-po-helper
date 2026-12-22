@@ -36,10 +36,10 @@ func decodedProject(entries []decodedPoEntry) string {
 }
 
 func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, locale string, data []byte) poAssessment {
-	return s.assessWithSnapshot(native, file, locale, data, nil)
+	return s.assessWithSnapshot(native, file, locale, data, nil, true)
 }
 
-func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevision, locale string, data []byte, snap *templateSnapshot) poAssessment {
+func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevision, locale string, data []byte, snap *templateSnapshot, checkFeatures bool) poAssessment {
 	var plurals pluralDistribution
 	var configErr error
 	var warning string
@@ -52,6 +52,10 @@ func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevisio
 		}
 		if msg := coverage.TakeWarning(); msg != "" {
 			s.invocation.OverrideWarning.Do(func() { warning = msg })
+		}
+		if checkFeatures {
+			// Normal PO checks already run checkPoFeatures during project validation.
+			checkStandaloneFeatures(locale, coverage.target, entries, out)
 		}
 		checkFormatHeader(locale, coverage, entries, out)
 		checkFormatNewlines(locale, coverage, entries, out)
@@ -71,6 +75,37 @@ func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevisio
 		a.status = CheckError
 	}
 	return a
+}
+
+// Core copies, nested paths, inherited blobs and merged catalogs only
+// undergo format checks. Use the reliable entries from that same pass.
+func checkStandaloneFeatures(locale string, target GettextTargetVersion, entries []decodedPoEntry, out *FormatFindings) {
+	before015 := target.Compare(measuredVersion("0.15")) < 0
+	if target.Compare(measuredVersion("0.16")) >= 0 {
+		return
+	}
+	for _, e := range entries {
+		var previous GettextEntry
+		for _, line := range e.Lines {
+			if line.Kind == poLineCommentPrev || line.Kind == poLineObsoletePrev {
+				previous.Comments = append(previous.Comments, line.Raw)
+			}
+		}
+		var reason string
+		switch {
+		case before015 && e.HasContext:
+			reason = "msgctxt not supported by gettext below 0.15"
+		case before015 && !e.Obsolete && previous.HasPreviousMsgctxt():
+			reason = "previous msgctxt (#|) not supported by gettext below 0.15"
+		case e.Obsolete && (previous.HasPreviousMsgctxt() || previous.HasPreviousMsgidPlural()):
+			reason = "obsolete previous (#~|) not supported by gettext below 0.16"
+		default:
+			continue
+		}
+		key := declarationKey(locale, e)
+		key.Rule, key.Reason = "format.compatibility", reason
+		out.Add(FormatFinding{FormatFindingKey: key, Level: log.ErrorLevel, Sources: []string{"Go"}})
+	}
 }
 
 func (a poAssessment) report(prompt string) {

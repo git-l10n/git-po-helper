@@ -255,7 +255,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			// compareGitEntries reports cached load errors even if PO extraction fails.
 			snap, _ = s.snapshot()
 		}
-		assessment = s.assessWithSnapshot(native, fileRev, locale, poData, snap)
+		assessment = s.assessWithSnapshot(native, fileRev, locale, poData, snap, false)
 	}
 	if compareWithPot && fileRev.Revision == "" {
 		s.beginFormats("")
