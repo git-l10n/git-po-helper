@@ -115,16 +115,41 @@ const pluralSampleMax = 1000
 // Only successful samples create keys, so even a sparse catalog needs
 // at most pluralSampleMax+1 counters. Retain the tree for range checks.
 type pluralDistribution struct {
-	expr  *pluralExpr
-	hits  map[uint64]int
-	known bool
+	expr    *pluralExpr
+	hits    map[uint64]int
+	known   bool
+	limited map[uint64]int
 }
 
 func (d pluralDistribution) strict(form uint64, forms int) (strict, known bool) {
 	if forms == 1 {
 		return true, true
 	}
-	return d.known && d.hits[form] >= 5, d.known
+	return d.known && d.hits[form] >= 5 && (d.limited == nil || d.limited[form] > 1), d.known
+}
+
+// restricted returns an entry-local view. The catalog distribution is
+// shared, but the PO and trusted template may specify different ranges.
+func (d pluralDistribution) restricted(r pluralRange, forms int) pluralDistribution {
+	d.limited = nil
+	if !d.known || forms <= 1 || !r.valid || r.low > r.high {
+		return d
+	}
+	hits := make(map[uint64]int)
+	// Count offsets so even a range ending at MaxUint64 terminates.
+	last := min(r.high-r.low, uint64(pluralSampleMax))
+	for offset := uint64(0); offset <= last; offset++ {
+		n := r.low + offset
+		a, ea := d.expr.eval(n, 32)
+		b, eb := d.expr.eval(n, 64)
+		if ea != nil || eb != nil || a != b || a >= uint64(forms) {
+			d.known = false
+			return d
+		}
+		hits[a]++
+	}
+	d.limited = hits
+	return d
 }
 
 func checkPluralFormula(formula, count string, key FormatFindingKey, targets []string, out *FormatFindings) pluralDistribution {

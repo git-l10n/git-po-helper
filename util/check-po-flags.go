@@ -2,6 +2,7 @@ package util
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -27,7 +28,7 @@ func (f poFlagSet) checkTranslation(family string) bool {
 }
 
 func knownPoFlag(flag string) bool {
-	if flag == "fuzzy" {
+	if flag == "fuzzy" || strings.HasPrefix(flag, "range:") {
 		return true
 	}
 	family, ok := strings.CutPrefix(flag, "possible-")
@@ -115,4 +116,32 @@ func (e rawPoEntry) effectiveFlags(c *FormatCoverage) []poFlagSet {
 		sets[i].versions = append(sets[i].versions, group.Versions...)
 	}
 	return sets
+}
+
+type pluralRange struct {
+	low, high uint64
+	valid     bool
+}
+
+// Use only unambiguous range declarations from this version's flags.
+// Missing, conflicting or malformed ranges leave the normal checks intact.
+func (f poFlagSet) pluralRange() pluralRange {
+	var r pluralRange
+	for flag := range f.lines {
+		if !strings.HasPrefix(flag, "range:") {
+			continue
+		}
+		text, ok := strings.CutPrefix(flag, "range: ")
+		if !ok || r.valid {
+			return pluralRange{}
+		}
+		left, right, _ := strings.Cut(strings.TrimLeft(text, " "), "..")
+		lo, errLo := strconv.ParseUint(left, 10, 64)
+		hi, errHi := strconv.ParseUint(right, 10, 64)
+		if errLo != nil || errHi != nil || lo > hi {
+			return pluralRange{}
+		}
+		r = pluralRange{lo, hi, true}
+	}
+	return r
 }
