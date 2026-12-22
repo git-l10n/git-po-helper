@@ -224,7 +224,7 @@ func TestGitExtractionFailure(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	key := catalogRevision{"HEAD", "fr.po"}
 	for syntax, want := range map[CheckResult]CheckResult{CheckPassed: CheckError, CheckFailed: CheckFailed} {
-		s.checkedSyntax[key] = syntax
+		s.checked = map[catalogRevision]catalogStatus{key: {syntax, syntax}}
 		if got := s.compareGitCatalog(key.revision, key.path, []byte("msgid \"one\"\nmsgstr\"bonjour\"\n")); got != want {
 			t.Errorf("syntax %v: got %v, want %v", syntax, got, want)
 		}

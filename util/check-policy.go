@@ -6,6 +6,8 @@ import (
 	"sync"
 )
 
+type catalogStatus struct{ syntax, result CheckResult }
+
 type catalogRevision struct{ revision, path string }
 
 // CheckInvocation shares only command-wide settings and warning state.
@@ -24,7 +26,7 @@ type checkSession struct {
 	snapshot   func() (*templateSnapshot, error)
 	load       templateLoader
 	// A merge can inherit a file that was never checked at the tip.
-	checkedSyntax map[catalogRevision]CheckResult
+	checked map[catalogRevision]catalogStatus
 }
 
 func (inv *CheckInvocation) commitSession(event, option string) (*checkSession, error) {
@@ -60,7 +62,7 @@ func (inv *CheckInvocation) gitSession(option string, offline bool) (*checkSessi
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
 		return loadGitSnapshot(cfg)
 	})
-	s.checkedSyntax = make(map[catalogRevision]CheckResult)
+
 	return s, nil
 }
 

@@ -193,54 +193,75 @@ func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
 }
 
 func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blobs map[string]string) CheckResult {
+	option := strings.ToLower(flag.GetPotFileRaw())
+	disabled := option == "no" || option == "false"
 	if s.git != nil {
-		result := CheckPassed
-		if len(poFiles) > 0 && s.git.GetEffectiveAction() == DefaultPotActionNo {
+		disabled = s.git.GetEffectiveAction() == DefaultPotActionNo
+		if disabled && len(poFiles) > 0 {
 			log.Info("POT comparison and dependent checks disabled by --pot-file=no")
 		}
-		for _, file := range poFiles {
-			_, checked := s.checkedSyntax[catalogRevision{commit, file}]
-			if checked && s.git.GetEffectiveAction() == DefaultPotActionNo {
-				continue
-			}
-			data, err := readCatalogBlob(file, commit, blobs[file])
+	} else if !disabled {
+		s.load = templateLoader(loadTemplate).cached()
+	}
+	result := CheckPassed
+	for _, file := range poFiles {
+		status, checked := s.checked[catalogRevision{commit, file}]
+		result = result.Merge(status.result)
+		if disabled && (checked || (s.git == nil && !s.formatsEnabled())) {
+			continue
+		}
+		data, err := readCatalogBlob(file, commit, blobs[file])
+		if s.git != nil {
 			if err != nil {
 				result = reportComparisonFailure(commit, file, err.Error(), "Check the PO revision.")
 				continue
 			}
 			result = result.Merge(s.compareGitCatalog(commit, file, data))
+			continue
 		}
-		return result
-	}
-	switch strings.ToLower(flag.GetPotFileRaw()) {
-	case "no", "false":
-		return CheckPassed
-	}
-	result := CheckPassed
-	s.load = templateLoader(loadTemplate).cached()
-	for _, poFile := range poFiles {
-		projectName, err := getProjectNameFromPoFile(poFile, commit, blobs[poFile])
+		if err == nil && !checked && s.formatsEnabled() {
+			status = s.checkInherited(commit, file, data)
+			result = result.Merge(status.result)
+			if disabled {
+				continue
+			}
+		}
+		var po *GettextPO
+		if err == nil {
+			po, err = ParsePoEntries(data)
+			if err != nil && s.formatsEnabled() && status.syntax == CheckFailed {
+				continue
+			}
+		}
 		if err != nil {
-			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err),
+			result = reportComparisonFailure(commit, file, fmt.Sprintf("cannot read project: %v", err),
 				"Check that the PO file is accessible and its project header is readable.")
 			continue
 		}
-		result = result.Merge(s.checkWithPotBlob(commit, projectName, poFile, blobs[poFile]))
+		result = result.Merge(s.checkWithPotBlob(commit, po.GetProject(), file, blobs[file]))
 	}
 	return result
 }
 
-// getProjectNameFromPoFile reads Project-Id-Version from a PO file.
-func getProjectNameFromPoFile(poFile, commit, oid string) (string, error) {
-	data, err := readCatalogBlob(poFile, commit, oid)
-	if err != nil {
-		return "", err
+func (s *checkSession) formatsEnabled() bool {
+	return s.invocation != nil && !s.invocation.NoGoFormatCheck
+}
+
+func (s *checkSession) checkInherited(commit, file string, data []byte) catalogStatus {
+	cmd := poCheckCommand("msgfmt", "-")
+	cmd.Stdin = bytes.NewReader(data)
+	native := collectMsgfmt(cmd)
+	if s.formatsEnabled() {
+		locale := strings.TrimSuffix(filepath.Base(file), ".po")
+		a := s.assessFormats(native, &FileRevision{File: file, Revision: commit}, locale, data)
+		a.report(diagnosticLine(fmt.Sprintf("[%s@%s]", file, AbbrevCommit(commit))))
+		return catalogStatus{native.status, a.status}
 	}
-	po, err := ParsePoEntries(data)
-	if err != nil {
-		return "", err
+	if native.status != CheckPassed {
+		msgs, _ := native.messages()
+		ReportSection("Syntax check with msgfmt", false, log.InfoLevel, diagnosticLine("["+file+"]"), msgs...)
 	}
-	return po.GetProject(), nil
+	return catalogStatus{native.status, native.status}
 }
 
 func readCatalogBlob(poFile, commit, oid string) ([]byte, error) {

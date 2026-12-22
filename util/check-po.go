@@ -247,7 +247,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	poData, err := os.ReadFile(poFile)
 	syntax := native.status
 	assessment := poAssessment{native: native, status: syntax}
-	if err == nil && s.invocation != nil && !s.invocation.NoGoFormatCheck {
+	if err == nil && s.formatsEnabled() {
 		assessment = s.assessFormats(native, fileRev, locale, poData)
 	}
 	assessment.report(prompt)
@@ -273,9 +273,14 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
 		return CheckError
 	}
+	if fileRev.Revision != "" {
+		if s.checked == nil {
+			s.checked = make(map[catalogRevision]catalogStatus)
+		}
+		s.checked[catalogRevision{fileRev.Revision, fileRev.File}] = catalogStatus{syntax, assessment.status}
+	}
 	var po *GettextPO
 	if s.git != nil {
-		s.checkedSyntax[catalogRevision{fileRev.Revision, fileRev.File}] = syntax
 		var catalog []byte
 		po, catalog, err = extractGitCatalog(poData, syntax)
 		if err == nil || syntax != CheckPassed {

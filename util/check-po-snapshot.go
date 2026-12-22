@@ -183,18 +183,12 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 }
 
 func (s *checkSession) compareGitCatalog(commit, file string, data []byte) CheckResult {
-	syntax, checked := s.checkedSyntax[catalogRevision{commit, file}]
+	status, checked := s.checked[catalogRevision{commit, file}]
 	if !checked {
-		cmd := poCheckCommand("msgfmt", "-")
-		cmd.Stdin = bytes.NewReader(data)
-		msgs, status := runMsgfmt(cmd)
-		syntax = status
-		if syntax != CheckPassed {
-			ReportSection("Syntax check with msgfmt", false, log.InfoLevel, diagnosticLine("["+file+"]"), msgs...)
-		}
+		status = s.checkInherited(commit, file, data)
 	}
+	syntax, result := status.syntax, status.result
 	po, catalog, err := extractGitCatalog(data, syntax)
-	result := syntax
 	if !checked && (err == nil || syntax != CheckPassed) {
 		if projectErr := validateGitProject(catalog); projectErr != nil {
 			log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), projectErr)
