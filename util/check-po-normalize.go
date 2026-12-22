@@ -4,12 +4,26 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
+	"strings"
 )
 
 func normalizePoCatalog(data []byte) ([]byte, error) {
 	cmd := exec.Command("msgcat", "--no-wrap", "--force-po", "-")
 	cmd.Stdin = bytes.NewReader(data)
-	return cmd.Output()
+	cmd.Env = append(cmd.Environ(), "LC_ALL=C")
+	out, err := cmd.Output()
+	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
+		for line := range strings.Lines(string(exit.Stderr)) {
+			summary, found := strings.CutPrefix(line, "msgcat: ")
+			if !found {
+				summary, found = strings.CutPrefix(line, cmd.Path+": ")
+			}
+			if found && msgfmtRejection.MatchString(strings.TrimSuffix(summary, "\n")) {
+				return nil, fmt.Errorf("%w: %w", errPoContent, err)
+			}
+		}
+	}
+	return out, err
 }
 
 type decodedPoEntry struct {
@@ -58,7 +72,7 @@ func extractPoForChecks(path, revision string, data []byte) (poExtraction, error
 		return result, fmt.Errorf("msgcat returned no entries")
 	}
 	if err := recoverPoEntries(original, normalized); err != nil {
-		return result, err
+		return result, fmt.Errorf("%w: %w", errPoContent, err)
 	}
 	result.Normalized = normalized
 	return result, nil
