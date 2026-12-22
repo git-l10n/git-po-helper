@@ -11,13 +11,15 @@ test_expect_success "setup" '
 	git clone "$PO_HELPER_TEST_REPOSITORY" workdir
 '
 
-# Use core.attributesfile so *.po filter applies without committing a root
-# .gitattributes file (which would fail the "only po/" l10n change rule).
+# Tree policy reads committed attributes and ignores local overrides.
+# Keep a root .gitattributes change out of these commits so the range
+# stays focused on the catalog and its po/.gitattributes filter.
 test_expect_success "check-commits passes when gettext-no-location and no #: lines" '
 	(
 		cd workdir &&
 		printf "%s\n" "po/*.po filter=gettext-no-location" >extra-attrs &&
 		git config core.attributesfile "$(pwd)/extra-attrs" &&
+		echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		cat >po/sw.po <<-\EOF &&
 	msgid ""
 	msgstr ""
@@ -27,7 +29,7 @@ test_expect_success "check-commits passes when gettext-no-location and no #: lin
 	msgid "probe-filter-msg"
 	msgstr "probe-filter-msg"
 	EOF
-		git add po/sw.po &&
+		git add po/sw.po po/.gitattributes &&
 		cat >.git/commit-message <<-\EOF &&
 		l10n: test: add sw.po under gettext-no-location filter
 
@@ -44,16 +46,16 @@ test_expect_success "attribute lookup failure overrides reporting policies until
 	(
 		cd workdir &&
 		mkdir bin &&
-		write_script bin/git <<-\EOF &&
-		if test "$3" = check-attr
-		then
-			echo "$4" >>"$TRACE_FILE"
-			exit 1
-		fi
-		exec "$REAL_GIT" "$@"
-		EOF
 		REAL_GIT=$(command -v git) &&
 		TRACE_FILE="$PWD/attr-calls" &&
+		write_script bin/git <<-EOF &&
+		if test "\$3" = check-attr
+		then
+			echo "\$4" >>"$TRACE_FILE"
+			exit 1
+		fi
+		exec "$REAL_GIT" "\$@"
+		EOF
 		export REAL_GIT TRACE_FILE &&
 		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
 		for mode in error warn none
@@ -64,8 +66,7 @@ test_expect_success "attribute lookup failure overrides reporting policies until
 		done &&
 		test_expect_code 2 env PATH="$PWD/bin:$PATH" "$helper" check-commits \
 			--report-file-locations=none $POT_NO HEAD~..HEAD >out 2>&1 &&
-		test_grep "git check-attr failed" out &&
-		test_grep -e "--source=$(git rev-parse HEAD)" attr-calls &&
+		test_grep -E "git check-attr failed|cannot initialize attribute lookup" out &&
 		cp attr-calls before &&
 		env PATH="$PWD/bin:$PATH" "$helper" check-po --no-check-filter $POT_NO po/sw.po &&
 		test_cmp before attr-calls &&

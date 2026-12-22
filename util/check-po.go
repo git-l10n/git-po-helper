@@ -235,10 +235,8 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 		return CheckError
 	}
 
-	// Run msgfmt to check syntax of a .po file
-	errs, syntax := checkPoWithMsgfmt(poFile)
+	syntax := reportPoSyntax(poFile, prompt)
 	result := syntax
-	ReportSection("Syntax check with msgfmt", result == CheckPassed, log.InfoLevel, prompt, errs...)
 	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {
 		ReportSection(title, ok, level, prompt, msgs...)
 		if !ok {
@@ -246,8 +244,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 		}
 	}
 
-	// Get pretty locale name, and validate locale name.
-	locale = strings.TrimSuffix(filepath.Base(locale), ".po")
+	// Callers already removed one .po suffix. Validate the entire remainder.
 	localeErrs := ValidateLocale(locale)
 	if len(localeErrs) > 0 {
 		msgs := make([]string, 0, len(localeErrs))
@@ -336,6 +333,12 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 		result = result.Merge(load.checkWithPotFile("HEAD", projectName, poFile))
 	}
 
+	return result
+}
+
+func reportPoSyntax(poFile, prompt string) CheckResult {
+	errs, result := checkPoWithMsgfmt(poFile)
+	ReportSection("Syntax check with msgfmt", result == CheckPassed, log.InfoLevel, prompt, errs...)
 	return result
 }
 

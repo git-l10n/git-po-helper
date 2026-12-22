@@ -28,7 +28,9 @@ type FileRevision struct {
 	Revision string
 	File     string
 	tmpfile  string
-	// cached is true after git show successfully wrote tmpfile for non-empty Revision.
+	blobOID  string  // validated range blob, independent of worktree paths and filters
+	filter   *string // resolved snapshot attribute, including an explicit empty value
+	// cached is true after successfully materializing a revision.
 	cached bool
 
 	// Deprecated: PO format checks apply the same policy to every revision.
@@ -37,7 +39,7 @@ type FileRevision struct {
 
 // GetFile returns a path to the file contents. When Revision is empty, returns File after
 // verifying it exists (worktree path; no temp file is used). When Revision is non-empty,
-// runs git show once into a temp file and reuses that path on later GetFile calls without
+// reads the verified blob or runs git show once and reuses that path on later calls without
 // running git show again until Cleanup. Call Cleanup when done to remove tmpfile only for
 // the non-empty Revision case.
 func (f *FileRevision) GetFile() (string, error) {
@@ -73,6 +75,17 @@ func (f *FileRevision) GetFile() (string, error) {
 	}
 	if err := repository.RequireOpened(); err != nil {
 		return "", fmt.Errorf("git show requires a repository: %w", err)
+	}
+	if f.blobOID != "" {
+		data, err := exec.Command("git", "cat-file", "blob", f.blobOID).Output()
+		if err != nil {
+			return "", fmt.Errorf("cannot read blob %s: %w", f.blobOID, err)
+		}
+		if err := os.WriteFile(f.tmpfile, data, 0600); err != nil {
+			return "", err
+		}
+		f.cached = true
+		return f.tmpfile, nil
 	}
 	object := f.Revision + ":" + f.File
 	if err := ensureGitPathAtRevision(f.Revision, f.File); err != nil {

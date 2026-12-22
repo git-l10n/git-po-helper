@@ -121,18 +121,29 @@ func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([
 		}
 	}
 
-	return checkFilterAttribute(po, displayPath, relPath, fr.Revision)
+	return checkFilterAttribute(po, displayPath, relPath, fr)
 }
 
-func checkFilterAttribute(po *GettextPO, displayPath, relPath, revision string) ([]diagnostic, CheckResult) {
+func checkFilterAttribute(po *GettextPO, displayPath, relPath string, fr *FileRevision) ([]diagnostic, CheckResult) {
 	expected, problem := classifyPoLocations(po)
 	if problem != "" {
 		return filterIssue(problem, "Use file-only location comments consistently or remove them all."), CheckFailed
 	}
-	actual, err := getGitFilterAttribute(relPath, revision)
-	if err != nil {
-		return filterIssue(err.Error(), "Check Git attribute access from the repository root:",
-			filterInspection(relPath, revision)), CheckError
+	revision := fr.Revision
+	var actual string
+	if fr.filter != nil {
+		actual = *fr.filter
+	} else if fr.blobOID != "" {
+		// The tree policy already reported unsafe attributes. Never fall
+		// back to local overrides for a range snapshot.
+		return nil, CheckPassed
+	} else {
+		var err error
+		actual, err = getGitFilterAttribute(relPath, revision)
+		if err != nil {
+			return filterIssue(err.Error(), "Check Git attribute access from the repository root:",
+				filterInspection(relPath, revision)), CheckError
+		}
 	}
 	if actual != expected {
 		source := "staged PO"

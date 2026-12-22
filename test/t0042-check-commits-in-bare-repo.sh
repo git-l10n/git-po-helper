@@ -7,6 +7,13 @@ test_description="test git-po-helper check-commits in bare repo"
 HELPER="po-helper --no-special-gettext-versions --report-typos=warn"
 POT_NO="--pot-file=no"
 
+stable_commit_output () {
+	make_user_friendly_and_stable_output |
+	sed -e "/^INFO: Range history: /d" \
+		-e "/^INFO: Range final changes: /d" \
+		-e "/^INFO: Range coverage: /d"
+}
+
 test_expect_success "setup" '
 	git clone --mirror "$PO_HELPER_TEST_REPOSITORY" repo.git &&
 	git clone repo.git workdir &&
@@ -69,7 +76,7 @@ EOF
 
 test_expect_success "check-commits show typos" '
 	git -C repo.git $HELPER check-commits $POT_NO --no-check-filter v1..v2 >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 	test_cmp expect actual
 '
 
@@ -89,7 +96,7 @@ EOF
 test_expect_success "check-commits show typos (--typos=error)" '
 	test_must_fail git -C repo.git $HELPER \
 		check-commits $POT_NO --no-check-filter --report-typos=error v1..v2 >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 	test_cmp expect actual
 '
 
@@ -120,12 +127,18 @@ cat >>expect <<-\EOF
 ⚠️ Author and committer
  WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 INFO: checking commits: 1 passed, 1 failed.
+ℹ️ Syntax check with msgfmt
+ INFO [zh_CN.po@rev] 2 translated messages.
+⚠️ msgid/msgstr pattern check
+EOF
+expect_shell_typos WARNING zh_CN.po@rev >>expect
+cat >>expect <<-\EOF
 ERROR: check-commits command failed
 EOF
 
 test_expect_success "check-commits show typos and TEAMS file" '
 	test_must_fail git -C repo.git $HELPER check-commits $POT_NO --no-check-filter v1..v3 >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 	test_cmp expect actual
 '
 

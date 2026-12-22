@@ -7,13 +7,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/git-l10n/git-po-helper/flag"
 	log "github.com/sirupsen/logrus"
 )
 
 type commitRecord struct {
 	parents []string
-	changes []treeChange
 	result  CheckResult
 }
 
@@ -24,9 +22,18 @@ type prCoverage struct {
 	final                 []treeChange
 	finalPathsKnown       bool
 	incomplete            []string
+	policy                treePolicy
 }
 
 func (p *prCoverage) report() {
+	var totalBytes, largest int64
+	for _, size := range p.policy.sizes {
+		totalBytes += size
+		if size > largest {
+			largest = size
+		}
+	}
+	log.Debugf("range blobs: %d unique, %d bytes, largest %d bytes", len(p.policy.sizes), totalBytes, largest)
 	checked := 0
 	for _, record := range p.history {
 		if record.result != CheckError {
@@ -37,38 +44,78 @@ func (p *prCoverage) report() {
 	if p.finalPathsKnown {
 		paths = fmt.Sprintf("%d final paths", len(p.final))
 	}
-	log.Infof("PR coverage: base %s, merge base %s, head %s; %d of %d commits checked, %s",
+	log.Infof("Range coverage: base %s, merge base %s, head %s; %d of %d commits checked, %s",
 		p.base, p.mergeBase, p.head, checked, p.total, paths)
 	for _, reason := range p.incomplete {
-		log.Errorf("Incomplete PR coverage: %s", reason)
+		log.Errorf("Incomplete range coverage: %s", reason)
 	}
 }
 
 const fullOIDPattern = "([[:xdigit:]]{40}|[[:xdigit:]]{64})"
 
-var fullRange = regexp.MustCompile("^" + fullOIDPattern + "[.][.]" + fullOIDPattern + "$")
 var fullObjectID = regexp.MustCompile("^" + fullOIDPattern + "$")
+var zeroOID = regexp.MustCompile("^0{40,}$")
 
-// Only the workflow's single full range has an unambiguous base and head.
-// In particular a push can have an all-zero base or unrelated histories.
-func resolvePR(revisions, paths []string) (*prCoverage, error) {
-	if flag.GitHubActionEvent() != "pull_request_target" || len(paths) != 0 || len(revisions) != 1 {
+// Peel the resolved object ID. Appending ^{commit} to a :/ search would
+// change the regular expression Git uses to find the commit.
+func resolveRangeCommit(oid string) (string, error) {
+	out, err := exec.Command("git", "rev-parse", "--verify", oid+"^{commit}").Output()
+	commit := strings.TrimSpace(string(out))
+	if err != nil || !fullObjectID.MatchString(commit) {
+		return "", fmt.Errorf("missing or invalid range commit %s", oid)
+	}
+	return commit, nil
+}
+
+// Git expands A..B to B followed by ^A. Let Git resolve the entire
+// argument so dots in a search pattern and omitted endpoints keep their
+// rev-list meaning.
+func resolveTwoDotRange(rev string) (*prCoverage, error) {
+	left, right, ok := strings.Cut(rev, "..")
+	if !ok || rev == ".." || strings.HasPrefix(rev, "-") || strings.HasPrefix(right, ".") || zeroOID.MatchString(left) {
 		return nil, nil
 	}
-	match := fullRange.FindStringSubmatch(revisions[0])
-	if match == nil {
+	// A single search with a parent suffix (e.g. HEAD^{/a..b}^!) can
+	// also expand to one positive and one negative revision.
+	if strings.LastIndex(left, "^{/") > strings.LastIndex(left, "}") {
 		return nil, nil
 	}
-	p := &prCoverage{base: strings.ToLower(match[1]), head: strings.ToLower(match[2])}
-	format, err := exec.Command("git", "rev-parse", "--show-object-format").Output()
+	out, err := exec.Command("git", "rev-parse", "--revs-only", "--end-of-options", rev, "--").Output()
 	if err != nil {
-		return nil, fmt.Errorf("cannot determine repository object format: %w", err)
-	}
-	width := map[string]int{"sha1": 40, "sha256": 64}[strings.TrimSpace(string(format))]
-	for _, oid := range []string{p.base, p.head} {
-		if len(oid) != width || strings.Trim(oid, "0") == "" {
-			return nil, fmt.Errorf("invalid PR commit ID %s", oid)
+		// Keep the diagnostic specific to the missing endpoint.
+		if left != "" && exec.Command("git", "rev-parse", "--verify", "--end-of-options", left).Run() != nil {
+			return nil, fmt.Errorf("missing or invalid range commit %s", left)
 		}
+		return nil, fmt.Errorf("missing or invalid range commit %s", right)
+	}
+	revs := strings.Fields(string(out))
+	if len(revs) != 2 || !strings.HasPrefix(revs[1], "^") {
+		return nil, nil
+	}
+	if !fullObjectID.MatchString(revs[0]) || !fullObjectID.MatchString(revs[1][1:]) {
+		return nil, fmt.Errorf("invalid range expansion for %s", rev)
+	}
+	base, err := resolveRangeCommit(revs[1][1:])
+	if err != nil {
+		return nil, err
+	}
+	head, err := resolveRangeCommit(revs[0])
+	if err != nil {
+		return nil, err
+	}
+	return &prCoverage{base: base, head: head}, nil
+}
+
+// A single two-dot range has an unambiguous base and head. An all-zero
+// base, such as a new-branch push, keeps the original traversal so the
+// check does not walk unrelated history.
+func resolvePR(revisions, paths []string) (*prCoverage, error) {
+	if len(paths) != 0 || len(revisions) != 1 {
+		return nil, nil
+	}
+	p, err := resolveTwoDotRange(revisions[0])
+	if err != nil || p == nil {
+		return nil, err
 	}
 	// A shallow boundary can conceal another best ancestor or a side branch.
 	shallow, err := exec.Command("git", "rev-parse", "--is-shallow-repository").Output()
@@ -76,29 +123,25 @@ func resolvePR(revisions, paths []string) (*prCoverage, error) {
 		return nil, fmt.Errorf("cannot determine whether the repository is shallow: %w", err)
 	}
 	if string(shallow) != "false\n" {
-		return nil, fmt.Errorf("cannot verify PR ancestry in a shallow clone; fetch complete history with git fetch --unshallow")
-	}
-	for _, oid := range []string{p.base, p.head} {
-		kind, err := exec.Command("git", "cat-file", "-t", oid).Output()
-		if err != nil || string(kind) != "commit\n" {
-			return nil, fmt.Errorf("missing or invalid PR commit %s", oid)
-		}
+		return nil, fmt.Errorf("cannot verify range ancestry in a shallow clone; fetch complete history with git fetch --unshallow")
 	}
 	out, err := exec.Command("git", "merge-base", "--all", p.base, p.head).Output()
 	bases := strings.Fields(string(out))
 	if err != nil || len(bases) != 1 {
-		return nil, fmt.Errorf("expected a unique PR merge base; fetch complete history or rebase the branch")
+		return nil, fmt.Errorf("expected a unique merge base; fetch complete history or rebase the branch")
 	}
 	p.mergeBase = bases[0]
 	return p, nil
 }
 
 type treeChange struct {
-	path   string
-	status byte
+	path             string
+	status           byte
+	oldMode, newMode string
+	oldOID, newOID   string
 }
 
-var rawChange = regexp.MustCompile("^:[0-7]{6} [0-7]{6} ([0-9a-f]+) ([0-9a-f]+) ([ADMT])$")
+var rawChange = regexp.MustCompile("^:([0-7]{6}) ([0-7]{6}) ([0-9a-f]+) ([0-9a-f]+) ([ADMT])$")
 
 func parseTreeChanges(data []byte) ([]treeChange, error) {
 	fields := strings.Split(string(data), "\x00")
@@ -108,10 +151,15 @@ func parseTreeChanges(data []byte) ([]treeChange, error) {
 	var changes []treeChange
 	for i := 0; i+1 < len(fields); i += 2 {
 		m := rawChange.FindStringSubmatch(fields[i])
-		if m == nil || len(m[1]) != len(m[2]) || (len(m[1]) != 40 && len(m[1]) != 64) || fields[i+1] == "" {
+		if m == nil || len(m[3]) != len(m[4]) || !fullObjectID.MatchString(m[3]) || fields[i+1] == "" {
 			return nil, fmt.Errorf("invalid raw tree diff record %q", fields[i])
 		}
-		changes = append(changes, treeChange{fields[i+1], m[3][0]})
+		c := treeChange{path: fields[i+1], status: m[5][0], oldMode: m[1], newMode: m[2], oldOID: m[3], newOID: m[4]}
+		if (c.oldMode == "000000") != (c.status == 'A') || (c.newMode == "000000") != (c.status == 'D') ||
+			(strings.Trim(c.oldOID, "0") == "") != (c.status == 'A') || (strings.Trim(c.newOID, "0") == "") != (c.status == 'D') {
+			return nil, fmt.Errorf("inconsistent raw tree diff record %q", fields[i])
+		}
+		changes = append(changes, c)
 	}
 	return changes, nil
 }
@@ -174,17 +222,22 @@ func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
 		if err != nil {
 			return nil, err
 		}
-		changed := make(map[string]bool, len(diff))
+		changed := make(map[string]treeChange, len(diff))
 		var teams treeChange
 		for _, change := range diff {
-			changed[change.path] = true
+			changed[change.path] = change
 			if change.path == "po/TEAMS" && change.status != 'D' {
 				teams = change
 			}
 		}
 		common := changes[:0]
 		for _, change := range changes {
-			if changed[change.path] || (change.path == "po/TEAMS" && change.status != 'D') {
+			other, ok := changed[change.path]
+			if ok || (change.path == "po/TEAMS" && change.status != 'D') {
+				// Preserve a type or mode transition relative to any parent.
+				if ok && (other.status == 'T' || other.status == 'M' && other.oldMode != other.newMode) {
+					change = other
+				}
 				common = append(common, change)
 				if change.path == "po/TEAMS" {
 					teams = treeChange{}
@@ -200,7 +253,7 @@ func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
 }
 
 func (p *prCoverage) checkFinal(poDeleted map[string]bool) CheckResult {
-	log.Infof("PR final changes: %s..%s", p.mergeBase, p.head)
+	log.Infof("Range final changes: %s..%s", p.mergeBase, p.head)
 	var err error
 	p.final, err = diffTrees(p.mergeBase, p.head)
 	if err != nil {
@@ -208,13 +261,7 @@ func (p *prCoverage) checkFinal(poDeleted map[string]bool) CheckResult {
 		return CheckError
 	}
 	p.finalPathsKnown = true
-	checked := make(map[string]bool)
-	if head := p.history[p.head]; head != nil {
-		for _, change := range head.changes {
-			checked[change.path] = true
-		}
-	}
-	_, result, _ := checkChangedFiles(p.head, p.final, poDeleted, checked, false, false)
+	_, result := p.checkTree("final", p.head, []string{p.mergeBase}, p.final, poDeleted)
 	if result == CheckError {
 		p.incomplete = append(p.incomplete, "final file check failed")
 	}

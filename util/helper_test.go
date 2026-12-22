@@ -56,6 +56,12 @@ func TestValidateLocale(t *testing.T) {
 			wantErrs: []string{"invalid language code", "ISO 639"},
 		},
 		{
+			name:     "empty region",
+			locale:   "fr_",
+			wantName: "French",
+			wantErrs: []string{"missing region or script"},
+		},
+		{
 			name:     "invalid zone",
 			locale:   "zh_XX",
 			wantName: "Chinese", // language part still returned when zone invalid

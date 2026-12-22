@@ -74,9 +74,10 @@ test_expect_success "zh_CN.po: remove locations" '
 	(
 		cd workdir &&
 		echo "po/*.po filter=gettext-no-line-number" >>.gitattributes &&
+		echo "*.po filter=gettext-no-line-number" >po/.gitattributes &&
 		msgcat --add-location=file po/zh_CN.po -o po/zh_CN.poX &&
 		mv po/zh_CN.poX po/zh_CN.po &&
-		git add .gitattributes po/zh_CN.po
+		git add .gitattributes po/.gitattributes po/zh_CN.po
 	) &&
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
@@ -88,9 +89,10 @@ test_expect_success "zh_CN.po: remove both files and locations" '
 	(
 		cd workdir &&
 		echo "po/*.po filter=gettext-no-location" >.gitattributes &&
+		echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		msgcat --no-location po/zh_CN.po -o po/zh_CN.poX &&
 		mv po/zh_CN.poX po/zh_CN.po &&
-		git add .gitattributes po/zh_CN.po
+		git add .gitattributes po/.gitattributes po/zh_CN.po
 	) &&
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
@@ -99,7 +101,7 @@ test_expect_success "zh_CN.po: remove both files and locations" '
 '
 
 test_expect_success "missing filter fails for a PO without locations" '
-	git -C workdir rm --cached -- .gitattributes &&
+	git -C workdir rm --cached -- .gitattributes po/.gitattributes &&
 	test_must_fail git -C workdir $HELPER check-po --report-typos=none $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
 	test_grep "ERROR .*Git filter mismatch" out &&

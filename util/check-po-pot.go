@@ -107,6 +107,10 @@ func (load templateLoader) cached() templateLoader {
 }
 
 func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) CheckResult {
+	return load.checkWithPotBlob(commit, projectName, poFile, "")
+}
+
+func (load templateLoader) checkWithPotBlob(commit, projectName, poFile, oid string) CheckResult {
 	cfg := GetProjectPotConfig(projectName, poFile)
 	if cfg.GetEffectiveAction() == DefaultPotActionNo {
 		return CheckPassed
@@ -128,6 +132,7 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 
 	if commit != "" && commit != "HEAD" {
 		tmpFile := FileRevision{
+			blobOID:  oid,
 			Revision: commit,
 			File:     poFile,
 		}
@@ -184,6 +189,10 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 
 // CheckUnfinishedPoFiles resolves the template independently for each project.
 func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
+	return checkUnfinishedBlobs(commit, poFiles, nil)
+}
+
+func checkUnfinishedBlobs(commit string, poFiles []string, blobs map[string]string) CheckResult {
 	switch strings.ToLower(flag.GetPotFileRaw()) {
 	case "no", "false":
 		return CheckPassed
@@ -191,22 +200,22 @@ func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
 	result := CheckPassed
 	load := templateLoader(loadTemplate).cached()
 	for _, poFile := range poFiles {
-		projectName, err := getProjectNameFromPoFile(poFile, commit)
+		projectName, err := getProjectNameFromPoFile(poFile, commit, blobs[poFile])
 		if err != nil {
 			result = reportComparisonFailure(commit, poFile, fmt.Sprintf("cannot read project: %v", err),
 				"Check that the PO file is accessible and its project header is readable.")
 			continue
 		}
-		result = result.Merge(load.checkWithPotFile(commit, projectName, poFile))
+		result = result.Merge(load.checkWithPotBlob(commit, projectName, poFile, blobs[poFile]))
 	}
 	return result
 }
 
 // getProjectNameFromPoFile reads Project-Id-Version from a PO file.
-func getProjectNameFromPoFile(poFile, commit string) (string, error) {
+func getProjectNameFromPoFile(poFile, commit, oid string) (string, error) {
 	fileToRead := poFile
 	if commit != "" && commit != "HEAD" {
-		tmpFile := FileRevision{Revision: commit, File: poFile}
+		tmpFile := FileRevision{Revision: commit, File: poFile, blobOID: oid}
 		defer tmpFile.Cleanup()
 		path, err := tmpFile.GetFile()
 		if err != nil {

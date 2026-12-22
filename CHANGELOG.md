@@ -10,8 +10,25 @@ Changes of git-po-helper.
   CI tests Go 1.26.x and the latest stable Go release on Linux and
   the latest stable release on macOS.
 
+### Breaking changes
+
+* `check-commits` now checks every commit and the final merge-base diff
+  for a single two-dot range without path filters, including the default
+  upstream range. Shallow clones and ranges exceeding `MAX_COMMITS` exit
+  2 even with `--force`. An all-zero base uses the original traversal
+  starting at the head.
+* Complete ranges reject changes outside `po/` even on push, except for
+  `.github/workflows/l10n.yml`. They reject invalid modes, case collisions
+  and deletion of `po/TEAMS` or `po/.gitattributes`. Nested PO files now
+  trigger a review warning and only undergo `msgfmt` syntax checks.
+
 ### Localization checks
 
+* Edited direct catalogs in complete ranges require a supported filter
+  in the committed attributes. Use `--no-check-filter` to skip both
+  filter and location checks.
+* `check-po` and `check-commits` reject malformed catalog names such
+  as `po/fr_.po` and `po/fr.po.po`.
 * Filter commits by path with `git po-helper check-commits main..HEAD -- po/fr.po`.
   Git resolves paths relative to the current directory. The command
   checks each selected commit in full, including changes to other files.

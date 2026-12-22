@@ -251,6 +251,11 @@ func previousTeamLanguages(commit, path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
+	return teamLanguageSet(content), nil
+}
+
+func teamLanguageSet(content []byte) map[string]bool {
+	languages := make(map[string]bool)
 	// Only read Language declarations so malformed historical fields do not
 	// prevent a contribution from repairing the file.
 	for _, line := range strings.Split(string(content), "\n") {
@@ -259,7 +264,7 @@ func previousTeamLanguages(commit, path string) (map[string]bool, error) {
 			languages[teamLanguageCode(fields[1])] = true
 		}
 	}
-	return languages, nil
+	return languages
 }
 
 func checkNewTeams(teams []Team, existingLanguages map[string]bool) []diagnostic {

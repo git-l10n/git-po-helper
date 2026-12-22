@@ -7,6 +7,13 @@ test_description="test git-po-helper check-commits in partial clone"
 HELPER="po-helper --no-special-gettext-versions --report-typos=warn"
 POT_NO="--pot-file=no"
 
+stable_commit_output () {
+	make_user_friendly_and_stable_output |
+	sed -e "/^INFO: Range history: /d" \
+		-e "/^INFO: Range final changes: /d" \
+		-e "/^INFO: Range coverage: /d"
+}
+
 test_expect_success "setup" '
 	git clone --mirror "$PO_HELPER_TEST_REPOSITORY" bare.git &&
 	(
@@ -91,63 +98,66 @@ INFO: checking commits: 1 passed.
 EOF
 
 check_prefetch_fallback () {
-	git clone --mirror --filter=blob:none --no-local bare.git "retry$1.git" &&
-	(
-		cd "retry$1.git" &&
-		mkdir bin &&
-		write_script bin/git <<-\EOF &&
-		case "$1:$2:$3" in
-		-c:fetch.negotiationAlgorithm=noop:fetch)
-			exit 1 ;;
-		cat-file:-e:*:po/zh_CN.po)
-			test "$BLOCK_PO" = yes && exit 1 ;;
-		esac
-		exec "$REAL_GIT" "$@"
-		EOF
-		REAL_GIT=$(command -v git) &&
-		PATH="$PWD/bin:$PATH" &&
-		export REAL_GIT PATH &&
-		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
-		for block in yes no
-		do
+	mode=$1 &&
+	for block in yes no
+	do
+		git clone --mirror --filter=blob:none --no-local bare.git "retry$mode$block.git" &&
+		(
+			cd "retry$mode$block.git" &&
+			mkdir bin &&
+			REAL_GIT=$(command -v git) &&
+			zh_CN=$("$REAL_GIT" rev-parse "v2:po/zh_CN.po") &&
+			write_script bin/git <<-EOF &&
+			case "\$1:\$2:\$3" in
+			-c:fetch.negotiationAlgorithm=noop:fetch)
+				exit 1 ;;
+			cat-file:blob:$zh_CN)
+				test "\$BLOCK_PO" = yes && exit 1 ;;
+			esac
+			exec "$REAL_GIT" "\$@"
+			EOF
+			PATH="$PWD/bin:$PATH" &&
+			export REAL_GIT PATH &&
+			helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
 			if test "$block" = yes
 			then
 				code=2
 			else
 				code=0
 			fi &&
-			test_expect_code "$code" env BLOCK_PO="$block" "$helper" check-commits $1 $POT_NO \
+			test_expect_code "$code" env BLOCK_PO="$block" "$helper" check-commits $mode $POT_NO \
 				--no-check-filter --report-typos=warn v1..v2 >out 2>err &&
 			test_must_be_empty out &&
-			test "$2" = "$(grep -c "^WARNING: fail to fetch missing blob in batch" err)" &&
-			test "$3" = "$(grep -c "^INFO: Continuing with on-demand object retrieval" err)" &&
+			case "$mode" in
+			-qq) test_grep ! "batch fetch failed" err ;;
+			*) test_grep "batch fetch failed; retrying on demand" err ;;
+			esac &&
 			if test "$block" = yes
 			then
 				test_grep "fail to checkout" err
-			elif test "$3" = 1
+			elif test -z "$mode" || test "$mode" = -v
 			then
 				test_grep "checking commits: 1 passed" err
-			fi || return 1
-		done
-	)
+			fi
+		) || return 1
+	done
 }
 
 test_expect_success "batch fetch failure permits lazy recovery but not an unreadable PO" '
-	check_prefetch_fallback "" 1 1 &&
-	check_prefetch_fallback -q 1 0 &&
-	check_prefetch_fallback -qq 0 0 &&
-	check_prefetch_fallback -v 1 1
+	check_prefetch_fallback "" &&
+	check_prefetch_fallback -q &&
+	check_prefetch_fallback -qq &&
+	check_prefetch_fallback -v
 '
 
 test_expect_success "check-commits show typos" '
 	git -C partial-clone.git $HELPER \
 		check-commits $POT_NO --no-check-filter v1..v2 >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 	test_cmp expect actual
 '
 
 cat >expect <<-\EOF
-INFO: no missing blobs of po/* in partial clone
 ℹ️ Syntax check with msgfmt
  INFO [zh_CN.po@rev] 2 translated messages.
 ❌ msgid/msgstr pattern check
@@ -163,7 +173,7 @@ EOF
 test_expect_success "check-commits show typos (--typos=error)" '
 	test_must_fail git -C partial-clone.git $HELPER \
 		check-commits $POT_NO --no-check-filter --report-typos=error v1..v2 >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 	test_cmp expect actual
 '
 
@@ -194,6 +204,12 @@ cat >>expect <<-\EOF
 ⚠️ Author and committer
  WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 INFO: checking commits: 1 passed, 1 failed.
+ℹ️ Syntax check with msgfmt
+ INFO [zh_CN.po@rev] 2 translated messages.
+⚠️ msgid/msgstr pattern check
+EOF
+expect_shell_typos WARNING zh_CN.po@rev >>expect
+cat >>expect <<-\EOF
 ERROR: check-commits command failed
 EOF
 
@@ -201,7 +217,7 @@ test_expect_success "check-commits show typos and TEAMS file" '
 	git -C partial-clone.git fetch &&
 	test_must_fail git -C partial-clone.git $HELPER \
 		check-commits $POT_NO --no-check-filter v1..v3 >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 	test_cmp expect actual
 '
 

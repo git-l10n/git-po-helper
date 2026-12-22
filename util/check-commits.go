@@ -88,10 +88,17 @@ func reportOutsidePaths(commit string, outside []string, result CheckResult, sto
 type commitFileDiagnostics struct {
 	teams  []diagnostic
 	access []string
+	// Complete ranges read the previous registry by validated blob ID.
+	previousTeams map[string]bool
 }
 
 func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) CheckResult {
+	return d.checkBlob(commit, fileName, "", nil)
+}
+
+func (d *commitFileDiagnostics) checkBlob(commit, fileName, oid string, filters map[string]string) CheckResult {
 	tmpFile := &FileRevision{
+		blobOID:  oid,
 		Revision: commit,
 		File:     fileName,
 	}
@@ -105,6 +112,13 @@ func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) Che
 
 	if fileName == "po/TEAMS" {
 		return d.checkCommitTeams(commit, fileName, filePath)
+	}
+	if oid != "" && !catalogPath(fileName) {
+		// Nested PO files in complete ranges need syntax checks only.
+		return reportPoSyntax(filePath, fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit)))
+	}
+	if filter, ok := filters[fileName]; ok {
+		tmpFile.filter = &filter
 	}
 	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	prompt := fmt.Sprintf("[%s@%s]",
@@ -122,7 +136,11 @@ func (d *commitFileDiagnostics) checkCommitTeams(commit, fileName, filePath stri
 	for _, err := range syntax {
 		findings = append(findings, diagnostic{Message: err.Error()})
 	}
-	existing, parentErr := previousTeamLanguages(commit, fileName)
+	existing := d.previousTeams
+	var parentErr error
+	if existing == nil {
+		existing, parentErr = previousTeamLanguages(commit, fileName)
+	}
 	if readErr != nil {
 		d.access = append(d.access, fmt.Sprintf("commit %s: fail to read %s: %v", AbbrevCommit(commit), fileName, readErr))
 	}
@@ -198,7 +216,11 @@ func fetchBlobsInPartialClone(commits []string) error {
 		return nil
 	}
 
-	cmd = exec.Command("git",
+	return fetchBlobIDs(blobList)
+}
+
+func fetchBlobIDs(blobList []string) error {
+	cmd := exec.Command("git",
 		"-c", "fetch.negotiationAlgorithm=noop",
 		"fetch", "origin",
 		"--no-tags",
@@ -262,16 +284,16 @@ func CmdCheckCommits(revisions, paths []string) CheckResult {
 		maxCommits = int(max)
 	}
 
+	if len(revisions) == 0 {
+		revisions = []string{"HEAD@{u}..HEAD"}
+	}
 	pr, err := resolvePR(revisions, paths)
 	if err != nil {
-		log.Errorf("Incomplete PR coverage: %v", err)
+		log.Errorf("Incomplete range coverage: %v", err)
 		return CheckError
 	}
 	if pr != nil {
 		revisions = []string{pr.base + ".." + pr.head}
-	}
-	if len(revisions) == 0 {
-		revisions = []string{"HEAD@{u}..HEAD"}
 	}
 	// Only revisions can have an all-zero starting OID from GitHub Actions.
 	zeroBase := regexp.MustCompile(`^0{40,}\.\.`)
@@ -296,13 +318,14 @@ func CmdCheckCommits(revisions, paths []string) CheckResult {
 	nr := len(commits)
 	if pr != nil {
 		pr.total = nr
+		defer pr.policy.cleanup()
 		defer pr.report()
 	}
 	if nr == 0 {
 		if pr != nil {
 			// A unique merge base equal to H proves H is reachable from B.
 			if pr.mergeBase != pr.head {
-				log.Error("Incomplete PR coverage: unexpected empty revision list")
+				log.Error("Incomplete range coverage: unexpected empty revision list")
 				return CheckError
 			}
 			// Identical endpoints prove the final diff is empty.
@@ -345,9 +368,11 @@ func checkCommitRange(commits []string, maxCommits int, interactive bool, ask fu
 	}
 
 	// Fetch missing objects ("po/*") in partial clone
-	if err := fetchBlobsInPartialClone(commits); err != nil {
-		log.Warnf("fail to fetch missing blob in batch from partial clone: %s", err)
-		log.Info("Continuing with on-demand object retrieval.")
+	if pr == nil {
+		if err := fetchBlobsInPartialClone(commits); err != nil {
+			log.Warnf("fail to fetch missing blob in batch from partial clone: %s", err)
+			log.Info("Continuing with on-demand object retrieval.")
+		}
 	}
 
 	return checkCommits(nr, commits, window, pr)
@@ -386,17 +411,13 @@ func mapCommitRange(commits []string) (map[string]*mappedIdentities, error) {
 	return result, nil
 }
 
-// checkChangedFiles applies the same path and content checks to a historical
-// commit and to the net PR diff. Already checked head paths need no replay.
-func checkChangedFiles(commit string, changes []treeChange, poDeleted, checked map[string]bool, allowStop, more bool) ([]string, CheckResult, bool) {
+// Keep the original path rules outside complete two-dot ranges.
+func checkChangedFiles(commit string, changes []treeChange, poDeleted map[string]bool, allowStop, more bool) ([]string, CheckResult, bool) {
 	var outside, l10n []string
 	var files commitFileDiagnostics
 	result := CheckPassed
 	for _, change := range changes {
 		path := change.path
-		if checked[path] {
-			continue
-		}
 		if !strings.HasPrefix(path, PoDir+"/") && path != l10nWorkflow {
 			outside = append(outside, path)
 			continue
@@ -442,7 +463,7 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 	if pr != nil {
 		tipCommit = pr.head
 		pr.history = make(map[string]*commitRecord, total)
-		log.Infof("PR history: %s..%s", pr.base, pr.head)
+		log.Infof("Range history: %s..%s", pr.base, pr.head)
 	}
 	if !flag.NoUseMailmap() {
 		var err error
@@ -469,7 +490,6 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 		}
 		record.parents, _ = entry.Meta["parent"].([]string)
 		changes, err := getCommitChanges(commit, record.parents)
-		record.changes = changes
 		if err != nil {
 			log.Errorf("commit %s: %v", AbbrevCommit(commit), err)
 			result = CheckError
@@ -482,8 +502,14 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 		}
 		// Stopping here could skip the root's message or miss
 		// translations inherited from a merge's parents.
-		allowStop := pr == nil && len(record.parents) == 1
-		l10nChanges, current, stop := checkChangedFiles(commit, changes, poDeleted, nil, allowStop, i+1 < total)
+		var l10nChanges []string
+		var current CheckResult
+		var stop bool
+		if pr != nil {
+			l10nChanges, current = pr.checkTree("history", commit, record.parents, changes, poDeleted)
+		} else {
+			l10nChanges, current, stop = checkChangedFiles(commit, changes, poDeleted, len(record.parents) == 1, i+1 < total)
+		}
 		if !stop {
 			workflowOnly := len(changes) == 1 && changes[0].path == l10nWorkflow
 			mapped := mappedByCommit[commit]
@@ -531,6 +557,11 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 
 	if pr != nil {
 		result = result.Merge(pr.checkFinal(poDeleted))
+		template := pr.policy.checkTemplates(pr.head, poDeleted)
+		if template == CheckError {
+			pr.incomplete = append(pr.incomplete, "final template comparison failed")
+		}
+		return result.Merge(template)
 	}
 
 	// We can disable this check using "--pot-file=no".
@@ -538,13 +569,10 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 	for file, deleted := range poDeleted {
 		// A later commit or a merge can restore a deleted translation.
 		// Only skip the final comparison if the tip confirms its absence.
-		if deleted || pr != nil {
+		if deleted {
 			entry, err := exec.Command("git", "--literal-pathspecs", "ls-tree", "--full-tree", "-z", tipCommit, "--", file).Output()
 			if err != nil {
 				log.Errorf("cannot check %q in %s: %v", file, tipCommit, err)
-				if pr != nil {
-					pr.incomplete = append(pr.incomplete, "cannot inspect final tree")
-				}
 				result = CheckError
 				continue
 			}
@@ -555,9 +583,5 @@ func checkCommits(total int, commits []string, window int64, pr *prCoverage) Che
 		poFiles = append(poFiles, file)
 	}
 	sort.Strings(poFiles)
-	template := CheckUnfinishedPoFiles(tipCommit, poFiles)
-	if pr != nil && template == CheckError {
-		pr.incomplete = append(pr.incomplete, "final template comparison failed")
-	}
-	return result.Merge(template)
+	return result.Merge(CheckUnfinishedPoFiles(tipCommit, poFiles))
 }

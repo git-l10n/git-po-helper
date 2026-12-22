@@ -59,6 +59,7 @@ test_expect_success "check-commits show typos" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
+	INFO: Range history: <OID>..<OID>
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po@rev] 2 translated messages.
 	⚠️ msgid/msgstr pattern check
@@ -68,6 +69,8 @@ test_expect_success "check-commits show typos" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 1 passed.
+	INFO: Range final changes: <OID>..<OID>
+	INFO: Range coverage: base <OID>, merge base <OID>, head <OID>; 1 of 1 commits checked, 1 final paths
 	EOF
 
 	test_cmp expect actual
@@ -79,6 +82,7 @@ test_expect_success "check-commits show typos (--typos=error)" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
+	INFO: Range history: <OID>..<OID>
 	ℹ️ Syntax check with msgfmt
 	 INFO [zh_CN.po@rev] 2 translated messages.
 	❌ msgid/msgstr pattern check
@@ -88,6 +92,8 @@ test_expect_success "check-commits show typos (--typos=error)" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 0 passed, 1 failed.
+	INFO: Range final changes: <OID>..<OID>
+	INFO: Range coverage: base <OID>, merge base <OID>, head <OID>; 1 of 1 commits checked, 1 final paths
 	ERROR: check-commits command failed
 	EOF
 
@@ -110,6 +116,7 @@ test_expect_success "check-commits show typos and TEAMS file" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
+	INFO: Range history: <OID>..<OID>
 	❌ Team configuration
 	 ERROR commit <OID>: bad syntax at po/TEAMS:79 (unknown key "Respository"): Respository:    https://github.com/l10n-tw/git-po
 	 ERROR commit <OID>: bad syntax at po/TEAMS:80 (need two tabs between k/v): Leader:     Yi-Jyun Pan <pan93412 AT gmail.com>
@@ -124,6 +131,14 @@ test_expect_success "check-commits show typos and TEAMS file" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 1 passed, 1 failed.
+	INFO: Range final changes: <OID>..<OID>
+	ℹ️ Syntax check with msgfmt
+	 INFO [zh_CN.po@rev] 2 translated messages.
+	⚠️ msgid/msgstr pattern check
+	EOF
+	expect_shell_typos WARNING zh_CN.po@rev >>expect &&
+	cat >>expect <<-\EOF &&
+	INFO: Range coverage: base <OID>, merge base <OID>, head <OID>; 2 of 2 commits checked, 2 final paths
 	ERROR: check-commits command failed
 	EOF
 

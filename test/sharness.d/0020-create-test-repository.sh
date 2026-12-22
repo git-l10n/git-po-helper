@@ -1,6 +1,6 @@
 #!/bin/sh
 
-PO_HELPER_TEST_REPOSITORY_VERSION=7
+PO_HELPER_TEST_REPOSITORY_VERSION=8
 
 # Create test repository in .repository
 PO_HELPER_TEST_REPOSITORY="${TEST_DIRECTORY}/test-repository"
@@ -109,6 +109,7 @@ create_test_repository_real () {
 			"git-$1/builtin/reset.c"
 		(
 			cd "$PO_HELPER_TEST_REPOSITORY" &&
+			echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 			git add -A &&
 			test_tick &&
 			git commit -m "Add files from git-$1" &&

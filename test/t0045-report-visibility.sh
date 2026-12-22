@@ -10,6 +10,7 @@ test_expect_success "commit with a location, typo, long subject and trailer warn
 		cd repo &&
 		git commit --allow-empty -m initial &&
 		mkdir po &&
+		echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		cat >po/zh_CN.po <<-\EOF &&
 		msgid ""
 		msgstr ""
@@ -20,7 +21,7 @@ test_expect_success "commit with a location, typo, long subject and trailer warn
 		msgid "exit code $res from $command is < 0 or >= 128"
 		msgstr "命令的退出码res 应该 < 0 或 >= 128"
 		EOF
-		git add po/zh_CN.po &&
+		git add po/zh_CN.po po/.gitattributes &&
 		git commit -s -m "l10n: update the Chinese translation for a recent change" \
 			-m "Reviewed-by: Bob <noreply@example.org>"
 	)

@@ -50,6 +50,9 @@ func parseLocale(locale string) (displayName string, errs []error) {
 	lang = items[0]
 	if len(items) > 1 {
 		zone = items[1]
+		if zone == "" {
+			errs = append(errs, fmt.Errorf("missing region or script after underscore in %q", locale))
+		}
 	}
 	if lang != strings.ToLower(lang) {
 		errs = append(errs, fmt.Errorf(

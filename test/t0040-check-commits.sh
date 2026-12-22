@@ -7,6 +7,15 @@ test_description="test git-po-helper check-commits"
 HELPER="po-helper --no-special-gettext-versions"
 POT_NO="--pot-file=no"
 
+# Range coverage lines are asserted in t0046. Strip them so commit-message
+# fixtures stay focused on the diagnostics those tests already compare.
+stable_commit_output () {
+	make_user_friendly_and_stable_output |
+	sed -e "/^INFO: Range history: /d" \
+		-e "/^INFO: Range final changes: /d" \
+		-e "/^INFO: Range coverage: /d"
+}
+
 test_expect_success "setup" '
 	git clone "$PO_HELPER_TEST_REPOSITORY" workdir &&
 	test -f workdir/po/git.pot
@@ -28,24 +37,20 @@ test_expect_success "new commit with changes outside of po/" '
 		git commit -F .git/commit-message
 	) &&
 
-	# Without clearing GA env, GitHubActionEvent() is non-empty: commits with non-l10n paths and
-	# no tracked *.po/TEAMS changes take the CI-only early-break path and skip checkCommitLog(),
-	# so output no longer matches a normal local run.
 	test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	❌ Changes outside po/
-	 ERROR commit <OID>: found changes beyond the allowed localization paths
-	 Files:
-	 - C.txt
-	 Allowed paths: po/ and .github/workflows/l10n.yml
-	 Reason: Localization changes are reviewed separately from unrelated changes.
-	 Fix: Move unrelated changes to a separate contribution.
+	ERROR: tree.path-denied history <OID> "C.txt" (000000 -> 100644): outside allowed paths (po/ and .github/workflows/l10n.yml)
+	WARNING: tree.review-required history <OID> "po/A.txt" (000000 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required history <OID> "po/B.txt" (000000 -> 100644): non-catalog change requires review
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 0 passed, 1 failed.
+	ERROR: tree.path-denied final <OID> "C.txt" (000000 -> 100644): outside allowed paths (po/ and .github/workflows/l10n.yml)
+	WARNING: tree.review-required final <OID> "po/A.txt" (000000 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required final <OID> "po/B.txt" (000000 -> 100644): non-catalog change requires review
 	ERROR: check-commits command failed
 	EOF
 
@@ -76,14 +81,18 @@ test_expect_success "new commit with unsupported hidden meta fields" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	ERROR: commit <OID>: unknown commit header: note: happy coding
 	ERROR: commit <OID>: unknown commit header: note: i am a hacker
+	WARNING: tree.review-required history <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required history <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 0 passed, 1 failed.
+	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
 	ERROR: check-commits command failed
 	EOF
 
@@ -138,16 +147,18 @@ test_expect_success "show errors of commit-date drift" '
 	# 15 minutes are allowed. Drop those vars so both drifted commits fail like a local run.
 	test_must_fail env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~2..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out |
+	stable_commit_output <out |
 		sed -e "s/in the future, .* from now/in the future, XX from now/g" >actual &&
 
 	cat >expect <<-EOF &&
+	WARNING: tree.review-required history <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
 	 Possible cause: An incorrect clock or an explicitly set date.
 	 Fix: Check the clock and recorded dates.
 	 git show --no-patch --format=fuller <OID>
+	WARNING: tree.review-required history <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
@@ -155,6 +166,8 @@ test_expect_success "show errors of commit-date drift" '
 	 Fix: Check the clock and recorded dates.
 	 git show --no-patch --format=fuller <OID>
 	INFO: checking commits: 0 passed, 2 failed.
+	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
 	ERROR: check-commits command failed
 	EOF
 
@@ -164,10 +177,12 @@ test_expect_success "show errors of commit-date drift" '
 test_expect_success "suppress errors of commit-date drift for github actions" '
 	test_must_fail git -C workdir $HELPER --github-action-event=pull_request_target \
 		check-commits $POT_NO HEAD~2..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out |
+	stable_commit_output <out |
 		sed -e "s/in the future, .* from now/in the future, XX from now/g" >actual &&
 
 	cat >expect <<-EOF &&
+	WARNING: tree.review-required history <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required history <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
 	❌ Author and committer
 	 ERROR commit <OID>: bad author date: date is in the future, XX from now
 	 ERROR commit <OID>: bad committer date: date is in the future, XX from now
@@ -175,6 +190,8 @@ test_expect_success "suppress errors of commit-date drift for github actions" '
 	 Fix: Check the clock and recorded dates.
 	 git show --no-patch --format=fuller <OID>
 	INFO: checking commits: 1 passed, 1 failed.
+	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
 	ERROR: check-commits command failed
 	EOF
 
@@ -218,9 +235,11 @@ test_expect_success "new commit with bad email address" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
+	WARNING: tree.review-required history <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required history <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
 	❌ Author and committer
 	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
 	 Expected: Name <email> timestamp timezone
@@ -230,31 +249,20 @@ test_expect_success "new commit with bad email address" '
 	personal_email_advice >>expect &&
 	cat >>expect <<-\EOF &&
 	INFO: checking commits: 0 passed, 1 failed.
+	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
+	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
 	ERROR: check-commits command failed
 	EOF
 	test_cmp expect actual
 '
 
 test_expect_success "too many commits to check" '
-	test_must_fail env MAX_COMMITS=1 git -C workdir $HELPER \
+	test_expect_code 2 env MAX_COMMITS=1 git -C workdir $HELPER \
 		check-commits $POT_NO >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	⚠️ Commit limit
-	 WARNING checking only the first 1 of 5 commits
-	 Limit: MAX_COMMITS=1
-	 Impact: skipping 4 due to this limit
-	 INFO Fix: Increase MAX_COMMITS to 5 and rerun the same command.
-	❌ Author and committer
-	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
-	 Expected: Name <email> timestamp timezone
-	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
-	 Expected: Name <email> timestamp timezone
-	EOF
-	personal_email_advice >>expect &&
-	cat >>expect <<-\EOF &&
-	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
+	ERROR: Incomplete range coverage: 5 commits exceed MAX_COMMITS=1; increase the limit and retry
 	ERROR: check-commits command failed
 	EOF
 
@@ -262,26 +270,12 @@ test_expect_success "too many commits to check" '
 '
 
 test_expect_success "force skips the prompt but keeps the limit" '
-	test_must_fail env MAX_COMMITS=1 git -C workdir $HELPER \
+	test_expect_code 2 env MAX_COMMITS=1 git -C workdir $HELPER \
 		check-commits $POT_NO --force >out 2>&1 &&
-	make_user_friendly_and_stable_output <out |
-		sed -e "s/in the future, .* from now/in the future, XX from now/g" >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	⚠️ Commit limit
-	 WARNING checking only the first 1 of 5 commits
-	 Limit: MAX_COMMITS=1
-	 Impact: skipping 4 due to this limit
-	 INFO Fix: Increase MAX_COMMITS to 5 and rerun the same command.
-	❌ Author and committer
-	 ERROR commit <OID>: bad format for author field: Jiang Xin <worldhello.net AT gmail.com> 1112911993 +0800
-	 Expected: Name <email> timestamp timezone
-	 ERROR commit <OID>: bad format for committer field: <worldhello.net@gmail.com> 1112911993 +0800
-	 Expected: Name <email> timestamp timezone
-	EOF
-	personal_email_advice >>expect &&
-	cat >>expect <<-\EOF &&
-	INFO: checking commits: 0 passed, 1 failed, 4 skipped.
+	ERROR: Incomplete range coverage: 5 commits exceed MAX_COMMITS=1; increase the limit and retry
 	ERROR: check-commits command failed
 	EOF
 
@@ -319,9 +313,9 @@ test_expect_success "commit limits and early stops count each skipped commit onc
 	echo x >limits/other &&
 	git -C limits add other &&
 	git -C limits commit -s -m "l10n: outside" &&
-	test_expect_code 1 env MAX_COMMITS=3 GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request git -C limits $HELPER check-commits $POT_NO HEAD~5..HEAD >out 2>&1 &&
-	test_grep "Impact: skipping 2 due to this limit" out &&
-	test_grep "0 passed, 1 failed, 4 skipped" out
+	test_expect_code 2 env MAX_COMMITS=3 GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request git -C limits $HELPER check-commits $POT_NO HEAD~5..HEAD >out 2>&1 &&
+	test_grep "exceed MAX_COMMITS=3" out &&
+	test_grep ! "skipping 2 due to this limit" out
 '
 
 test_expect_success "subject width selects only the highest matching band" '
@@ -365,7 +359,7 @@ test_expect_success "long subject, exceed hard limit" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -397,7 +391,7 @@ test_expect_success "long subject, exceed soft limit" '
 
 	git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -426,7 +420,7 @@ test_expect_success "no empty line between subject and body" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -459,7 +453,7 @@ test_expect_success "no l10n prefix in subject" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -489,7 +483,7 @@ test_expect_success "non-ascii characters in subject" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -518,7 +512,7 @@ test_expect_success "subject end with period" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -548,7 +542,7 @@ test_expect_success "empty commit log" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -590,7 +584,7 @@ test_expect_success "oneline commit message" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -620,7 +614,7 @@ test_expect_success "no s-o-b signature (has body message, but no s-o-b)" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -652,7 +646,7 @@ test_expect_success "no s-o-b signature (has body message, no s-o-b, but has oth
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -737,7 +731,7 @@ test_expect_success "no s-o-b signature (tailing trash message)" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -769,7 +763,7 @@ test_expect_success "too long message in commit log body" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -806,7 +800,7 @@ test_expect_success "merge commit with details" '
 
 	git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -839,7 +833,7 @@ test_expect_success "merge commit subject not start with Merge and no details" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -879,7 +873,7 @@ test_expect_success "utf-8 characters in commit log" '
 
 	git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -908,7 +902,7 @@ test_expect_success "utf-8 characters in commit log with wrong encoding" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -943,7 +937,7 @@ test_expect_success "gbk characters in commit log with proper encoding" '
 	) &&
 
 	git -C workdir $HELPER check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -973,7 +967,7 @@ test_expect_success "gbk characters in commit log with wrong encoding" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -1004,7 +998,7 @@ test_expect_success "bad utf-8 characters in commit log" '
 
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO HEAD~..HEAD >out 2>&1 &&
-	make_user_friendly_and_stable_output <out >actual &&
+	stable_commit_output <out >actual &&
 
 	cat >expect <<-EOF &&
 	⚠️ Author and committer
@@ -1025,8 +1019,7 @@ test_expect_success "bad commit range" '
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO -qq non_exist_commit..HEAD >out 2>&1 &&
 	cat >expect <<-EOF &&
-	ERROR: fail to run git-rev-list: exit status 128
-	fatal: bad revision ${SQ}non_exist_commit..HEAD${SQ}
+	ERROR: Incomplete range coverage: missing or invalid range commit non_exist_commit
 	ERROR: check-commits command failed
 	EOF
 	test_cmp expect out
@@ -1095,34 +1088,34 @@ gpgsig -----BEGIN PGP SIGNATURE-----
 setup_signed_commit () {
 	sign_fixture_head &&
 	mkdir verify-bin &&
-	write_script verify-bin/git <<-\EOF &&
-	if test "$1" = verify-commit
+	REAL_GIT=$(command -v git) &&
+	write_script verify-bin/git <<-EOF &&
+	if test "\$1" = verify-commit
 	then
-		test "$2" = --raw || exit 3
-		case " $signed_oid $second_oid $ssh_oid $fixture_oids " in
-		*" $3 "*) ;;
+		test "\$2" = --raw || exit 3
+		case " \$signed_oid \$second_oid \$ssh_oid \$fixture_oids " in
+		*" \$3 "*) ;;
 		*) exit 3 ;;
 		esac
-		case "$SIGNATURE" in
+		case "\$SIGNATURE" in
 		CONFLICT) echo "[GNUPG:] VALIDSIG ABCDEF0123456789" >&2
 			echo "[GNUPG:] BADSIG ABCDEF0123456789" >&2
 			exit 1 ;;
 		ERROR_EXIT) exit 128 ;;
 		esac
-		if test "$SIGNATURE" = NO_PUBKEY
+		if test "\$SIGNATURE" = NO_PUBKEY
 		then
 			echo "[GNUPG:] ERRSIG ABCDEF0123456789 22 10 00 1797473769 9" >&2
 			echo "[GNUPG:] NO_PUBKEY ABCDEF0123456789" >&2
 			echo "[GNUPG:] FAILURE gpg-exit 33554433" >&2
 			exit 1
 		fi
-		echo "[GNUPG:] $SIGNATURE ABCDEF0123456789" >&2
-		test "$SIGNATURE" = VALIDSIG
-		exit $?
+		echo "[GNUPG:] \$SIGNATURE ABCDEF0123456789" >&2
+		test "\$SIGNATURE" = VALIDSIG
+		exit \$?
 	fi
-	exec "$REAL_GIT" "$@"
+	exec "$REAL_GIT" "\$@"
 	EOF
-	REAL_GIT=$(command -v git) &&
 	PATH="$PWD/verify-bin:$PATH" &&
 	export REAL_GIT signed_oid PATH &&
 	helper="$TEST_TARGET_DIRECTORY/git-po-helper"
@@ -1198,7 +1191,7 @@ test_expect_success "PR 977 combines private emails, missing keys and repeated t
 	(
 		cd pr977 &&
 		unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
-		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		test -f po/.gitattributes || echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		GIT_AUTHOR_NAME=Alice GIT_COMMITTER_NAME=Alice &&
 		GIT_AUTHOR_EMAIL=123+alice@users.noreply.github.com &&
 		GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL &&
@@ -1273,19 +1266,28 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 		cd team-workdir &&
 		git switch -c mixed-results &&
 		printf "msgid \"missing translation\"\n" >po/en.po &&
-		git add po/en.po &&
+		echo "*.po filter=gettext-no-location" >po/.gitattributes &&
+		git add po/en.po po/.gitattributes &&
 		git commit -s -m "l10n: add incomplete PO" &&
 		echo >>po/TEAMS &&
 		git commit -as -m "l10n: update teams" &&
 		mkdir history-bin &&
-		write_script history-bin/git <<-\EOF &&
-		if test "$1" = show && test "$2" = "$MISSING:po/TEAMS"
-		then
-			exit 1
-		fi
-		exec "$REAL_GIT" "$@"
-		EOF
 		REAL_GIT=$(command -v git) &&
+		write_script history-bin/git <<-EOF &&
+		if test -n "\$MISSING"
+		then
+			if test "\$1" = show && test "\$2" = "\$MISSING:po/TEAMS"
+			then
+				exit 1
+			fi
+			teams=\$("$REAL_GIT" rev-parse "\$MISSING:po/TEAMS" 2>/dev/null) &&
+			if test "\$1" = cat-file && test "\$2" = blob && test "\$3" = "\$teams"
+			then
+				exit 1
+			fi
+		fi
+		exec "$REAL_GIT" "\$@"
+		EOF
 		PATH="$PWD/history-bin:$PATH" &&
 		export REAL_GIT PATH &&
 		helper="$TEST_TARGET_DIRECTORY/git-po-helper" &&
@@ -1293,10 +1295,9 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 		do
 			test_expect_code 2 env MISSING=$(git rev-parse "$parent") "$helper" check-commits \
 				--no-check-filter $POT_NO HEAD~3..HEAD >out 2>&1 &&
-			test_grep "fail to read po/TEAMS from first parent" out &&
-			test_grep "File access" out &&
+			test_grep "cannot read previous team registry" out &&
 			test_grep ! "Changes outside po/" out &&
-			test 1 = "$(grep -c "Syntax check with msgfmt" out)" || return 1
+			test_grep "Syntax check with msgfmt" out || return 1
 		done &&
 		test_expect_code 2 env MISSING=$(git rev-parse HEAD) "$helper" check-commits $POT_NO HEAD^..HEAD >out 2>&1 &&
 		test_grep "File access" out &&
@@ -1317,17 +1318,21 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 			test_expect_code 2 env MISSING=$(git rev-parse HEAD^) "$helper" $mode check-commits \
 				$POT_NO HEAD^..HEAD >stdout 2>err &&
 			test_must_be_empty stdout &&
-			test 1 = "$(grep -c "Changes outside po/" err)" &&
-			test 1 = "$(grep -c "Team configuration" err)" &&
-			test 1 = "$(grep -c "File access" err)" &&
-			test_grep "found changes beyond" err &&
+			test_grep "cannot read previous team registry" err &&
+			test_grep "Incomplete range coverage" err &&
+			test_grep ! "found changes beyond" err &&
 			test_grep ! "Impact: Checking stopped" err &&
-			test_grep "commit .*: bad syntax at po/TEAMS" err &&
-			test_grep "commit .*: fail to read po/TEAMS from first parent" err &&
+			test_grep ! "Team configuration" err &&
+			test_grep ! "File access" err &&
+			test_grep ! "bad syntax at po/TEAMS" err &&
 			test_grep ! "needs a valid Leader" err &&
 			case "$mode" in
-			-q*) test_grep ! "checking commits:" err ;;
-			*) test_grep "checking commits: 0 passed, 1 failed" err ;;
+			-qq) test_grep ! "tree.review-required" err &&
+				test_grep ! "checking commits:" err ;;
+			-q) test_grep "tree.path-denied .*outside" err &&
+				test_grep ! "checking commits:" err ;;
+			*) test_grep "tree.path-denied .*outside" err &&
+				test_grep "checking commits: 0 passed, 1 failed" err ;;
 			esac || return 1
 		done
 	)
@@ -1526,7 +1531,7 @@ test_expect_success "group translations by original author and path in traversal
 	git clone "$PO_HELPER_TEST_REPOSITORY" groups &&
 	(
 		cd groups &&
-		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		test -f po/.gitattributes || echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		base=$(git rev-parse HEAD) &&
 		cat >po/zh_CN.po <<-\EOF &&
 		msgid ""
@@ -1565,8 +1570,9 @@ test_expect_success "group translations by original author and path in traversal
 				test_grep "^  *See: .*po/README.md" err ;;
 			esac || return 1
 		done &&
-		MAX_COMMITS=1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
+			test_expect_code 2 env MAX_COMMITS=1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			test_grep "exceed MAX_COMMITS=1" err &&
+			test_grep ! "Multiple translation" err &&
 		base=$(git rev-parse HEAD) &&
 		translation_commit Alice Bob zh_CN &&
 		translation_commit Igor Bob zh_CN &&
@@ -1598,9 +1604,10 @@ test_expect_success "group translations by original author and path in traversal
 		git add other &&
 		git commit -s -m "l10n: outside" &&
 		translation_commit Alice Alice zh_CN &&
-		GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep "Impact: Checking stopped" err &&
-		test_grep ! "Multiple translation" err
+		test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		test_grep "tree.path-denied .*other" err &&
+		test_grep ! "Checking stopped" err &&
+		test_grep "ERROR .*3 commits by Alice" err
 	)
 '
 
@@ -1628,7 +1635,7 @@ test_expect_success "rolling windows use author dates and merge reports without 
 	git clone groups windows &&
 	(
 		cd windows &&
-		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		test -f po/.gitattributes || echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		echo "Alice <Alice@example.com> <Alias@example.com>" >.mailmap &&
 		base=$(git rev-parse HEAD) &&
 		export GIT_AUTHOR_DATE &&
@@ -1665,7 +1672,8 @@ test_expect_success "root PO additions, edits and deletions count without readin
 		cd root-window &&
 		mkdir po &&
 		cp ../groups/po/zh_CN.po po/zh_CN.po &&
-		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		echo "*.po filter=gettext-no-location" >po/.gitattributes &&
+		git add po/.gitattributes &&
 		translation_commit Alice Alice zh_CN &&
 		translation_commit Alice Alice zh_CN &&
 		git $HELPER check-commits $POT_NO HEAD 2>err &&
@@ -1758,7 +1766,7 @@ test_expect_success "transcode author and committer names before mapping a range
 	git clone groups encoded &&
 	(
 		cd encoded &&
-		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		test -f po/.gitattributes || echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		base=$(git rev-parse HEAD) &&
 		cat >.mailmap <<-EOF &&
 		Alice <Alice@example.com> José <old@example.com>
@@ -1824,17 +1832,17 @@ test_expect_success "partial mailmap output restores raw comparisons and groups 
 	(
 		cd encoded &&
 		mkdir bin &&
-		write_script bin/git <<-\EOF &&
-		if test "$1" = log
+		REAL_GIT=$(command -v git) &&
+		write_script bin/git <<-EOF &&
+		if test "\$1" = log
 		then
 			read -r oid &&
 			cat >/dev/null &&
-			printf "%s\000Alice <Alice@example.com>\000Alice <Alice@example.com>\n" "$oid"
+			printf "%s\000Alice <Alice@example.com>\000Alice <Alice@example.com>\n" "\$oid"
 			exit 0
 		fi
-		exec "$REAL_GIT" "$@"
+		exec "$REAL_GIT" "\$@"
 		EOF
-		REAL_GIT=$(command -v git) &&
 		PATH="$PWD/bin:$PATH" &&
 		export REAL_GIT PATH &&
 		git-po-helper --no-special-gettext-versions check-commits $POT_NO HEAD~2..HEAD 2>err &&
@@ -1978,6 +1986,7 @@ test_expect_success "workflow-only root and ordinary commits accept ci or l10n" 
 		git commit -as -m "l10n: adjust workflow" &&
 		git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
 		test_grep "3 passed" err &&
+		test_grep "tree.review-required .*l10n.yml" err &&
 		test_grep ! -E "Changes outside po/|Commit subject|msgfmt|break because" err &&
 		for mode in "" -q -qq
 		do
@@ -1999,7 +2008,7 @@ test_expect_success "workflow prefix is local to each commit and excludes mixed 
 		cd workflows &&
 		git commit --amend -s -m "ci: first" &&
 		mkdir po &&
-		echo "po/*.po filter=gettext-no-location" >.git/info/attributes &&
+		test -f po/.gitattributes || echo "*.po filter=gettext-no-location" >po/.gitattributes &&
 		cat >po/zh_CN.po <<-\EOF &&
 		msgid ""
 		msgstr ""
@@ -2054,18 +2063,15 @@ test_expect_success "empty, merged and renamed workflow changes retain existing 
 		git commit -s -m "ci: rename" &&
 		test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
 		test_grep "does not have prefix" err &&
-		test_grep "l10n.yaml" err &&
-		test_grep ! " - .*l10n.yml" err &&
+			test_grep "tree.path-denied .*l10n.yaml" err &&
+			test_grep "tree.review-required .*l10n.yml" err &&
 		for event in push pull_request pull_request_target
 		do
-			case $event in
-			push) code=0 level=WARNING ;;
-			*) code=1 level=ERROR ;;
-			esac &&
-			test_expect_code "$code" env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "$level .*found changes beyond" err &&
-			test_grep "Impact: Checking stopped at this commit\.$" err &&
-			test_grep ! "Commit subject" err || return 1
+			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
+			test_grep "tree.path-denied .*l10n.yaml" err &&
+			test_grep "does not have prefix" err &&
+			test_grep ! "Checking stopped" err &&
+			test_grep ! "found changes beyond" err || return 1
 		done
 	)
 '
@@ -2084,12 +2090,11 @@ test_expect_success "group outside paths safely without stopping a mixed commit"
 		for event in push pull_request pull_request_target
 		do
 			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-			test 1 = "$(grep -c "ERROR .*found changes beyond" err)" &&
-			test_grep -F " - \$(example)" err &&
-			test_grep -F " - $quoted" err &&
-			test_grep -F " - line\nERROR fake\t\x1b" err &&
-			test_grep -F " - a\tb" err &&
-			test_grep -F " - \"a\\\\tb\"" err &&
+			test_grep -F "\$(example)" err &&
+			test_grep -F "tree.path-denied" err &&
+			test_grep "it.s" err &&
+			test_grep "tree.path-denied .*invalid path encoding or control character" err &&
+			test_grep ! "found changes beyond" err &&
 			test_grep ! "Impact: Checking stopped" err &&
 			test_grep "checking commits: 0 passed, 1 failed" err || return 1
 		done
@@ -2249,7 +2254,9 @@ test_expect_success "merge checks novel content but excludes a version inherited
 	git init merge-content &&
 	(
 		cd merge-content &&
-		git commit --allow-empty -m base &&
+		echo "po/*.po filter=gettext-no-location" >.gitattributes &&
+		git add .gitattributes &&
+		git commit -m base &&
 		common=$(git rev-parse HEAD) &&
 		tree=$(git write-tree) &&
 		p1=$(git commit-tree "$tree" -p "$common" -m "l10n: first") &&
@@ -2263,8 +2270,8 @@ test_expect_success "merge checks novel content but excludes a version inherited
 		test_grep "fr.po@" err &&
 		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$merge" 2>err &&
 		test_grep "fr.po@" err &&
-		sed -n "/PR final changes:/,\$p" err >final &&
-		test_grep "PR final changes: $common..$merge" final &&
+		sed -n "/Range final changes:/,\$p" err >final &&
+		test_grep "Range final changes: $common..$merge" final &&
 		test_grep ! "fr.po@" final &&
 		p3=$(git commit-tree "$changed" -p "$common" -m "l10n: third") &&
 		head=$(GIT_COMMITTER_DATE="946684800 +0000" git commit-tree "$changed" -p "$p1" -p "$p2" -p "$p3" -m "Merge topics" -m "Take third translation.") &&
@@ -2272,7 +2279,7 @@ test_expect_success "merge checks novel content but excludes a version inherited
 		test_grep ! "fr.po@" err &&
 		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$head" 2>err &&
 		short=$(echo "$head" | cut -c1-7) &&
-		sed -n "/PR final changes:/,\$p" err >final &&
+		sed -n "/Range final changes:/,\$p" err >final &&
 		test_grep "fr.po@$short" final &&
 		test_grep "4 of 4 commits checked, 1 final path" err
 	)

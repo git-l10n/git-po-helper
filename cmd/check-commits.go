@@ -46,7 +46,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	v.cmd.Flags().BoolP("force",
 		"f",
 		false,
-		"skip confirmation and check at most MAX_COMMITS commits")
+		"skip confirmation and truncate at MAX_COMMITS (complete two-dot ranges always fail above the limit)")
 	v.cmd.Flags().String("report-typos",
 		"",
 		"way to display typos (none, warn, error)")
@@ -54,7 +54,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		"check initial ASCII letter case in translations")
 	v.cmd.Flags().String("report-file-locations",
 		"",
-		"report location violations: error (default, can fail), warn (continue), none (info, continue)")
+		"report location violations as error (default), warn or none")
 	v.cmd.Flags().Bool("no-check-filter",
 		false,
 		"skip Git filter attribute and PO location comment checks")

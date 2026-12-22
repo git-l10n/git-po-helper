@@ -184,8 +184,9 @@ Git filter attribute from the index. Stage the PO and any intended
 location check. The check reads stored bytes directly without running the
 clean driver.
 
-`check-commits` reads both the PO and its attribute from each checked
-commit. The same policy applies locally and in GitHub Actions.
+`check-commits` reads each PO from the checked commit. For
+[complete ranges](#commit-range-coverage), it uses committed attributes
+and ignores local overrides.
 
 Every active translation entry must use the same location format.
 `gettext-no-location` requires no `#:` comments, and
@@ -198,7 +199,18 @@ The effective filter must match exactly. Missing or unknown filters fail.
 | `--report-file-locations=error` (default) | Fail on location violations, including in earlier checked commits. |
 | `--report-file-locations=warn` | Report location violations as warnings and continue. |
 | `--report-file-locations=none` | Check locations, report violations at INFO level and continue. |
-| `--no-check-filter` | Skip the filter and location checks. |
+| `--no-check-filter` | Skip Git filter attribute lookups and PO location comment checks. |
+
+In a complete range, each commit and the final diff require a supported
+filter for catalogs added or modified directly under `po/`, even with
+`warn` or `none`. A wrong mode or case collision on `.gitattributes` or
+`po/.gitattributes` prevents verification and fails that check.
+For unchanged catalogs affected only by attribute edits,
+`--report-file-locations` controls the result.
+
+To check translations from before the repository configured filters,
+run `git po-helper check-commits --no-check-filter base..head`.
+Path and mode rules still apply to `.gitattributes` files.
 
 ## Build and install git-po-helper
 
@@ -293,9 +305,10 @@ a pathspec. Other names go to Git as revisions so it can report typos.
 Use `-- po/README --` to select a branch named like a file, or
 `-- -- README` to select a deleted file in the default range.
 
-Paths only filter the commit list. If a selected commit also changes
-`builtin/log.c`, the path check still reports it. The commit limit and
-rolling translation windows apply to the filtered list.
+Pathspecs select commits for the original traversal. Each selected
+commit is checked in full, including changes to paths such as
+`builtin/log.c`. The commit limit and rolling translation windows
+apply to the filtered list.
 
 Root commits are compared with the empty tree. A merge is checked for
 changes that differ from every parent, including translations written
@@ -303,35 +316,53 @@ while resolving conflicts. If `po/TEAMS` differs from any parent,
 the helper checks it once and identifies new teams relative to the
 first parent. Merges do not count as repeated translation edits.
 
-`check-commits` prompts before checking more than `MAX_COMMITS`
-commits (default 100). Confirm to check the whole range. With
-`--force` or non-interactive input or output, it skips the prompt
-and checks only the first `MAX_COMMITS` entries in Git revision
-order. The summary counts omitted commits as skipped. Raise
-`MAX_COMMITS` to include more commits in an automated check.
+### Commit range coverage
 
-The `pull_request_target` workflow passes a single `base..head` range
-with full commit IDs and no path filter. In this case, the helper checks
-all new commits, including those after a path violation. It also checks
-the final changes from the unique merge base to the PR head. If the
-limit is exceeded, required objects are missing, the repository is
-shallow or the merge base is ambiguous or absent, the check exits 2.
-The coverage summary shows `final paths: unknown` if the final diff
-was skipped or failed. It reports zero when the merge base and head
-are identical or the comparison found no changes.
+A single two-dot range without a path filter enables complete coverage.
+Examples include `main..HEAD`, abbreviated object IDs, annotated tags
+and the default `HEAD@{u}..HEAD`. An omitted endpoint means `HEAD`.
 
-Fetch complete history or raise the limit as appropriate.
+Path filters, individual revisions, `A...B` and `rev-list` options use
+the original traversal. An all-zero base, as in a new-branch push,
+also uses this traversal starting at the head, including its ancestors.
 
-For other CI checks, changes outside the allowed paths with no PO or
-TEAMS changes trigger a warning on push and an error on other events.
-Only a single-parent commit stops the walk in this case. For root and
-merge commits, the helper checks the commit message and continues
-walking the history.
+| Behavior | Complete range | Original traversal |
+| --- | --- | --- |
+| File checks | Each commit and the diff from the unique merge base to the head | Each selected commit |
+| More than `MAX_COMMITS` (default 100) | Exit 2 even with `--force` | Prompt to check all, or truncate with `--force` or non-interactive input or output |
+| Shallow clone | Exit 2 | Exit 2 if a required parent is missing |
+| Changes outside allowed paths | Fail and continue on all events | Fail locally and in CI, except for a push with no PO or TEAMS changes in that commit |
 
-Local and push checks exit 2 if a shallow clone lacks a parent needed
-to check a selected commit. Deepen the clone or run
-`git fetch --unshallow` and retry. Ranges with all required parents
-available still work.
+In the original traversal, CI stops at a single-parent commit with
+outside changes and no PO or TEAMS changes. On push this produces a
+warning. Truncated selections count omitted commits as skipped.
+
+For complete coverage, raise `MAX_COMMITS` or run `git fetch --unshallow`
+as needed. A missing or ambiguous merge base also causes exit 2.
+`final paths: unknown` means the final diff was skipped or failed.
+
+### File policy for complete ranges
+
+The helper checks case-sensitive paths and modes before reading blobs
+by object ID. It rejects type changes, mode changes and case collisions.
+Added or modified files must be regular, non-executable files (`100644`).
+
+| Path | Add or modify | Delete |
+| --- | --- | --- |
+| Direct `po/*.po` | Check syntax, locale, translation and filter | Warn |
+| Nested PO such as `po/sub/fr.po` | Warn and check syntax with `msgfmt` only | Warn |
+| `po/TEAMS` | Check team configuration | Reject |
+| `po/.gitattributes` | Warn and check affected filters | Reject |
+| Other files under `po/` and the exact path `.github/workflows/l10n.yml` | Warn | Warn |
+| All other paths | Reject | Reject |
+
+A `tree.review-required` warning alone does not fail the check.
+Replacing a catalog with a directory fails even if a later commit
+restores the file. POT comparisons cover surviving direct catalogs
+touched in the range. A missing required object or failed attribute
+query causes exit 2.
+
+### Other checks and options
 
 Email errors do not stop the remaining checks. Each failed commit counts
 once. Email and repeated-commit warnings alone exit 0. Both the default
@@ -362,7 +393,7 @@ for example diagnostics, quiet modes and GitHub Actions defaults.
 | `1` | `check-po`, `check-commits` or `team --check` found a violation, a `compare` assertion failed, or a `version` constraint was unmet. |
 | `2` | Invalid arguments, inaccessible input, missing dependencies or other execution errors prevented completion. This takes precedence over `1` across all checked files and commits. |
 
-For example, a mismatched Git filter follows `--report-file-locations`.
+For `check-po`, a mismatched Git filter follows `--report-file-locations`.
 A missing stage-0 entry returns `2` even with `warn` or `none`. Use
 `--no-check-filter` to skip that check. An ordinary `compare` succeeds
 even when entries differ. A failed `update` returns `2`, including when
