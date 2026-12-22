@@ -329,4 +329,66 @@ test_expect_success "update fails when msgfmt rejects a format string" '
 	git -C workdir $HELPER update --pot-file=po/format.pot po/en.po
 '
 
+test_expect_success "update stops at the first failure and preserves installed files" '
+	mkdir batch &&
+	write_script batch/msgmerge <<-\EOF &&
+	echo "merge $3" >>calls
+	cat merged >"$2" || exit 1
+	test "$FAIL" != "merge:$3"
+	EOF
+	write_script batch/msgfmt <<-\EOF &&
+	test "$1" != --version || exec "$REAL_MSGFMT" "$@"
+	echo "check $5" >>calls
+	case "$FAIL" in
+	reject:"$5") echo "msgfmt: found 1 fatal error" >&2; exit 1 ;;
+	error:"$5") exit 2 ;;
+	esac
+	exit 0
+	EOF
+	(
+		cd batch &&
+		REAL_MSGFMT=$(command -v msgfmt) &&
+		PATH="$PWD:$PATH" &&
+		export PATH REAL_MSGFMT FAIL &&
+		cp ../workdir/po/zh_CN.po original &&
+		(echo "# merged" && cat original) >merged &&
+		for flag in "" --no-go-format-check=false --no-go-format-check --no-go-format-check=true
+		do
+			for file in fr.po de.po
+			do
+				for fault in merge reject error
+				do
+					FAIL=$fault:$file &&
+					cp original fr.po && cp original de.po && cp original zh_CN.po &&
+					>calls &&
+					test_expect_code 2 git $HELPER update $flag --pot-file=../workdir/po/git.pot fr.po de.po zh_CN.po >out 2>&1 &&
+					>expect &&
+					if test "$file" = de.po
+					then
+						echo "merge fr.po" >>expect &&
+						echo "check fr.po" >>expect &&
+						test_cmp merged fr.po
+					else
+						test_cmp original de.po
+					fi &&
+					echo "merge $file" >>expect &&
+					if test "$fault" = merge
+					then
+						test_cmp original "$file"
+					else
+						echo "check $file" >>expect &&
+						test_cmp merged "$file" &&
+						case "$flag" in
+						""|*=false) grep "was updated" out ;;
+						*) ! grep "was updated" out ;;
+						esac
+					fi &&
+					test_cmp expect calls &&
+					test_cmp original zh_CN.po || exit 1
+				done
+			done
+		done
+	)
+'
+
 test_done

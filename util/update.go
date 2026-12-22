@@ -36,6 +36,21 @@ func UpdatePotFile(projectName string, poFile string) (string, bool) {
 
 // CmdUpdate implements update sub command.
 func CmdUpdate(fileName string) bool {
+	return new(CheckInvocation).Update(fileName)
+}
+
+// Update stops at the first failure and keeps all installed catalogs.
+func (inv *CheckInvocation) Update(files ...string) bool {
+	s := checkSession{invocation: inv}
+	for _, file := range files {
+		if !s.update(file) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *checkSession) update(fileName string) bool {
 	var (
 		cmd             *exec.Cmd
 		locale          string
@@ -119,10 +134,23 @@ func CmdUpdate(fileName string) bool {
 		return false
 	}
 
-	// The merged file is already installed. Even a confirmed content
-	// violation means the update failed to produce a usable catalog.
-	msgs, syntax := checkPoWithMsgfmt(poFile)
-	updated := syntax == CheckPassed
-	ReportSection("Syntax check with msgfmt", updated, log.InfoLevel, fmt.Sprintf("[%s.po]", locale), msgs...)
-	return updated
+	prompt := fmt.Sprintf("[%s.po]", locale)
+	if !s.formatsEnabled() {
+		msgs, syntax := checkPoWithMsgfmt(poFile)
+		ReportSection("Syntax check with msgfmt", syntax == CheckPassed, log.InfoLevel, prompt, msgs...)
+		return syntax == CheckPassed
+	}
+
+	native := collectPoSyntax(poFile)
+	merged, err := os.ReadFile(poFile)
+	a := poAssessment{native: native, extractionErr: err, status: CheckError}
+	if err == nil {
+		a = s.assessFormats(native, &FileRevision{File: poFile}, locale, merged)
+	}
+	a.report(diagnosticLine(prompt))
+	if a.status != CheckPassed {
+		log.Errorf("%q was updated and will not be rolled back. Review the merged file before retrying.", poFile)
+		return false
+	}
+	return true
 }

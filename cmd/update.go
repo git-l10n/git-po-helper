@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"github.com/git-l10n/git-po-helper/util"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -22,6 +21,7 @@ func (v *updateCommand) Command() *cobra.Command {
 			return v.Execute(args)
 		},
 	}
+	registerFormatCheck(v.cmd)
 	v.cmd.Flags().Bool("no-location",
 		false,
 		"no filename and location in comment for entry")
@@ -37,10 +37,8 @@ func (v updateCommand) Execute(args []string) error {
 	if len(args) == 0 {
 		return NewErrorWithUsage("no argument for update command")
 	}
-	for _, fileName := range args {
-		if !util.CmdUpdate(fileName) {
-			return NewStandardError("update command failed")
-		}
+	if !checkInvocation(v.cmd).Update(args...) {
+		return NewStandardError("update command failed")
 	}
 	return nil
 }
