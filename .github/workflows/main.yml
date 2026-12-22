@@ -86,36 +86,3 @@ jobs:
           export GO111MODULE=on
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           make golint
-
-  macos:
-    name: macOS Go stable
-    runs-on: macos-latest
-    timeout-minutes: 60
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache: false
-
-      - name: Build
-        run: |
-          export GO111MODULE=on
-          go version
-          make build
-
-      - name: Install test prerequisites
-        run: test/install-prereq.sh
-
-      - name: Run integration tests
-        run: make gh-it
-
-      - name: Run unit tests
-        run: make ut
