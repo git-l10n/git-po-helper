@@ -27,8 +27,10 @@ func TestFormatNewlines(t *testing.T) {
 		{plural + `msgstr[1] "b"`, "", -1},
 		{`msgid "a" msgid_plural "as" msgstr[0] "b" msgstr[1] ""`, "", -1},
 	} {
-		s := checkSession{invocation: new(CheckInvocation)}
-		a := s.assessFormats(msgfmtResult{status: CheckPassed}, &FileRevision{File: "fr.po"}, "fr", []byte(tc.data))
+		c, _ := NewFormatCoverage("0.14")
+		a := (msgfmtResult{status: CheckPassed}).assessPo("fr.po", "", []byte(tc.data), nil, func(entries []decodedPoEntry, out *FormatFindings) {
+			checkFormatNewlines("fr", c, entries, out)
+		})
 		items := a.findings.Ordered()
 		if tc.reason == "" {
 			if a.status != CheckPassed || len(items) != 0 {
