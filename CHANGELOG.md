@@ -4,6 +4,12 @@ Changes of git-po-helper.
 
 ## Unreleased
 
+### Build requirements
+
+* Building from source now requires Go 1.26.0 or later, up from Go 1.16.
+  CI tests Go 1.26.x and the latest stable Go release on Linux and
+  the latest stable release on macOS.
+
 ### Localization checks
 
 * Filter commits by path with `git po-helper check-commits main..HEAD -- po/fr.po`.

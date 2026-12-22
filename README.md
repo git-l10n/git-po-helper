@@ -151,8 +151,12 @@ conventions:
 
 ## Prerequisites
 
-`git-po-helper` is written in [golang](https://golang.org/), golang must be
-installed before compiling.
+Building `git-po-helper` from source requires [Go](https://go.dev/dl/)
+1.26.0 or later. Prebuilt binaries run without a Go installation.
+
+We support the two most recent stable Go releases and review the minimum
+version after each major release, following the
+[Go release policy](https://go.dev/doc/devel/release#policy).
 
 Additional prerequisites needed by `git-po-helper`:
 

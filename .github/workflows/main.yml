@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["~1.17", "^1.18"]
+        go: ["1.26.x", "stable"]
 
     steps:
       - name: Checkout repository
@@ -81,21 +81,16 @@ jobs:
       # Run static analysis last so build and test results are
       # available even if installing the analysis tool fails.
       - name: Run static analysis
-        if: ${{ matrix.go != '~1.17' }}
+        if: ${{ matrix.go == 'stable' }}
         run: |
           export GO111MODULE=on
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           make golint
 
   macos:
-    name: macOS Go ${{ matrix.go }}
+    name: macOS Go stable
     runs-on: macos-latest
     timeout-minutes: 60
-
-    strategy:
-      fail-fast: false
-      matrix:
-        go: ["~1.16"]
 
     steps:
       - name: Checkout repository
@@ -107,7 +102,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: ${{ matrix.go }}
+          go-version: stable
           cache: false
 
       - name: Build

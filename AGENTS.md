@@ -11,7 +11,7 @@ established contribution conventions.
 
 ### Technology Stack
 
-- **Programming Language**: Go 1.16+
+- **Programming Language**: Go 1.26.0+
 - **CLI Framework**: [spf13/cobra](https://github.com/spf13/cobra) - For
   building command-line interfaces
 - **Configuration Management**: [spf13/viper](https://github.com/spf13/viper) -
@@ -49,7 +49,7 @@ The project follows a standard Go project structure:
 Before compiling `git-po-helper`, the following dependencies must be
 installed:
 
-- **Go**: Version 1.16 or higher
+- **Go**: Version 1.26.0 or higher
 - **git**: Git version control system
 - **gettext**: For processing .po files
 - **iconv**: Only for generating GBK fixtures in integration tests
