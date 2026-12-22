@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -160,5 +161,31 @@ msgstr ""
 				t.Fatal("signal must take precedence")
 			}
 		})
+	}
+}
+
+func TestMsgfmtCapture(t *testing.T) {
+	const stats = "2 translated messages, 1 fuzzy translation, 3 untranslated messages."
+	const summary = "msgfmt: found 1 fatal error"
+	const detail = "fr.po:4: syntax error"
+	cmd := exec.Command("sh", "-c", `printf '%s\n' "$@" >&2; exit 1`, "sh",
+		detail, "", "  continuation", summary, stats)
+	result := collectMsgfmt(cmd)
+	want := []msgfmtLine{
+		{msgfmtDiagnostic, detail},
+		{msgfmtDiagnostic, ""},
+		{msgfmtDiagnostic, "  continuation"},
+		{msgfmtSummary, summary},
+		{msgfmtStatistics, stats},
+	}
+	if result.status != CheckFailed || !slices.Equal(result.lines, want) {
+		t.Fatalf("capture = %+v", result)
+	}
+	expected := []string{detail, "  continuation", summary, stats, "fail to check po: exit status 1"}
+	for range 2 {
+		msgs, status := result.messages()
+		if status != CheckFailed || !slices.Equal(msgs, expected) {
+			t.Fatalf("status %v, diagnostics %q", status, msgs)
+		}
 	}
 }
