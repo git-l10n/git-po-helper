@@ -2,6 +2,8 @@ package util
 
 import (
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -32,19 +34,19 @@ func TestGitProjectHeader(t *testing.T) {
 
 func TestCommitSession(t *testing.T) {
 	for _, event := range []string{"", "push", "workflow"} {
-		s, err := commitSession(event, "build")
+		s, err := new(CheckInvocation).commitSession(event, "build")
 		if err != nil || s.git != nil {
 			t.Fatalf("unexpected Git policy for %s", event)
 		}
 	}
 	for _, event := range []string{"pull_request", "pull_request_target"} {
 		for _, option := range []string{"build", "make", "update", "use_if_exist"} {
-			if _, err := commitSession(event, option); err == nil {
+			if _, err := new(CheckInvocation).commitSession(event, option); err == nil {
 				t.Errorf("accepted %s", option)
 			}
 		}
 		for option, want := range map[string]DefaultPotAction{"": DefaultPotActionDownload, "auto": DefaultPotActionDownload, "download": DefaultPotActionDownload, "false": DefaultPotActionNo, "no": DefaultPotActionNo, "local.pot": DefaultPotActionUseIfExist} {
-			s, err := commitSession(event, option)
+			s, err := new(CheckInvocation).commitSession(event, option)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -53,5 +55,37 @@ func TestCommitSession(t *testing.T) {
 				t.Errorf("%q: %+v", option, cfg)
 			}
 		}
+	}
+}
+
+func TestFormatInvocation(t *testing.T) {
+	inv := &CheckInvocation{NoGoFormatCheck: true}
+	var sessions []*checkSession
+	for _, event := range []string{"push", "pull_request"} {
+		s, err := inv.commitSession(event, "no")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions = append(sessions, s)
+	}
+	offline, err := inv.gitSession("local.pot", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var warnings atomic.Int32
+	for _, s := range append(sessions, offline) {
+		if s.invocation != inv || !s.invocation.NoGoFormatCheck {
+			t.Fatal("session lost invocation")
+		}
+		wg.Go(func() { s.invocation.OverrideWarning.Do(func() { warnings.Add(1) }) })
+	}
+	wg.Wait()
+	if warnings.Load() != 1 {
+		t.Fatal("expected one warning per invocation")
+	}
+	sessions[1].git.MinGettextVersion = "0.15"
+	if sessions[0].git != nil || offline.git.MinGettextVersion != "0.14" {
+		t.Fatal("project config leaked between sessions")
 	}
 }

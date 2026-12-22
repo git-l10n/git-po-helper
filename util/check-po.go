@@ -360,7 +360,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).
 	if compareWithPot && s.git == nil {
-		result = result.Merge(load.checkWithPotFile("HEAD", projectName, poFile))
+		result = result.Merge(s.checkWithPotBlob("HEAD", projectName, poFile, ""))
 	}
 
 	return result
@@ -404,17 +404,21 @@ func CmdCheckPo(args ...string) CheckResult {
 
 // CmdCheckPoWithPolicy selects a single project policy for all PO inputs.
 func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
+	return new(CheckInvocation).CheckPo(policy, option, args...)
+}
+
+func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) CheckResult {
 	var s *checkSession
 	switch policy {
 	case "generic":
-		s = &checkSession{load: templateLoader(loadTemplate).cached()}
+		s = &checkSession{invocation: inv, load: templateLoader(loadTemplate).cached()}
 	case "git-l10n":
 		if flag.Core() {
 			log.Error("--core conflicts with --policy=git-l10n")
 			return CheckError
 		}
 		var err error
-		s, err = gitSession(option, true)
+		s, err = inv.gitSession(option, true)
 		if err != nil {
 			log.Error(err)
 			return CheckError

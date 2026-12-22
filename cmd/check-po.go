@@ -22,6 +22,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 			return v.Execute(args)
 		},
 	}
+	registerFormatCheck(v.cmd)
 	v.cmd.Flags().String("policy", "generic",
 		"project rules: generic or git-l10n (requires --pot-file=<path> and PO inputs only)")
 	v.cmd.Example = "  git po-helper check-po --policy=git-l10n --pot-file=po/git.pot po/fr.po"
@@ -50,7 +51,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 
 func (v checkPoCommand) Execute(args []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
-	return checkResultError(util.CmdCheckPoWithPolicy(policy, explicitPotOption(v.cmd), args...), NewStandardError("check-po command failed"))
+	return checkResultError(checkInvocation(v.cmd).CheckPo(policy, explicitPotOption(v.cmd), args...), NewStandardError("check-po command failed"))
 }
 
 var checkPoCmd = checkPoCommand{}

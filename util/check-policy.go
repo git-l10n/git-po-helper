@@ -8,24 +8,32 @@ import (
 
 type catalogRevision struct{ revision, path string }
 
+// CheckInvocation shares only command-wide settings and warning state.
+// Each session selects its own project configuration.
+type CheckInvocation struct {
+	NoGoFormatCheck bool
+	OverrideWarning sync.Once
+}
+
 // A session spans both history and final comparisons. A nil Git config
 // leaves project selection and template caching to the generic checker.
 type checkSession struct {
-	git      *ProjectPotConfig
-	snapshot func() (*templateSnapshot, error)
-	load     templateLoader
+	invocation *CheckInvocation
+	git        *ProjectPotConfig
+	snapshot   func() (*templateSnapshot, error)
+	load       templateLoader
 	// A merge can inherit a file that was never checked at the tip.
 	checkedSyntax map[catalogRevision]CheckResult
 }
 
-func commitSession(event, option string) (*checkSession, error) {
+func (inv *CheckInvocation) commitSession(event, option string) (*checkSession, error) {
 	if event != "pull_request" && event != "pull_request_target" {
-		return &checkSession{}, nil
+		return &checkSession{invocation: inv}, nil
 	}
-	return gitSession(option, false)
+	return inv.gitSession(option, false)
 }
 
-func gitSession(option string, offline bool) (*checkSession, error) {
+func (inv *CheckInvocation) gitSession(option string, offline bool) (*checkSession, error) {
 	action, path, err := ParsePotOption(option)
 	if err != nil {
 		return nil, err
@@ -47,7 +55,7 @@ func gitSession(option string, offline bool) (*checkSession, error) {
 	cfg := cloneProjectPotConfig(findProjectByName(projectPotConfigs, "Git"))
 	cfg.effectiveAction, cfg.actualPotFile = action, path
 	cfg.trustedDownload = true
-	s := &checkSession{git: cfg}
+	s := &checkSession{invocation: inv, git: cfg}
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
 		return loadGitSnapshot(cfg)
 	})

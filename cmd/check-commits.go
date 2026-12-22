@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/git-l10n/git-po-helper/util"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -35,6 +34,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			return v.Execute(splitCommitArgs(args, cmd.ArgsLenAtDash()))
 		},
 	}
+	registerFormatCheck(v.cmd)
 	v.cmd.Flags().String("policy", "auto",
 		"project rules: auto (Git on pull requests) or generic (use each PO's project)")
 	_ = viper.BindPFlag("check-commits--policy", v.cmd.Flags().Lookup("policy"))
@@ -108,7 +108,7 @@ func isCommitPath(arg string) bool {
 }
 
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
-	return checkResultError(util.CmdCheckCommitsWithPot(revisions, paths, explicitPotOption(v.cmd)), NewStandardError("check-commits command failed"))
+	return checkResultError(checkInvocation(v.cmd).CheckCommits(revisions, paths, explicitPotOption(v.cmd)), NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}

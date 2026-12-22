@@ -176,6 +176,14 @@ Commit encoding checks use Go's `golang.org/x/text/encoding` package.
 The integration tests use the `iconv` command to generate GBK fixtures.
 
 
+### Additional PO format checks
+
+Use `git po-helper check-po --no-go-format-check po/fr.po` or
+`git po-helper check-commits --no-go-format-check base..head` to skip
+additional Go format and compatibility checks for one invocation.
+Native `msgfmt` and existing project and POT checks still run.
+The option is command-line only and defaults to false.
+
 ### PO filter and location checks
 
 `check-po` checks syntax, translations and POT coverage in the working-tree

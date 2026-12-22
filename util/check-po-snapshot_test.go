@@ -134,7 +134,7 @@ func TestGitIndexPreservesTemplateMetadata(t *testing.T) {
 func TestGitSnapshotBatch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "local.pot")
 	session := func() *checkSession {
-		s, err := commitSession("pull_request_target", path)
+		s, err := new(CheckInvocation).commitSession("pull_request_target", path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -202,7 +202,7 @@ func TestGitCatalogExtraction(t *testing.T) {
 		"msgstr \"bonjour\" # comment",
 	} {
 		data := []byte(header + "msgid \"one\"\n" + translation + "\n")
-		s, err := commitSession("pull_request", "no")
+		s, err := new(CheckInvocation).commitSession("pull_request", "no")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +217,7 @@ func TestGitCatalogExtraction(t *testing.T) {
 }
 
 func TestGitExtractionFailure(t *testing.T) {
-	s, err := commitSession("pull_request", "no")
+	s, err := new(CheckInvocation).commitSession("pull_request", "no")
 	if err != nil {
 		t.Fatal(err)
 	}
