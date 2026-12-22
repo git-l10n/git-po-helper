@@ -29,7 +29,8 @@ func pluralField(line, prefix string) string {
 	return ""
 }
 
-func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) {
+func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) pluralDistribution {
+	var distribution pluralDistribution
 	key := func(e decodedPoEntry) FormatFindingKey {
 		return FormatFindingKey{
 			Path: e.Path, Revision: e.Revision, Locale: locale, EntryInstance: e.Instance,
@@ -58,7 +59,7 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 				report(key(e), targets, "invalid nplurals", "positive integer", value)
 				count = ""
 			}
-			checkPluralFormula(pluralField(value, "plural="), count, key(e), targets, out)
+			distribution = checkPluralFormula(pluralField(value, "plural="), count, key(e), targets, out)
 			break
 		}
 		if present {
@@ -106,9 +107,27 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 			}
 		}
 	}
+	return distribution
 }
 
-func checkPluralFormula(formula, count string, key FormatFindingKey, targets []string, out *FormatFindings) {
+const pluralSampleMax = 1000
+
+// Only successful samples create keys, so even a sparse catalog needs
+// at most pluralSampleMax+1 counters. Retain the tree for range checks.
+type pluralDistribution struct {
+	expr  *pluralExpr
+	hits  map[uint64]int
+	known bool
+}
+
+func (d pluralDistribution) strict(form uint64, forms int) (strict, known bool) {
+	if forms == 1 {
+		return true, true
+	}
+	return d.known && d.hits[form] >= 5, d.known
+}
+
+func checkPluralFormula(formula, count string, key FormatFindingKey, targets []string, out *FormatFindings) pluralDistribution {
 	// Keep one witness per problem. A width-dependent result or exhausted
 	// budget at one n says nothing about failures at other sample points.
 	seen := make(map[string]bool)
@@ -124,11 +143,12 @@ func checkPluralFormula(formula, count string, key FormatFindingKey, targets []s
 			level = log.ErrorLevel
 		}
 		report(level, err.Error(), "Plural-Forms")
-		return
+		return pluralDistribution{}
 	}
 	// A declaration larger than uint64 covers every representable result.
 	limit, countErr := strconv.ParseUint(count, 10, 64)
-	for n := uint64(0); n <= 1000; n++ {
+	d := pluralDistribution{expr: expr, hits: make(map[uint64]int), known: count != ""}
+	for n := uint64(0); n <= pluralSampleMax; n++ {
 		a, ea := expr.eval(n, 32)
 		b, eb := expr.eval(n, 64)
 		var reason string
@@ -148,10 +168,13 @@ func checkPluralFormula(formula, count string, key FormatFindingKey, targets []s
 		case ea != eb || a != b:
 			reason = "plural result depends on word size"
 		default:
+			d.hits[a]++
 			continue
 		}
+		d.known = false
 		if !seen[reason] {
 			report(level, reason, "n="+strconv.FormatUint(n, 10))
 		}
 	}
+	return d
 }

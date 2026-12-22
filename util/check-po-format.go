@@ -36,6 +36,7 @@ func decodedProject(entries []decodedPoEntry) string {
 }
 
 func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, locale string, data []byte) poAssessment {
+	var plurals pluralDistribution
 	var configErr error
 	var warning string
 	a := native.assessPo(file.File, file.Revision, data, nil, func(entries []decodedPoEntry, out *FormatFindings) {
@@ -50,11 +51,12 @@ func (s *checkSession) assessFormats(native msgfmtResult, file *FileRevision, lo
 		}
 		checkFormatHeader(locale, coverage, entries, out)
 		checkFormatNewlines(locale, coverage, entries, out)
-		checkFormatPlurals(locale, coverage, entries, out)
+		plurals = checkFormatPlurals(locale, coverage, entries, out)
 		for _, rule := range s.invocation.formatRules {
 			rule(locale, coverage, entries, out)
 		}
 	})
+	a.plurals = plurals
 	a.warning, a.configErr = warning, configErr
 	if configErr != nil {
 		a.status = CheckError
@@ -112,6 +114,7 @@ type pendingFormats struct {
 }
 
 type pendingFile struct {
+	plurals  pluralDistribution
 	prompt   string
 	findings FormatFindings
 }
@@ -124,21 +127,25 @@ func (s *checkSession) beginFormats(head string) {
 
 func (s *checkSession) reportFormats(key catalogRevision, prompt string, a poAssessment) {
 	p := s.pending
-	if p != nil && p.head == key.revision && (p.head == "" || catalogPath(key.path)) && len(a.findings.items) > 0 {
+	if p != nil && p.head == key.revision && (p.head == "" || catalogPath(key.path)) {
 		file, exists := p.files[key]
+		// A template may supply missing format flags even on a clean PO.
+		if a.plurals.expr != nil {
+			file.plurals = a.plurals
+		}
 		var immediate FormatFindings
 		for _, f := range a.findings.items {
 			if f.Phase != "translation" || f.Rule != "format.argument-mismatch" {
 				immediate.Add(f)
 				continue
 			}
-			if !exists {
-				p.order = append(p.order, key)
-				file.prompt, exists = prompt, true
-			}
 			file.findings.Add(f)
 		}
-		if exists {
+		if file.plurals.expr != nil || len(file.findings.items) > 0 {
+			if !exists {
+				p.order = append(p.order, key)
+				file.prompt = prompt
+			}
 			p.files[key] = file
 		}
 		a.findings = immediate

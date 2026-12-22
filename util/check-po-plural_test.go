@@ -97,3 +97,41 @@ func TestPluralFormula(t *testing.T) {
 		}
 	}
 }
+
+func TestPluralDistribution(t *testing.T) {
+	s := checkSession{invocation: new(CheckInvocation)}
+	key := catalogRevision{"abc", "po/fr.po"}
+	assess := func(count, formula string) poAssessment {
+		data := `msgid "" msgstr "Plural-Forms: nplurals=` + count + `; plural=` + formula + `;\n"`
+		return s.assessFormats(msgfmtResult{status: CheckPassed}, &FileRevision{File: key.path, Revision: key.revision}, "fr", []byte(data))
+	}
+	a := assess("4294967296", "n == 1000 ? 4294967295 : n < 4 ? 0 : n < 9 ? 1 : 2")
+	d := a.plurals
+	if !d.known || len(d.hits) != 4 || d.hits[0] != 4 || d.hits[1] != 5 || d.hits[2] != 991 || d.hits[4294967295] != 1 {
+		t.Fatalf("unexpected sample counts: %+v", d)
+	}
+	for i, want := range []bool{false, true, true, false} {
+		if strict, ok := d.strict(uint64(i), 4); !ok || strict != want {
+			t.Errorf("form %d: strict=%t known=%t", i, strict, ok)
+		}
+	}
+	single := assess("1", "0").plurals
+	if strict, ok := single.strict(0, 1); !ok || !strict || single.hits[0] != 1001 {
+		t.Fatal(single)
+	}
+	for _, formula := range []string{"n+", "n ? 0 : 4294967296", "n ? 1 : 1/0", "n ? 1 : 2", strings.Repeat("!", maxPluralBytes) + "n"} {
+		if _, ok := assess("2", formula).plurals.strict(1, 2); ok {
+			t.Errorf("%.40s: trusted incomplete samples", formula)
+		}
+	}
+	s.pending = &pendingFormats{head: key.revision, files: make(map[catalogRevision]pendingFile)}
+	s.reportFormats(key, "fr.po", a)
+	cached := s.pending.files[key].plurals
+	if cached.expr == nil || cached.expr != d.expr || cached.hits[1] != 5 {
+		t.Fatal("lost distribution before template check")
+	}
+	s.finishFormats(key, "fr.po", nil)
+	if len(s.pending.files) != 0 {
+		t.Fatal("retained finished file")
+	}
+}

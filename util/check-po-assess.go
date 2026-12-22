@@ -12,6 +12,7 @@ import (
 var errPoContent = errors.New("cannot recover PO content")
 
 type poAssessment struct {
+	plurals       pluralDistribution
 	native        msgfmtResult
 	findings      FormatFindings
 	extractionErr error
