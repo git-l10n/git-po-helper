@@ -170,4 +170,28 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 	)
 '
 
+test_expect_success "native PO rejection, valid alternate spelling and broken Git POT" '
+	(
+		cd offline &&
+		opts="check-po --no-check-filter" &&
+		sed "s/msgstr \"bonjour\"/msgstr\"bonjour\"/" fr.po >it.po &&
+		msgfmt --check -o /dev/null it.po &&
+		git-po-helper $opts --policy=git-l10n --pot-file=git.pot it.po &&
+		sed "/^msgid \"hello\"/,\$d" fr.po >it.po &&
+		cat >>it.po <<-\EOF &&
+		#, c-format
+		msgid "hello %s"
+		msgstr "bonjour %Q"
+		EOF
+		test_expect_code 1 git-po-helper $opts --pot-file=no it.po &&
+		test_expect_code 1 git-po-helper $opts --policy=git-l10n --pot-file=git.pot it.po &&
+		cat >broken.pot <<-\EOF &&
+		msgid "hello"
+		#~ msgstr ""
+		EOF
+		test_expect_code 2 git-po-helper $opts --policy=git-l10n --pot-file=broken.pot it.po >out 2>&1 &&
+		test_grep "invalid POT.*msgfmt" out
+	)
+'
+
 test_done

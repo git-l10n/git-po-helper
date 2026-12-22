@@ -15,7 +15,7 @@ type checkSession struct {
 	snapshot func() (*templateSnapshot, error)
 	load     templateLoader
 	// A merge can inherit a file that was never checked at the tip.
-	checkedProjects map[catalogRevision]bool
+	checkedSyntax map[catalogRevision]CheckResult
 }
 
 func commitSession(event, option string) (*checkSession, error) {
@@ -51,7 +51,7 @@ func gitSession(option string, offline bool) (*checkSession, error) {
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
 		return loadGitSnapshot(cfg)
 	})
-	s.checkedProjects = make(map[catalogRevision]bool)
+	s.checkedSyntax = make(map[catalogRevision]CheckResult)
 	return s, nil
 }
 

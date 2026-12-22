@@ -10,15 +10,12 @@ import (
 )
 
 func TestMsgfmtProcessErrors(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "valid.po")
-	if err := os.WriteFile(path, []byte("msgid \"ok\"\nmsgstr \"ok\"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		name, script, diagnostic string
 	}{
 		{"start", "", "missing-msgfmt"},
 		{"signal", "kill -TERM $$", "fail to check po"},
+		{"io", "echo 'msgfmt: cannot open input file' >&2; exit 1", "cannot open"},
 		{"unknown", "exit 1", "fail to check po"},
 		{"pipe", "printf '%0200000d' 1 >&2", "fail to read msgfmt diagnostics"},
 	} {
@@ -27,14 +24,14 @@ func TestMsgfmtProcessErrors(t *testing.T) {
 			if tc.script == "" {
 				cmd = exec.Command(filepath.Join(t.TempDir(), "missing-msgfmt"))
 			}
-			msgs, result := runMsgfmt(cmd, path)
-			if result != CheckError || len(msgs) != 1 || !strings.Contains(msgs[0], tc.diagnostic) {
+			msgs, result := runMsgfmt(cmd)
+			if result != CheckError || len(msgs) == 0 || !strings.Contains(msgs[0], tc.diagnostic) {
 				t.Fatalf("result %v, diagnostics %q", result, msgs)
 			}
 			if cmd.Process != nil && cmd.ProcessState == nil {
 				t.Fatal("msgfmt was not reaped")
 			}
-			msgs, result = runMsgfmt(exec.Command("sh", "-c", "echo statistics >&2"), path)
+			msgs, result = runMsgfmt(exec.Command("sh", "-c", "echo statistics >&2"))
 			if result != CheckPassed || len(msgs) != 1 || msgs[0] != "statistics" {
 				t.Fatalf("retry result %v, diagnostics %q", result, msgs)
 			}
@@ -42,7 +39,42 @@ func TestMsgfmtProcessErrors(t *testing.T) {
 	}
 }
 
-func TestMsgfmtDeclarationEvidence(t *testing.T) {
+func TestMsgfmtRejectionSummary(t *testing.T) {
+	// Replay C-locale summaries without requiring multiple gettext installs.
+	// See gettext-tools/src/msgfmt.c (0.15, 0.19.8.1 and 0.21) and
+	// gettext-tools/src/po-lex.c (0.14.6) for the error limit.
+	const program = "/opt/gettext tools/bin/msgfmt"
+	for _, tc := range []struct {
+		name, stderr string
+		status       int
+		want         CheckResult
+	}{
+		{"singular", "msgfmt: found 1 fatal error", 1, CheckFailed},
+		{"plural", "fr.po:4: syntax error\nmsgfmt: found 2 fatal errors", 1, CheckFailed},
+		{"path and statistics", program + ": found 12 fatal errors\n1 translated message.", 1, CheckFailed},
+		{"error limit", "msgfmt: too many errors, aborting", 1, CheckFailed},
+		{"wrapper", "wrapper: found 1 fatal error", 1, CheckError},
+		{"nested", "wrapper: msgfmt: found 1 fatal error", 1, CheckError},
+		{"different executable", "/other/bin/msgfmt: found 1 fatal error", 1, CheckError},
+		{"location", "msgfmt: fr.po:4: found 1 fatal error", 1, CheckError},
+		{"io", "msgfmt: cannot open input file: too many errors, aborting", 1, CheckError},
+		{"suffix", "msgfmt: found 1 fatal error in wrapper", 1, CheckError},
+		{"zero", "msgfmt: found 0 fatal errors", 1, CheckError},
+		{"bad plural", "msgfmt: found 1 fatal errors", 1, CheckError},
+		{"wrong status", "msgfmt: found 1 fatal error", 2, CheckError},
+		{"success", "msgfmt: found 1 fatal error", 0, CheckPassed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("sh", "-c", `printf '%s\n' "$1" >&2; exit "$2"`, "sh", tc.stderr, fmt.Sprint(tc.status))
+			cmd.Args[0] = program
+			if msgs, got := runMsgfmt(cmd); got != tc.want {
+				t.Fatalf("got %v, want %v: %q", got, tc.want, msgs)
+			}
+		})
+	}
+}
+
+func TestMsgfmtCatalogResults(t *testing.T) {
 	const header = `msgid ""
 msgstr ""
 "Project-Id-Version: Example 1\n"
@@ -58,13 +90,11 @@ msgstr ""
 		return fmt.Sprintf("msgid \"%s\"\nmsgid_plural \"%s\"\nmsgstr[0] \"%s\"\nmsgstr[1] \"%s\"\n",
 			id, pluralID, first, second)
 	}
-	if hasPoViolation([]byte(header + singular + "#~ msgid \"item\"\n#~ msgstr \"old\"\n")) {
-		t.Fatal("obsolete entries should not count toward active duplicates")
-	}
 	for _, tc := range []struct {
 		name, body string
 		want       CheckResult
 	}{
+		{"too many errors", strings.Repeat("msgid \"item\"\n", 60), CheckFailed},
 		{"missing", "msgid \"item\"\n", CheckFailed},
 		{"quote", "msgid \"item\"\nmsgstr \"Item\n", CheckFailed},
 		{"format", "#, c-format\nmsgid \"value: %s\"\nmsgstr \"value: %d\"\n", CheckFailed},
@@ -76,7 +106,7 @@ msgstr ""
 		{"mixed precision", "#, c-format\nmsgid \"%.*d\"\nmsgstr \"%.*1$d\"\n", CheckFailed},
 		{"stars", "#, c-format\nmsgid \"%*.*s\"\nmsgstr \"%3$*1$.*2$s\"\n", CheckPassed},
 		{"untranslated", greeting + "msgstr \"\"\n", CheckPassed},
-		{"unknown directive", greeting + "msgstr \"Hallo %Q\"\n", CheckError},
+		{"unknown directive", greeting + "msgstr \"Hallo %Q\"\n", CheckFailed},
 		{"plural omission", "#, c-format\nmsgid \"%d item\"\nmsgid_plural \"%d items\"\nmsgstr[0] \"One\"\nmsgstr[1] \"%d\"\n", CheckPassed},
 		{"initial newline", "msgid \"Hi\"\nmsgstr \"\\nHallo\"\n", CheckFailed},
 		{"final newline", "msgid \"Hi\\n\"\nmsgstr \"Hallo\"\n", CheckFailed},
@@ -121,15 +151,12 @@ msgstr ""
 			if msgs, got := checkPoWithMsgfmt(file); got != tc.want {
 				t.Fatalf("got %v, want %v: %q", got, tc.want, msgs)
 			}
-			if hasPoViolation(data) != (tc.want == CheckFailed) {
-				t.Fatal("unexpected independent classification")
-			}
 			if tc.want == CheckPassed {
-				if _, got := runMsgfmt(exec.Command("sh", "-c", "exit 1"), file); got != CheckError {
+				if _, got := runMsgfmt(exec.Command("sh", "-c", "exit 1")); got != CheckError {
 					t.Fatal("nonzero exit for valid input must remain an execution error")
 				}
 			}
-			if _, got := runMsgfmt(exec.Command("sh", "-c", "kill -TERM $$"), file); got != CheckError {
+			if _, got := runMsgfmt(exec.Command("sh", "-c", "kill -TERM $$")); got != CheckError {
 				t.Fatal("signal must take precedence")
 			}
 		})

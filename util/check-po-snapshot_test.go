@@ -161,12 +161,72 @@ func TestGitSnapshotBatch(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
+	const header = "msgid \"\"\nmsgstr \"Project-Id-Version: Git\\nContent-Type: text/plain; charset=UTF-8\\n\"\n\n"
 	for _, file := range []string{"fr.po", "de.po"} {
-		if fresh.compareGitCatalog("", file, []byte(samplePOT)) != CheckPassed {
+		if fresh.compareGitCatalog("", file, []byte(header+samplePOT)) != CheckPassed {
 			t.Fatal("lost snapshot")
 		}
 	}
-	if fresh.compareGitCatalog("", "bad.po", []byte(samplePOT+samplePOT)) != CheckFailed {
+	if fresh.compareGitCatalog("", "bad.po", []byte(header+samplePOT+samplePOT)) != CheckFailed {
 		t.Fatal("accepted duplicate PO entry")
+	}
+}
+
+func TestNativeTemplateSyntax(t *testing.T) {
+	for _, bad := range []string{
+		"msgid \"one\"\n#~ msgstr \"\"\n",
+		"msgid \"one\\z\"\nmsgstr \"\"\n",
+		"msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[1] \"\"\nmsgstr[0] \"\"\n",
+	} {
+		if _, err := parseSnapshot([]byte(bad), "test"); err == nil || !strings.Contains(err.Error(), "msgfmt") {
+			t.Errorf("expected msgfmt rejection for %q, got %v", bad, err)
+		}
+	}
+	raw := []byte("msgid \"\"\nmsgstr \"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\\n\"\n\n" +
+		"msgid\"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"\"\nmsgstr[1] \"\"\n")
+	snap, err := parseSnapshot(raw, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.digest != sha256.Sum256(raw) || snap.messages.entries[0].MsgIDPlural != "many" {
+		t.Fatal("normalization changed the digest or lost the plural")
+	}
+}
+
+func TestGitCatalogExtraction(t *testing.T) {
+	const header = "msgid \"\"\nmsgstr \"\"\n\n\"Project-Id-Version: Git\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\n"
+	for _, translation := range []string{
+		"msgstr\"bonjour\"",
+		"msgstr \"bon\"\n\n\"jour\"",
+		"msgstr \"bon\\\njour\"",
+		"msgstr \"bonjour\" # comment",
+	} {
+		data := []byte(header + "msgid \"one\"\n" + translation + "\n")
+		s, err := commitSession("pull_request", "no")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.compareGitCatalog("HEAD", "fr.po", data); got != CheckPassed {
+			t.Errorf("%q: got %v", translation, got)
+		}
+		po, catalog, err := extractGitCatalog(data, CheckPassed)
+		if err != nil || validateGitProject(catalog) != nil || po.Entries[len(po.Entries)-1].MsgStrSingle() != "bonjour" {
+			t.Errorf("%q: extraction failed: %v", translation, err)
+		}
+	}
+}
+
+func TestGitExtractionFailure(t *testing.T) {
+	s, err := commitSession("pull_request", "no")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	key := catalogRevision{"HEAD", "fr.po"}
+	for syntax, want := range map[CheckResult]CheckResult{CheckPassed: CheckError, CheckFailed: CheckFailed} {
+		s.checkedSyntax[key] = syntax
+		if got := s.compareGitCatalog(key.revision, key.path, []byte("msgid \"one\"\nmsgstr\"bonjour\"\n")); got != want {
+			t.Errorf("syntax %v: got %v, want %v", syntax, got, want)
+		}
 	}
 }

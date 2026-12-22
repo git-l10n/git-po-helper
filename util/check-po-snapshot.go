@@ -1,8 +1,11 @@
 package util
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -96,12 +99,39 @@ func loadGitSnapshot(cfg *ProjectPotConfig) (*templateSnapshot, error) {
 	return snap, nil
 }
 
-func parseSnapshot(data []byte, source string) (*templateSnapshot, error) {
+// Keep original locations where possible. For accepted syntax outside the
+// Go reader's subset, let gettext rewrite the catalog for extraction only.
+func extractGitCatalog(data []byte, syntax CheckResult) (*GettextPO, []byte, error) {
 	po, err := parseCatalog(data, true, true)
+	if err == nil || syntax != CheckPassed {
+		return po, data, err
+	}
+	cmd := exec.Command("msgcat", "--no-wrap", "--force-po", "-")
+	cmd.Stdin = bytes.NewReader(data)
+	normalized, normalizeErr := cmd.Output()
+	if normalizeErr != nil {
+		return nil, data, fmt.Errorf("cannot extract catalog after msgfmt succeeded: %v (msgcat: %w)", err, normalizeErr)
+	}
+	po, err = parseCatalog(normalized, true, true)
+	if err != nil {
+		return nil, data, fmt.Errorf("cannot extract catalog after msgcat normalization: %w", err)
+	}
+	return po, normalized, nil
+}
+
+func parseSnapshot(data []byte, source string) (*templateSnapshot, error) {
+	// POT headers contain placeholders such as nplurals=INTEGER. Compile the
+	// exact snapshot without the translation checks implied by --check.
+	cmd := exec.Command("msgfmt", "-o", os.DevNull, "-")
+	cmd.Stdin = bytes.NewReader(data)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("msgfmt: %w: %s", err, bytes.TrimSpace(output))
+	}
+	po, catalog, err := extractGitCatalog(data, CheckPassed)
 	if err != nil {
 		return nil, err
 	}
-	if len(projectHeaders(data)) > 1 {
+	if len(projectHeaders(catalog)) > 1 {
 		return nil, fmt.Errorf("duplicate POT header")
 	}
 	idx, err := indexMessages(po.Entries)
@@ -155,16 +185,30 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 }
 
 func (s *checkSession) compareGitCatalog(commit, file string, data []byte) CheckResult {
-	if s.git.GetEffectiveAction() == DefaultPotActionNo {
-		return CheckPassed
+	syntax, checked := s.checkedSyntax[catalogRevision{commit, file}]
+	if !checked {
+		cmd := poCheckCommand("msgfmt", "-")
+		cmd.Stdin = bytes.NewReader(data)
+		msgs, status := runMsgfmt(cmd)
+		syntax = status
+		if syntax != CheckPassed {
+			ReportSection("Syntax check with msgfmt", false, log.InfoLevel, diagnosticLine("["+file+"]"), msgs...)
+		}
 	}
-	po, err := parseCatalog(data, true, true)
-	return s.compareGitEntries(commit, file, po, err)
+	po, catalog, err := extractGitCatalog(data, syntax)
+	result := syntax
+	if !checked && (err == nil || syntax != CheckPassed) {
+		if projectErr := validateGitProject(catalog); projectErr != nil {
+			log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), projectErr)
+			result = result.Merge(CheckFailed)
+		}
+	}
+	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax))
 }
 
 // Both entry points pass the same parsed catalog and snapshot to the
 // comparison. Additional checks can use these indexes without another read.
-func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error) CheckResult {
+func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error, syntax CheckResult) CheckResult {
 	name := file
 	if commit != "" {
 		name += "@" + AbbrevCommit(commit)
@@ -174,8 +218,12 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	if parseErr == nil {
 		idx, parseErr = indexMessages(po.Entries)
 	}
-	if parseErr != nil {
-		reportComparison(prompt, log.ErrorLevel, parseErr.Error(), "Correct the PO entries.")
+	if parseErr != nil && syntax == CheckPassed {
+		syntax = CheckError
+		reportComparison(prompt, log.ErrorLevel, parseErr.Error(), "Check gettext and git-po-helper compatibility.")
+	}
+	if s.git.GetEffectiveAction() == DefaultPotActionNo {
+		return syntax
 	}
 	snap, err := s.snapshot()
 	if err != nil {
@@ -183,7 +231,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	}
 	log.Infof("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)
 	if parseErr != nil {
-		return CheckFailed
+		return syntax
 	}
 	diff := snap.messages.compare(idx)
 	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file)

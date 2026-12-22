@@ -199,7 +199,7 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 			log.Info("POT comparison and dependent checks disabled by --pot-file=no")
 		}
 		for _, file := range poFiles {
-			checked := s.checkedProjects[catalogRevision{commit, file}]
+			_, checked := s.checkedSyntax[catalogRevision{commit, file}]
 			if checked && s.git.GetEffectiveAction() == DefaultPotActionNo {
 				continue
 			}
@@ -207,12 +207,6 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 			if err != nil {
 				result = reportComparisonFailure(commit, file, err.Error(), "Check the PO revision.")
 				continue
-			}
-			if !checked {
-				if err := validateGitProject(data); err != nil {
-					log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), err)
-					result = result.Merge(CheckFailed)
-				}
 			}
 			result = result.Merge(s.compareGitCatalog(commit, file, data))
 		}

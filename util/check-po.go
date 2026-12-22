@@ -267,25 +267,31 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
 		return CheckError
 	}
-	if s.git != nil {
-		s.checkedProjects[catalogRevision{fileRev.Revision, fileRev.File}] = true
-		if err := validateGitProject(poData); err != nil {
-			reportCheck("Project name", false, log.ErrorLevel, err.Error())
-		}
-	}
-	// Do not turn a confirmed syntax violation into a load failure
-	// by asking downstream checks to parse the same malformed input.
 	var po *GettextPO
-	if s.git != nil && compareWithPot {
-		po, err = parseCatalog(poData, true, true)
-		result = result.Merge(s.compareGitEntries("", fileRev.File, po, err))
+	if s.git != nil {
+		s.checkedSyntax[catalogRevision{fileRev.Revision, fileRev.File}] = syntax
+		var catalog []byte
+		po, catalog, err = extractGitCatalog(poData, syntax)
+		if err == nil || syntax != CheckPassed {
+			if projectErr := validateGitProject(catalog); projectErr != nil {
+				reportCheck("Project name", false, log.ErrorLevel, projectErr.Error())
+			}
+		}
+		if compareWithPot {
+			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax))
+		} else if err != nil && syntax == CheckPassed {
+			log.Errorf("%s %v", prompt, err)
+			result = CheckError
+		}
 	} else if syntax == CheckFailed {
 		_, err = parsePotEntries(poData)
 	}
 	if err != nil {
-		reportResultMessages("", log.InfoLevel, prompt, []string{
-			"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.",
-		}, false)
+		if syntax == CheckFailed {
+			reportResultMessages("", log.InfoLevel, prompt, []string{
+				"Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.",
+			}, false)
+		}
 		// A different stage-0 blob can still be checked independently.
 		if fileRev.Revision == "" && !flag.NoCheckFilter() {
 			msgs, filter := checkPoFilterSnapshot(fileRev, nil, poData)

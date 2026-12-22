@@ -402,6 +402,18 @@ for example diagnostics, quiet modes and GitHub Actions defaults.
 | `1` | `check-po`, `check-commits` or `team --check` found a violation, a `compare` assertion failed, or a `version` constraint was unmet. |
 | `2` | Invalid arguments, inaccessible input, missing dependencies or other execution errors prevented completion. This takes precedence over `1` across all checked files and commits. |
 
+For PO files, `check-po` and `check-commits` use GNU `msgfmt --check`.
+A confirmed catalog rejection returns `1`. A tool failure or an
+unrecognized failure diagnostic returns `2`. The checker runs `msgfmt`
+in the C locale to recognize its error summaries.
+
+The Git policy also compiles the POT with `msgfmt` without `--check`
+because templates can contain placeholder header values. If the Go
+reader cannot extract entries accepted by gettext, the checker retries
+with `msgcat` in memory. In that case line numbers can refer to the
+normalized catalog. The POT digest always covers the original bytes.
+An invalid template or failed extraction returns `2`.
+
 For `check-po`, a mismatched Git filter follows `--report-file-locations`.
 A missing stage-0 entry returns `2` even with `warn` or `none`. Use
 `--no-check-filter` to skip that check. An ordinary `compare` succeeds
