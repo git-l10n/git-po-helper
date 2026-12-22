@@ -161,7 +161,6 @@ func TestInheritedFormats(t *testing.T) {
 
 	t.Run("nested", func(t *testing.T) {
 		viper.Set("github-action-event", "pull_request")
-		viper.Set("check-commits--policy", "generic")
 		viper.Set("pot-file", pot)
 		cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
 		defer func(old string) { cfg.MinGettextVersion = old }(cfg.MinGettextVersion)
@@ -177,12 +176,16 @@ func TestInheritedFormats(t *testing.T) {
 		tip := git("commit-tree", git("write-tree"), "-p", head, "-m", `l10n: Example
 
 Signed-off-by: Test Writer <t@t.com>`)
-		for _, off := range []bool{true, false, false} {
+		if err := os.WriteFile(".git-po-helper.yaml", []byte(`projects: {Git: {min_gettext_version: "1.1"}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		check := func(off bool) {
+			t.Helper()
 			var nested, top int
 			rule := func(locale string, c *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) {
 				e := entries[0]
 				if !c.GenericOnly() {
-					t.Fatal("expected generic project configuration")
+					t.Fatal("expected gettext 1.1 coverage")
 				}
 				if e.Path != path {
 					top++
@@ -205,6 +208,12 @@ Signed-off-by: Test Writer <t@t.com>`)
 			if !ok || !strings.Contains(output, path+"@") {
 				t.Fatalf("off=%v got %v nested=%d top=%d\n%s", off, got, nested, top, output)
 			}
+		}
+		for _, policy := range []string{"generic", "auto"} {
+			viper.Set("check-commits--policy", policy)
+			check(true)
+			check(false)
+			check(false) // A fresh invocation must warn again.
 		}
 	})
 }

@@ -1,10 +1,14 @@
 package util
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/spf13/viper"
 )
 
 func TestGitProjectHeader(t *testing.T) {
@@ -87,5 +91,83 @@ func TestFormatInvocation(t *testing.T) {
 	sessions[1].git.MinGettextVersion = "0.15"
 	if sessions[0].git != nil || offline.git.MinGettextVersion != "0.14" {
 		t.Fatal("project config leaked between sessions")
+	}
+}
+
+func TestGitMinimum(t *testing.T) {
+	body := potCheckPOHeader("msgctxt \"context\"\nmsgid \"A\"\nmsgstr \"a\"\n")
+	preparePoFilterTestRepo(t, body)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	defer viper.Set("config", viper.Get("config"))
+	defer viper.Set("check--no-check-filter", viper.Get("check--no-check-filter"))
+	viper.Set("check--no-check-filter", true)
+	viper.Set("config", "")
+	writeReviewCheckFile(t, "git.pot", body)
+	writeReviewCheckFile(t, "po/fr.po", body)
+	configure := func(path, version string) {
+		writeReviewCheckFile(t, path, `projects:
+  Other: {min_gettext_version: "1.1"}
+  gIT:
+    download_url: http://invalid/
+    default_action: build
+    build_cmd: [untrusted]
+    min_gettext_version: "`+version+`"
+`)
+	}
+	check := func(want, origin string) {
+		t.Helper()
+		got, source, err := gitMinimum("0.14")
+		if err != nil || got != want || source != origin {
+			t.Fatalf("want %s (%s), got %s (%s), %v", want, origin, got, source, err)
+		}
+	}
+	check("0.14", "built-in")
+	configure(filepath.Join(home, ".git-po-helper.yaml"), "0.16")
+	check("0.16", "home")
+	configure(".git-po-helper.yaml", "")
+	check("0.16", "home")
+	configure(".git-po-helper.yaml", "0.15")
+	check("0.15", "repository")
+	for _, disabled := range []bool{true, false} {
+		inv := &CheckInvocation{NoGoFormatCheck: disabled}
+		s, err := inv.commitSession("pull_request", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, result := "0.15", CheckPassed
+		if disabled {
+			want, result = "0.14", CheckFailed
+		}
+		cfg := s.project("Other", "po/sub/fr.po")
+		if cfg.MinGettextVersion != want || cfg.DownloadURL != PotFileURL || !cfg.trustedDownload ||
+			cfg.GetEffectiveAction() != DefaultPotActionDownload || cfg.BuildCmd[0] != "make" {
+			t.Fatalf("disabled=%v: %+v", disabled, cfg)
+		}
+		if got := inv.CheckPo("git-l10n", "git.pot", "po/fr.po"); got != result {
+			t.Fatalf("disabled=%v: got %v, want %v", disabled, got, result)
+		}
+	}
+	if err := os.Remove(".git-po-helper.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, ".git-po-helper.yaml"), ".git-po-helper.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := new(CheckInvocation).commitSession("pull_request", ""); err == nil {
+		t.Fatal("accepted repository configuration symlink")
+	}
+	viper.Set("config", "trusted.yaml")
+	configure("trusted.yaml", "0.24")
+	check("0.24", "--config")
+	configure("trusted.yaml", "")
+	check("0.14", "built-in")
+	configure("trusted.yaml", "secret")
+	if _, err := new(CheckInvocation).gitSession("no", false); err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("unexpected invalid version diagnostic: %v", err)
+	}
+	viper.Set("config", "")
+	if _, err := (&CheckInvocation{NoGoFormatCheck: true}).gitSession("no", false); err != nil {
+		t.Fatal(err)
 	}
 }

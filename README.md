@@ -388,7 +388,7 @@ Added or modified files must be regular, non-executable files (`100644`).
 | Path | Add or modify | Delete |
 | --- | --- | --- |
 | Direct `po/*.po` | Check syntax, locale, translation and filter | Warn |
-| Nested PO such as `po/sub/fr.po` | Warn and check syntax with `msgfmt` only | Warn |
+| Nested PO such as `po/sub/fr.po` | Warn and run `msgfmt` and general PO format checks | Warn |
 | `po/TEAMS` | Check team configuration | Reject |
 | `po/.gitattributes` | Warn and check affected filters | Reject |
 | Other files under `po/` and the exact path `.github/workflows/l10n.yml` | Warn | Warn |
@@ -420,6 +420,25 @@ It rejects local builds and `use_if_exist` in this mode. For Gitk or
 other projects, pass `check-commits --policy=generic` to keep per-file
 project detection and template settings. This leaves range coverage and
 CI reporting unchanged. Push and local checks remain generic by default.
+
+For PRs and offline `check-po --policy=git-l10n`, only
+`projects.Git.min_gettext_version` can override Git policy. Use `-v` to
+see the source and version for all files, including history and nested
+POs. The repository root's `.git-po-helper.yaml` must be a regular file
+of at most 1 MiB. It takes precedence over `~/.git-po-helper.yaml` and
+the built-in 0.14 minimum. A checkout can relax this requirement.
+
+Use `--config=/trusted/policy.yaml` outside the checkout to replace both
+files and pin the minimum, for example with this YAML.
+
+```yaml
+projects: {Git: {min_gettext_version: "0.14"}}
+```
+
+Git policy ignores configured download URLs, build commands and POT
+settings. Offline checks require an explicit `--pot-file=<path>`.
+`--no-go-format-check` restores the built-in Git minimum and skips
+reading project overrides. Template selection stays the same.
 
 In generic mode, `check-po`, `check-commits` and `update` accept `--pot-file` with
 `auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
