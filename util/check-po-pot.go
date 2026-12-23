@@ -274,7 +274,7 @@ func (s *checkSession) checkInherited(commit, file string, data []byte, header b
 		a = s.assessFormats(native, &FileRevision{File: file, Revision: commit}, locale, data)
 	}
 	if header {
-		a.checkGitHeader(file, commit, data)
+		a.checkGitHeader(file, commit, data, s.now)
 	}
 	key := catalogRevision{commit, file}
 	s.reportFormats(key, diagnosticLine(fmt.Sprintf("[%s@%s]", file, AbbrevCommit(commit))), a)

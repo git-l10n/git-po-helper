@@ -265,7 +265,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 	checkHeader := err == nil && s.policy != genericProject && !fileRev.modeOnly && (fileRev.Revision == "" || catalogPath(fileRev.File))
 	if checkHeader {
-		assessment.checkGitHeader(fileRev.File, fileRev.Revision, poData)
+		assessment.checkGitHeader(fileRev.File, fileRev.Revision, poData, s.now)
 	}
 	// Offline assessments already include the template evidence.
 	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)

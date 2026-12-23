@@ -43,6 +43,10 @@ func (a *poAssessment) mergeGit(path, revision string, data []byte, entries []de
 		k := FormatFindingKey{Path: path, Revision: revision, Phase: "policy", Rule: issue.rule,
 			Reason: issue.message, SourceField: issue.field, FirstLine: issue.first, LastLine: issue.last}
 		switch issue.rule {
+		case "header.placeholder":
+			if first != nil && second == nil {
+				bind(fmt.Sprintf("%d: warning: header field '%s' still has the initial default value", first.Fields[1].FirstLine, issue.field), k)
+			}
 		case "header.structure":
 			if second != nil && len(projectHeaders(entries)) == 2 {
 				k.FirstLine, k.LastLine = second.Fields[0].FirstLine, second.LastLine
@@ -132,12 +136,17 @@ func (a *poAssessment) mergeNative(matches, plurals map[string][]FormatFindingKe
 	for i := 0; i < len(a.native.lines); i++ {
 		line := a.native.lines[i]
 		body, ok := strings.CutPrefix(line.text, a.native.input+":")
-		if ok && a.native.input != "" && line.kind == msgfmtDiagnostic && a.native.status == CheckFailed {
+		if ok && a.native.input != "" && line.kind == msgfmtDiagnostic {
 			keys := matches[body]
+			if len(keys) == 1 && keys[0].Rule == "header.placeholder" {
+				a.findings.Add(FormatFinding{FormatFindingKey: keys[0], Level: log.WarnLevel,
+					Sources: []string{"native"}, NativeDetails: []string{line.text}})
+				continue
+			}
 			if m := nativePluralRange.FindStringSubmatch(body); m != nil && (len(m[3]) > len(m[2]) || len(m[3]) == len(m[2]) && m[3] >= m[2]) {
 				keys = plurals[m[1]+":"+m[2]]
 			}
-			if len(keys) == 1 {
+			if len(keys) == 1 && a.native.status == CheckFailed {
 				if keys[0] == duplicate && i+1 < len(a.native.lines) && a.native.lines[i+1].text == original {
 					line.text += "\n" + original
 					i++

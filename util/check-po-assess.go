@@ -3,6 +3,7 @@ package util
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -63,7 +64,7 @@ func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error
 	return assessment
 }
 
-func (a *poAssessment) checkGitHeader(path, revision string, data []byte) {
+func (a *poAssessment) checkGitHeader(path, revision string, data []byte, now func() time.Time) {
 	if a.entries == nil {
 		extracted, err := extractPoEvidence(path, revision, data, false)
 		a.entries = extracted.Original
@@ -75,6 +76,7 @@ func (a *poAssessment) checkGitHeader(path, revision string, data []byte) {
 	_, language := checkGitLocale(path, h)
 	issues = append(issues, language...)
 	issues = append(issues, checkGitMIME(h)...)
+	issues = append(issues, headerAdvice(h, now)...)
 	issues = append(issues, checkGitUTF8(data, a.entries)...)
 	a.mergeGit(path, revision, data, a.entries, issues)
 }

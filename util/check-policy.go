@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/git-l10n/git-po-helper/config"
 	"github.com/git-l10n/git-po-helper/flag"
@@ -30,6 +31,7 @@ type CheckInvocation struct {
 
 // A nil git config uses local template acquisition under either policy.
 type checkSession struct {
+	now        func() time.Time
 	policy     projectPolicy
 	invocation *CheckInvocation
 	git        *ProjectPotConfig
