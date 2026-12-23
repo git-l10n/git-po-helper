@@ -979,4 +979,72 @@ test_expect_success "standalone POT checks use committed docs across history and
 	)
 '
 
+test_expect_success "bare history preserves wrong locale after a merge and a repair" '
+	mkdir inherited &&
+	(
+	cd inherited &&
+	setup_tree &&
+	git checkout -b topic &&
+	git mv po/fr.po po/pt_PT.po &&
+	save_tree &&
+	git checkout -b other base &&
+	git commit --allow-empty -s -m "l10n: other" &&
+	git merge --log -m "Merge topic" topic &&
+	git tag inherited &&
+	merge=$(git rev-parse --short HEAD) &&
+	wrong=$(git rev-parse --short topic) &&
+	cp po/pt_PT.po local.pot &&
+	sed "s/Language: fr/Language: pt-PT/" local.pot >po/pt_PT.po &&
+	save_tree &&
+	git clone --bare . bare &&
+	cd bare &&
+	git show-ref --head >../before &&
+	for disabled in true false
+	do
+		opts="check-commits --github-action-event=pull_request --no-go-format-check=$disabled" &&
+		test_expect_code 1 git-po-helper $opts --pot-file=no base..topic >out 2>&1 &&
+		test $(grep -c "po/pt_PT.po@.*header.locale-mismatch" out) -eq 1 &&
+		test_expect_code 2 git-po-helper $opts --pot-file=missing.pot base..inherited >out 2>&1 &&
+		test_grep "missing.pot" out &&
+		test_grep "po/pt_PT.po@$merge.*header.locale-mismatch" out &&
+		test_expect_code 1 git-po-helper $opts --pot-file=../local.pot base..inherited >out 2>&1 &&
+		test $(grep -c "po/pt_PT.po@$merge.*header.locale-mismatch" out) -eq 1 &&
+		git-po-helper $opts --pot-file=../local.pot inherited..HEAD >out 2>&1 &&
+		test_grep ! "header.locale-mismatch" out &&
+		test_expect_code 1 git-po-helper $opts --pot-file=../local.pot base..HEAD >out 2>&1 &&
+		test $(grep -c "po/pt_PT.po@$wrong.*header.locale-mismatch" out) -eq 1 || exit 1
+	done &&
+	git show-ref --head >../after &&
+	test_cmp ../before ../after &&
+	test_path_is_missing index &&
+	test_path_is_missing po
+	)
+'
+
+test_expect_success "wrong or missing project cannot suppress Git checks in either command" '
+	mkdir declarations &&
+	(
+	cd declarations &&
+	setup_tree &&
+	cp po/fr.po local.pot &&
+	printf "\nmsgid \"more\"\nmsgstr \"\"\n" >>local.pot &&
+	for edit in "s/Version: Git/Version: Gitk/" "/Project-Id-Version/d"
+	do
+		sed "$edit" po/fr.po >changed &&
+		mv changed po/fr.po &&
+		save_tree &&
+		for command in check-po check-commits
+		do
+			case $command in
+			check-po) target=po/fr.po ;;
+			check-commits) target=HEAD^..HEAD ;;
+			esac &&
+			test_expect_code 1 git-po-helper "$command" --pot-file=local.pot "$target" >out 2>&1 &&
+			test $(grep -c "header.project" out) -eq 1 &&
+			test_grep "new string(s) in POT" out || exit 1
+		done
+	done
+	)
+'
+
 test_done

@@ -150,6 +150,18 @@ func compareReplayOutput(t *testing.T, row []string, data []byte) {
 	def, output := run("HEADER_GENERIC")
 	mismatches := strings.Count(row[6], "pt")
 	projects := strings.Count(row[6], "Gitk")
+	if projects == 0 {
+		// The only permitted change in the frozen catalogs is a new
+		// Language diagnostic for three historical Portuguese files.
+		filtered := output
+		if mismatches == 1 {
+			change := regexp.MustCompile(`(?m)^❌ PO format compatibility\n    ERROR +\[po/pt_PT\.po:\d+\] +header\.locale-mismatch expected Language "pt_PT", got "pt" \[Git\]\n`)
+			filtered = change.ReplaceAll(output, nil)
+		}
+		if !bytes.Equal(filtered, old) {
+			t.Errorf("%v unexpected default change: %s vs %s", row, old, output)
+		}
+	}
 	if def != max(a, mismatches, projects) || bytes.Count(output, []byte("header.locale-mismatch")) != mismatches ||
 		bytes.Count(output, []byte("header.project")) != projects {
 		t.Errorf("%v default exit %d: %s", row, def, output)

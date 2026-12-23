@@ -33,6 +33,43 @@ row. The correction to pt-PT in 408985d301 passes. No unexpected losses,
 extra duplicates or false positives occurred. This gate covers candidate
 rules before CLI integration. Recheck actual defaults at integration.
 
+## 07A replay after enabling the defaults
+
+The default and explicit generic commands at
+7fc32971f3803bc37eba24ca8e0c3335470d2f01 were replayed against the
+same baseline, environment and seven frozen trees below. All 125 exit
+codes matched. Generic output matched byte for byte. The default output
+matched after removing exactly one new Language diagnostic from each
+of v2.10.0, v2.20.0 and v2.30.0 for po/pt_PT.po. These three genuine
+region mismatches are expected historical compatibility changes. The
+22 release and 23 active catalogs had no added findings. No existing
+diagnostics disappeared. The independent labels below had no false
+positives, misses or duplicate matches.
+
+An additional CLI check used fr.po with a Gitk, missing, blank or
+duplicate project declaration or no header. Each translated `--3way`
+as `-3way`. Across check-po and local, push, pull_request and
+pull_request_target check-commits, all 50 combinations returned 1 and
+reported both the header issue and typo with `--report-typos=warn`.
+Only the 25 runs with a fixed template reported its extra message.
+The other 25 used `--pot-file=no`.
+
+The bare repository test in t0046 uses the full range ending at the
+merge. An initial single-commit invocation omitted the final comparison.
+The range now checks the inherited path at the merge, the original
+revision after repair and unchanged refs, HEAD and absence of an index.
+The missing template, restored template and repaired translation give
+2, 1 and 0 respectively with Go format checks on or off.
+
+On two clean clones of the test repository at d9a98fc126b3, both
+binaries gave identical output for zh_CN.po with `--pot-file=po/git.pot`.
+`check-po --core --report-file-locations=none` retained the existing
+typo failures (1), and `update` succeeded (0) with identical PO bytes.
+
+`make lint`, `make ut`, `make gh-ut`, `make gh-it`, `make it` and
+`make test` all passed. Each integration run covered 445 tests in 42
+scripts, including the dual standalone POT errors in t0011 and t0046.
+
 ## Independent labels
 
 The table-driven tests in util supply the literal inputs and oracles.
