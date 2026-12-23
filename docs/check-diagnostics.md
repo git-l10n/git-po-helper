@@ -59,6 +59,52 @@ A verifier failure that prevents a decision is an execution error (2).
 A `Signed-off-by` trailer is a separate statement in the commit message.
 Editing it does not install a key or verify a cryptographic signature.
 
+## Translation changes
+
+For `pull_request` and `pull_request_target` with a complete two-dot
+range, the default Git policy uses the same template digest for both
+sides. M is the unique merge base and H is the head. History counts
+edits, including additions and deletions, separately from final losses.
+Only net content changes to the same path have a pair of summaries.
+
+```text
+Translation coverage M: missing=0 fuzzy=4 empty=6 partial=0 complete=90 unknown=0 extra=0 rewritten=0
+Translation coverage H: missing=0 fuzzy=6 empty=4 partial=0 complete=90 unknown=0 extra=0 rewritten=0
+Translation changes: completed=3 modified=0 regressions=3
+```
+
+In this example three empty entries were completed. One complete
+translation was cleared and two became fuzzy. Read the findings in
+template order to identify them. M and H line numbers refer to the
+original catalogs. Form indices start at zero.
+
+| Finding | Action | Exit when alone |
+| --- | --- | --- |
+| `translation.lost` | Restore cleared text, including each listed plural form. Marking the entry fuzzy does not hide a loss. | 1 |
+| `translation.new-fuzzy` | Review the retained translation before clearing the fuzzy flag. | 0 |
+| `translation.now-source` | Confirm the original wording is intentional. Common technical terms such as Git and HEAD are exempt. | 0 |
+| `review_required` | Check the plural rule and the new forms. The checker can still detect an entire translation being cleared. | 1 |
+
+Every active template message contributes to the first matching state
+in the order missing, fuzzy, empty, partial, complete. Only an empty
+string counts as empty. Unknown evidence is reported separately and
+makes the full matrix unavailable. With complete evidence the debug
+matrix uses that state order for M rows and H columns.
+
+Missing includes a changed plural declaration, also shown as rewritten.
+Extra counts active PO messages outside the template. A changed context
+or msgid can appear as a removal and an addition. Neither is a lost
+translation. The static POT check still handles missing and extra entries.
+Completed counts transitions from empty, partial or fuzzy to complete.
+Modified counts changes between complete translations with comparable
+forms. A change back to source can count as both modified and a
+regression. Each message contributes at most one regression.
+
+An unreadable Git object causes exit 2. Unusable historical content can
+leave only current coverage. Turning off Go format checks does not turn
+off translation comparisons. Generic policy, filtered ranges and
+`--pot-file=no` skip them.
+
 ## Reading a translation excerpt
 
 In older output, each line of the text repeated the severity.
