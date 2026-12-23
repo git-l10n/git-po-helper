@@ -134,7 +134,7 @@ func TestPluralDistribution(t *testing.T) {
 	if cached.expr == nil || cached.expr != d.expr || cached.hits[1] != 5 {
 		t.Fatal("lost distribution before template check")
 	}
-	s.finishFormats(key, "fr.po", nil)
+	s.finishFormats(key, "fr.po", FormatFindings{})
 	if len(s.pending.files) != 0 {
 		t.Fatal("retained finished file")
 	}

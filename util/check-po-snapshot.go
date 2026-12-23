@@ -245,9 +245,10 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 			}
 		}
 		locale := strings.TrimSuffix(filepath.Base(file), ".po")
+		additions.coverage = coverage
 		snap.checkTrusted(locale, coverage, entries.Original, prior.plurals, &additions)
 	}
-	result = result.Merge(s.finishFormats(key, prompt, additions.items))
+	result = result.Merge(s.finishFormats(key, prompt, additions))
 	diff := snap.messages.compare(idx)
 	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file)
 	level := log.WarnLevel

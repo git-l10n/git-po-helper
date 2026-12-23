@@ -211,26 +211,30 @@ test_expect_success "offline Git policy compares format declarations and merges 
 		EOF
 		sed "/^#,/d;\$s/msgstr \"\"/msgstr \"bonjour %s\"/" git.pot >fr.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot fr.po >out 2>&1 &&
-		test_grep "format.flags c mismatch" out &&
-		test_grep ! "format.argument-mismatch" out &&
+		test_grep "c-format: flag mismatch" out &&
+		test_grep ! "argument 1 expects" out &&
 		git-po-helper $opts --no-go-format-check --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "SHA-256" out &&
-		test_grep ! "format.flags" out &&
+		test_grep ! "flag mismatch" out &&
 		sed "s/bonjour %s/bonjour %d/" fr.po >de.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot de.po >out 2>&1 &&
-		test_grep "format.flags c mismatch" out &&
-		test_grep "format.argument-mismatch c type" out &&
+		test_grep "c-format: flag mismatch" out &&
+		test_grep "c-format: argument 1 expects %s, got %d" out &&
+		test $(grep -c "PO format compatibility" out) -eq 1 &&
 		sed "\$s/msgstr \"\"/msgstr \"bonjour %d\"/" git.pot >it.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot it.po >out 2>&1 &&
-		test $(grep -c "format.argument-mismatch c type" out) -eq 1 &&
-		test_grep "Sources: Go" out &&
-		test_grep "Git POT" out &&
+		test $(grep -c "c-format: argument 1 expects %s, got %d" out) -eq 1 &&
+		test_grep "Go, msgfmt, POT" out &&
+		test_grep ! "Targets:" out &&
+		test_expect_code 1 git-po-helper $opts -v --pot-file=git.pot it.po >out 2>&1 &&
+		test_grep "Rule: format.argument-mismatch" out &&
+		test_grep "Sources: Go, msgfmt, POT" out &&
 		test_grep "msgfmt: .*format specifications" out &&
 		sed "s/c-format/c-format, no-c-format/;s/bonjour %d/bonjour %s/" it.po >es.po &&
 		for policy in "--pot-file=no" "--policy=git-l10n --pot-file=git.pot"
 		do
 			test_expect_code 1 git-po-helper check-po --no-check-filter $policy es.po >out 2>&1 &&
-			test $(grep -c "format.flags c conflict" out) -eq 1 || exit 1
+			test $(grep -c "conflicting flags: c-format, no-c-format" out) -eq 1 || exit 1
 		done
 	)
 '

@@ -66,10 +66,10 @@ func TestPoFormatReport(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
 	log.SetLevel(log.DebugLevel)
 	a := poAssessment{native: msgfmtResult{status: CheckFailed, lines: []msgfmtLine{{text: "found 1 fatal error"}}}}
-	a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Path: "fr.po", FirstLine: 9, Rule: "format.test", Reason: "type", HasForm: true, Form: 2, Argument: 1},
+	a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Path: "fr.po", FirstLine: 9, Rule: "format.argument-mismatch", Family: "c", Expected: "%s", Actual: "%d", Reason: "type", HasForm: true, Form: 2, Argument: 1},
 		Level: log.ErrorLevel, Sources: []string{"native"}, TargetGroups: []string{"0.26"}, NativeDetails: []string{"original diagnostic"}})
 	output := adviceOutput(t, func() { a.report("[fr.po]") })
-	for _, s := range []string{"Syntax check with msgfmt", "found 1 fatal error", "fr.po:9: format.test", "msgstr[2] argument 1", "native", "0.26", "original diagnostic"} {
+	for _, s := range []string{"Syntax check with msgfmt", "found 1 fatal error", "[fr.po:9]", "Rule: format.argument-mismatch", "msgstr[2] argument 1", "Sources: msgfmt", "0.26", "original diagnostic"} {
 		if strings.Count(output, s) != 1 {
 			t.Errorf("expected %q once in %s", s, output)
 		}
@@ -220,7 +220,7 @@ Signed-off-by: Test Writer <t@t.com>`)
 
 func TestPendingFormats(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
-	log.SetLevel(log.InfoLevel)
+	log.SetLevel(log.DebugLevel)
 	key := catalogRevision{"abcdef123456", "po/fr.po"}
 	f := FormatFinding{FormatFindingKey: FormatFindingKey{Path: key.path, Revision: key.revision,
 		Phase: "translation", Rule: "format.argument-mismatch", Argument: 1, Family: "c", Reason: "type"},
@@ -253,7 +253,7 @@ func TestPendingFormats(t *testing.T) {
 		extra.Sources = []string{"final/template"}
 		extra.NativeDetails = nil
 		out = adviceOutput(t, func() {
-			if s.finishFormats(key, "", []FormatFinding{extra}) != CheckFailed {
+			if s.finishFormats(key, "", FormatFindings{items: []FormatFinding{extra}}) != CheckFailed {
 				t.Error("missing template failure")
 			}
 			s.drainFormats()
@@ -315,7 +315,7 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 
 func TestFinalTrustedFormats(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
-	log.SetLevel(log.InfoLevel)
+	log.SetLevel(log.DebugLevel)
 	const head = "abcdef123456"
 	const flag = "#, c-format\n"
 	const id = "msgid \"file %s\"\n"
@@ -387,7 +387,7 @@ printf '%s' '` + potCheckPOHeader(bad) + `'`
 				t.Errorf("%d generic checks: %s", calls, out)
 			}
 			if tc.name == "merged" {
-				for _, source := range []string{"Go", "native", "Git POT", message} {
+				for _, source := range []string{"Sources: Go, msgfmt, POT", message} {
 					if strings.Count(out, source) != 1 {
 						t.Errorf("expected %q once in %s", source, out)
 					}

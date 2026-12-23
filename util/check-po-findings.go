@@ -39,8 +39,9 @@ type FormatFinding struct {
 // FormatFindings belongs to one check. Only add confirmed matches here;
 // ambiguous native output and execution failures remain independent.
 type FormatFindings struct {
-	index map[FormatFindingKey]int
-	items []FormatFinding
+	coverage *FormatCoverage
+	index    map[FormatFindingKey]int
+	items    []FormatFinding
 }
 
 func appendDistinct(dst, values []string) []string {

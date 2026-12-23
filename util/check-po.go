@@ -257,10 +257,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		}
 		assessment = s.assessWithSnapshot(native, fileRev, locale, poData, snap, false)
 	}
-	if compareWithPot && fileRev.Revision == "" {
-		s.beginFormats("")
-		defer s.drainFormats()
-	}
+	// Offline assessments already include the template evidence.
 	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
 	result := assessment.status
 	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {

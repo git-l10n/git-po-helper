@@ -186,6 +186,12 @@ that changes `%s` to `%d`. The Go checker catches this mismatch.
 Git policy also checks format declarations and arguments against
 matching entries in the trusted POT, even if the PO drops a flag.
 
+Each format diagnostic shows the entry start line and its sources
+(`Go`, `msgfmt` or `POT`). A version label such as `gettext <= 0.23`
+appears only when a subset of the project's tested versions is affected.
+Use `-v` for rule identifiers, the affected tested versions and original
+messages from merged `msgfmt` diagnostics.
+
 To skip these additional checks for one invocation, use the command-line
 option alone or with `=true`. Explicit `=false` keeps them enabled.
 

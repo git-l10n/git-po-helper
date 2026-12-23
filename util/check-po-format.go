@@ -2,7 +2,6 @@ package util
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -50,6 +49,7 @@ func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevisio
 			configErr = err
 			return
 		}
+		out.coverage = coverage
 		if msg := coverage.TakeWarning(); msg != "" {
 			s.invocation.OverrideWarning.Do(func() { warning = msg })
 		}
@@ -114,41 +114,6 @@ func (a poAssessment) report(prompt string) {
 	a.reportCompatibility(prompt)
 }
 
-func (a poAssessment) reportCompatibility(prompt string) {
-	const title = "PO format compatibility"
-	if a.warning != "" {
-		ReportDiagnostic(title, log.WarnLevel, prompt, a.warning)
-	}
-	for _, err := range []error{a.configErr, a.extractionErr} {
-		if err != nil {
-			reportDiagnostics(title, log.ErrorLevel, reportAlways, prompt, []diagnostic{{Message: err.Error()}})
-		}
-	}
-	a.findings.report(prompt)
-}
-
-func (s *FormatFindings) report(prompt string) {
-	const title = "PO format compatibility"
-	for _, f := range s.Ordered() {
-		msg := fmt.Sprintf("%s:%d: %s %s %s", f.Path, f.FirstLine, f.Rule, f.Family, f.Reason)
-		if f.HasForm {
-			msg += fmt.Sprintf(" msgstr[%d]", f.Form)
-		}
-		if f.Argument > 0 {
-			msg += fmt.Sprintf(" argument %d", f.Argument)
-		}
-		if f.Variable != "" {
-			msg += " " + f.Variable
-		}
-		d := diagnostic{Message: msg}
-		if f.Expected != "" || f.Actual != "" {
-			d.Details = append(d.Details, diagnosticDetail{"Expected", []string{f.Expected}}, diagnosticDetail{"Actual", []string{f.Actual}})
-		}
-		d.Details = append(d.Details, diagnosticDetail{"Sources", f.Sources}, diagnosticDetail{"Targets", f.TargetGroups}, diagnosticDetail{"msgfmt", f.NativeDetails})
-		reportDiagnostics(title, f.Level, reportFiltered, prompt, []diagnostic{d})
-	}
-}
-
 // Only the selected Git revision can receive additional template evidence.
 // Keep display records separate from the already counted catalog status.
 type pendingFormats struct {
@@ -179,7 +144,8 @@ func (s *checkSession) reportFormats(key catalogRevision, prompt string, a poAss
 		if a.plurals.expr != nil {
 			file.plurals = a.plurals
 		}
-		var immediate FormatFindings
+		immediate := FormatFindings{coverage: a.findings.coverage}
+		file.findings.coverage = a.findings.coverage
 		for _, f := range a.findings.items {
 			if f.Phase != "translation" || f.Rule != "format.argument-mismatch" {
 				immediate.Add(f)
@@ -203,7 +169,7 @@ func (s *checkSession) reportFormats(key catalogRevision, prompt string, a poAss
 }
 
 // Count only template additions here. The history result is already final.
-func (s *checkSession) finishFormats(key catalogRevision, prompt string, additions []FormatFinding) CheckResult {
+func (s *checkSession) finishFormats(key catalogRevision, prompt string, additions FormatFindings) CheckResult {
 	var findings FormatFindings
 	if p := s.pending; p != nil {
 		if file, ok := p.files[key]; ok {
@@ -212,7 +178,10 @@ func (s *checkSession) finishFormats(key catalogRevision, prompt string, additio
 		}
 	}
 	result := CheckPassed
-	for _, f := range additions {
+	if findings.coverage == nil {
+		findings.coverage = additions.coverage
+	}
+	for _, f := range additions.items {
 		findings.Add(f)
 		if f.Level <= log.ErrorLevel {
 			result = CheckFailed
