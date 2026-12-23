@@ -260,6 +260,71 @@ template supplied via `--pot-file` has separate validation.
 See the [frozen catalog results](po-header-compatibility.md) for
 historical exceptions and offline reproduction.
 
+## Unicode and terminal controls
+
+Default PR checks and strict `check-po --policy=git-l10n` inspect the
+header and each active translation, including fuzzy and plural forms.
+The checker reads decoded PO strings without changing the file. Local
+default and generic checks retain their previous policies.
+
+```text
+[po/fr.po:17] unicode.control msgstr[1] U+001B char=2 byte=143 unexpected control
+```
+
+Here ESC starts at byte offset 143 from the beginning of the original
+file (zero-based). It is the second Unicode code point in the decoded
+form. A numeric escape points to its backslash. Physical line numbers
+start at one and include continuation lines.
+
+- `unicode.control` rejects NUL, ESC, CR, DEL and other C0/C1 controls
+  except TAB and LF. A BOM or unusual spacing produces a warning.
+- `unicode.bidi-unbalanced` identifies unmatched directional controls.
+  Each paragraph and plural form has its own scope. Nesting above 125
+  requires review.
+- `unicode.invisible-added` flags unexpected invisible characters.
+  A new directional override or a change to the text it encloses requires
+  review. Check the indicated range against the source and the previous
+  translation. Preserve intentional layout when correcting a translation.
+
+Control errors in earlier revisions still fail a PR after a later fix.
+The final comparison uses the merge base where a matching message and
+form are available. Strict standalone checks and PRs without a comparable
+baseline report static evidence only. `review_required` exits with 1,
+as do confirmed errors. Warnings alone leave the exit status at 0.
+
+### Reviewing Unicode exceptions
+
+Inspect the original PO bytes and the decoded text around each reported
+position. A control in the source does not grant permission to insert
+additional occurrences. Keep any reviewed exception in the checker’s
+`unicodeExceptions` table with its locale, exact message identity,
+translation field, code point, character position and a written reason.
+Include a regression test for a nearby occurrence outside the exception.
+The checked repository cannot supply its own exceptions. NUL and
+unbalanced directional controls cannot be exempted.
+
+### Offline Unicode replay
+
+The initial replay used all 23 PO files and `po/.gitattributes` from the
+[frozen master catalog set](po-header-compatibility.md) at
+`be38539fbd77a80afb21fa2096ac8d85c762a077`. The local Git POT had SHA-256
+`420bb1b0276723a175c1d66e2995d1948f78965133ee9976a5cca91c7efd75a9`.
+The baseline was `11f7ed418f20ada183ea54624f233f092afd1290`. Both builds
+used Go 1.27.4 and GNU gettext 1.0. Run each binary from the same
+isolated Git repository with the PO files and attributes in the index.
+
+```sh
+git-po-helper check-po --policy=git-l10n --pot-file=po/git.pot po/*.po
+git-po-helper check-po --policy=generic --pot-file=no po/*.po
+```
+
+Both commands returned 1 on both builds due to existing findings.
+Generic output matched byte for byte. The only additions in strict mode
+were six U+200B warnings in `po/ga.po`. Lines 18198, 22725 and 24886
+each contained two consecutive zero-width spaces following a normal
+space. No exceptions were added. This replay measures static findings.
+`test/t0048-unicode-controls.sh` exercises history and merge comparisons.
+
 ## Visibility and exit status
 
 In the commit examples above, default output, `-v` and `-q` show both the

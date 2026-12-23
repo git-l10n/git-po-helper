@@ -502,6 +502,10 @@ It rejects local builds and bare `use_if_exist` in this mode. Strict
 comparison path. See [header checks and exceptions](docs/check-diagnostics.md#git-po-headers)
 for the file scope, encoding rules and examples.
 
+Default PR checks and strict `check-po --policy=git-l10n` also check
+[Unicode and terminal controls](docs/check-diagnostics.md#unicode-and-terminal-controls)
+in translations. These checks remain active with `--no-go-format-check`.
+
 For default PR checks and strict `check-po --policy=git-l10n`, only
 `projects.Git.min_gettext_version` can override Git policy. Use `-v` to
 see the source and version for all files, including history and nested
