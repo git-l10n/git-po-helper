@@ -460,6 +460,21 @@ func mapCommitRange(commits []string) (map[string]*mappedIdentities, error) {
 	return result, nil
 }
 
+// Only suppress inherited header checks when every observed change
+// preserves the same blob.
+func (s *checkSession) recordCatalogChange(change treeChange) {
+	path := change.path
+	if s.modeOnly == nil {
+		s.modeOnly = make(map[string]string)
+	}
+	oid, seen := s.modeOnly[path]
+	if change.modeOnly() && (!seen || oid == change.newOID) {
+		s.modeOnly[path] = change.newOID
+	} else {
+		s.modeOnly[path] = ""
+	}
+}
+
 // Keep the original path rules outside complete two-dot ranges.
 func (s *checkSession) checkChangedFiles(commit string, changes []treeChange, poDeleted map[string]bool, allowStop, more bool) ([]string, CheckResult, bool) {
 	var outside, l10n []string
@@ -472,15 +487,7 @@ func (s *checkSession) checkChangedFiles(commit string, changes []treeChange, po
 			continue
 		}
 		if strings.HasSuffix(path, ".po") {
-			if s.modeOnly == nil {
-				s.modeOnly = make(map[string]string)
-			}
-			oid, seen := s.modeOnly[path]
-			if change.modeOnly() && (!seen || oid == change.newOID) {
-				s.modeOnly[path] = change.newOID
-			} else {
-				s.modeOnly[path] = ""
-			}
+			s.recordCatalogChange(change)
 			poDeleted[path] = poDeleted[path] || change.status == 'D'
 		} else if s.standalonePot(change) {
 			if s.potPaths != nil {
@@ -557,7 +564,11 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 			continue
 		}
 		record.parents, _ = entry.Meta["parent"].([]string)
-		changes, err := s.getCommitChanges(commit, record.parents, pr == nil && commit == tipCommit)
+		var tipPO map[string]bool
+		if pr == nil && commit == tipCommit {
+			tipPO = poDeleted
+		}
+		changes, err := s.getCommitChanges(commit, record.parents, tipPO)
 		if err != nil {
 			log.Errorf("commit %s: %v", AbbrevCommit(commit), err)
 			result = CheckError

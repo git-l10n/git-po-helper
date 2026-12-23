@@ -1047,4 +1047,70 @@ test_expect_success "wrong or missing project cannot suppress Git checks in eith
 	)
 '
 
+test_expect_success "single merge checks inherited PO headers without attributing the edit to the merge" '
+	mkdir merge-header &&
+	(
+		cd merge-header &&
+		setup_tree &&
+		git checkout -b topic &&
+		sed "s/Language: fr/Language: de/" po/fr.po >changed &&
+		mv changed po/fr.po &&
+		save_tree &&
+		git checkout -b other base &&
+		git commit --allow-empty -s -m "l10n: other" &&
+		git merge --log -m "Merge topic" topic &&
+		merge=$(git rev-parse --short HEAD) &&
+		wrong=$(git rev-parse --short topic) &&
+		git clone --bare . bare &&
+		for repo in . bare
+		do
+			(
+				cd "$repo" &&
+				for disabled in false true
+				do
+					opts="check-commits --pot-file=no --no-check-filter --no-go-format-check=$disabled" &&
+					test_expect_code 1 git-po-helper $opts -- -1 HEAD >out 2>&1 &&
+					test $(grep -c "po/fr.po@$merge.*header.locale-mismatch" out) -eq 1 &&
+					git-po-helper $opts --policy=generic -- -1 HEAD >out 2>&1 &&
+					test_grep ! "header.locale-mismatch" out &&
+					test_expect_code 1 git-po-helper $opts base..HEAD >out 2>&1 &&
+					test $(grep -c "po/fr.po@$merge.*header.locale-mismatch" out) -eq 1 &&
+					test $(grep -c "po/fr.po@$wrong.*header.locale-mismatch" out) -eq 1 || exit 1
+				done
+			) || exit 1
+		done &&
+		chmod +x po/fr.po &&
+		git update-index --chmod=+x po/fr.po &&
+		git commit -s -m "l10n: executable" &&
+		git checkout -b mode &&
+		chmod -x po/fr.po &&
+		git update-index --chmod=-x po/fr.po &&
+		git commit -s -m "l10n: mode only" &&
+		# The merge changes content relative to base. Its other parent
+		# either differs only in mode or just restored the regular mode.
+		for parent in mode^ mode
+		do
+			mixed=$(git commit-tree mode^{tree} -p base -p "$parent" -m "Merge topic" -m "Take translation.") &&
+			short=$(git rev-parse --short "$mixed") &&
+			case "$parent" in
+			mode^) limit=-1 ;;
+			mode) limit=-2 ;;
+			esac &&
+			test_expect_code 1 git-po-helper check-commits --pot-file=no --no-check-filter -- "$limit" "$mixed" ^base >out 2>&1 &&
+			test $(grep -c "po/fr.po@$short.*header.locale-mismatch" out) -eq 1 || exit 1
+		done &&
+		git checkout other &&
+		git merge --log --no-ff -m "Merge mode" mode &&
+		git-po-helper check-commits --pot-file=no --no-check-filter -- -1 HEAD >out 2>&1 &&
+		test_grep ! "header.locale-mismatch" out &&
+		git checkout -b repair &&
+		git checkout base -- po/fr.po &&
+		save_tree &&
+		git checkout other &&
+		git merge --log --no-ff -m "Merge repair" repair &&
+		git-po-helper check-commits --pot-file=no --no-check-filter -- -1 HEAD >out 2>&1 &&
+		test_grep ! "header.locale-mismatch" out
+	)
+'
+
 test_done

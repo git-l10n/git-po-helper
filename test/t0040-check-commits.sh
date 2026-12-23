@@ -2266,7 +2266,7 @@ test_expect_success "root checks PO content and unrelated paths together" '
 	)
 '
 
-test_expect_success "merge checks novel content but excludes a version inherited from any parent" '
+test_expect_success "merge checks novel content in history and inherited content only at the tip" '
 	git init merge-content &&
 	(
 		cd merge-content &&
@@ -2291,10 +2291,16 @@ test_expect_success "merge checks novel content but excludes a version inherited
 		test_grep ! "fr.po@" final &&
 		p3=$(git commit-tree "$changed" -p "$common" -m "l10n: third") &&
 		head=$(GIT_COMMITTER_DATE="946684800 +0000" git commit-tree "$changed" -p "$p1" -p "$p2" -p "$p3" -m "Merge topics" -m "Take third translation.") &&
-		git $HELPER check-commits $POT_NO -- -1 "$head" 2>err &&
+		short=$(echo "$head" | cut -c1-7) &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO -- -1 "$head" 2>err &&
+		test_grep "checking commits: 1 passed" err &&
+		sed -n "1,/checking commits:/p" err >history &&
+		test_grep ! "fr.po@" history &&
+		test $(grep -c "po/fr.po@$short.*header.structure" err) -eq 1 &&
+		test_grep "po/fr.po@$short.*missing .*msgstr" err &&
+		git $HELPER check-commits $POT_NO --policy=generic -- -1 "$head" 2>err &&
 		test_grep ! "fr.po@" err &&
 		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$head" 2>err &&
-		short=$(echo "$head" | cut -c1-7) &&
 		sed -n "/Range final changes:/,\$p" err >final &&
 		test_grep "fr.po@$short" final &&
 		test_grep "4 of 4 commits checked, 1 final path" err
