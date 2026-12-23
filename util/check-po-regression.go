@@ -37,8 +37,13 @@ type literalSource struct {
 
 func (idx *messageIndex) recordLiteral(e decodedPoEntry) (messageKey, string) {
 	k := declarationKey("", e)
-	key := messageKey{k.HasContext, poEscape(k.Context), poEscape(k.MsgID)}
-	plural := poEscape(k.MsgIDPlural)
+	// poEscape preserves existing escape sequences. Quote decoded
+	// backslashes first so literal backslash-n stays distinct from LF.
+	escape := func(value string) string {
+		return poEscape(strings.ReplaceAll(value, `\`, `\\`))
+	}
+	key := messageKey{k.HasContext, escape(k.Context), escape(k.MsgID)}
+	plural := escape(k.MsgIDPlural)
 	if strings.Contains(k.Context, "\\") || strings.Contains(k.MsgID, "\\") || strings.Contains(k.MsgIDPlural, "\\") {
 		if idx.literals == nil {
 			idx.literals = make(map[messageKey]literalSource)

@@ -421,6 +421,11 @@ the same POT as the completeness check, built locally by default. To
 use a specific template, add `--pot-file=po/git.pot`. Pull requests
 continue to use the trusted template policy.
 
+The changes summary compares complete translations in the two PO files.
+It reports additions, removals and modifications. Use `-v` to include
+unchanged translations. A separate summary groups regressions by kind
+when any are found.
+
 Losing a translation or an individual plural form fails the check.
 A changed or uncertain plural mapping requires review (exit 1).
 New fuzzy entries and translations changed back to the source text

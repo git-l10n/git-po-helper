@@ -64,20 +64,23 @@ Editing it does not install a key or verify a cryptographic signature.
 For a complete two-dot range locally or on `pull_request` and
 `pull_request_target`, the default Git policy uses one template for
 both sides. Local runs use the configured POT source or an explicit
-`--pot-file`. M is the unique merge base and H is the head. History counts
+`--pot-file`. The `(base)` label identifies the unique merge base and
+`(head)` identifies the final commit in the range. History counts
 edits, including additions and deletions, separately from final losses.
 Only net content changes to the same path have a pair of summaries.
 
 ```text
-Translation coverage M: missing=0 fuzzy=4 empty=6 partial=0 complete=90 unknown=0 extra=0 rewritten=0
-Translation coverage H: missing=0 fuzzy=6 empty=4 partial=0 complete=90 unknown=0 extra=0 rewritten=0
-Translation changes: completed=3 modified=0 regressions=3
+Translation coverage (base): missing=0 fuzzy=4 empty=6 partial=0 complete=90 unknown=0 extra=0 rewritten=0
+Translation coverage (head): missing=0 fuzzy=6 empty=4 partial=0 complete=90 unknown=0 extra=0 rewritten=0
+Translation changes: added=3 removed=3 modified=0
+Translation regressions: lost=1 new-fuzzy=2 now-source=0
 ```
 
 In this example three empty entries were completed. One complete
 translation was cleared and two became fuzzy. Read the findings in
-template order to identify them. M and H line numbers refer to the
-original catalogs. Form indices start at zero.
+template order to identify them. For example, `(base):9 (head):10`
+locates the message at line 9 in the merge base catalog and line 10
+in the final catalog. Form indices start at zero.
 
 | Finding | Action | Exit when alone |
 | --- | --- | --- |
@@ -90,16 +93,33 @@ Every active template message contributes to the first matching state
 in the order missing, fuzzy, empty, partial, complete. Only an empty
 string counts as empty. Unknown evidence is reported separately and
 makes the full matrix unavailable. With complete evidence the debug
-matrix uses that state order for M rows and H columns.
+matrix uses that state order for `(base)` rows and `(head)` columns.
 
 Missing includes a changed plural declaration, also shown as rewritten.
 Extra counts active PO messages outside the template. A changed context
 or msgid can appear as a removal and an addition. Neither is a lost
 translation. The static POT check still handles missing and extra entries.
-Completed counts transitions from empty, partial or fuzzy to complete.
-Modified counts changes between complete translations with comparable
-forms. A change back to source can count as both modified and a
-regression. Each message contributes at most one regression.
+
+The changes line compares the complete translations in the two PO files
+directly, including messages outside the current POT.
+
+- `added` counts messages complete only at the head, including new
+  messages and translations completed from empty, partial or fuzzy.
+- `removed` counts messages complete only at the base. This includes
+  upstream deletions and translations that became incomplete.
+- `modified` counts complete translations whose decoded text changed.
+  A plural message counts once even if several forms changed.
+- `unchanged` appears with `-v` and counts identical complete translations.
+
+A changed context, msgid or plural source creates a different identity.
+If both translations are complete, count one removal and one addition.
+Unknown states do not establish additions or removals. Incomparable
+plural forms are excluded from modified and unchanged counts.
+
+The regressions line appears only when there are findings. Each message
+contributes to one category. A change back to source can count as both
+`modified` and `now-source`. Removing a message dropped upstream counts
+as `removed` without triggering `lost`.
 
 An unreadable Git object causes exit 2. Unusable historical content can
 leave only current coverage. Turning off Go format checks does not turn

@@ -14,7 +14,7 @@ msgstr "text"
 	newline := regressionCatalog(t, `msgid "a\n"
 msgstr ""
 `)
-	if d := compareTranslations(literal.index, literal, newline); d.after.states[translationMissing] != 1 || len(d.findings) != 0 {
+	if d := compareTranslations(literal.index, literal, newline); d.after.states[translationMissing] != 1 || d.removed != 1 || len(d.findings) != 0 {
 		t.Fatal(d)
 	}
 	const source = "msgctxt \"a\\tb\"\nmsgid \"a\\\"b\\n\"\nmsgid_plural \"items\\n\"\n"
@@ -38,7 +38,9 @@ msgstr[1] %q
 	for i, m := range states {
 		for j, h := range states {
 			d := compareTranslations(template, regressionCatalog(t, regressionHeader+m), regressionCatalog(t, regressionHeader+h))
-			if d.matrix[i][j] != 1 || d.before.states[i] != 1 || d.after.states[j] != 1 || (d.completed == 1) != (i > 0 && i < 4 && j == 4) ||
+			if d.matrix[i][j] != 1 || d.before.states[i] != 1 || d.after.states[j] != 1 ||
+				(d.added == 1) != (i != 4 && j == 4) || (d.removed == 1) != (i == 4 && j != 4) ||
+				(d.unchanged == 1) != (i == 4 && j == 4) || d.modified != 0 ||
 				(len(d.findings) == 1) != (i == 4 && j > 0 && j < 4 || i == 3 && j == 2) {
 				t.Errorf("%d -> %d: %+v", i, j, d)
 			}
@@ -117,7 +119,9 @@ func TestTranslationBalancedTotals(t *testing.T) {
 		translationFuzzy:    {translationFuzzy: 4},
 		translationEmpty:    {translationComplete: 3, translationEmpty: 3},
 	}
-	if d.matrix != want || d.completed != 3 || d.modified != 0 || len(d.findings) != 3 || d.findings[0].rule != "translation.lost" || d.findings[1].rule != "translation.new-fuzzy" {
+	if d.matrix != want || d.added != 3 || d.removed != 3 || d.modified != 0 || d.unchanged != 87 ||
+		d.lost != 1 || d.newFuzzy != 2 || d.nowSource != 0 || len(d.findings) != 3 ||
+		d.findings[0].rule != "translation.lost" || d.findings[1].rule != "translation.new-fuzzy" {
 		t.Fatal(d)
 	}
 	for i := range want {
@@ -127,6 +131,63 @@ func TestTranslationBalancedTotals(t *testing.T) {
 			col += d.matrix[j][i]
 		}
 		if d.before.states[i] != row || d.after.states[i] != col {
+			t.Fatal(d)
+		}
+	}
+}
+
+func TestTranslationChangesOutsideTemplate(t *testing.T) {
+	base := regressionCatalog(t, regressionHeader+`msgid "gone"
+msgstr "old"
+
+msgid "item"
+msgstr "one"
+
+msgid "extra"
+msgstr "before"
+
+msgid "same"
+msgstr "same"
+
+#~ msgid "obsolete"
+#~ msgstr "ignore"
+`)
+	head := regressionCatalog(t, regressionHeader+`msgid "new"
+msgstr "added"
+
+msgid "item"
+msgid_plural "items"
+msgstr[0] "one"
+msgstr[1] "many"
+
+msgid "extra"
+msgstr "after"
+
+msgid "same"
+msgstr "same"
+`)
+	template := regressionCatalog(t, "msgid \"new\"\nmsgstr \"\"\n")
+	for _, idx := range []messageIndex{template.index, base.index, head.index} {
+		d := compareTranslations(idx, base, head)
+		if d.added != 2 || d.removed != 2 || d.modified != 1 || d.unchanged != 1 || len(d.findings) != 0 {
+			t.Fatal(d)
+		}
+	}
+}
+
+func TestTranslationChangesUnknown(t *testing.T) {
+	const plural = `msgid "item"
+msgid_plural "items"
+msgstr[0] "one"
+msgstr[1] "many"
+`
+	known := regressionCatalog(t, regressionHeader+plural)
+	unknown := regressionCatalog(t, plural)
+	for _, d := range []translationDelta{
+		compareTranslations(known.index, known, unknown),
+		compareTranslations(known.index, unknown, known),
+	} {
+		if d.added+d.removed+d.modified+d.unchanged != 0 || d.unavailable == "" || d.review == "" {
 			t.Fatal(d)
 		}
 	}

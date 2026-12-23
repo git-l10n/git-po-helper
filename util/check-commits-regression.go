@@ -105,13 +105,8 @@ func (task *regressionTask) compare(snap *templateSnapshot, idx messageIndex, en
 		d.unavailable = "baseline: " + err.Error()
 	}
 	task.delta = &d
-	if d.review != "" {
+	if d.review != "" || d.lost != 0 {
 		result = result.Merge(CheckFailed)
-	}
-	for _, change := range d.findings {
-		if change.rule == "translation.lost" {
-			result = result.Merge(CheckFailed)
-		}
 	}
 	return result
 }

@@ -19,18 +19,26 @@ func (task *regressionTask) report(prompt string) {
 	if d.unavailable != "" {
 		reportDiagnostics("Translation statistics", log.WarnLevel, reportAlways, prompt, []diagnostic{{Message: "Comparison unavailable in part: " + diagnosticLine(d.unavailable)}})
 	}
+	if !d.currentOnly {
+		log.Infof("%s Translation coverage (base): %s", prompt, d.before)
+	}
+	log.Infof("%s Translation coverage (head): %s", prompt, d.after)
 	if d.currentOnly {
-		log.Infof("%s Translation coverage H: %s", prompt, d.after)
 		return
 	}
-	log.Infof("%s Translation coverage M: %s", prompt, d.before)
-	log.Infof("%s Translation coverage H: %s", prompt, d.after)
 	if d.before.states[translationUnknown]+d.after.states[translationUnknown] == 0 {
-		log.Debugf("%s Translation matrix M -> H: %v", prompt, d.matrix)
+		log.Debugf("%s Translation matrix (base) -> (head): %v", prompt, d.matrix)
 	} else {
 		log.Infof("%s Full translation matrix unavailable", prompt)
 	}
-	log.Infof("%s Translation changes: completed=%d modified=%d regressions=%d", prompt, d.completed, d.modified, len(d.findings))
+	changes := fmt.Sprintf("added=%d removed=%d modified=%d", d.added, d.removed, d.modified)
+	if log.IsLevelEnabled(log.DebugLevel) {
+		changes += fmt.Sprintf(" unchanged=%d", d.unchanged)
+	}
+	log.Infof("%s Translation changes: %s", prompt, changes)
+	if len(d.findings) != 0 {
+		log.Infof("%s Translation regressions: lost=%d new-fuzzy=%d now-source=%d", prompt, d.lost, d.newFuzzy, d.nowSource)
+	}
 	if d.review != "" {
 		reportDiagnostics("Translation review", log.ErrorLevel, reportAlways, prompt, []diagnostic{{Message: "review_required: " + d.review + "; verify the plural forms before merging."}})
 	}
@@ -39,7 +47,7 @@ func (task *regressionTask) report(prompt string) {
 		if f.rule == "translation.lost" {
 			level = log.ErrorLevel
 		}
-		message := fmt.Sprintf("%s M:%d H:%d", f.rule, f.beforeLine, f.afterLine)
+		message := fmt.Sprintf("%s (base):%d (head):%d", f.rule, f.beforeLine, f.afterLine)
 		if len(f.forms) > 0 {
 			message += fmt.Sprintf(" forms=%v", f.forms)
 		}

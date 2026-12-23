@@ -48,10 +48,12 @@ test_expect_success 'clearing and marking fuzzy counts only one loss' '
 " -e "s/bonjour//" po/fr.po >tmp &&
 	mv tmp po/fr.po &&
 	save_po &&
-	check_pr 1 &&
-	test_grep "translation.lost" out &&
+	check_pr 1 -v &&
+	test_grep "Translation matrix (base) -> (head):" out &&
+	test_grep "translation.lost (base):9 (head):10" out &&
 	test_grep ! "translation.new-fuzzy" out &&
-	test_grep "regressions=1" out
+	test_grep "Translation changes: added=0 removed=1 modified=0 unchanged=1" out &&
+	test_grep "Translation regressions: lost=1 new-fuzzy=0 now-source=0" out
 '
 
 test_expect_success 'restoring the original blob leaves only edit history' '
@@ -77,7 +79,8 @@ test_expect_success 'target advance and intermediate edits do not change the bas
 	test_grep "translation.now-source" out &&
 	grep "Translation changes" out >summary &&
 	test_line_count = 1 summary &&
-	test_grep "modified=1 regressions=1" summary &&
+	test_grep "added=0 removed=0 modified=1$" summary &&
+	test_grep "Translation regressions: lost=0 new-fuzzy=0 now-source=1" out &&
 	base=$(git rev-parse start)
 '
 
@@ -88,6 +91,7 @@ test_expect_success 'plural mapping change requires review and suppresses index 
 	save_po &&
 	check_pr 1 &&
 	test_grep "review_required" out &&
+	test_grep ! "Translation regressions:" out &&
 	test_grep ! "translation.lost" out &&
 	test_expect_code 0 git-po-helper check-commits --github-action-event=pull_request_target --pot-file=no -- "$base..HEAD" >out 2>&1 &&
 	test_grep ! "Translation changes" out
@@ -109,8 +113,8 @@ test_expect_success 'a new language only reports current coverage' '
 	sed "s/Language: fr/Language: it/" po/fr.po >po/it.po &&
 	save_po &&
 	check_pr 0 &&
-	test_grep "Translation coverage H:.*complete=2" out &&
-	test_grep ! "Translation coverage M:" out &&
+	test_grep "Translation coverage (head):.*complete=2" out &&
+	test_grep ! "Translation coverage (base):" out &&
 	test_grep ! "Translation changes" out
 '
 
@@ -125,6 +129,7 @@ test_expect_success 'inherited fuzzy content warns once even with Go format chec
 	git merge --no-ff --log -m "Merge fuzzy" fuzzy &&
 	check_pr 0 --no-go-format-check &&
 	test_grep "translation.new-fuzzy" out &&
+	test_grep "Translation regressions: lost=0 new-fuzzy=1 now-source=0" out &&
 	test_grep ! "translation.lost" out &&
 	grep "Translation changes" out >summary &&
 	test_line_count = 1 summary &&
@@ -142,7 +147,7 @@ test_expect_success 'a missing baseline blob is an execution error' '
 	test_when_finished "mv saved-blob $obj" &&
 	check_pr 2 &&
 	test_grep "Cannot read translation baseline" out &&
-	test_grep "Translation coverage H:" out
+	test_grep "Translation coverage (head):" out
 '
 
 test_expect_success 'local two-dot ranges build once and compare the final blobs' '
@@ -158,10 +163,11 @@ test_expect_success 'local two-dot ranges build once and compare the final blobs
 	test_line_count = 1 builds &&
 	test_grep "Translation history.*fr.po.*1 edit" out &&
 	test_grep "translation.lost.*forms=\\[1\\]" out &&
-	test_grep "Translation changes: completed=0 modified=0 regressions=1" out &&
-	grep "Translation coverage H:" out >heads &&
+	test_grep "Translation changes: added=0 removed=1 modified=0$" out &&
+	test_grep "Translation regressions: lost=1 new-fuzzy=0 now-source=0" out &&
+	grep "Translation coverage (head):" out >heads &&
 	test_line_count = 2 heads &&
-	grep "Translation coverage M:" out >bases &&
+	grep "Translation coverage (base):" out >bases &&
 	test_line_count = 1 bases &&
 	git checkout HEAD -- po/fr.po
 '
