@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -30,7 +31,8 @@ type decodedPoEntry struct {
 	rawPoEntry
 	Fields    []decodedPoField
 	DecodeErr error
-	Header    []string // decoded logical lines, including duplicates and original spacing
+	Header    []string        // decoded logical lines, including duplicates and original spacing
+	Evidence  *headerEvidence // nil for entries known not to be headers
 }
 
 func (e *decodedPoEntry) decodeHeader() {
@@ -45,8 +47,9 @@ func decodePoCatalog(path, revision string, data []byte) ([]decodedPoEntry, erro
 	entries := make([]decodedPoEntry, len(raw))
 	var firstErr error
 	for i, entry := range raw {
-		fields, err := entry.decodedFields()
-		entries[i] = decodedPoEntry{rawPoEntry: entry, Fields: fields, DecodeErr: err}
+		var evidence *headerEvidence
+		fields, err := entry.decodeWithEvidence(&evidence)
+		entries[i] = decodedPoEntry{rawPoEntry: entry, Fields: fields, DecodeErr: err, Evidence: evidence}
 		if err == nil {
 			entries[i].decodeHeader()
 		} else if firstErr == nil {
@@ -65,9 +68,26 @@ type poExtraction struct {
 // extractPoForChecks is independent of msgfmt status. Always return the
 // original entries, even when the single catalog-wide fallback fails.
 func extractPoForChecks(path, revision string, data []byte) (poExtraction, error) {
+	return extractPoCatalog(path, revision, data, true)
+}
+
+// Without Go format checks, a broken translation alone needs no fallback.
+func extractPoEvidence(path, revision string, data []byte, formats bool) (poExtraction, error) {
+	result, err := extractPoCatalog(path, revision, data, formats)
+	for _, e := range result.Original {
+		if err == nil && e.Evidence != nil && e.Evidence.origin == headerUnknown {
+			return result, fmt.Errorf("%w: cannot verify header at line %d", errPoContent, e.FirstLine)
+		}
+	}
+	return result, err
+}
+
+func extractPoCatalog(path, revision string, data []byte, formats bool) (poExtraction, error) {
 	original, err := decodePoCatalog(path, revision, data)
 	result := poExtraction{Original: original}
-	if err == nil {
+	if err == nil || !formats && !slices.ContainsFunc(original, func(e decodedPoEntry) bool {
+		return e.Evidence != nil && e.DecodeErr != nil
+	}) {
 		return result, nil
 	}
 	copyData, err := normalizePoCatalog(data)

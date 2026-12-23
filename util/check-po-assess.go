@@ -11,6 +11,13 @@ import (
 // the rejected input. A failed tool or corrupt tool output is independent.
 var errPoContent = errors.New("cannot recover PO content")
 
+func (r msgfmtResult) extractionStatus(err error) CheckResult {
+	if err != nil && !(r.status == CheckFailed && errors.Is(err, errPoContent)) {
+		return CheckError
+	}
+	return r.status
+}
+
 type poAssessment struct {
 	plurals       pluralDistribution
 	native        msgfmtResult
@@ -39,7 +46,7 @@ func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error
 	for _, entry := range extracted.Original {
 		if entry.DecodeErr == nil {
 			reliable = append(reliable, entry)
-		} else if assessment.extractionErr == nil && !(r.status == CheckFailed && errors.Is(err, errPoContent)) {
+		} else if assessment.extractionErr == nil && r.extractionStatus(err) == CheckError {
 			assessment.extractionErr = fmt.Errorf("%s: %v: %w", path, entry.DecodeErr, err)
 			assessment.status = CheckError
 		}

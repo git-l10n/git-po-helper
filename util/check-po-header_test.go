@@ -1,10 +1,52 @@
 package util
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestHeaderEvidence(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	const head = `# note
+msgid ""
+msgstr ""
+"Lan"
+"gu\
+age: de\n\
+X-Time: 04:30\n\
+language: en"`
+	data := []byte(head + "\nmsgid \"body\"\nmsgstr bad\nmsgid \"\"\n\"body\"\n\"bad\\q\"\nmsgstr \"translation\"")
+	got, err := extractPoEvidence("", "", data, false)
+	h := got.Original[0].Evidence
+	want := []headerDeclaration{{"Language", " de", 4, 6}, {"X-Time", " 04:30", 7, 7}, {"language", " en", 8, 8}}
+	if err != nil || h.origin != headerOriginal || !slices.Equal(h.fields, want) ||
+		!slices.Equal(h.lookup("LANGUAGE"), []headerDeclaration{want[0], want[2]}) {
+		t.Fatalf("original: %+v, %v", h, err)
+	}
+	input := []byte(strings.Replace(head, `msgstr ""`, "msgstr # comment", 1))
+	read := func(native CheckResult, expected CheckResult, origin headerOrigin) {
+		t.Helper()
+		got, err := extractPoEvidence("", "", input, false)
+		status := msgfmtResult{status: native}.extractionStatus(err)
+		h := got.Original[0].Evidence
+		if status != expected || h.origin != origin || origin == headerRecovered && !slices.Equal(h.fields, want) {
+			t.Fatalf("status %v, evidence %+v, error %v", status, h, err)
+		}
+	}
+	read(CheckFailed, CheckError, headerUnknown)
+	if err := os.WriteFile(filepath.Join(dir, "msgcat"), []byte("#!/bin/sh\nprintf '%s' \"$COPY\"\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COPY", `msgid "" msgstr "language: en\nLanguage: de\nX-Time: 04:30"`)
+	read(CheckPassed, CheckError, headerUnknown)
+	read(CheckFailed, CheckFailed, headerUnknown)
+	t.Setenv("COPY", `msgid "" msgstr "Language: de\nX-Time: 04:30\nlanguage: en"`)
+	read(CheckPassed, CheckPassed, headerRecovered)
+}
 
 func TestDecodedHeader(t *testing.T) {
 	const header = `msgid ""
