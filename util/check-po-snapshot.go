@@ -32,6 +32,9 @@ func identity(e GettextEntry) messageKey {
 type messageIndex struct {
 	entries   []GettextEntry
 	positions map[messageKey]int
+	// Preserve literal backslashes that share an escaped spelling with
+	// control characters in the legacy PO representation.
+	literals map[messageKey]literalSource
 }
 
 func indexMessages(entries []GettextEntry) (messageIndex, error) {
@@ -153,6 +156,11 @@ func parseSnapshot(data []byte, source string) (*templateSnapshot, error) {
 		// Normalization may change declarations. Only trust the original.
 		entries, _ = decodePoCatalog(source, "", data)
 	}
+	for _, entry := range entries {
+		if entry.HasID && !entry.Obsolete && entry.DecodeErr == nil {
+			idx.recordLiteral(entry)
+		}
+	}
 	return &templateSnapshot{messages: idx, source: source, digest: sha256.Sum256(data), created: creationDate(entries)}, nil
 }
 
@@ -253,6 +261,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 		}
 		if task != nil {
 			result = result.Merge(task.compare(snap, idx, entries.Original))
+			task.report(prompt)
 		}
 	}
 	if finalBlob != nil && s.formatsEnabled() {

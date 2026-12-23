@@ -29,6 +29,7 @@ func TestPlanRegressions(t *testing.T) {
 		t.Fatal("unknown final diff")
 	}
 }
+
 func TestMissingBaselineObject(t *testing.T) {
 	c := regressionCatalog(t, `msgid "x"
 msgstr "y"

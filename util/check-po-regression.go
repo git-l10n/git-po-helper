@@ -31,6 +31,23 @@ type translationCatalog struct {
 	distribution pluralDistribution
 }
 
+type literalSource struct {
+	context, id, plural string
+}
+
+func (idx *messageIndex) recordLiteral(e decodedPoEntry) (messageKey, string) {
+	k := declarationKey("", e)
+	key := messageKey{k.HasContext, poEscape(k.Context), poEscape(k.MsgID)}
+	plural := poEscape(k.MsgIDPlural)
+	if strings.Contains(k.Context, "\\") || strings.Contains(k.MsgID, "\\") || strings.Contains(k.MsgIDPlural, "\\") {
+		if idx.literals == nil {
+			idx.literals = make(map[messageKey]literalSource)
+		}
+		idx.literals[key] = literalSource{k.Context, k.MsgID, k.MsgIDPlural}
+	}
+	return key, plural
+}
+
 func newTranslationCatalog(idx messageIndex, entries []decodedPoEntry) (*translationCatalog, error) {
 	c := &translationCatalog{index: idx, evidence: make(map[messageKey]translationEvidence, len(idx.entries))}
 	var declarations int
@@ -59,8 +76,9 @@ func newTranslationCatalog(idx messageIndex, entries []decodedPoEntry) (*transla
 		if e.DecodeErr != nil {
 			continue
 		}
-		k := declarationKey("", e)
-		key := messageKey{k.HasContext, k.Context, k.MsgID}
+		// The strict index stores canonical PO escapes. Keep decoded
+		// translations for comparisons, escaping only the lookup fields.
+		key, plural := c.index.recordLiteral(e)
 		source, _, ok := idx.lookup(key)
 		if !ok {
 			continue
@@ -81,7 +99,7 @@ func newTranslationCatalog(idx messageIndex, entries []decodedPoEntry) (*transla
 				v.forms = append(v.forms, field.Value)
 			}
 		}
-		if len(v.forms) == 0 || k.MsgIDPlural != source.MsgIDPlural {
+		if len(v.forms) == 0 || plural != source.MsgIDPlural {
 			v.problem = "unverified translation fields"
 		}
 		c.evidence[key] = v

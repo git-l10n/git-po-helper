@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+func TestTranslationEscapedIdentity(t *testing.T) {
+	literal := regressionCatalog(t, `msgid "a\\n"
+msgstr "text"
+`)
+	newline := regressionCatalog(t, `msgid "a\n"
+msgstr ""
+`)
+	if d := compareTranslations(literal.index, literal, newline); d.after.states[translationMissing] != 1 || len(d.findings) != 0 {
+		t.Fatal(d)
+	}
+	const source = "msgctxt \"a\\tb\"\nmsgid \"a\\\"b\\n\"\nmsgid_plural \"items\\n\"\n"
+	m := regressionCatalog(t, regressionHeader+source+"msgstr[0] \"un\\n\"\nmsgstr[1] \"plusieurs\\n\"\n")
+	h := regressionCatalog(t, regressionHeader+source+"msgstr[0] \"a\\\"b\\n\"\nmsgstr[1] \"items\\n\"\n")
+	d := compareTranslations(m.index, m, h)
+	if d.modified != 1 || len(d.findings) != 1 || d.findings[0].rule != "translation.now-source" ||
+		!slices.Equal(d.findings[0].forms, []int{0, 1}) || d.review != "" || d.unavailable != "" {
+		t.Fatal(d)
+	}
+}
+
 func TestTranslationMatrix(t *testing.T) {
 	const plural = `msgid "item"
 msgid_plural "items"

@@ -97,12 +97,10 @@ func (task *regressionTask) compare(snap *templateSnapshot, idx messageIndex, en
 	}
 	task.delta = &d
 	if d.review != "" {
-		log.Errorf("%q review_required: %s", task.path, d.review)
 		result = result.Merge(CheckFailed)
 	}
 	for _, change := range d.findings {
 		if change.rule == "translation.lost" {
-			log.Errorf("%q line %d: translation.lost", task.path, change.afterLine)
 			result = result.Merge(CheckFailed)
 		}
 	}

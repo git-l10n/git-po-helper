@@ -50,12 +50,20 @@ func compareTranslations(template messageIndex, base, head *translationCatalog) 
 		comparable = base.distribution.known && head.distribution.known && base.count == head.count && reflect.DeepEqual(base.distribution.expr, head.distribution.expr)
 	}
 	for _, t := range template.entries {
+		key := identity(t)
+		literal, escaped := template.literals[key]
 		b, right := head.state(t)
+		if head.index.literals[key] != literal {
+			b = translationMissing
+		}
 		d.after.states[b]++
 		if base == nil {
 			continue
 		}
 		a, left := base.state(t)
+		if base.index.literals[key] != literal {
+			a = translationMissing
+		}
 		d.before.states[a]++
 		if a != translationUnknown && b != translationUnknown {
 			d.matrix[a][b]++
@@ -89,7 +97,7 @@ func compareTranslations(template messageIndex, base, head *translationCatalog) 
 		if left.fuzzy || a == translationEmpty {
 			continue
 		}
-		change := translationChange{key: identity(t), beforeLine: left.line, afterLine: right.line}
+		change := translationChange{key: key, beforeLine: left.line, afterLine: right.line}
 		if byForm {
 			for i, text := range left.forms {
 				if text != "" && right.forms[i] == "" {
@@ -107,30 +115,10 @@ func compareTranslations(template messageIndex, base, head *translationCatalog) 
 			case b == translationFuzzy:
 				change.rule = "translation.new-fuzzy"
 			case b == translationComplete && byForm:
-				for i, value := range right.forms {
-					source := t.MsgID
-					if right.plural {
-						// Only a form used exclusively for n=1 has a clear singular source.
-						one, err := head.distribution.expr.eval(1, 64)
-						if err != nil {
-							continue
-						}
-						if head.distribution.hits[uint64(i)] == 0 {
-							continue
-						}
-						if one != uint64(i) {
-							source = t.MsgIDPlural
-						} else if head.distribution.hits[one] != 1 {
-							continue
-						}
-					}
-					if value == source && left.forms[i] != source && !technicalSource(source) {
-						change.rule = "translation.now-source"
-						if right.plural {
-							change.forms = append(change.forms, i)
-						}
-					}
+				if !escaped {
+					literal = literalSource{id: poUnescape(t.MsgID), plural: poUnescape(t.MsgIDPlural)}
 				}
+				change.checkSource(literal, head.distribution, left, right)
 			}
 		}
 		if change.rule != "" {
@@ -138,6 +126,37 @@ func compareTranslations(template messageIndex, base, head *translationCatalog) 
 		}
 	}
 	return d
+}
+
+// Only compare source text when the sampled plural mapping identifies
+// a single spelling. Forms shared by n=1 and other counts are ambiguous.
+func (change *translationChange) checkSource(source literalSource, dist pluralDistribution, left, right translationEvidence) {
+	var one uint64
+	if right.plural {
+		var err error
+		one, err = dist.expr.eval(1, 64)
+		if err != nil {
+			return
+		}
+	}
+	for i, value := range right.forms {
+		text := source.id
+		if right.plural {
+			form := uint64(i)
+			if dist.hits[form] == 0 || form == one && dist.hits[form] != 1 {
+				continue
+			}
+			if form != one {
+				text = source.plural
+			}
+		}
+		if value == text && left.forms[i] != text && !technicalSource(text) {
+			change.rule = "translation.now-source"
+			if right.plural {
+				change.forms = append(change.forms, i)
+			}
+		}
+	}
 }
 
 func technicalSource(s string) bool {
