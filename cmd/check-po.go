@@ -18,10 +18,12 @@ func (v *checkPoCommand) Command() *cobra.Command {
 	v.cmd = &cobra.Command{
 		Use:   "check-po <XX.po>...",
 		Short: "Check syntax of XX.po file",
+		Long:  "Check PO formats alongside msgfmt, including both stages of --core.\nGit policy also checks declarations against the required POT.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
 		},
 	}
+	registerFormatCheck(v.cmd)
 	v.cmd.Flags().String("policy", "generic",
 		"project rules: generic or git-l10n (requires --pot-file=<path> and PO inputs only)")
 	v.cmd.Example = "  git po-helper check-po --policy=git-l10n --pot-file=po/git.pot po/fr.po"
@@ -50,7 +52,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 
 func (v checkPoCommand) Execute(args []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
-	return checkResultError(util.CmdCheckPoWithPolicy(policy, explicitPotOption(v.cmd), args...), NewStandardError("check-po command failed"))
+	return checkResultError(checkInvocation(v.cmd).CheckPo(policy, explicitPotOption(v.cmd), args...), NewStandardError("check-po command failed"))
 }
 
 var checkPoCmd = checkPoCommand{}

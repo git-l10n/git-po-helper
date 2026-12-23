@@ -13,10 +13,16 @@ import (
 
 // CheckCorePoFile checks syntax of "po/xx.po" against "po/git-core.pot"
 func CheckCorePoFile(locale, poFile string) CheckResult {
+	s := &checkSession{invocation: new(CheckInvocation)}
+	return s.checkCorePoFile(locale, poFile)
+}
+
+func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 	var (
-		prompt = fmt.Sprintf("[%s.po (core)]", locale)
-		errs   []string
-		infos  []string
+		assessment poAssessment
+		prompt     = fmt.Sprintf("[%s.po (core)]", locale)
+		errs       []string
+		infos      []string
 	)
 
 	defer func() {
@@ -27,6 +33,7 @@ func CheckCorePoFile(locale, poFile string) CheckResult {
 		if len(errs) > 0 {
 			ReportSection(coreTitle, false, log.InfoLevel, prompt, errs...)
 		}
+		assessment.reportCompatibility(prompt)
 	}()
 
 	localeErrs := ValidateLocale(locale)
@@ -82,13 +89,24 @@ func CheckCorePoFile(locale, poFile string) CheckResult {
 		return CheckError
 	}
 
-	msgs, syntax := checkPoWithMsgfmt(fout.Name())
+	native := collectPoSyntax(fout.Name())
+	if s.formatsEnabled() {
+		data, err := os.ReadFile(fout.Name())
+		if err != nil {
+			assessment.extractionErr = err
+			assessment.status = CheckError
+		} else {
+			// Keep the original project path, but report the copy independently.
+			assessment = s.assessFormats(native, &FileRevision{File: poFile}, locale, data)
+		}
+	}
+	msgs, syntax := native.messages()
 	if syntax == CheckPassed {
 		infos = append(infos, msgs...)
 	} else {
 		errs = append(errs, msgs...)
 	}
-	return syntax
+	return syntax.Merge(assessment.status)
 }
 
 // genCorePot will generate "po/git-core.pot"

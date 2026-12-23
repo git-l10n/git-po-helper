@@ -1,0 +1,108 @@
+{
+  "baseline": "0cd118fa3031f347493b2ac652f034bc16fd39ff",
+  "files": {
+    "original.pot": {
+      "sha256": "10fdd082e4c93f81accd27c8725cf027a0b4781c23154cc62a5a81efc9d1c210"
+    },
+    "po/af.po": {
+      "blob": "2a3c9b981a63b6e156621ed344ff5c2f0af13f43",
+      "sha256": "f21b6ca17482853415fd1af7c87d513dd50ae4774182244c73c9c4936aa7ac8a"
+    },
+    "po/bg.po": {
+      "blob": "e11e53618242d5dbeeab1ff15707c7ec88c907cc",
+      "sha256": "f4d869358a755d2e13eb5236c231aaf1e296573da9e4f9d27366e7562116dd23"
+    },
+    "po/ca.po": {
+      "blob": "ed1c237bfe60b36058a90723ed9e03f7074e49e6",
+      "sha256": "20fefe767c2c3937b07e5a70bc090dd40c8aa2783195d9623509d28b2b0cd256"
+    },
+    "po/de.po": {
+      "blob": "6b65bb618076f855ca0e4d607ef6fff4879cc16f",
+      "sha256": "5164879585e35010430990aee1cda416f8298c33ae17d7133d4c6d5122e6889c"
+    },
+    "po/el.po": {
+      "blob": "703f46d0c7c3880c2ec503a45ed95c18c4f9c3ff",
+      "sha256": "cbb8e10d31409f9d5afa28c40eb27ae55f3f93d59d076a6cce5fba24c8b1314e"
+    },
+    "po/es.po": {
+      "blob": "aa1bb9bf9092df6a0dfaa6b5f4a1fa13b1de9239",
+      "sha256": "36a02beddc83961cec0e71cef31569274ccba8ac09f46b7d4fc98fc74777fc20"
+    },
+    "po/fr.po": {
+      "blob": "e31fc5dfed3872a42a1dd89d7371e11cca0d7126",
+      "sha256": "18169e0f6fc8fc7ee6b351b6f9fa60408c8c3978316b0f2a6be870d2ba54de4c"
+    },
+    "po/ga.po": {
+      "blob": "f92d70c66aeccfd15afb779320e56ab06b7110bf",
+      "sha256": "d7c6d5fcfe122a177e18c17ce839f87bd3d70d3b73f69156f6ba9db6036105a8"
+    },
+    "po/git.pot": {
+      "sha256": "2b05a733a92b1dc8ee07b10975fe09693fe9b502eac2881388636811b9d650e8"
+    },
+    "po/id.po": {
+      "blob": "7d7b966354cd7588480aef47727975acc8aa957a",
+      "sha256": "3276338df53edb08aa62a5339fb6946444e85ff5b149aac2112b1e5fc0bb0868"
+    },
+    "po/is.po": {
+      "blob": "b8b34fd65eff39813762ca3bd657ee3f3975b046",
+      "sha256": "6bd62c3716daccabc3dfe1b40b6be29fd5942bf8606564836418c49d7a51d274"
+    },
+    "po/it.po": {
+      "blob": "b5ccd8c7317e31b333b93f6264c21de1b26234af",
+      "sha256": "e474ad99718c26b7b9664aaf2a6e4676d7253f53ad061a8fcd41dcb9c93a8852"
+    },
+    "po/ko.po": {
+      "blob": "7a6847f023671141814b201f7acc23a92bc79d30",
+      "sha256": "fce1b3da8b1f11fdcc9fdf7098e4813974cc0b57eea9530d35f3f201d1d77a3e"
+    },
+    "po/pl.po": {
+      "blob": "0ec127e14cce0e953a7cf8d8ea4c850ad06b4cf7",
+      "sha256": "5cac482220181f669cba5474a820d0435941182e488359bd8cdf724cb89590ef"
+    },
+    "po/pt_BR.po": {
+      "blob": "85f49b3b4c488fa39e07de598356e142167d7ec9",
+      "sha256": "4764a68a56eccf34751734331426b253a3cc4677a5fb03824d1a368f777822da"
+    },
+    "po/pt_PT.po": {
+      "blob": "32142531bbda0fc671d1f4897333dd0aa0bc2880",
+      "sha256": "d3e13369f2974324aa1a8ff9132e44acbb9b4b501f0a413ee51a4da6bb854c9e"
+    },
+    "po/ru.po": {
+      "blob": "e8845ca2c0e0f97b1ad07674114291022e8b3b85",
+      "sha256": "75168f77e3d9fc5d886761e672fe54c976906ac317bb6a898ed01e4d90478b2a"
+    },
+    "po/sv.po": {
+      "blob": "5615e044dc1c854cfcd8a015153ec832a0b2894c",
+      "sha256": "d74ffa8021a081edabf567d683105a110ee7b239a891cd625908f06b20756769"
+    },
+    "po/tr.po": {
+      "blob": "2065ad68a46c7868ecb2fe76b79c99c43539365f",
+      "sha256": "a6b929ac2a78c2acdf3238db00558175748637f8c6bc427db0a21e79ddc2149b"
+    },
+    "po/uk.po": {
+      "blob": "15eeb9d61e446d12ddc97fac55805ebec78a9502",
+      "sha256": "8bc4bb9cffa3f56b9d54a752bed643faabdfccb66f34f9a62e7e2ed2f8725125"
+    },
+    "po/vi.po": {
+      "blob": "f91a7de8102081f80403cfe62b3e0b377fd6f61d",
+      "sha256": "02a59655ba19b266b7ddc09ff0a732c22c1f572ee6475c684003bedbae07559f"
+    },
+    "po/zh_CN.po": {
+      "blob": "9a485ba41d4b87ad6285d6517b6792f7f2d21d06",
+      "sha256": "2fc5066f3257a2d4ea044563565dd178ff2c280b6a66b4b1d59e7a7165386dbf"
+    },
+    "po/zh_TW.po": {
+      "blob": "87a8faca9394ea5590073726af158add4f6a834d",
+      "sha256": "21130d6784e45eff76ff29b55c7ecfe91c3429c23192732bcec0c6cc2347e68b"
+    }
+  },
+  "revision": "a018953688f1b10bddf91bff8747068f5f4746a4",
+  "tools": {
+    "git": "git version 2.98.0.rc1.341.g74b56ebf34",
+    "make": "GNU Make 3.81",
+    "msgcat": "msgcat (GNU gettext-tools) 1.0",
+    "msgfmt": "msgfmt (GNU gettext-tools) 1.0",
+    "python": "3.14.7",
+    "xgettext": "xgettext (GNU gettext-tools) 1.0"
+  }
+}

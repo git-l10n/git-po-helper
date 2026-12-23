@@ -224,7 +224,7 @@ func Execute() Response {
 	// Ensure all commands use SilenceErrors so main.go handles error output.
 	setSilenceErrorsRecursive(rootCmd.Command())
 
-	c, err := rootCmd.Command().ExecuteC()
+	c, err := executeCommand(rootCmd.Command())
 	resp.Err = err
 	resp.Cmd = c
 	return resp

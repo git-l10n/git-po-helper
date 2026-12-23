@@ -1,0 +1,55 @@
+package util
+
+import (
+	"errors"
+	"fmt"
+
+	log "github.com/sirupsen/logrus"
+)
+
+// Only a catalog rejection or an ambiguous mapping can be explained by
+// the rejected input. A failed tool or corrupt tool output is independent.
+var errPoContent = errors.New("cannot recover PO content")
+
+type poAssessment struct {
+	plurals       pluralDistribution
+	native        msgfmtResult
+	findings      FormatFindings
+	extractionErr error
+	configErr     error
+	warning       string
+	status        CheckResult
+}
+
+// Pass a nil rule set when disabled. Rules see the reliable subset even
+// if msgfmt failed, and cannot depend on the native diagnostics.
+func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error,
+	rules func([]decodedPoEntry, *FormatFindings)) poAssessment {
+	assessment := poAssessment{native: r, status: r.status}
+	if rules == nil {
+		return assessment
+	}
+	if readErr != nil {
+		assessment.extractionErr = readErr
+		assessment.status = CheckError
+		return assessment
+	}
+	extracted, err := extractPoForChecks(path, revision, data)
+	var reliable []decodedPoEntry
+	for _, entry := range extracted.Original {
+		if entry.DecodeErr == nil {
+			reliable = append(reliable, entry)
+		} else if assessment.extractionErr == nil && !(r.status == CheckFailed && errors.Is(err, errPoContent)) {
+			assessment.extractionErr = fmt.Errorf("%s: %v: %w", path, entry.DecodeErr, err)
+			assessment.status = CheckError
+		}
+	}
+	rules(reliable, &assessment.findings)
+	for _, finding := range assessment.findings.items {
+		if finding.Level <= log.ErrorLevel {
+			assessment.status = assessment.status.Merge(CheckFailed)
+		}
+	}
+	assessment.associateNative(extracted.Original)
+	return assessment
+}

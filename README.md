@@ -176,6 +176,71 @@ Commit encoding checks use Go's `golang.org/x/text/encoding` package.
 The integration tests use the `iconv` command to generate GBK fixtures.
 
 
+### Additional PO format checks
+
+By default, `check-po`, `check-commits` and `update` supplement native
+`msgfmt` checks with checks for header and encoding problems, mismatched
+newlines, plural forms and C, Perl and shell format arguments. For
+example, a tool that ignores `#= c-format` can accept a translation
+that changes `%s` to `%d`. The Go checker catches this mismatch.
+Git policy also checks format declarations and arguments against
+matching entries in the trusted POT, even if the PO drops a flag.
+
+Each format diagnostic shows the entry start line and its sources
+(`Go`, `msgfmt` or `POT`). A version label such as `gettext <= 0.23`
+appears only when a subset of the project's tested versions is affected.
+Use `-v` for rule identifiers, the affected tested versions and original
+messages from merged `msgfmt` diagnostics.
+
+To skip these additional checks for one invocation, use the command-line
+option alone or with `=true`. Explicit `=false` keeps them enabled.
+
+```sh
+git po-helper check-po --no-go-format-check po/fr.po
+git po-helper check-commits --no-go-format-check base..head
+git po-helper update --no-go-format-check --pot-file=po/git.pot po/fr.po po/de.po
+```
+
+Native checks, existing project rules and POT coverage checks still
+apply. For generic checks, `--pot-file=no` skips template comparison
+independently of Go checks. Offline Git policy still requires a POT
+path and cannot be combined with `--core`. The format option applies
+to both the full PO and core copy, and to history and final PO checks.
+
+`update` processes files in order and validates each after replacement.
+The first failure returns 2 and leaves later files untouched. Earlier
+updates remain in place. If validation fails, the current file also
+stays updated. Review it before retrying, even with Go checks disabled.
+
+#### Migrating projects that use message contexts
+
+Generic PO checks now assume gettext 0.14 when a project has no minimum
+version, including unknown projects and projects with only a POT setting.
+Previously these projects skipped the compatibility check, so a local
+`msgfmt` that understood `msgctxt` could accept the file.
+
+If your project requires gettext 0.15 or newer, set its actual minimum
+in `.git-po-helper.yaml`. For a PO with `Project-Id-Version: Demo 1.0`,
+the following setting permits `msgctxt`, previous contexts (`#| msgctxt`)
+and obsolete contexts (`#~ msgctxt`).
+
+```yaml
+projects:
+  Demo:
+    min_gettext_version: "0.15"
+```
+
+Use at least `"0.16"` for obsolete previous strings (`#~|`). Quote the
+version to preserve every decimal component. An invalid nonempty version
+causes exit 2. The default 0.14 uses evidence starting at 0.14.4.
+An unverified minimum such as 0.24 produces one warning per invocation
+and selects only measured versions at or above that minimum.
+
+For a one-off check, `git po-helper check-po --no-go-format-check po/fr.po`
+restores the previous behavior. A project with no minimum can use
+`msgctxt` if the local `msgfmt` accepts it. An explicit `"0.14"` still
+rejects it. Neither choice overrides a native failure.
+
 ### PO filter and location checks
 
 `check-po` checks syntax, translations and POT coverage in the working-tree
@@ -351,7 +416,7 @@ Added or modified files must be regular, non-executable files (`100644`).
 | Path | Add or modify | Delete |
 | --- | --- | --- |
 | Direct `po/*.po` | Check syntax, locale, translation and filter | Warn |
-| Nested PO such as `po/sub/fr.po` | Warn and check syntax with `msgfmt` only | Warn |
+| Nested PO such as `po/sub/fr.po` | Warn and run `msgfmt` and general PO format checks | Warn |
 | `po/TEAMS` | Check team configuration | Reject |
 | `po/.gitattributes` | Warn and check affected filters | Reject |
 | Other files under `po/` and the exact path `.github/workflows/l10n.yml` | Warn | Warn |
@@ -383,6 +448,25 @@ It rejects local builds and `use_if_exist` in this mode. For Gitk or
 other projects, pass `check-commits --policy=generic` to keep per-file
 project detection and template settings. This leaves range coverage and
 CI reporting unchanged. Push and local checks remain generic by default.
+
+For PRs and offline `check-po --policy=git-l10n`, only
+`projects.Git.min_gettext_version` can override Git policy. Use `-v` to
+see the source and version for all files, including history and nested
+POs. The repository root's `.git-po-helper.yaml` must be a regular file
+of at most 1 MiB. It takes precedence over `~/.git-po-helper.yaml` and
+the built-in 0.14 minimum. A checkout can relax this requirement.
+
+Use `--config=/trusted/policy.yaml` outside the checkout to replace both
+files and pin the minimum, for example with this YAML.
+
+```yaml
+projects: {Git: {min_gettext_version: "0.14"}}
+```
+
+Git policy ignores configured download URLs, build commands and POT
+settings. Offline checks require an explicit `--pot-file=<path>`.
+`--no-go-format-check` restores the built-in Git minimum and skips
+reading project overrides. Template selection stays the same.
 
 In generic mode, `check-po`, `check-commits` and `update` accept `--pot-file` with
 `auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
@@ -446,8 +530,8 @@ esac
 
 | Command | Description |
 |---------|-------------|
-| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
-| `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--no-go-format-check`, `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--no-go-format-check`, `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 
 Initial ASCII letter case checking is disabled by default because translations
 may legitimately change word order or capitalization. Enable it explicitly with
@@ -465,7 +549,7 @@ the `--report-typos` rules and known coverage gaps.
 | `msg-cat` | Concatenate and merge PO/POT/JSON files. Usage: `msg-cat -o <output> [--json] [inputfile]...`. Output to file or stdout (`-o -`). Duplicate msgid: first occurrence by file order wins. |
 | `msg-select` | Extract entries from PO/POT file by index range. Usage: `msg-select --range "3,5,9-13" <po-file>`. Range format: `3,5` (entries 3 and 5), `9-13` (entries 9–13), `-5` (first 5), `50-` (from 50 to end). |
 | `stat` | Report statistics for a PO file. Usage: `stat <po-file>`. Outputs: translated, untranslated, same (msgstr equals msgid), fuzzy, obsolete. With `-c`/`--count`: print only content entry count (excluding header); missing files print `0` on stdout and an error on stderr. For review JSON report use `agent-run report`. |
-| `update` | Update XX.po file. Usage: `update <XX.po>...`. Options: `--no-location`, `--no-line-number`, `--pot-file`. |
+| `update` | Update XX.po file. Usage: `update <XX.po>...`. Options: `--no-go-format-check`, `--no-location`, `--no-line-number`, `--pot-file`. |
 
 ### Team and version
 

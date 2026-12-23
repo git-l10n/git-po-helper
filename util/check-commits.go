@@ -114,22 +114,36 @@ func (d *commitFileDiagnostics) checkBlob(commit, fileName, oid string, filters 
 	if fileName == "po/TEAMS" {
 		return d.checkCommitTeams(commit, fileName, filePath)
 	}
+	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	if oid != "" && !catalogPath(fileName) {
-		// Nested PO files in complete ranges need syntax checks only.
-		return reportPoSyntax(filePath, fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit)))
+		// Nested PO files have no project, locale or template requirements.
+		prompt := fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit))
+		if d.session == nil || !d.session.formatsEnabled() {
+			return reportPoSyntax(filePath, prompt)
+		}
+		native := collectPoSyntax(filePath)
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			(poAssessment{native: native, extractionErr: err}).report(prompt)
+			return CheckError
+		}
+		a := d.session.assessFormats(native, tmpFile, locale, data)
+		a.report(prompt)
+		return a.status
 	}
 	if filter, ok := filters[fileName]; ok {
 		tmpFile.filter = &filter
 	}
-	locale := strings.TrimSuffix(filepath.Base(fileName), ".po")
 	prompt := fmt.Sprintf("[%s@%s]",
 		locale+".po",
 		AbbrevCommit(commit))
 	// Do not compare with POT template for tmpFile, because:
 	// 1. we only know path of tmpfile, not the real PO file, fail to build POT,
 	// 2. the temporary PO file is translated based on a history POT template.
-	if d.session != nil && d.session.git != nil {
-		prompt = fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit))
+	if d.session != nil {
+		if d.session.git != nil {
+			prompt = fmt.Sprintf("[%s@%s]", fileName, AbbrevCommit(commit))
+		}
 		return d.session.checkPoFileWithPrompt(locale, false, prompt, tmpFile)
 	}
 	return CheckPoFileWithPrompt(locale, false, prompt, tmpFile)
@@ -279,11 +293,15 @@ func CmdCheckCommits(revisions, paths []string) CheckResult {
 
 // CmdCheckCommitsWithPot receives only the command-line POT option.
 func CmdCheckCommitsWithPot(revisions, paths []string, option string) CheckResult {
-	s := &checkSession{}
+	return new(CheckInvocation).CheckCommits(revisions, paths, option)
+}
+
+func (inv *CheckInvocation) CheckCommits(revisions, paths []string, option string) CheckResult {
+	s := &checkSession{invocation: inv}
 	switch policy := flag.CommitPolicy(); policy {
 	case "", "auto":
 		var err error
-		s, err = commitSession(flag.GitHubActionEvent(), option)
+		s, err = inv.commitSession(flag.GitHubActionEvent(), option)
 		if err != nil {
 			log.Error(err)
 			return CheckError
@@ -491,6 +509,8 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		pr.history = make(map[string]*commitRecord, total)
 		log.Infof("Range history: %s..%s", pr.base, pr.head)
 	}
+	s.beginFormats(tipCommit)
+	defer s.drainFormats()
 	if !flag.NoUseMailmap() {
 		var err error
 		mappedByCommit, err = mapCommitRange(commits)

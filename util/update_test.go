@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/git-l10n/git-po-helper/util/utiltest"
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 )
 
@@ -78,5 +79,58 @@ func assertZHpoStillTranslated(t *testing.T, path string) {
 	}
 	if !strings.Contains(s, "Project-Id-Version: Git") {
 		t.Errorf("expected Git Project-Id-Version in %s", path)
+	}
+}
+
+func TestUpdateFormatBatch(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	t.Chdir(t.TempDir())
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	viper.Set("pot-file", "messages.pot")
+	configs := getMergedProjectPotConfigs()
+	defer func() { cachedMergedProjectPotConfigs = configs }()
+	cachedMergedProjectPotConfigs = append(configs, &ProjectPotConfig{ProjectName: "batch", MinGettextVersion: "1.1"})
+	write := func(name, body string) {
+		t.Helper()
+		data := strings.Replace(potCheckPOHeader(body), "Git", "batch", 1)
+		if err := os.WriteFile(name, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("messages.pot", "msgid \"added\"\nmsgstr \"\"\n")
+	files := []string{"fr.po", "de.po", "zh_CN.po"}
+	for _, bad := range []string{"fr", "de", ""} {
+		for _, disabled := range []bool{true, false} {
+			for _, file := range files {
+				write(file, "")
+			}
+			var calls int
+			rule := func(locale string, _ *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) {
+				calls++
+				if len(entries) != 2 {
+					t.Fatalf("%s: expected merged entries", locale)
+				}
+				if locale == bad {
+					out.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Path: entries[1].Path, FirstLine: entries[1].FirstLine, Rule: "format.test"}, Level: log.ErrorLevel})
+				}
+			}
+			inv := &CheckInvocation{NoGoFormatCheck: disabled, formatRules: []poFormatRule{rule}}
+			var ok bool
+			output := adviceOutput(t, func() { ok = inv.Update(files...) })
+			wantCalls, warnings := map[string]int{"fr": 1, "de": 2, "": 3}[bad], 1
+			if disabled {
+				wantCalls, warnings = 0, 0
+			}
+			if ok != (disabled || bad == "") || calls != wantCalls || strings.Count(output, "is unverified") != warnings {
+				t.Fatalf("bad=%q disabled=%t ok=%t calls=%d: %s", bad, disabled, ok, calls, output)
+			}
+			for i, file := range files {
+				b, err := os.ReadFile(file)
+				if err != nil || strings.Contains(string(b), "added") != (disabled || i < wantCalls) {
+					t.Fatalf("%s: %s, %v", file, b, err)
+				}
+			}
+		}
 	}
 }

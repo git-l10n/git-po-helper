@@ -1,0 +1,16 @@
+{
+  "project": "demo", "min_gettext_version": "0.14", "msgfmt": "0.21",
+  "args": ["check-po", "--policy=generic", "--no-check-filter", "--pot-file=no"],
+  "no_go_format_check": false, "post_update_sha256": null,
+  "cases": {
+    "valid":   {"path":"valid/fr.po", "exit":0, "native":"pass", "findings":[]},
+    "invalid": {"path":"invalid/fr.po", "exit":1, "native":"reject", "findings":[
+      {"id":"17:c-format:argument-mismatch:1:%s:%d","severity":"error","sources":["native","go"]}]},
+    "legacy":  {"path":"legacy/fr.po", "exit":1, "native":"pass", "findings":[
+      {"id":"17:c-format:argument-mismatch:1:%s:%d","severity":"error","sources":["go"]}]},
+    "missing": {"path":"valid/fr.po", "exit":2, "native":"missing", "findings":[
+      {"id":"gettext-unavailable","severity":"failure","sources":["native"]}]},
+    "warning": {"path":"warning/fr.po", "exit":0, "native":"pass", "findings":[
+      {"id":"16:c-format:unknown-directive:msgid:%Q","severity":"warning","sources":["go"]}]}
+  }
+}

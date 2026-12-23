@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/git-l10n/git-po-helper/util"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -26,7 +25,9 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			"Use a leading -- to pass options to git rev-list and a second -- before paths.\n" +
 			"With only a leading --, the first argument determines whether all arguments\n" +
 			"are revisions or paths. Existing paths take precedence over revisions.\n" +
-			"Paths select commits. Each selected commit is checked in full.",
+			"Paths select commits. Each selected commit is checked in full.\n" +
+			"PO format checks supplement msgfmt in history and at the final revision.\n" +
+			"Git policy also compares declarations with the selected final POT.",
 		Example: `  git po-helper check-commits -- -1 HEAD
   git po-helper check-commits -- --all -- po/fr.po
   git po-helper check-commits upstream..HEAD -- po/
@@ -35,6 +36,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			return v.Execute(splitCommitArgs(args, cmd.ArgsLenAtDash()))
 		},
 	}
+	registerFormatCheck(v.cmd)
 	v.cmd.Flags().String("policy", "auto",
 		"project rules: auto (Git on pull requests) or generic (use each PO's project)")
 	_ = viper.BindPFlag("check-commits--policy", v.cmd.Flags().Lookup("policy"))
@@ -108,7 +110,7 @@ func isCommitPath(arg string) bool {
 }
 
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
-	return checkResultError(util.CmdCheckCommitsWithPot(revisions, paths, explicitPotOption(v.cmd)), NewStandardError("check-commits command failed"))
+	return checkResultError(checkInvocation(v.cmd).CheckCommits(revisions, paths, explicitPotOption(v.cmd)), NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}

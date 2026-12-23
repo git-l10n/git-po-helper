@@ -2,30 +2,52 @@ package util
 
 import (
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
+
+	"github.com/git-l10n/git-po-helper/config"
+	"github.com/git-l10n/git-po-helper/flag"
+	"github.com/git-l10n/git-po-helper/repository"
+	log "github.com/sirupsen/logrus"
+	"gopkg.in/yaml.v3"
 )
 
+type catalogStatus struct{ syntax, result CheckResult }
+
 type catalogRevision struct{ revision, path string }
+
+// CheckInvocation shares only command-wide settings and warning state.
+// Each session selects its own project configuration.
+type CheckInvocation struct {
+	NoGoFormatCheck bool
+	OverrideWarning sync.Once
+	formatRules     []poFormatRule
+}
 
 // A session spans both history and final comparisons. A nil Git config
 // leaves project selection and template caching to the generic checker.
 type checkSession struct {
-	git      *ProjectPotConfig
-	snapshot func() (*templateSnapshot, error)
-	load     templateLoader
+	invocation *CheckInvocation
+	git        *ProjectPotConfig
+	snapshot   func() (*templateSnapshot, error)
+	load       templateLoader
 	// A merge can inherit a file that was never checked at the tip.
-	checkedSyntax map[catalogRevision]CheckResult
+	checked map[catalogRevision]catalogStatus
+	pending *pendingFormats
 }
 
-func commitSession(event, option string) (*checkSession, error) {
+func (inv *CheckInvocation) commitSession(event, option string) (*checkSession, error) {
 	if event != "pull_request" && event != "pull_request_target" {
-		return &checkSession{}, nil
+		return &checkSession{invocation: inv}, nil
 	}
-	return gitSession(option, false)
+	return inv.gitSession(option, false)
 }
 
-func gitSession(option string, offline bool) (*checkSession, error) {
+func (inv *CheckInvocation) gitSession(option string, offline bool) (*checkSession, error) {
 	action, path, err := ParsePotOption(option)
 	if err != nil {
 		return nil, err
@@ -45,14 +67,85 @@ func gitSession(option string, offline bool) (*checkSession, error) {
 		return nil, fmt.Errorf("building a POT from the checkout is forbidden under Git policy")
 	}
 	cfg := cloneProjectPotConfig(findProjectByName(projectPotConfigs, "Git"))
+	if !inv.NoGoFormatCheck {
+		minimum, source, err := gitMinimum(cfg.MinGettextVersion)
+		if err != nil {
+			return nil, err
+		}
+		cfg.MinGettextVersion = minimum
+		log.Debugf("Git minimum gettext version %s (%s)", minimum, source)
+	}
 	cfg.effectiveAction, cfg.actualPotFile = action, path
 	cfg.trustedDownload = true
-	s := &checkSession{git: cfg}
+	s := &checkSession{invocation: inv, git: cfg}
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
 		return loadGitSnapshot(cfg)
 	})
-	s.checkedSyntax = make(map[catalogRevision]CheckResult)
+
 	return s, nil
+}
+
+func readGitConfig(path, source string) ([]byte, error) {
+	if source != "repository" {
+		return os.ReadFile(path)
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	const limit = 1 << 20
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, os.ErrInvalid
+	}
+	return io.ReadAll(io.LimitReader(f, limit))
+}
+
+// Read only the Git minimum, in descending project overlay priority.
+// Never pass checkout-supplied template settings to a trusted session.
+func gitMinimum(fallback string) (string, string, error) {
+	type input struct{ path, source string }
+	var inputs []input
+	if path := flag.GetConfigFilePath(); path != "" {
+		inputs = append(inputs, input{path, "--config"})
+	} else {
+		if repository.Opened() {
+			inputs = append(inputs, input{filepath.Join(repository.WorkDir(), config.GitPoHelperConfigFileName), "repository"})
+		}
+		if home, err := os.UserHomeDir(); err == nil {
+			inputs = append(inputs, input{filepath.Join(home, config.GitPoHelperConfigFileName), "home"})
+		}
+	}
+	for _, in := range inputs {
+		data, err := readGitConfig(in.path, in.source)
+		if os.IsNotExist(err) && in.source != "--config" {
+			continue
+		}
+		var section struct{ Projects map[string]yaml.Node }
+		if err != nil || yaml.Unmarshal(data, &section) != nil {
+			return "", "", fmt.Errorf("cannot read Git minimum gettext version from %s", in.source)
+		}
+		var git struct {
+			Minimum string `yaml:"min_gettext_version"`
+		}
+		found := false
+		for name, project := range section.Projects {
+			if !strings.EqualFold(name, "Git") {
+				continue
+			}
+			if found || project.Decode(&git) != nil {
+				return "", "", fmt.Errorf("invalid Git project configuration in %s", in.source)
+			}
+			found = true
+		}
+		if git.Minimum != "" {
+			if _, err := ParseGettextTargetVersion(git.Minimum); err != nil {
+				return "", "", fmt.Errorf("invalid Git min_gettext_version in %s", in.source)
+			}
+			return git.Minimum, in.source, nil
+		}
+	}
+	return fallback, "built-in", nil
 }
 
 func (s *checkSession) project(name, path string) *ProjectPotConfig {
@@ -60,7 +153,11 @@ func (s *checkSession) project(name, path string) *ProjectPotConfig {
 		cfg := *s.git
 		return &cfg
 	}
-	return GetProjectPotConfig(name, path)
+	cfg := GetProjectPotConfig(name, path)
+	if s.formatsEnabled() && cfg.MinGettextVersion == "" {
+		cfg.MinGettextVersion = "0.14"
+	}
+	return cfg
 }
 
 type headerField struct {

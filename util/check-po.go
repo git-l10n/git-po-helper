@@ -136,9 +136,11 @@ func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bo
 	if minGettextVersion == "" {
 		return nil, true
 	}
-	need015 := gettextVersionAtLeast(minGettextVersion, "0.15")
-	need016 := gettextVersionAtLeast(minGettextVersion, "0.16")
+	return checkPoFeatures(po, gettextVersionAtLeast(minGettextVersion, "0.15"),
+		gettextVersionAtLeast(minGettextVersion, "0.16"))
+}
 
+func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]string, bool) {
 	var errs []string
 	for i, e := range po.Entries {
 		msgid := e.MsgID
@@ -214,7 +216,7 @@ func CheckPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fi
 }
 
 func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
-	return (&checkSession{load: load}).checkPoFileWithPrompt(locale, compareWithPot, prompt, fileRev)
+	return (&checkSession{invocation: new(CheckInvocation), load: load}).checkPoFileWithPrompt(locale, compareWithPot, prompt, fileRev)
 }
 
 func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
@@ -243,8 +245,21 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		return CheckError
 	}
 
-	syntax := reportPoSyntax(poFile, prompt)
-	result := syntax
+	native := collectPoSyntax(poFile)
+	poData, err := os.ReadFile(poFile)
+	syntax := native.status
+	assessment := poAssessment{native: native, status: syntax}
+	if err == nil && s.formatsEnabled() {
+		var snap *templateSnapshot
+		if compareWithPot && fileRev.Revision == "" && s.git != nil && s.git.GetEffectiveAction() != DefaultPotActionNo {
+			// compareGitEntries reports cached load errors even if PO extraction fails.
+			snap, _ = s.snapshot()
+		}
+		assessment = s.assessWithSnapshot(native, fileRev, locale, poData, snap, false)
+	}
+	// Offline assessments already include the template evidence.
+	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
+	result := assessment.status
 	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {
 		ReportSection(title, ok, level, prompt, msgs...)
 		if !ok {
@@ -262,14 +277,18 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		reportCheck("Locale name", false, log.InfoLevel, msgs...)
 	}
 
-	poData, err := os.ReadFile(poFile)
 	if err != nil {
 		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
 		return CheckError
 	}
+	if fileRev.Revision != "" {
+		if s.checked == nil {
+			s.checked = make(map[catalogRevision]catalogStatus)
+		}
+		s.checked[catalogRevision{fileRev.Revision, fileRev.File}] = catalogStatus{syntax, assessment.status}
+	}
 	var po *GettextPO
 	if s.git != nil {
-		s.checkedSyntax[catalogRevision{fileRev.Revision, fileRev.File}] = syntax
 		var catalog []byte
 		po, catalog, err = extractGitCatalog(poData, syntax)
 		if err == nil || syntax != CheckPassed {
@@ -278,7 +297,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			}
 		}
 		if compareWithPot {
-			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax))
+			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil))
 		} else if err != nil && syntax == CheckPassed {
 			log.Errorf("%s %v", prompt, err)
 			result = CheckError
@@ -321,13 +340,23 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	errs, ok := checkPoMetaEscapeChars(po)
 	reportCheck("Syntax of PO header meta lines", ok, log.InfoLevel, errs...)
 
-	// Compatibility checks (only when project sets MinGettextVersion): 0.15+ msgctxt/#|/#~ msgctxt, 0.16+ #~|.
+	// Use the legacy two-component comparison only when format checks are disabled.
 	projectName := po.GetProject()
 	if s.git != nil {
 		projectName = "Git"
 	}
 	cfg := s.project(projectName, poFile)
-	if cfg.MinGettextVersion != "" {
+	if s.formatsEnabled() {
+		target, err := ParseGettextTargetVersion(cfg.MinGettextVersion)
+		if err == nil {
+			errs, ok = checkPoFeatures(po, target.Compare(measuredVersion("0.15")) >= 0,
+				target.Compare(measuredVersion("0.16")) >= 0)
+			reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
+		} else if assessment.configErr == nil {
+			reportCheck("gettext compatibility", false, log.ErrorLevel, err.Error())
+			result = CheckError
+		}
+	} else if cfg.MinGettextVersion != "" {
 		errs, ok = checkPoCompatibility(po, cfg.MinGettextVersion)
 		reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
 	}
@@ -360,7 +389,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).
 	if compareWithPot && s.git == nil {
-		result = result.Merge(load.checkWithPotFile("HEAD", projectName, poFile))
+		result = result.Merge(s.checkWithPotBlob("HEAD", projectName, poFile, ""))
 	}
 
 	return result
@@ -404,17 +433,21 @@ func CmdCheckPo(args ...string) CheckResult {
 
 // CmdCheckPoWithPolicy selects a single project policy for all PO inputs.
 func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
+	return new(CheckInvocation).CheckPo(policy, option, args...)
+}
+
+func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) CheckResult {
 	var s *checkSession
 	switch policy {
 	case "generic":
-		s = &checkSession{load: templateLoader(loadTemplate).cached()}
+		s = &checkSession{invocation: inv, load: templateLoader(loadTemplate).cached()}
 	case "git-l10n":
 		if flag.Core() {
 			log.Error("--core conflicts with --policy=git-l10n")
 			return CheckError
 		}
 		var err error
-		s, err = gitSession(option, true)
+		s, err = inv.gitSession(option, true)
 		if err != nil {
 			log.Error(err)
 			return CheckError
@@ -489,7 +522,7 @@ func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
 	for _, item := range toCheck {
 		result = result.Merge(s.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
 		if flag.Core() {
-			result = result.Merge(CheckCorePoFile(item.locale, item.poFile))
+			result = result.Merge(s.checkCorePoFile(item.locale, item.poFile))
 		}
 	}
 

@@ -833,7 +833,7 @@ func isQuotedPoValue(value string) bool {
 }
 
 // Gettext reads up to three octal digits or all hex digits into a byte.
-func numericEscape(line string, pos int) (string, int) {
+func numericEscapeByte(line string, pos int) (byte, int) {
 	base, first, digits := 8, pos, "01234567"
 	if line[pos] == 'x' {
 		base, first, digits = 16, pos+1, "0123456789abcdefABCDEF"
@@ -843,13 +843,21 @@ func numericEscape(line string, pos int) (string, int) {
 		end++
 	}
 	if end == first {
-		return line[pos-1 : pos+1], pos
+		return 0, pos - 1
 	}
 	if base == 16 && end-first > 2 {
 		first = end - 2
 	}
 	n, _ := strconv.ParseUint(line[first:end], base, 16)
-	return poEscape(string([]byte{byte(n)})), end - 1
+	return byte(n), end - 1
+}
+
+func numericEscape(line string, pos int) (string, int) {
+	b, end := numericEscapeByte(line, pos)
+	if end < pos {
+		return line[pos-1 : pos+1], pos
+	}
+	return poEscape(string([]byte{b})), end
 }
 
 // Gettext permits horizontal whitespace between a declaration and its

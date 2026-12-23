@@ -3,9 +3,11 @@ package util
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -106,9 +108,7 @@ func extractGitCatalog(data []byte, syntax CheckResult) (*GettextPO, []byte, err
 	if err == nil || syntax != CheckPassed {
 		return po, data, err
 	}
-	cmd := exec.Command("msgcat", "--no-wrap", "--force-po", "-")
-	cmd.Stdin = bytes.NewReader(data)
-	normalized, normalizeErr := cmd.Output()
+	normalized, normalizeErr := normalizePoCatalog(data)
 	if normalizeErr != nil {
 		return nil, data, fmt.Errorf("cannot extract catalog after msgfmt succeeded: %v (msgcat: %w)", err, normalizeErr)
 	}
@@ -185,30 +185,24 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 }
 
 func (s *checkSession) compareGitCatalog(commit, file string, data []byte) CheckResult {
-	syntax, checked := s.checkedSyntax[catalogRevision{commit, file}]
+	status, checked := s.checked[catalogRevision{commit, file}]
 	if !checked {
-		cmd := poCheckCommand("msgfmt", "-")
-		cmd.Stdin = bytes.NewReader(data)
-		msgs, status := runMsgfmt(cmd)
-		syntax = status
-		if syntax != CheckPassed {
-			ReportSection("Syntax check with msgfmt", false, log.InfoLevel, diagnosticLine("["+file+"]"), msgs...)
-		}
+		status = s.checkInherited(commit, file, data)
 	}
+	syntax, result := status.syntax, status.result
 	po, catalog, err := extractGitCatalog(data, syntax)
-	result := syntax
 	if !checked && (err == nil || syntax != CheckPassed) {
 		if projectErr := validateGitProject(catalog); projectErr != nil {
 			log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), projectErr)
 			result = result.Merge(CheckFailed)
 		}
 	}
-	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax))
+	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax, data))
 }
 
 // Both entry points pass the same parsed catalog and snapshot to the
 // comparison. Additional checks can use these indexes without another read.
-func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error, syntax CheckResult) CheckResult {
+func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error, syntax CheckResult, finalBlob []byte) CheckResult {
 	name := file
 	if commit != "" {
 		name += "@" + AbbrevCommit(commit)
@@ -233,6 +227,28 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	if parseErr != nil {
 		return syntax
 	}
+	key := catalogRevision{commit, file}
+	result := CheckPassed
+	var additions FormatFindings
+	if finalBlob != nil && s.formatsEnabled() {
+		// Restore original locations and declarations from the final blob.
+		entries, err := extractPoForChecks(file, commit, finalBlob)
+		coverage, _ := NewFormatCoverage(s.git.MinGettextVersion)
+		var prior pendingFile
+		if s.pending != nil {
+			prior = s.pending.files[key]
+		}
+		if err != nil && !(syntax == CheckFailed && errors.Is(err, errPoContent)) {
+			result = CheckError
+			if err.Error() != prior.extractionFailure {
+				(poAssessment{extractionErr: err}).reportCompatibility(prompt)
+			}
+		}
+		locale := strings.TrimSuffix(filepath.Base(file), ".po")
+		additions.coverage = coverage
+		snap.checkTrusted(locale, coverage, entries.Original, prior.plurals, &additions)
+	}
+	result = result.Merge(s.finishFormats(key, prompt, additions))
 	diff := snap.messages.compare(idx)
 	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file)
 	level := log.WarnLevel
@@ -249,7 +265,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	order, ordered := orderFindings(diff.order, "Git", file)
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, order)
 	if !ok || !ordered || len(diff.plural) > 0 {
-		return CheckFailed
+		return result.Merge(CheckFailed)
 	}
-	return CheckPassed
+	return result
 }
