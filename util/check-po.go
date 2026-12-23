@@ -246,6 +246,12 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 
 	native := collectPoSyntax(poFile)
+	if fileRev.Revision != "" && s.policy != genericProject && native.input != "" {
+		for i, line := range native.lines {
+			native.lines[i].text = strings.ReplaceAll(line.text, native.input, fileRev.File)
+		}
+		native.input = fileRev.File
+	}
 	poData, err := os.ReadFile(poFile)
 	syntax := native.status
 	assessment := poAssessment{native: native, status: syntax}
@@ -256,6 +262,10 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			snap, _ = s.snapshot()
 		}
 		assessment = s.assessWithSnapshot(native, fileRev, locale, poData, snap, false)
+	}
+	checkHeader := err == nil && s.policy != genericProject && !fileRev.modeOnly && (fileRev.Revision == "" || catalogPath(fileRev.File))
+	if checkHeader {
+		assessment.checkGitHeader(fileRev.File, fileRev.Revision, poData)
 	}
 	// Offline assessments already include the template evidence.
 	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
@@ -269,7 +279,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	// Callers already removed one .po suffix. Validate the entire remainder.
 	localeErrs := ValidateLocale(locale)
-	if len(localeErrs) > 0 {
+	if len(localeErrs) > 0 && !checkHeader {
 		msgs := make([]string, 0, len(localeErrs))
 		for _, e := range localeErrs {
 			msgs = append(msgs, e.Error())
@@ -289,13 +299,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 	var po *GettextPO
 	if s.git != nil {
-		var catalog []byte
-		po, catalog, err = extractGitCatalog(poData, syntax)
-		if err == nil || syntax != CheckPassed {
-			if projectErr := validateGitProject(catalog); projectErr != nil {
-				reportCheck("Project name", false, log.ErrorLevel, projectErr.Error())
-			}
-		}
+		po, _, err = extractGitCatalog(poData, syntax)
 		if compareWithPot {
 			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil))
 		} else if err != nil && syntax == CheckPassed {
@@ -318,9 +322,9 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		}
 		// Explicit templates can be validated without a project name.
 		if s.git == nil && compareWithPot && flag.IsPotFileSet() {
-			cfg := GetProjectPotConfig("", poFile)
+			cfg := s.project("", poFile)
 			if cfg.GetActualPotFile() != "" {
-				if _, err := load(cfg, "", poFile); err != nil {
+				if _, err := load(cfg, s.policy.effectiveProject(""), poFile); err != nil {
 					reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
 					result = result.Merge(CheckError)
 				}
@@ -341,10 +345,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	reportCheck("Syntax of PO header meta lines", ok, log.InfoLevel, errs...)
 
 	// Use the legacy two-component comparison only when format checks are disabled.
-	projectName := po.GetProject()
-	if s.git != nil {
-		projectName = "Git"
-	}
+	projectName := s.policy.effectiveProject(po.GetProject())
 	cfg := s.project(projectName, poFile)
 	if s.formatsEnabled() {
 		target, err := ParseGettextTargetVersion(cfg.MinGettextVersion)
@@ -426,9 +427,9 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, fil
 // CmdCheckPo implements check-po sub command.
 // Args must be non-empty. Each arg is either a directory (scan for *.po in it, no recursion)
 // or a file (.po or .pot). All found/listed .po files are checked; .pot files are checked
-// for CamelCase config variables when Project-Id-Version indicates Git.
+// for Git project declarations and CamelCase config variables.
 func CmdCheckPo(args ...string) CheckResult {
-	return CmdCheckPoWithPolicy("generic", "", args...)
+	return CmdCheckPoWithPolicy("auto", "", args...)
 }
 
 // CmdCheckPoWithPolicy selects a single project policy for all PO inputs.
@@ -439,8 +440,11 @@ func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
 func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) CheckResult {
 	var s *checkSession
 	switch policy {
-	case "generic":
+	case "auto", "generic":
 		s = &checkSession{invocation: inv, load: templateLoader(loadTemplate).cached()}
+		if policy == "auto" {
+			s.policy = localGitProject
+		}
 	case "git-l10n":
 		if flag.Core() {
 			log.Error("--core conflicts with --policy=git-l10n")
@@ -527,6 +531,10 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 	}
 
 	for _, potFile := range potFilesToCheck {
+		if s.policy == localGitProject {
+			result = result.Merge(checkStandalonePot(potFile))
+			continue
+		}
 		potResult, err := CheckGitPotFile(potFile)
 		if err != nil {
 			log.Errorf("%v", err)

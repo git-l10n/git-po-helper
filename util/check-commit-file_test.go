@@ -30,7 +30,7 @@ func TestCommitFileResults(t *testing.T) {
 	check := func(file string, want CheckResult, fragment string) {
 		t.Helper()
 		var d commitFileDiagnostics
-		got := d.checkCommitL10nFile("HEAD", file)
+		got := d.checkBlob("HEAD", treeChange{path: file}, "", nil)
 		var msgs []string
 		for _, finding := range d.teams {
 			msgs = append(msgs, finding.Message)

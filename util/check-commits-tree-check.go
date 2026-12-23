@@ -126,7 +126,7 @@ func (p *prCoverage) checkTree(stage, commit string, parents []string, changes [
 			check = checkLocationBlob(commit, c, s.filters[c.path])
 			checks.locations = true
 		} else {
-			check = files.checkBlob(commit, c.path, c.newOID, s.filters)
+			check = files.checkBlob(commit, c, c.newOID, s.filters)
 			checks.content = true
 		}
 		result = result.Merge(check)

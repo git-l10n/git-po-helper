@@ -245,6 +245,30 @@ func assessGitPot(path, revision string, data []byte, configs []string, docErr e
 	return a
 }
 
+func checkStandalonePot(path string) CheckResult {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		log.Error(diagnosticLine(err.Error()))
+		return CheckError
+	}
+	configs, err := getConfigsFromManpage(filepath.Join(filepath.Dir(path), "..", "Documentation", "config"), false)
+	return assessGitPot(path, "", data, configs, err).report("[" + path + "]")
+}
+
+func (a potAssessment) report(prompt string) CheckResult {
+	prompt = diagnosticLine(prompt)
+	for _, issue := range a.project {
+		ReportSection("Project name", false, issue.level, prompt, issue.rule+" "+issue.message)
+	}
+	if a.err != nil {
+		log.Errorf("%s %s", prompt, diagnosticLine(a.err.Error()))
+	}
+	if a.err == nil || len(a.mismatches) > 0 {
+		ReportSection("CamelCase config variables", len(a.mismatches) == 0, log.InfoLevel, prompt, a.mismatches...)
+	}
+	return a.status()
+}
+
 // checkMissMatchedConfigVariableInPotFile checks CamelCase config variables using the parsed POT (po).
 func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) (CheckResult, error) {
 	prompt := "[" + filepath.Base(potFile) + "]"

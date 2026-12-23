@@ -28,6 +28,7 @@ type FileRevision struct {
 	Revision string
 	File     string
 	tmpfile  string
+	modeOnly bool
 	blobOID  string  // validated range blob, independent of worktree paths and filters
 	filter   *string // resolved snapshot attribute, including an explicit empty value
 	// cached is true after successfully materializing a revision.

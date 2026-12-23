@@ -10,6 +10,13 @@ import (
 )
 
 func (f FormatFinding) location(prompt string) string {
+	if f.Phase == "policy" {
+		name := f.Path
+		if f.Revision != "" {
+			name += "@" + AbbrevCommit(f.Revision)
+		}
+		prompt = "[" + name + "]"
+	}
 	if prompt == "" && f.Path != "" {
 		prompt = "[" + f.Path + "]"
 	}

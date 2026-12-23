@@ -883,4 +883,38 @@ test_expect_success "PR snapshot reports project and coverage failures together"
 	)
 '
 
+test_expect_success "body edits expose an inherited language mismatch once before repair" '
+	mkdir language &&
+	(
+	cd language &&
+	setup_tree &&
+	cp po/fr.po po/pt_PT.po &&
+	cp po/fr.po po/invalid_locale_name.po &&
+	save_tree &&
+	git update-index --chmod=+x po/pt_PT.po &&
+	git commit -s -m "l10n: mode only" &&
+	git-po-helper check-commits --github-action-event=push --pot-file=no -- -1 HEAD >out 2>&1 &&
+	test_grep ! "header.locale-mismatch" out &&
+	echo broken >broken.pot &&
+	test_expect_code 2 git-po-helper check-commits --github-action-event=push --pot-file=broken.pot -- -1 HEAD >out 2>&1 &&
+	test_grep "broken.pot" out &&
+	git update-index --chmod=+x po/invalid_locale_name.po &&
+	git commit -s -m "l10n: change mode of invalid locale" &&
+	test_expect_code 1 git-po-helper check-commits --github-action-event=push --pot-file=no -- -1 HEAD >out 2>&1 &&
+	test_grep "Locale name" out &&
+	git update-index --chmod=-x po/pt_PT.po po/invalid_locale_name.po &&
+	git commit -s -m "l10n: restore mode" &&
+	start=$(git rev-parse HEAD) &&
+	sed "s/bonjour/ola/" po/pt_PT.po >edit && mv edit po/pt_PT.po &&
+	save_tree &&
+	sed "s/Language: fr/Language: pt-PT/" po/pt_PT.po >edit && mv edit po/pt_PT.po &&
+	save_tree &&
+	for event in push pull_request pull_request_target
+	do
+		test_expect_code 1 git-po-helper check-commits --policy=auto --github-action-event="$event" --pot-file=no "$start..HEAD" >out 2>&1 &&
+		test $(grep -c "ERROR .*po/pt_PT.po@.*header.locale-mismatch" out) -eq 1 || exit 1
+	done
+	)
+'
+
 test_done

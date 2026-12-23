@@ -93,12 +93,10 @@ type commitFileDiagnostics struct {
 	previousTeams map[string]bool
 }
 
-func (d *commitFileDiagnostics) checkCommitL10nFile(commit, fileName string) CheckResult {
-	return d.checkBlob(commit, fileName, "", nil)
-}
-
-func (d *commitFileDiagnostics) checkBlob(commit, fileName, oid string, filters map[string]string) CheckResult {
+func (d *commitFileDiagnostics) checkBlob(commit string, change treeChange, oid string, filters map[string]string) CheckResult {
+	fileName := change.path
 	tmpFile := &FileRevision{
+		modeOnly: change.oldOID != "" && change.oldOID == change.newOID,
 		blobOID:  oid,
 		Revision: commit,
 		File:     fileName,
@@ -297,9 +295,13 @@ func CmdCheckCommitsWithPot(revisions, paths []string, option string) CheckResul
 }
 
 func (inv *CheckInvocation) CheckCommits(revisions, paths []string, option string) CheckResult {
+	return inv.CheckCommitsWithPolicy("auto", revisions, paths, option)
+}
+
+func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, paths []string, option string) CheckResult {
 	s := &checkSession{invocation: inv}
-	switch policy := flag.CommitPolicy(); policy {
-	case "", "auto":
+	switch policy {
+	case "auto":
 		var err error
 		s, err = inv.commitSession(flag.GitHubActionEvent(), option)
 		if err != nil {
@@ -472,7 +474,7 @@ func (s *checkSession) checkChangedFiles(commit string, changes []treeChange, po
 		}
 		l10n = append(l10n, path)
 		if change.status != 'D' {
-			result = result.Merge(files.checkCommitL10nFile(commit, path))
+			result = result.Merge(files.checkBlob(commit, change, "", nil))
 		} else if path == "po/TEAMS" {
 			// A deleted catalog has no translation to validate. Losing
 			// the team registry must still block the change.
@@ -613,6 +615,9 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 	// We can disable this check using "--pot-file=no".
 	poFiles := []string{}
 	for file, deleted := range poDeleted {
+		if s.policy != genericProject && !catalogPath(file) {
+			continue
+		}
 		// A later commit or a merge can restore a deleted translation.
 		// Only skip the final comparison if the tip confirms its absence.
 		if deleted {

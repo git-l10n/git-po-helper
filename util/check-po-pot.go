@@ -111,6 +111,7 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 }
 
 func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string) CheckResult {
+	projectName = s.policy.effectiveProject(projectName)
 	cfg := s.project(projectName, poFile)
 	if cfg.GetEffectiveAction() == DefaultPotActionNo {
 		return CheckPassed

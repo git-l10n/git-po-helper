@@ -157,6 +157,13 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		test_grep "expected Git in Project-Id-Version" out &&
 		test_grep "missing.pot" out &&
 		git-po-helper check-po --policy=generic --no-check-filter es.po &&
+		test_expect_code 2 git-po-helper check-po --policy= fr.po &&
+		sed "s/bonjour/\\\\351/" fr.po >it.po &&
+		printf "# \351\n" >>it.po &&
+		test_expect_code 1 git-po-helper check-po --no-go-format-check --no-check-filter --pot-file=no it.po >out 2>&1 &&
+		test_grep "encoding.raw" out &&
+		test_grep "encoding.translation" out &&
+		test_grep "header.locale-mismatch" out &&
 		cat >>es.po <<-\EOF &&
 
 		msgid "exit code $res from $command is < 0 or >= 128"
@@ -171,6 +178,22 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		test_expect_code 1 git-po-helper $opts --pot-file="more strings.pot" fr.po >out 2>&1 &&
 		test_grep "git-po-helper check-po --policy=git-l10n --pot-file=.*more strings.pot.*fr.po" out &&
 		test_grep "git-po-helper update --pot-file=.*more strings.pot.*fr.po" out
+	)
+'
+
+test_expect_success "default checks use Git literals and git.pot despite a Gitk declaration" '
+	mkdir local-policy &&
+	(
+		cd local-policy &&
+		sed "s/Version: Other/Version: Gitk/" ../offline/es.po >gitk.pot &&
+		cp gitk.pot es.po &&
+		cp "../offline/more strings.pot" git.pot &&
+		opts="check-po --no-check-filter --report-typos=warn --pot-file=use_if_exist" &&
+		test_expect_code 1 git-po-helper $opts es.po >out 2>&1 &&
+		test_grep "expected Git in Project-Id-Version" out &&
+		test_grep "msgid/msgstr pattern check" out &&
+		test_grep "new string(s) in POT" out &&
+		git-po-helper $opts --policy=generic es.po
 	)
 '
 

@@ -147,6 +147,11 @@ func compareReplayOutput(t *testing.T, row []string, data []byte) {
 	}
 	a, old := run("HEADER_BASE")
 	b, newOutput := run("HEADER_GENERIC", "--policy=generic")
+	def, output := run("HEADER_GENERIC")
+	mismatches := strings.Count(row[6], "pt")
+	if def != max(a, mismatches) || bytes.Count(output, []byte("header.locale-mismatch")) != mismatches {
+		t.Errorf("%v default exit %d: %s", row, def, output)
+	}
 	if a != b || !bytes.Equal(old, newOutput) || fmt.Sprintf("%d/%d", a, b) != row[4] || fmt.Sprint(bytes.Count(old, []byte("    ERROR "))) != row[5] {
 		t.Errorf("%v: %s vs %s", row, old, newOutput)
 	}

@@ -28,9 +28,9 @@ type CheckInvocation struct {
 	formatRules     []poFormatRule
 }
 
-// A session spans both history and final comparisons. A nil Git config
-// leaves project selection and template caching to the generic checker.
+// A nil git config uses local template acquisition under either policy.
 type checkSession struct {
+	policy     projectPolicy
 	invocation *CheckInvocation
 	git        *ProjectPotConfig
 	snapshot   func() (*templateSnapshot, error)
@@ -42,7 +42,7 @@ type checkSession struct {
 
 func (inv *CheckInvocation) commitSession(event, option string) (*checkSession, error) {
 	if event != "pull_request" && event != "pull_request_target" {
-		return &checkSession{invocation: inv}, nil
+		return &checkSession{invocation: inv, policy: localGitProject}, nil
 	}
 	return inv.gitSession(option, false)
 }
@@ -77,7 +77,7 @@ func (inv *CheckInvocation) gitSession(option string, offline bool) (*checkSessi
 	}
 	cfg.effectiveAction, cfg.actualPotFile = action, path
 	cfg.trustedDownload = true
-	s := &checkSession{invocation: inv, git: cfg}
+	s := &checkSession{invocation: inv, git: cfg, policy: trustedGitProject}
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
 		return loadGitSnapshot(cfg)
 	})
@@ -153,7 +153,7 @@ func (s *checkSession) project(name, path string) *ProjectPotConfig {
 		cfg := *s.git
 		return &cfg
 	}
-	cfg := GetProjectPotConfig(name, path)
+	cfg := GetProjectPotConfig(s.policy.effectiveProject(name), path)
 	if s.formatsEnabled() && cfg.MinGettextVersion == "" {
 		cfg.MinGettextVersion = "0.14"
 	}

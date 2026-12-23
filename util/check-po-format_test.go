@@ -79,7 +79,7 @@ func TestPoFormatReport(t *testing.T) {
 func TestInheritedFormats(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
 	log.SetLevel(log.InfoLevel)
-	for _, key := range []string{"pot-file", "github-action-event", "check-commits--policy", "check--no-check-filter"} {
+	for _, key := range []string{"pot-file", "github-action-event", "check--no-check-filter"} {
 		defer viper.Set(key, viper.Get(key))
 	}
 	viper.Set("check--no-check-filter", true)
@@ -113,7 +113,6 @@ func TestInheritedFormats(t *testing.T) {
 	git("add", "po/de.po")
 	head := git("commit-tree", git("write-tree"), "-p", "HEAD", "-p", first, "-m", "Merge translations\n\nSigned-off-by: Test Writer <t@t.com>")
 	for _, policy := range []string{"generic", "auto"} {
-		viper.Set("check-commits--policy", policy)
 		history := []string{head, "^HEAD"}
 		for _, tc := range []struct {
 			event     string
@@ -138,7 +137,7 @@ func TestInheritedFormats(t *testing.T) {
 					}
 					inv := &CheckInvocation{NoGoFormatCheck: off, formatRules: []poFormatRule{rule}}
 					var got CheckResult
-					output := adviceOutput(t, func() { got = inv.CheckCommits(tc.revisions, nil, option) })
+					output := adviceOutput(t, func() { got = inv.CheckCommitsWithPolicy(policy, tc.revisions, nil, option) })
 					ok := got == CheckPassed && len(calls) == 0
 					if !off {
 						ok = got == CheckFailed && len(calls) == 3 &&
@@ -179,7 +178,7 @@ Signed-off-by: Test Writer <t@t.com>`)
 		if err := os.WriteFile(".git-po-helper.yaml", []byte(`projects: {Git: {min_gettext_version: "1.1"}}`), 0600); err != nil {
 			t.Fatal(err)
 		}
-		check := func(off bool) {
+		check := func(policy string, off bool) {
 			t.Helper()
 			var nested, top int
 			rule := func(locale string, c *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) {
@@ -199,7 +198,7 @@ Signed-off-by: Test Writer <t@t.com>`)
 			}
 			inv := &CheckInvocation{NoGoFormatCheck: off, formatRules: []poFormatRule{rule}}
 			var got CheckResult
-			output := adviceOutput(t, func() { got = inv.CheckCommits([]string{"HEAD.." + tip}, nil, pot) })
+			output := adviceOutput(t, func() { got = inv.CheckCommitsWithPolicy(policy, []string{"HEAD.." + tip}, nil, pot) })
 			warnings := strings.Count(output, "is unverified")
 			ok := got == CheckPassed && nested == 0 && top == 0 && warnings == 0
 			if !off {
@@ -210,10 +209,9 @@ Signed-off-by: Test Writer <t@t.com>`)
 			}
 		}
 		for _, policy := range []string{"generic", "auto"} {
-			viper.Set("check-commits--policy", policy)
-			check(true)
-			check(false)
-			check(false) // A fresh invocation must warn again.
+			check(policy, true)
+			check(policy, false)
+			check(policy, false) // A fresh invocation must warn again.
 		}
 	})
 }

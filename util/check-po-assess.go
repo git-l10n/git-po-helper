@@ -19,6 +19,7 @@ func (r msgfmtResult) extractionStatus(err error) CheckResult {
 }
 
 type poAssessment struct {
+	entries       []decodedPoEntry
 	plurals       pluralDistribution
 	native        msgfmtResult
 	findings      FormatFindings
@@ -42,6 +43,7 @@ func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error
 		return assessment
 	}
 	extracted, err := extractPoForChecks(path, revision, data)
+	assessment.entries = extracted.Original
 	var reliable []decodedPoEntry
 	for _, entry := range extracted.Original {
 		if entry.DecodeErr == nil {
@@ -59,4 +61,20 @@ func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error
 	}
 	assessment.associateNative(extracted.Original)
 	return assessment
+}
+
+func (a *poAssessment) checkGitHeader(path, revision string, data []byte) {
+	if a.entries == nil {
+		extracted, err := extractPoEvidence(path, revision, data, false)
+		a.entries = extracted.Original
+		if err != nil && a.native.extractionStatus(err) == CheckError {
+			a.extractionErr, a.status = err, CheckError
+		}
+	}
+	h, issues := checkGitDeclarations(a.entries, false)
+	_, language := checkGitLocale(path, h)
+	issues = append(issues, language...)
+	issues = append(issues, checkGitMIME(h)...)
+	issues = append(issues, checkGitUTF8(data, a.entries)...)
+	a.mergeGit(path, revision, data, a.entries, issues)
 }
