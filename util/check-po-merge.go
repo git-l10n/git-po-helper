@@ -117,7 +117,7 @@ func nativeInvalidColumn(line []byte, reason string) int {
 		r, size := utf8.DecodeRune(line[i:])
 		switch {
 		case r == utf8.RuneError && size == 1:
-			if reason == fmt.Sprintf("invalid UTF-8 at byte column %d", i+1) {
+			if strings.HasSuffix(reason, fmt.Sprintf(" column %d", i+1)) {
 				return cells + 1
 			}
 			return 0

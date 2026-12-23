@@ -1,9 +1,25 @@
 package util
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
+
+func TestUnicodeByteOffsets(t *testing.T) {
+	for _, suffix := range []string{"\xff", `\377`} {
+		prefix := "# comment\r\nmsgid \"a\"\r\nmsgstr \"�\"\r\n\""
+		data := []byte(prefix + suffix + "\"")
+		entries, err := decodePoCatalog("fr.po", "", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := checkGitUTF8(data, entries)
+		if len(got) != 1 || !strings.Contains(got[0].message, fmt.Sprintf("byte=%d", len(prefix))) {
+			t.Errorf("invalid %q: %+v", suffix, got)
+		}
+	}
+}
 
 func TestGitUTF8(t *testing.T) {
 	const header = "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=ISO-8859-1\\n\"\n"

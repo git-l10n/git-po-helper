@@ -9,6 +9,7 @@ type rawPoLine struct {
 	Kind                poLineKind
 	Raw                 string
 	Index               string // original subscript for poLineMsgstrN, even if invalid
+	column              int    // zero-based byte column on FirstLine
 }
 
 type rawPoEntry struct {
@@ -117,13 +118,19 @@ func scanRawPoEntries(path, revision string, data []byte) []rawPoEntry {
 		}
 		raw := strings.TrimSuffix(input[start:end], "\n")
 		obsolete := false
+		column := 0
 		for raw != "" {
 			field, rest := cutRawPoField(raw)
 			kind, index, marked := classifyRawPoLine(field)
 			obsolete = obsolete || marked
 			until := first + strings.Count(field, "\n")
 			if kind != poLineBlank {
-				add(rawPoLine{first, until, kind, field, index}, obsolete)
+				add(rawPoLine{first, until, kind, field, index, column}, obsolete)
+			}
+			if until == first {
+				column += len(field)
+			} else {
+				column = len(field) - strings.LastIndexByte(field, '\n') - 1
 			}
 			first, raw = until, rest
 		}

@@ -44,16 +44,49 @@ func decodePoLiteral(s string, record func(int, int, byte)) (value, rest string,
 		default:
 			b.WriteByte(s[i])
 		}
-		if c := b.String()[b.Len()-1]; c == 0 {
-			record = nil
-		} else if record != nil {
+		if record != nil {
+			c := b.String()[b.Len()-1]
 			record(start, i, c)
+			if c == 0 {
+				record = nil
+			}
 		}
 	}
 	return "", "", false
 }
 
-func (line rawPoLine) appendLiterals(out *strings.Builder, continued bool, h *headerEvidence) bool {
+type poPosition struct{ line, column int }
+
+type literalObserver func(poPosition, poPosition, byte)
+
+func physicalLineOffsets(data []byte) []int {
+	starts := []int{0}
+	for i, c := range data {
+		if c == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	return starts
+}
+
+// Replay only the original fragments of a suspect field. Never interpret
+// escapes in the decoded value. NUL does not advance the gettext offset.
+func traceTranslation(group []rawPoLine, visit func(int, poPosition, poPosition, byte)) {
+	var out strings.Builder
+	n := 0
+	for i, line := range group {
+		if !line.appendLiterals(&out, i == 0 && len(group) > 1, nil, func(first, last poPosition, c byte) {
+			visit(n, first, last, c)
+			if c != 0 {
+				n++
+			}
+		}) {
+			return
+		}
+	}
+}
+
+func (line rawPoLine) appendLiterals(out *strings.Builder, continued bool, h *headerEvidence, observe literalObserver) bool {
 	const space = " \t\r\f\v"
 	raw := strings.ReplaceAll(line.Raw, "\\\n", "")
 	s := strings.TrimLeft(raw, space)
@@ -77,22 +110,32 @@ func (line rawPoLine) appendLiterals(out *strings.Builder, continued bool, h *he
 		return continued
 	}
 	var record func(int, int, byte)
-	if h != nil {
+	if h != nil || observe != nil {
 		part, rest, _ := strings.Cut(line.Raw, "\\\n")
 		physical, limit := line.FirstLine, len(part)
-		position := func(i int) int {
-			for len(raw)-len(s)+i >= limit {
+		base := -line.column
+		position := func(i int) poPosition {
+			offset := len(raw) - len(s) + i
+			for offset >= limit && rest != "" {
+				base = limit
 				part, rest, _ = strings.Cut(rest, "\\\n")
 				limit += len(part)
 				physical++
 			}
-			return physical
+			return poPosition{physical, offset - base}
 		}
 		record = func(start, end int, c byte) {
-			if h.pending.Len() == 0 {
-				h.first = position(start)
+			first, last := position(start), position(end)
+			if observe != nil {
+				observe(first, last, c)
 			}
-			h.last = position(end)
+			if h == nil || c == 0 {
+				return
+			}
+			if h.pending.Len() == 0 {
+				h.first = first.line
+			}
+			h.last = last.line
 			if c == '\n' {
 				h.finish()
 			} else {
@@ -132,7 +175,7 @@ func (e rawPoEntry) decodeWithEvidence(header **headerEvidence) ([]decodedPoFiel
 		if header != nil && line.Kind == poLineMsgstr && len(fields) == 1 {
 			h = *header
 		}
-		valid := line.Kind >= poLineMsgctxt && line.Kind <= poLineMsgstrN && line.appendLiterals(&out, continued, h)
+		valid := line.Kind >= poLineMsgctxt && line.Kind <= poLineMsgstrN && line.appendLiterals(&out, continued, h, nil)
 		if possible && out.Len() == 0 {
 			*header = new(headerEvidence)
 		}
@@ -140,7 +183,7 @@ func (e rawPoEntry) decodeWithEvidence(header **headerEvidence) ([]decodedPoFiel
 			return nil, fmt.Errorf("invalid PO field at line %d", line.FirstLine)
 		}
 		for i < len(e.Lines) && e.Lines[i].Kind == poLineQuotedString {
-			valid := e.Lines[i].appendLiterals(&out, false, h)
+			valid := e.Lines[i].appendLiterals(&out, false, h, nil)
 			if possible && out.Len() != 0 {
 				*header = nil
 			}
