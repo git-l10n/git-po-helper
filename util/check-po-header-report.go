@@ -74,6 +74,8 @@ func (r msgfmtResult) diagnostic(text string) (int, string, bool) {
 	return line, body, warning
 }
 
+const nativePluralZero = "plural expression can produce division by zero"
+
 func nativeHeaderMessage(text string) bool {
 	return strings.HasPrefix(text, "header field ") ||
 		strings.HasPrefix(text, "PO file header ") ||
@@ -81,6 +83,7 @@ func nativeHeaderMessage(text string) bool {
 		strings.HasPrefix(text, "present charset ") ||
 		strings.HasPrefix(text, "...but header entry ") ||
 		strings.HasPrefix(text, "invalid plural expression") ||
+		text == nativePluralZero ||
 		strings.HasPrefix(text, "invalid nplurals") ||
 		strings.HasPrefix(text, "nplurals = ") && !strings.HasSuffix(text, "...")
 }
@@ -110,6 +113,8 @@ func (f FormatFinding) matchesHeader(text string) bool {
 			return strings.HasPrefix(text, "...but header entry lacks ")
 		case "invalid nplurals":
 			return text == "invalid nplurals value" || strings.HasPrefix(text, "...but header entry lacks a \"nplurals=")
+		case errPluralZero.Error():
+			return text == nativePluralZero
 		case "invalid plural expression":
 			return text == f.Reason || strings.HasPrefix(text, "...but header entry lacks a \"plural=")
 		}
@@ -117,11 +122,22 @@ func (f FormatFinding) matchesHeader(text string) bool {
 	return false
 }
 
-func addNativeHeader(headers *FormatFindings, line, headerLine int, text string, level log.Level) {
+func addNativeHeader(headers *FormatFindings, line, headerLine int, uniquePlural bool, main string, lines []msgfmtLine, level log.Level) {
+	// Keep suggestions for display, but compare only the diagnostic itself.
+	text := main
+	for _, continuation := range lines[1:] {
+		text += " " + strings.TrimPrefix(strings.TrimSpace(continuation.text), "warning: ")
+	}
 	key := FormatFindingKey{Rule: "msgfmt.header", Reason: text, FirstLine: line}
 	var details []string
 	for _, f := range headers.items {
-		if (line == 0 || line == headerLine) && f.matchesHeader(text) {
+		if f.Rule == "format.plural" {
+			// The msgstr position alone cannot identify a repeated declaration.
+			if line == 0 || !uniquePlural && f.Reason != "missing Plural-Forms" {
+				continue
+			}
+		}
+		if (line == 0 || line == headerLine) && f.matchesHeader(main) {
 			if len(details) != 0 {
 				// More than one candidate. Keep the original diagnostic.
 				key = FormatFindingKey{Rule: "msgfmt.header", Reason: text, FirstLine: line}
@@ -129,7 +145,9 @@ func addNativeHeader(headers *FormatFindings, line, headerLine int, text string,
 				break
 			}
 			key = f.FormatFindingKey
-			details = []string{text}
+			for _, raw := range lines {
+				details = append(details, raw.text)
+			}
 		}
 	}
 	headers.Add(FormatFinding{FormatFindingKey: key, Level: level, Sources: []string{"native"}, NativeDetails: details})
@@ -138,6 +156,7 @@ func addNativeHeader(headers *FormatFindings, line, headerLine int, text string,
 func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 	r := a.native
 	var headerLine int
+	var uniquePlural bool
 	for _, e := range a.entries {
 		if e.Header != nil && len(e.Fields) >= 2 {
 			if headerLine != 0 {
@@ -145,10 +164,12 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 				break
 			}
 			headerLine = e.Fields[1].FirstLine
+			uniquePlural = e.Evidence != nil && len(e.Evidence.lookup("Plural-Forms")) == 1
 		}
 	}
 	var syntax []syntaxMessage
 	for i := 0; i < len(r.lines); i++ {
+		start := i
 		raw := r.lines[i]
 		line, body, warning := r.diagnostic(raw.text)
 		level := log.InfoLevel
@@ -166,15 +187,12 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 		for i+1 < len(r.lines) && r.lines[i+1].kind == msgfmtDiagnostic &&
 			strings.HasPrefix(r.lines[i+1].text, "  ") && !strings.HasPrefix(r.lines[i+1].text, r.input+":") {
 			i++
-			continuation := strings.TrimSpace(r.lines[i].text)
-			if header {
-				body += " " + strings.TrimPrefix(continuation, "warning: ")
-			} else {
+			if !header {
 				raw.text += "\n" + r.lines[i].text
 			}
 		}
 		if header {
-			addNativeHeader(headers, line, headerLine, body, level)
+			addNativeHeader(headers, line, headerLine, uniquePlural, body, r.lines[start:i+1], level)
 		} else {
 			syntax = append(syntax, syntaxMessage{level, raw.text})
 		}

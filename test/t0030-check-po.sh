@@ -346,4 +346,49 @@ test_expect_success "Git requires exact header names and merges native missing f
 	)
 '
 
+test_expect_success "report plural errors once in the PO header with and without Go" '
+	mkdir plurals &&
+	(
+		cd plurals &&
+		cat >valid <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"PO-Revision-Date: 2026-01-01 12:00+0000\n"
+		"Last-Translator: A <a@example.org>\n"
+		"Language-Team: French <fr@example.org>\n"
+		"MIME-Version: 1.0\n"
+		"Language: fr\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+		"Content-Transfer-Encoding: 8bit\n"
+		"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+		msgid "one"
+		msgid_plural "many"
+		msgstr[0] "un"
+		msgstr[1] "plusieurs"
+		EOF
+		opts="check-po --no-check-filter --pot-file=no" &&
+		cp valid fr.po &&
+		git-po-helper $opts fr.po &&
+		for expr in bogus "(n / 0)"
+		do
+			sed "s|(n > 1)|$expr|" valid >fr.po &&
+			test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
+			test_grep "ERROR.*\[fr.po:1\].*plural expression.*\[Go, msgfmt" out &&
+			test $(grep -c "plural expression" out) -eq 1 &&
+			test_expect_code 1 git-po-helper $opts --no-go-format-check fr.po >out 2>&1 &&
+			test_grep "PO header" out &&
+			test_grep "ERROR.*\[fr.po:2\].*plural expression.*\[msgfmt\]" out &&
+			test $(grep -c "plural expression" out) -eq 1 &&
+			sed "/Plural-Forms/{h;s|(n > 1)|$expr|;G;}" valid >fr.po &&
+			test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
+			test_grep "header.duplicate duplicate Plural-Forms at lines 11 and 12" out &&
+			test_grep "ERROR.*\[fr.po:1\].*plural expression.*\[Go\]" out &&
+			test_grep "ERROR.*\[fr.po:2\].*plural expression.*\[msgfmt\]" out &&
+			test $(grep -c "plural expression" out) -eq 2 || exit 1
+		done
+	)
+'
+
 test_done

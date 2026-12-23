@@ -82,3 +82,57 @@ msgstr ""
 		t.Fatal(out)
 	}
 }
+
+func TestHeaderReportPlural(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	const invalid = "invalid plural expression"
+	const zero = "plural expression can produce division by zero"
+	const suggestion = "Try using the following, valid for French:"
+	const formula = `"Plural-Forms: nplurals=2; plural=(n > 1);\n"`
+	const header = `msgid ""
+msgstr ""
+"Plural-Forms: nplurals=2; plural=bogus;\n"
+`
+	for _, tc := range []struct {
+		message                   string
+		expression                string
+		suggest, duplicate, merge bool
+	}{
+		{"fr.po:2: " + invalid, "bogus", true, false, true},
+		{"fr.po:2: " + invalid, "bogus", false, false, true},
+		{"fr.po:2: " + zero, "(n / 0)", false, false, true},
+		{"fr.po:2: " + zero, "bogus", false, false, false},
+		{"fr.po:3: " + invalid, "bogus", true, false, false},
+		{"fr.po: " + invalid, "bogus", false, false, false},
+		{"fr.po:2: " + invalid, "bogus", false, true, false},
+		{"fr.po:2: " + invalid + " (unknown)", "bogus", false, false, false},
+	} {
+		lines := []msgfmtLine{{msgfmtDiagnostic, tc.message}}
+		if tc.suggest {
+			lines = append(lines, msgfmtLine{msgfmtDiagnostic, "         " + suggestion}, msgfmtLine{msgfmtDiagnostic, "         " + formula})
+		}
+		lines = append(lines, msgfmtLine{msgfmtDiagnostic, "fr.po:8: warning: body warning"}, msgfmtLine{msgfmtDiagnostic, "fr.po:9: syntax error"})
+		data := strings.Replace(header, "bogus", tc.expression, 1)
+		if tc.duplicate {
+			data += "\n" + header
+		}
+		s := checkSession{invocation: new(CheckInvocation)}
+		a := s.assessFormats(msgfmtResult{input: "fr.po", status: CheckFailed, lines: lines}, &FileRevision{File: "fr.po"}, "fr", []byte(data))
+		report := func() { a.report("[fr.po]") }
+		log.SetLevel(log.InfoLevel)
+		out := adviceOutput(t, report)
+		h, body, ok := strings.Cut(out, "Syntax check with msgfmt")
+		if a.status != CheckFailed || !ok || strings.Count(body, "WARNING") != 1 || strings.Count(body, "ERROR") != 1 ||
+			!strings.Contains(body, "body warning") || !strings.Contains(body, "syntax error") ||
+			strings.Contains(h, "[Go, msgfmt") != tc.merge || tc.merge && strings.Count(h, "ERROR") != 1 ||
+			!tc.merge && (!strings.Contains(h, "[msgfmt]") || !strings.Contains(h, strings.SplitN(tc.message, ": ", 2)[1])) {
+			t.Errorf("%s: %s", tc.message, out)
+		}
+		log.SetLevel(log.DebugLevel)
+		out = adviceOutput(t, report)
+		if tc.merge && (!strings.Contains(out, "Rule: format.plural") || !strings.Contains(out, "msgfmt: "+tc.message)) ||
+			strings.Contains(out, suggestion) != tc.suggest || tc.suggest && !strings.Contains(out, formula) {
+			t.Errorf("%s: %s", tc.message, out)
+		}
+	}
+}
