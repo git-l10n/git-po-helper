@@ -240,19 +240,26 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	key := catalogRevision{commit, file}
 	result := CheckPassed
 	var additions FormatFindings
-	if finalBlob != nil && s.formatsEnabled() {
+	task := s.regressions[file]
+	var entries poExtraction
+	if finalBlob != nil && (s.formatsEnabled() || task != nil) {
 		// Restore original locations and declarations from the final blob.
-		entries, err := extractPoForChecks(file, commit, finalBlob)
+		entries, err = extractPoForChecks(file, commit, finalBlob)
+		if err != nil && !(syntax == CheckFailed && errors.Is(err, errPoContent)) {
+			result = CheckError
+			if s.pending == nil || err.Error() != s.pending.files[key].extractionFailure {
+				(poAssessment{extractionErr: err}).reportCompatibility(prompt)
+			}
+		}
+		if task != nil {
+			result = result.Merge(task.compare(snap, idx, entries.Original))
+		}
+	}
+	if finalBlob != nil && s.formatsEnabled() {
 		coverage, _ := NewFormatCoverage(s.git.MinGettextVersion)
 		var prior pendingFile
 		if s.pending != nil {
 			prior = s.pending.files[key]
-		}
-		if err != nil && !(syntax == CheckFailed && errors.Is(err, errPoContent)) {
-			result = CheckError
-			if err.Error() != prior.extractionFailure {
-				(poAssessment{extractionErr: err}).reportCompatibility(prompt)
-			}
 		}
 		locale := strings.TrimSuffix(filepath.Base(file), ".po")
 		additions.coverage = coverage

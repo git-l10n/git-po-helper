@@ -534,6 +534,9 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 	)
 	if pr != nil {
 		pr.session = s
+		if s.git != nil && s.git.GetEffectiveAction() != DefaultPotActionNo {
+			pr.edits = make(map[string]int)
+		}
 		tipCommit = pr.head
 		pr.history = make(map[string]*commitRecord, total)
 		log.Infof("Range history: %s..%s", pr.base, pr.head)
@@ -585,6 +588,13 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		var current CheckResult
 		var stop bool
 		if pr != nil {
+			if pr.edits != nil {
+				for _, change := range changes {
+					if catalogPath(change.path) && !change.modeOnly() {
+						pr.edits[change.path]++
+					}
+				}
+			}
 			l10nChanges, current = pr.checkTree("history", commit, record.parents, changes, poDeleted)
 		} else {
 			l10nChanges, current, stop = s.checkChangedFiles(commit, changes, poDeleted, len(record.parents) == 1, i+1 < total)
@@ -636,6 +646,8 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 
 	if pr != nil {
 		result = result.Merge(pr.checkFinal(poDeleted))
+		pr.reportEdits()
+		s.regressions = pr.planRegressions()
 		template := pr.policy.checkTemplates(pr.head, poDeleted, s)
 		if template == CheckError {
 			pr.incomplete = append(pr.incomplete, "final template comparison failed")

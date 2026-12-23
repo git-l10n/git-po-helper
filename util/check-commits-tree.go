@@ -383,6 +383,11 @@ func (p *treePolicy) checkTemplates(head string, touched map[string]bool, sessio
 		paths = append(paths, path)
 		ids = append(ids, c.newOID)
 		blobs[path] = c.newOID
+		if task := session.regressions[path]; task != nil && task.oldOID != "" {
+			if err := p.prepare([]string{task.oldOID}); err != nil {
+				task.baselineErr = err
+			}
+		}
 	}
 	sort.Strings(paths)
 	if err := p.prepare(ids); err != nil {
