@@ -66,7 +66,7 @@ func checkGitMIME(h *headerEvidence) []headerIssue {
 	}
 	switch fields := h.lookup(transfer); len(fields) {
 	case 0:
-		issues = append(issues, headerIssue{"header.transfer", transfer, "missing Content-Transfer-Encoding: 8bit", 0, 0, log.WarnLevel})
+		issues = append(issues, headerIssue{"header.transfer", transfer, "missing Content-Transfer-Encoding: 8bit", 0, 0, log.ErrorLevel})
 	case 1:
 		f := fields[0]
 		if !strings.EqualFold(strings.Trim(f.value, " \t"), "8bit") {

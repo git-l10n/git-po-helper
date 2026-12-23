@@ -38,7 +38,7 @@ func TestGitMIME(t *testing.T) {
 	}
 	h := &headerEvidence{}
 	if issues := checkGitMIME(h); len(issues) != 2 || issues[0].status() != CheckFailed ||
-		issues[1].level != log.WarnLevel || issues[1].status() != CheckPassed {
+		issues[1].level != log.ErrorLevel || issues[1].status() != CheckFailed {
 		t.Fatalf("missing fields: %+v", issues)
 	}
 	for _, value := range []string{"", "base64"} {
