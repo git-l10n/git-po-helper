@@ -53,8 +53,8 @@ test_expect_success "same project in two directories uses independent templates"
 	$check B/en.po A/en.po &&
 	mv B/git.pot saved.pot &&
 	$check A/en.po B/en.po >out 2>&1 &&
-	test_grep "WARNING.*B/en.po" out &&
-	test_grep ! "WARNING.*A/en.po" out &&
+	test_grep "WARNING.*B/en.po.*No POT file found" out &&
+	test_grep ! "WARNING.*A/en.po.*No POT file found" out &&
 	echo invalid >B/git.pot &&
 	test_expect_code 2 $check A/en.po B/en.po &&
 	test_expect_code 2 $check B/en.po A/en.po &&

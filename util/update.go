@@ -136,9 +136,7 @@ func (s *checkSession) update(fileName string) bool {
 
 	prompt := fmt.Sprintf("[%s.po]", locale)
 	if !s.formatsEnabled() {
-		msgs, syntax := checkPoWithMsgfmt(poFile)
-		ReportSection("Syntax check with msgfmt", syntax == CheckPassed, log.InfoLevel, prompt, msgs...)
-		return syntax == CheckPassed
+		return reportPoSyntax(poFile, prompt) == CheckPassed
 	}
 
 	native := collectPoSyntax(poFile)

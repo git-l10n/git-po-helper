@@ -267,6 +267,28 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	if checkHeader {
 		assessment.checkGitHeader(fileRev.File, fileRev.Revision, poData, s.now)
 	}
+	// Collect legacy metadata checks before emitting the single header section.
+	var po *GettextPO
+	var extractErr, parseErr error
+	var parseWarnings []string
+	var projectName string
+	if err == nil {
+		if s.git != nil {
+			po, _, extractErr = extractGitCatalog(poData, syntax)
+		} else if syntax == CheckFailed {
+			_, extractErr = parsePotEntries(poData)
+		}
+		if po == nil && extractErr == nil {
+			// Keep parser warnings after syntax diagnostics as before.
+			po, parseErr = parseCatalogWithWarnings(poData, false, false, func(format string, args ...any) {
+				parseWarnings = append(parseWarnings, fmt.Sprintf(format, args...))
+			})
+		}
+		if extractErr == nil && parseErr == nil {
+			projectName = s.policy.effectiveProject(po.GetProject())
+			assessment.checkMetadata(po, projectName)
+		}
+	}
 	// Offline assessments already include the template evidence.
 	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
 	result := assessment.status
@@ -301,17 +323,14 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		}
 		s.checked[catalogRevision{fileRev.Revision, fileRev.File}] = catalogStatus{syntax, assessment.status, date}
 	}
-	var po *GettextPO
+	err = extractErr
 	if s.git != nil {
-		po, _, err = extractGitCatalog(poData, syntax)
 		if compareWithPot {
 			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil, date))
 		} else if err != nil && syntax == CheckPassed {
 			log.Errorf("%s %v", prompt, err)
 			result = CheckError
 		}
-	} else if syntax == CheckFailed {
-		_, err = parsePotEntries(poData)
 	}
 	if err != nil {
 		if syntax == CheckFailed {
@@ -336,25 +355,20 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		}
 		return result
 	}
-	if po == nil {
-		po, err = ParsePoEntries(poData)
+	for _, warning := range parseWarnings {
+		log.Warn(warning)
 	}
-	if err != nil {
-		log.Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, err)
+	if parseErr != nil {
+		log.Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, parseErr)
 		return CheckError
 	}
 
-	// Check header meta for abnormal newline sequences (e.g. literal \n).
-	errs, ok := checkPoMetaEscapeChars(po)
-	reportCheck("Syntax of PO header meta lines", ok, log.InfoLevel, errs...)
-
 	// Use the legacy two-component comparison only when format checks are disabled.
-	projectName := s.policy.effectiveProject(po.GetProject())
 	cfg := s.project(projectName, poFile)
 	if s.formatsEnabled() {
 		target, err := ParseGettextTargetVersion(cfg.MinGettextVersion)
 		if err == nil {
-			errs, ok = checkPoFeatures(po, target.Compare(measuredVersion("0.15")) >= 0,
+			errs, ok := checkPoFeatures(po, target.Compare(measuredVersion("0.15")) >= 0,
 				target.Compare(measuredVersion("0.16")) >= 0)
 			reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
 		} else if assessment.configErr == nil {
@@ -362,7 +376,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			result = CheckError
 		}
 	} else if cfg.MinGettextVersion != "" {
-		errs, ok = checkPoCompatibility(po, cfg.MinGettextVersion)
+		errs, ok := checkPoCompatibility(po, cfg.MinGettextVersion)
 		reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
 	}
 
@@ -386,12 +400,6 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		result = result.Merge(reportTypos(locale, prompt, po))
 	}
 
-	// Check that Project-Id-Version defines a project name.
-	if projectName == "" {
-		reportCheck("Project name", false, log.InfoLevel,
-			"project name is not defined in PO file")
-	}
-
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).
 	if compareWithPot && s.git == nil {
 		result = result.Merge(s.checkWithPotBlob("HEAD", projectName, poFile, ""))
@@ -401,9 +409,9 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 }
 
 func reportPoSyntax(poFile, prompt string) CheckResult {
-	errs, result := checkPoWithMsgfmt(poFile)
-	ReportSection("Syntax check with msgfmt", result == CheckPassed, log.InfoLevel, prompt, errs...)
-	return result
+	native := collectPoSyntax(poFile)
+	poAssessment{native: native}.report(prompt)
+	return native.status
 }
 
 func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, filterResult CheckResult) CheckResult {

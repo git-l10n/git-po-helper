@@ -101,9 +101,12 @@ func checkStandaloneFeatures(locale string, target GettextTargetVersion, entries
 }
 
 func (a poAssessment) report(prompt string) {
-	msgs, status := a.native.messages()
-	ReportSection("Syntax check with msgfmt", status == CheckPassed, log.InfoLevel, prompt, msgs...)
-	a.reportCompatibility(prompt)
+	headerPrompt := prompt
+	if len(a.entries) > 0 && a.entries[0].Path != "" {
+		e := a.entries[0]
+		headerPrompt = catalogPrompt(e.Path, e.Revision)
+	}
+	a.reportCatalog(prompt, headerPrompt, "Syntax check with msgfmt")
 }
 
 // Only the selected Git revision can receive additional template evidence.

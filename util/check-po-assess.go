@@ -64,6 +64,23 @@ func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error
 	return assessment
 }
 
+func (a *poAssessment) checkMetadata(po *GettextPO, project string) {
+	add := func(rule, field, message string) {
+		a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{
+			Rule: rule, SourceField: field, Reason: message,
+		}, Level: log.ErrorLevel, Sources: []string{"Go"}})
+		a.status = a.status.Merge(CheckFailed)
+	}
+	if messages, ok := checkPoMetaEscapeChars(po); !ok {
+		for _, msg := range messages {
+			add("header.escape", "", msg)
+		}
+	}
+	if project == "" {
+		add("header.project", "Project-Id-Version", "project name is not defined in PO file")
+	}
+}
+
 func (a *poAssessment) checkGitHeader(path, revision string, data []byte, now func() time.Time) {
 	if a.entries == nil {
 		extracted, err := extractPoEvidence(path, revision, data, false)

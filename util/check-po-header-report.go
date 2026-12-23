@@ -1,0 +1,208 @@
+package util
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	log "github.com/sirupsen/logrus"
+)
+
+// Split after native evidence has been associated with Git and Go findings.
+// Keep the original assessment intact, including the exit status of msgfmt.
+func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
+	headers := FormatFindings{coverage: a.findings.coverage}
+	body := FormatFindings{coverage: a.findings.coverage}
+	for _, f := range a.findings.items {
+		if a.headerFinding(f) {
+			headers.Add(f)
+		} else {
+			body.Add(f)
+		}
+	}
+	syntax := a.partition(&headers)
+	poAssessment{findings: headers}.reportFindings(headerPrompt, "PO header")
+	reportSyntax(title, prompt, syntax)
+	a.findings = body
+	a.reportCompatibility(prompt)
+}
+
+func (a poAssessment) headerFinding(f FormatFinding) bool {
+	switch f.Rule {
+	case "format.header":
+		return f.Reason == "duplicate header"
+	case "format.plural":
+		return f.MsgID == "" || f.Reason == "missing Plural-Forms"
+	case "encoding.raw", "encoding.translation":
+		for _, e := range a.entries {
+			if e.FirstLine > f.FirstLine {
+				break
+			}
+			if e.Header != nil && len(e.Fields) > 0 && f.FirstLine >= e.Fields[0].FirstLine && f.FirstLine <= e.LastLine {
+				return true
+			}
+		}
+	}
+	return strings.HasPrefix(f.Rule, "header.")
+}
+
+type syntaxMessage struct {
+	level log.Level
+	text  string
+}
+
+var (
+	msgfmtPosition = regexp.MustCompile(`^([0-9]+):(?:[0-9]+:)? (.*)$`)
+	missingField   = regexp.MustCompile(`^header field '([^']+)' missing in header$`)
+)
+
+// collectMsgfmt forces LC_ALL=C. Strip only known prefixes: the filename
+// itself can contain colons, and a diagnostic can quote "warning:".
+func (r msgfmtResult) diagnostic(text string) (int, string, bool) {
+	if program, rest, ok := strings.Cut(text, ": "); ok && (program == "msgfmt" || strings.HasSuffix(program, "/msgfmt")) {
+		text = rest
+	}
+	var line int
+	if body, ok := strings.CutPrefix(text, r.input+":"); ok && r.input != "" {
+		text = strings.TrimPrefix(body, " ")
+		if m := msgfmtPosition.FindStringSubmatch(text); m != nil {
+			line, _ = strconv.Atoi(m[1])
+			text = m[2]
+		}
+	}
+	body, warning := strings.CutPrefix(text, "warning: ")
+	return line, body, warning
+}
+
+func nativeHeaderMessage(text string) bool {
+	return strings.HasPrefix(text, "header field ") ||
+		strings.HasPrefix(text, "PO file header ") ||
+		strings.HasPrefix(text, "Charset ") ||
+		strings.HasPrefix(text, "present charset ") ||
+		strings.HasPrefix(text, "...but header entry ") ||
+		strings.HasPrefix(text, "invalid plural expression") ||
+		strings.HasPrefix(text, "invalid nplurals") ||
+		strings.HasPrefix(text, "nplurals = ") && !strings.HasSuffix(text, "...")
+}
+
+// A missing field according to gettext can coexist with a differently
+// spelled or malformed Git declaration. Only merge confirmed matches.
+func (f FormatFinding) matchesHeader(text string) bool {
+	if field := missingField.FindStringSubmatch(text); field != nil {
+		return f.SourceField == field[1] && f.FirstLine == 0 &&
+			(strings.HasPrefix(f.Reason, "missing ") || f.Reason == "project name is not defined in PO file")
+	}
+	if f.FirstLine > 0 && text == "header field '"+f.SourceField+"' still has the initial default value" {
+		switch f.Rule {
+		case "header.project", "header.language", "header.mime", "header.transfer":
+			return true
+		}
+	}
+	switch f.Rule {
+	case "header.mime":
+		return strings.HasPrefix(text, "Charset missing in header.") && strings.HasPrefix(f.Reason, "missing Content-Type:")
+	case "header.structure":
+		return strings.HasPrefix(f.Reason, "expected one active PO header, found 0;") &&
+			strings.HasPrefix(text, "PO file header missing or invalid")
+	case "format.plural":
+		switch f.Reason {
+		case "missing Plural-Forms":
+			return strings.HasPrefix(text, "...but header entry lacks ")
+		case "invalid nplurals":
+			return text == "invalid nplurals value" || strings.HasPrefix(text, "...but header entry lacks a \"nplurals=")
+		case "invalid plural expression":
+			return text == f.Reason || strings.HasPrefix(text, "...but header entry lacks a \"plural=")
+		}
+	}
+	return false
+}
+
+func addNativeHeader(headers *FormatFindings, line, headerLine int, text string, level log.Level) {
+	key := FormatFindingKey{Rule: "msgfmt.header", Reason: text, FirstLine: line}
+	var details []string
+	for _, f := range headers.items {
+		if (line == 0 || line == headerLine) && f.matchesHeader(text) {
+			if len(details) != 0 {
+				// More than one candidate. Keep the original diagnostic.
+				key = FormatFindingKey{Rule: "msgfmt.header", Reason: text, FirstLine: line}
+				details = nil
+				break
+			}
+			key = f.FormatFindingKey
+			details = []string{text}
+		}
+	}
+	headers.Add(FormatFinding{FormatFindingKey: key, Level: level, Sources: []string{"native"}, NativeDetails: details})
+}
+
+func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
+	r := a.native
+	var headerLine int
+	for _, e := range a.entries {
+		if e.Header != nil && len(e.Fields) >= 2 {
+			if headerLine != 0 {
+				headerLine = 0 // ambiguous header
+				break
+			}
+			headerLine = e.Fields[1].FirstLine
+		}
+	}
+	var syntax []syntaxMessage
+	for i := 0; i < len(r.lines); i++ {
+		raw := r.lines[i]
+		line, body, warning := r.diagnostic(raw.text)
+		level := log.InfoLevel
+		if warning {
+			level = log.WarnLevel
+		} else if r.status != CheckPassed && raw.kind != msgfmtStatistics {
+			level = log.ErrorLevel
+		}
+		header := raw.kind == msgfmtDiagnostic && nativeHeaderMessage(body)
+		if body == "message catalog has plural form translations..." && i+1 < len(r.lines) {
+			if _, next, _ := r.diagnostic(r.lines[i+1].text); strings.HasPrefix(next, "...but header entry ") {
+				continue // the following line identifies the missing declaration
+			}
+		}
+		for i+1 < len(r.lines) && r.lines[i+1].kind == msgfmtDiagnostic &&
+			strings.HasPrefix(r.lines[i+1].text, "  ") && !strings.HasPrefix(r.lines[i+1].text, r.input+":") {
+			i++
+			continuation := strings.TrimSpace(r.lines[i].text)
+			if header {
+				body += " " + strings.TrimPrefix(continuation, "warning: ")
+			} else {
+				raw.text += "\n" + r.lines[i].text
+			}
+		}
+		if header {
+			addNativeHeader(headers, line, headerLine, body, level)
+		} else {
+			syntax = append(syntax, syntaxMessage{level, raw.text})
+		}
+	}
+	if r.err != nil {
+		syntax = append(syntax, syntaxMessage{log.ErrorLevel, r.err.Error()})
+	}
+	return syntax
+}
+
+func reportSyntax(title, prompt string, messages []syntaxMessage) {
+	level := log.TraceLevel
+	for _, m := range messages {
+		if log.IsLevelEnabled(m.level) {
+			level = min(level, m.level)
+		}
+	}
+	if level == log.TraceLevel {
+		return
+	}
+	reportMu.Lock()
+	defer reportMu.Unlock()
+	reportSectionStart(level, title)
+	for _, m := range messages {
+		if log.IsLevelEnabled(m.level) {
+			for _, line := range strings.Split(m.text, "\n") {
+				writeReportLine(m.level, prompt, diagnosticLine(line), false)
+			}
+		}
+	}
+}

@@ -9,13 +9,16 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+func catalogPrompt(path, revision string) string {
+	if revision != "" {
+		path += "@" + AbbrevCommit(revision)
+	}
+	return "[" + path + "]"
+}
+
 func (f FormatFinding) location(prompt string) string {
 	if f.Phase == "policy" {
-		name := f.Path
-		if f.Revision != "" {
-			name += "@" + AbbrevCommit(f.Revision)
-		}
-		prompt = "[" + name + "]"
+		prompt = catalogPrompt(f.Path, f.Revision)
 	}
 	if prompt == "" && f.Path != "" {
 		prompt = "[" + f.Path + "]"
@@ -81,7 +84,7 @@ func (f FormatFinding) summary() string {
 			}
 			return field + " unexpectedly " + f.Reason + "s with '\\n'"
 		}
-	case "format.compatibility", "format.header", "format.plural":
+	case "format.compatibility", "format.header", "format.plural", "msgfmt.header":
 		msg := form + f.Reason
 		if f.Expected != "" {
 			return msg + " (expected " + f.Expected + ", got " + f.Actual + ")"
@@ -177,6 +180,10 @@ func (s *FormatFindings) report(prompt string) {
 }
 
 func (a poAssessment) reportCompatibility(prompt string) {
+	a.reportFindings(prompt, "PO format compatibility")
+}
+
+func (a poAssessment) reportFindings(prompt, title string) {
 	items := a.findings.Ordered()
 	level := log.TraceLevel
 	if a.warning != "" && log.IsLevelEnabled(log.WarnLevel) {
@@ -195,7 +202,7 @@ func (a poAssessment) reportCompatibility(prompt string) {
 	}
 	reportMu.Lock()
 	defer reportMu.Unlock()
-	reportSectionStart(level, "PO format compatibility")
+	reportSectionStart(level, title)
 	if a.warning != "" && log.IsLevelEnabled(log.WarnLevel) {
 		writeReportLine(log.WarnLevel, diagnosticLine(prompt), diagnosticLine(a.warning), false)
 	}

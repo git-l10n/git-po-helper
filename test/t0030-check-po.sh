@@ -32,7 +32,11 @@ test_expect_success "missing final newline in a plural translation exits 1" '
 	msgstr[1] "many"
 	EOF
 	test_expect_code 1 git -C workdir $HELPER check-po --no-check-filter --pot-file=no en.po >out 2>&1 &&
-	test_grep "Syntax check with msgfmt" out
+	test_grep "Syntax check with msgfmt" out &&
+	test_grep "WARNING.*PO-Revision-Date.*msgfmt" out &&
+	test_grep ! "ERROR.*PO-Revision-Date" out &&
+	test "$(grep -c "PO header" out)" = 1 &&
+	test "$(grep -c "PO-Revision-Date" out)" = 1
 '
 
 test_expect_success "bad syntax of zh_CN.po" '

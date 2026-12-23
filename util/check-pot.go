@@ -256,10 +256,14 @@ func checkStandalonePot(path string) CheckResult {
 }
 
 func (a potAssessment) report(prompt string) CheckResult {
-	prompt = diagnosticLine(prompt)
+	var headers FormatFindings
 	for _, issue := range a.project {
-		ReportSection("Project name", false, issue.level, prompt, issue.rule+" "+issue.message)
+		headers.Add(FormatFinding{FormatFindingKey: FormatFindingKey{
+			Rule: issue.rule, Reason: issue.message, FirstLine: issue.first,
+		}, Level: issue.level, Sources: []string{"Git"}})
 	}
+	poAssessment{findings: headers}.reportFindings(prompt, "PO header")
+	prompt = diagnosticLine(prompt)
 	if a.err != nil {
 		log.Errorf("%s %s", prompt, diagnosticLine(a.err.Error()))
 	}

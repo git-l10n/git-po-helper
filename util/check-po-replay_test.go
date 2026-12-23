@@ -156,7 +156,7 @@ func compareReplayOutput(t *testing.T, row []string, data []byte) {
 		// Language diagnostic for three historical Portuguese files.
 		filtered := output
 		if mismatches == 1 {
-			change := regexp.MustCompile(`(?m)^❌ PO format compatibility\n    ERROR +\[po/pt_PT\.po:\d+\] +header\.locale-mismatch expected Language "pt_PT", got "pt" \[Git\]\n`)
+			change := regexp.MustCompile(`(?m)^❌ PO header\n    ERROR +\[po/pt_PT\.po:\d+\] +header\.locale-mismatch expected Language "pt_PT", got "pt" \[Git\]\n`)
 			filtered = change.ReplaceAll(output, nil)
 		}
 		if !bytes.Equal(filtered, old) {
