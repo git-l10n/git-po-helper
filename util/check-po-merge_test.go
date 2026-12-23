@@ -82,7 +82,7 @@ func TestMergeGitEvidence(t *testing.T) {
 				if mode == "disabled" {
 					continue
 				}
-				checkFormatPlurals("fr", coverage, entries, &a.findings)
+				checkFormatPlurals("fr", coverage, entries, &a.findings, true)
 				if mode == "ambiguous" {
 					f := a.findings.items[0]
 					f.Occurrence++

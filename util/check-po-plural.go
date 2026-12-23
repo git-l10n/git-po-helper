@@ -29,7 +29,7 @@ func pluralField(line, prefix string) string {
 	return ""
 }
 
-func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) pluralDistribution {
+func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decodedPoEntry, out *FormatFindings, headerKnown bool) pluralDistribution {
 	var distribution pluralDistribution
 	key := func(e decodedPoEntry) FormatFindingKey {
 		return FormatFindingKey{
@@ -99,7 +99,7 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 				continue
 			}
 			distribution.active = true
-			if !present {
+			if headerKnown && !present {
 				// Attribute the single catalog diagnostic to its first active entry.
 				if missing.Rule == "" {
 					missing = k

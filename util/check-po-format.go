@@ -34,7 +34,7 @@ func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevisio
 	var plurals pluralDistribution
 	var configErr error
 	var warning string
-	a := native.assessPo(file.File, file.Revision, data, nil, func(entries []decodedPoEntry, out *FormatFindings) {
+	a := native.assessCatalog(file.File, file.Revision, data, nil, s.policy, func(entries []decodedPoEntry, out *FormatFindings, headerKnown bool) {
 		cfg := s.project(decodedProject(entries), file.File)
 		coverage, err := NewFormatCoverage(cfg.MinGettextVersion)
 		if err != nil {
@@ -51,7 +51,7 @@ func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevisio
 		}
 		checkFormatHeader(locale, coverage, entries, out)
 		checkFormatNewlines(locale, coverage, entries, out)
-		plurals = checkFormatPlurals(locale, coverage, entries, out)
+		plurals = checkFormatPlurals(locale, coverage, entries, out, headerKnown)
 		formatParsers().check(locale, coverage, entries, plurals, out)
 		for _, e := range entries {
 			compareTrustedFlags(locale, nil, e, out)

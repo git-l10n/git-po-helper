@@ -122,7 +122,7 @@ func TestFormatCalibration(t *testing.T) {
 		var out FormatFindings
 		checkFormatHeader(locale, coverage, entries, &out)
 		checkFormatNewlines(locale, coverage, entries, &out)
-		d := checkFormatPlurals(locale, coverage, entries, &out)
+		d := checkFormatPlurals(locale, coverage, entries, &out, true)
 		formatParsers().check(locale, coverage, entries, d, &out)
 		for _, e := range entries {
 			compareTrustedFlags(locale, nil, e, &out)

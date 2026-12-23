@@ -46,6 +46,79 @@ language: en"`
 	read(CheckFailed, CheckFailed, headerUnknown)
 	t.Setenv("COPY", `msgid "" msgstr "Language: de\nX-Time: 04:30\nlanguage: en"`)
 	read(CheckPassed, CheckPassed, headerRecovered)
+	const valid = `msgid ""
+msgstr ""
+"Project-Id-Version: Git\n"
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "yes"
+msgstr "oui"
+`
+	original := "# note\n" + strings.Replace(valid, `msgstr ""`, "msgstr # comment", 1)
+	wrong := strings.Replace(original, "Language: fr", "Language: de", 1)
+	tools := map[string]string{
+		"msgfmt": `if test "$REJECT" = yes; then
+	echo '<stdin>:3: syntax error' >&2
+	echo 'msgfmt: found 1 fatal error' >&2
+	exit 1
+fi`,
+		"msgcat": `echo called >>"$CALLS"
+test -n "$COPY" || exit 2
+printf '%s' "$COPY"`,
+	}
+	for tool, script := range tools {
+		if err := os.WriteFile(filepath.Join(dir, tool), []byte("#!/bin/sh\n"+script+"\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, disabled := range []bool{false, true} {
+		s := checkSession{policy: localGitProject, invocation: &CheckInvocation{NoGoFormatCheck: disabled}}
+		check := func(data, copyData, reject string, want CheckResult, messages ...string) {
+			t.Helper()
+			t.Setenv("COPY", copyData)
+			t.Setenv("REJECT", reject)
+			calls := filepath.Join(t.TempDir(), "calls")
+			t.Setenv("CALLS", calls)
+			var result CheckResult
+			out := adviceOutput(t, func() {
+				result = s.checkInherited("abcdef0", "po/fr.po", []byte(data), true).result
+			})
+			b, err := os.ReadFile(calls)
+			if err != nil || string(b) != "called\n" {
+				t.Errorf("msgcat calls: %q, %v", b, err)
+			}
+
+			if result != want || strings.Count(out, "ERROR") != len(messages) {
+				t.Errorf("disabled=%t result=%v, want %v: %s", disabled, result, want, out)
+			}
+			for _, msg := range messages {
+				if strings.Count(out, msg) != 1 {
+					t.Errorf("expected %q once: %s", msg, out)
+				}
+			}
+		}
+		const unknown = "[po/fr.po@abcdef0]  cannot recover PO content: cannot verify header at line 1"
+		check(wrong, valid, "", CheckError, unknown)
+		injected := strings.Replace(valid, "\n\n", "\n\"Plural-Forms: nplurals=0; plural=0;\\n\"\n\n", 1)
+		check(original, injected, "", CheckError, unknown)
+		const plural = `
+msgid "item"
+msgid_plural "items"
+msgstr[0] "unité"
+msgstr[1] "unités"
+`
+		check(original+plural, strings.Replace(valid, "UTF-8", "ASCII", 1)+plural, "", CheckError, unknown)
+		if !disabled {
+			badBody := strings.Replace(plural, "unités", `unités\n`, 1)
+			check(original+badBody, injected+badBody, "", CheckError, unknown, `[po/fr.po@abcdef0:12]  msgstr[1] unexpectedly ends with '\n' [Go]`)
+		}
+		check(wrong, valid, "yes", CheckFailed, "<stdin>:3: syntax error", "found 1 fatal error", "fail to check po")
+		check(wrong+"# \xff\n", "", "yes", CheckError, "<stdin>:3: syntax error", "found 1 fatal error", "fail to check po", "msgcat:", "[po/fr.po@abcdef0:11]  encoding.raw")
+		check(original, valid, "", CheckPassed)
+		check(wrong, strings.Replace(valid, "Language: fr", "Language: de", 1), "", CheckFailed, `[po/fr.po@abcdef0:5]  header.locale-mismatch expected Language "fr", got "de" [Git]`)
+	}
 }
 
 func TestDecodedHeader(t *testing.T) {

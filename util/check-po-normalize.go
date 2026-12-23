@@ -74,12 +74,19 @@ func extractPoForChecks(path, revision string, data []byte) (poExtraction, error
 // Without Go format checks, a broken translation alone needs no fallback.
 func extractPoEvidence(path, revision string, data []byte, formats bool) (poExtraction, error) {
 	result, err := extractPoCatalog(path, revision, data, formats)
-	for _, e := range result.Original {
-		if err == nil && e.Evidence != nil && e.Evidence.origin == headerUnknown {
-			return result, fmt.Errorf("%w: cannot verify header at line %d", errPoContent, e.FirstLine)
-		}
+	if err == nil {
+		err = verifyHeaderEvidence(result.Original)
 	}
 	return result, err
+}
+
+func verifyHeaderEvidence(entries []decodedPoEntry) error {
+	for _, e := range entries {
+		if e.Evidence != nil && e.Evidence.origin == headerUnknown {
+			return fmt.Errorf("%w: cannot verify header at line %d", errPoContent, e.FirstLine)
+		}
+	}
+	return nil
 }
 
 func extractPoCatalog(path, revision string, data []byte, formats bool) (poExtraction, error) {
