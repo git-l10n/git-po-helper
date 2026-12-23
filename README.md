@@ -408,13 +408,18 @@ For complete coverage, raise `MAX_COMMITS` or run `git fetch --unshallow`
 as needed. A missing or ambiguous merge base also causes exit 2.
 `final paths: unknown` means the final diff was skipped or failed.
 
-### Translation regressions in pull requests
+### Translation regressions in local ranges and pull requests
 
-For a complete range under the Git pull request policy, `check-commits`
-compares each changed PO at the merge base and head against one trusted
-POT. A translation cleared in an intermediate commit and restored at
+For a complete two-dot range locally or in a pull request, the default
+Git policy compares each changed PO at the merge base and head against
+the same POT. A translation cleared in an intermediate commit and restored at
 the head counts only in the edit history. New languages report current
 coverage. Standalone `check-po` has no historical comparison.
+
+Run `git po-helper check-commits main..HEAD` locally. The comparison uses
+the same POT as the completeness check, built locally by default. To
+use a specific template, add `--pot-file=po/git.pot`. Pull requests
+continue to use the trusted template policy.
 
 Losing a translation or an individual plural form fails the check.
 A changed or uncertain plural mapping requires review (exit 1).

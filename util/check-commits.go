@@ -534,7 +534,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 	)
 	if pr != nil {
 		pr.session = s
-		if s.git != nil && s.git.GetEffectiveAction() != DefaultPotActionNo {
+		if s.regressionsEnabled() {
 			pr.edits = make(map[string]int)
 		}
 		tipCommit = pr.head

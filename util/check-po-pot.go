@@ -2,6 +2,7 @@ package util
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -164,6 +165,10 @@ func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string)
 			"Correct the PO syntax and retry the comparison.")
 	}
 
+	return compareLocalEntries(commit, projectName, poFile, prompt, cfg, potJ, poJ)
+}
+
+func compareLocalEntries(commit, projectName, poFile, prompt string, cfg *ProjectPotConfig, potJ, poJ *GettextJSON) CheckResult {
 	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, cfg, poFile)
 	level := log.WarnLevel
 	if !unfinishedOK {
@@ -197,11 +202,16 @@ func CheckUnfinishedPoFiles(commit string, poFiles []string) CheckResult {
 func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blobs map[string]string) CheckResult {
 	option := strings.ToLower(flag.GetPotFileRaw())
 	disabled := option == "no" || option == "false"
+	var local *localRangeTemplate
 	if s.git != nil {
 		disabled = s.git.GetEffectiveAction() == DefaultPotActionNo
 		if disabled && len(poFiles) > 0 {
 			log.Info("POT comparison and dependent checks disabled by --pot-file=no")
 		}
+	} else if !disabled && len(s.regressions) != 0 && len(poFiles) != 0 {
+		// All final Git catalogs are siblings under po/. Share the exact
+		// same local build or download for static and historical checks.
+		local = s.loadLocalRangeTemplate(poFiles[0])
 	} else if !disabled {
 		s.load = templateLoader(loadTemplate).cached()
 	}
@@ -230,6 +240,10 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 				continue
 			}
 		}
+		if local != nil && err == nil {
+			result = result.Merge(local.check(commit, file, data, status.syntax, s.regressions[file]))
+			continue
+		}
 		var po *GettextPO
 		if err == nil {
 			po, err = ParsePoEntries(data)
@@ -245,6 +259,74 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 		project := s.policy.effectiveProject(po.GetProject())
 		result = result.Merge(s.checkWithPotBlob(commit, project, file, blobs[file]))
 	}
+	return result
+}
+
+type localRangeTemplate struct {
+	cfg      *ProjectPotConfig
+	pot      *GettextJSON
+	snapshot *templateSnapshot
+	err      error
+}
+
+func (s *checkSession) loadLocalRangeTemplate(file string) *localRangeTemplate {
+	t := &localRangeTemplate{cfg: s.project("Git", file)}
+	data, path, err := readTemplate(t.cfg, "Git", file)
+	if err != nil || path == "" {
+		t.err = err
+		return t
+	}
+	t.pot, t.err = parseLocalTemplate(data, path)
+	if t.err != nil {
+		return t
+	}
+	idx, err := indexMessages(t.pot.Entries)
+	if err != nil {
+		t.err = fmt.Errorf("invalid POT %s: %w", path, err)
+		return t
+	}
+	var entries []decodedPoEntry
+	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+		entries, _ = decodePoCatalog(path, "", data)
+	}
+	t.snapshot = newTemplateSnapshot(idx, entries, data, path)
+	return t
+}
+
+func (t *localRangeTemplate) check(commit, file string, data []byte, syntax CheckResult, task *regressionTask) CheckResult {
+	if t.err != nil {
+		return reportComparisonFailure(commit, file, t.err.Error(), templateFix(t.cfg))
+	}
+	if t.pot == nil {
+		reportSkippedComparison(commit, file, log.WarnLevel, "No POT file found for project Git.",
+			"Provide a matching template with --pot-file=<path>.")
+		return CheckPassed
+	}
+	po, _, err := extractGitCatalog(data, syntax)
+	if err != nil {
+		if syntax != CheckPassed {
+			return syntax
+		}
+		return reportComparisonFailure(commit, file, err.Error(), "Check gettext and git-po-helper compatibility.")
+	}
+	prompt := diagnosticLine(fmt.Sprintf("[%s@%s]", filepath.Base(file), AbbrevCommit(commit)))
+	result := compareLocalEntries(commit, "Git", file, prompt, t.cfg, t.pot, GettextJSONFromGettextPO(po))
+	if task == nil {
+		return result
+	}
+	idx, err := indexMessages(po.Entries)
+	if err != nil {
+		reportComparison(prompt, log.ErrorLevel, err.Error(), "Remove duplicate messages.")
+		return result.Merge(CheckFailed)
+	}
+	entries, err := extractPoForChecks(file, commit, data)
+	if err != nil && !(syntax == CheckFailed && errors.Is(err, errPoContent)) {
+		(poAssessment{extractionErr: err}).reportCompatibility(prompt)
+		result = CheckError
+	}
+	log.Debugf("%s POT %s SHA-256 %x", prompt, diagnosticLine(t.snapshot.source), t.snapshot.digest)
+	result = result.Merge(task.compare(t.snapshot, idx, entries.Original))
+	task.report(prompt)
 	return result
 }
 
@@ -339,6 +421,10 @@ func loadTemplate(cfg *ProjectPotConfig, projectName, poFile string) (*GettextJS
 	if err != nil || path == "" {
 		return nil, err
 	}
+	return parseLocalTemplate(data, path)
+}
+
+func parseLocalTemplate(data []byte, path string) (*GettextJSON, error) {
 	pot, err := loadRequiredTemplate(data, path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse POT file %s: %w", path, err)

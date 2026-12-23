@@ -61,9 +61,10 @@ Editing it does not install a key or verify a cryptographic signature.
 
 ## Translation changes
 
-For `pull_request` and `pull_request_target` with a complete two-dot
-range, the default Git policy uses the same template digest for both
-sides. M is the unique merge base and H is the head. History counts
+For a complete two-dot range locally or on `pull_request` and
+`pull_request_target`, the default Git policy uses one template for
+both sides. Local runs use the configured POT source or an explicit
+`--pot-file`. M is the unique merge base and H is the head. History counts
 edits, including additions and deletions, separately from final losses.
 Only net content changes to the same path have a pair of summaries.
 

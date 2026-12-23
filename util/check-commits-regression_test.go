@@ -12,14 +12,17 @@ func TestPlanRegressions(t *testing.T) {
 		{path: "po/it.po", oldMode: "100644", oldOID: "old", status: 'D'},
 		{path: "po/xx.po", oldMode: "100755", newMode: "100644", oldOID: "old", newOID: "old", status: 'M'},
 	}}
-	if p.planRegressions() != nil {
-		t.Fatal("local policy")
+	if p.session.regressionsEnabled() {
+		t.Fatal("generic policy")
 	}
 	p.session.git = &ProjectPotConfig{effectiveAction: DefaultPotActionNo}
-	if p.planRegressions() != nil {
+	if p.session.regressionsEnabled() {
 		t.Fatal("disabled template")
 	}
 	p.session.git.effectiveAction = DefaultPotActionDownload
+	if !p.session.regressionsEnabled() {
+		t.Fatal("enabled template")
+	}
 	jobs := p.planRegressions()
 	if len(jobs) != 2 || jobs["po/fr.po"].oldOID != "old" || jobs["po/fr.po"].edits != 3 || jobs["po/de.po"].oldOID != "" {
 		t.Fatal(jobs)
@@ -27,6 +30,10 @@ func TestPlanRegressions(t *testing.T) {
 	p.finalPathsKnown = false
 	if p.planRegressions() != nil {
 		t.Fatal("unknown final diff")
+	}
+	p.finalPathsKnown, p.edits = true, nil
+	if p.planRegressions() != nil {
+		t.Fatal("disabled comparisons")
 	}
 }
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 
-test_description='translation regressions use final PR catalogs'
+test_description='translation regressions use final local and PR catalogs'
 
 . ./lib/test-lib.sh
 
@@ -143,6 +143,41 @@ test_expect_success 'a missing baseline blob is an execution error' '
 	check_pr 2 &&
 	test_grep "Cannot read translation baseline" out &&
 	test_grep "Translation coverage H:" out
+'
+
+test_expect_success 'local two-dot ranges build once and compare the final blobs' '
+	unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+	git checkout -b local start &&
+	sed "s/Language: fr/Language: it/" po/fr.po >po/it.po &&
+	sed "s/articles//" po/fr.po >tmp &&
+	mv tmp po/fr.po &&
+	save_po &&
+	printf "pot:\n\t@echo built >>builds\n\t@cp git.pot po/git.pot\n" >Makefile &&
+	git checkout start -- po/fr.po &&
+	test_expect_code 1 git-po-helper check-commits start..HEAD >out 2>&1 &&
+	test_line_count = 1 builds &&
+	test_grep "Translation history.*fr.po.*1 edit" out &&
+	test_grep "translation.lost.*forms=\\[1\\]" out &&
+	test_grep "Translation changes: completed=0 modified=0 regressions=1" out &&
+	grep "Translation coverage H:" out >heads &&
+	test_line_count = 2 heads &&
+	grep "Translation coverage M:" out >bases &&
+	test_line_count = 1 bases &&
+	git checkout HEAD -- po/fr.po
+'
+
+test_expect_success 'local explicit templates and skipped comparisons' '
+	unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
+	test_expect_code 1 git-po-helper check-commits --no-go-format-check --pot-file=git.pot start..HEAD >out 2>&1 &&
+	test_grep "translation.lost" out &&
+	git-po-helper check-commits --pot-file=no start..HEAD >out 2>&1 &&
+	test_grep ! "Translation history" out &&
+	test_grep ! "Translation changes" out &&
+	git-po-helper check-commits --policy=generic --pot-file=git.pot start..HEAD >out 2>&1 &&
+	test_grep ! "Translation changes" out &&
+	git-po-helper check-commits --pot-file=git.pot start..HEAD -- po/fr.po >out 2>&1 &&
+	test_grep ! "Translation changes" out &&
+	test_line_count = 1 builds
 '
 
 test_done

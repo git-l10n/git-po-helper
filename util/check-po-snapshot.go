@@ -156,12 +156,16 @@ func parseSnapshot(data []byte, source string) (*templateSnapshot, error) {
 		// Normalization may change declarations. Only trust the original.
 		entries, _ = decodePoCatalog(source, "", data)
 	}
+	return newTemplateSnapshot(idx, entries, data, source), nil
+}
+
+func newTemplateSnapshot(idx messageIndex, entries []decodedPoEntry, data []byte, source string) *templateSnapshot {
 	for _, entry := range entries {
 		if entry.HasID && !entry.Obsolete && entry.DecodeErr == nil {
 			idx.recordLiteral(entry)
 		}
 	}
-	return &templateSnapshot{messages: idx, source: source, digest: sha256.Sum256(data), created: creationDate(entries)}, nil
+	return &templateSnapshot{messages: idx, source: source, digest: sha256.Sum256(data), created: creationDate(entries)}
 }
 
 type catalogDifference struct {

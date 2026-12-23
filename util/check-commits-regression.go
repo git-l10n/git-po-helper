@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/git-l10n/git-po-helper/flag"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -16,8 +17,16 @@ type regressionTask struct {
 	delta                         *translationDelta
 }
 
+func (s *checkSession) regressionsEnabled() bool {
+	if s.git != nil {
+		return s.git.GetEffectiveAction() != DefaultPotActionNo
+	}
+	return s.policy == localGitProject && flag.GitHubActionEvent() == "" &&
+		s.project("Git", "").GetEffectiveAction() != DefaultPotActionNo
+}
+
 func (p *prCoverage) planRegressions() map[string]*regressionTask {
-	if !p.finalPathsKnown || p.session.git == nil || p.session.git.GetEffectiveAction() == DefaultPotActionNo {
+	if !p.finalPathsKnown || p.edits == nil {
 		return nil
 	}
 	tasks := make(map[string]*regressionTask)
