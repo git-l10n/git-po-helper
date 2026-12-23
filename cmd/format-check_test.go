@@ -10,6 +10,15 @@ import (
 	"github.com/spf13/viper"
 )
 
+func TestProjectPolicyHelp(t *testing.T) {
+	for _, cmd := range []*cobra.Command{checkPoCmd.Command(), checkCommitsCmd.Command()} {
+		if cmd.Flags().Lookup("policy").DefValue != "auto" ||
+			!strings.Contains(cmd.Example, cmd.Name()+" --policy=generic --pot-file=no") {
+			t.Errorf("%s should show how to opt out of Git rules offline", cmd.Name())
+		}
+	}
+}
+
 func TestFormatFlag(t *testing.T) {
 	t.Setenv("NO_GO_FORMAT_CHECK", "true")
 	const option = "--no-go-format-check"

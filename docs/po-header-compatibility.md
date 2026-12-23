@@ -70,6 +70,51 @@ typo failures (1), and `update` succeeded (0) with identical PO bytes.
 `make test` all passed. Each integration run covered 445 tests in 42
 scripts, including the dual standalone POT errors in t0011 and t0046.
 
+## 07B replay with advice
+
+The checker at b2457ffefe0f63dc89d474a61a24159033d53b87 and the
+build adding this report gave the same results against the original
+baseline and unchanged manifest. The following counts apply to the
+individual paths below. Every row retained its 07A exit status.
+
+| Source | Files | Exit 1 before / after | Added language errors | New advice |
+| --- | ---: | ---: | ---: | ---: |
+| v2.10.0 | 12 | 7 / 7 | 1 | 0 |
+| v2.20.0 | 13 | 9 / 9 | 1 | 0 |
+| v2.30.0 | 17 | 9 / 9 | 1 | 0 |
+| v2.40.0 | 18 | 7 / 7 | 0 | 0 |
+| v2.50.0 | 20 | 8 / 8 | 0 | 0 |
+| v2.56.0 | 22 | 13 / 13 | 0 | 0 |
+| frozen master | 23 | 4 / 4 | 0 | 0 |
+
+Explicit generic output remained byte-identical. Removing the three
+expected pt_PT findings reproduced the entire baseline output in default
+mode. No lost checks, duplicate matches, false alarms on active files
+or unexplained changes remained. All independent labels passed.
+
+The field replay fixes the clock at the freeze instant. CLI runs use
+system time. Neither produced revision or contact noise. Both v2.56.0
+and master use one form (`plural=0`) for zh_TW and two (`plural=(n != 1)`)
+for zh_CN. Only zh_TW triggers the single-form check. The corpus run
+disables comparison, so template dates were tested separately.
+
+All six [offline examples](../README.md#choosing-a-project-and-template)
+exited 0 after staging the Gitk fixture and setting the required filter.
+Checking Gitk with default Git rules and checking a French PO declaring
+de each returned 1. Omitting the strict POT path returned 2.
+Different 2025 and 2026 template dates
+produced one verbose notice each in strict mode and both simulated PR
+events, none with local settings, on push or at normal verbosity.
+Three placeholder fields gave three merged warnings (0).
+Local comparison and `update` matched the baseline (0 and identical PO bytes).
+
+During development the snapshot test failed on an unrelated filter
+check. Isolating the fixture from filters fixed it. A concurrent unit
+run also lost `test/test-results` to integration cleanup. Both retries
+passed. The final sequential runs of `make lint`, `make ut`, `make gh-ut`,
+`make gh-it`, `make it` and `make test` all passed. Each integration run
+covered 445 tests in 42 scripts.
+
 ## Independent labels
 
 The table-driven tests in util supply the literal inputs and oracles.
@@ -85,6 +130,9 @@ The offline run includes the following suites.
 | MergeGitEvidence | Formats on and off, native duplicates and ambiguous evidence | One error per unique match. Unmatched evidence retained |
 | AssessGitPot | Gitk and three case mistakes, missing config docs | One project and three config errors. Missing docs retain project error and return 2 |
 | ReplayGitk | quotedMIME with canonical charset and no context, same bytes for all modes | Old generic and explicit generic PO pass (0). Candidate Git PO adds one project error (1). Standalone POT changes from unsupported (2 in both generic checks) to one project error (1). As a comparison template the snapshot still loads (0) |
+| RevisionAdvice, ContactAdvice, MergeHeaderAdvice | Fixed UTC, full placeholders, names, lists and URLs | One warning per placeholder, invalid date or date over 24 hours ahead. Boundary passes |
+| SnapshotDate, OptionalSnapshotDate | Replaced files and changing download responses | One verbose notice per differing final instant. Equivalent or unavailable dates pass silently |
+| PluralAdvice | Active zh_TW, zh_CN, bg and ambiguous or unreliable samples | Only observed multiple forms in matching zh_TW warn. Range errors still fail once |
 
 ## Offline reproduction
 
@@ -104,7 +152,7 @@ go build -o "$d/candidate" .
 LC_ALL=C HEADER_REPO="$PWD/../git-po" \
 HEADER_MANIFEST="$PWD/docs/po-header-compatibility.md" \
 HEADER_BASE="$d/base" HEADER_GENERIC="$d/candidate" \
-go test ./util -count=1 -run 'Test(Frozen|ReplayGitk|GitMIME|GitUTF8|GitLocale|GitDeclarations|IndependentDuplicateDeclarations|AssessGitPot|MergeGitEvidence)'
+go test ./util -count=1 -run 'Test(Frozen|ReplayGitk|GitMIME|GitUTF8|GitLocale|GitDeclarations|IndependentDuplicateDeclarations|AssessGitPot|MergeGitEvidence|RevisionAdvice|ContactAdvice|PluralAdvice|MergeHeaderAdvice|.*SnapshotDate)'
 ```
 
 ## Manifest and per-language results

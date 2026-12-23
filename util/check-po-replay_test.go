@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -177,6 +178,11 @@ func checkReplayHeader(t *testing.T, path string, data []byte, want string) {
 		t.Fatal(path, err)
 	}
 	h, issues := checkGitDeclarations(entries, false)
+	if advice := headerAdvice(h, func() time.Time {
+		return time.Date(2026, 12, 23, 3, 27, 39, 0, time.UTC)
+	}); len(advice) != 0 {
+		t.Errorf("%s: unexpected advice at freeze time: %v", path, advice)
+	}
 	locale, language := checkGitLocale(path, h)
 	issues = append(issues, language...)
 	issues = append(issues, checkGitMIME(h)...)

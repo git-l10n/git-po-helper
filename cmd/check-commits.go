@@ -27,11 +27,14 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			"are revisions or paths. Existing paths take precedence over revisions.\n" +
 			"Paths select commits. Each selected commit is checked in full.\n" +
 			"PO format checks supplement msgfmt in history and at the final revision.\n" +
-			"Git policy also compares declarations with the selected final POT.",
+			"Git header rules apply locally, on push and on PRs. Pass --policy=generic for other projects.\n" +
+			"PRs use a trusted comparison template. --pot-file=no still checks changed Git POT files.",
 		Example: `  git po-helper check-commits -- -1 HEAD
   git po-helper check-commits -- --all -- po/fr.po
   git po-helper check-commits upstream..HEAD -- po/
-  git po-helper check-commits -- po/fr.po`,
+  git po-helper check-commits -- po/fr.po
+  git po-helper check-commits --pot-file=no -- -1 HEAD
+  git po-helper check-commits --policy=generic --pot-file=no -- -1 HEAD`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(splitCommitArgs(args, cmd.ArgsLenAtDash()))
 		},
