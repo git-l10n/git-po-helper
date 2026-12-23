@@ -934,6 +934,10 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 }
 
 func parseCatalog(data []byte, strict, gitPolicy bool) (*GettextPO, error) {
+	return parseCatalogWithWarnings(data, strict, gitPolicy, log.Warnf)
+}
+
+func parseCatalogWithWarnings(data []byte, strict, gitPolicy bool, warnf func(string, ...any)) (*GettextPO, error) {
 	lines := strings.Split(string(data), "\n")
 	for i, line := range lines {
 		lines[i] = normalizePoLine(line)
@@ -1189,7 +1193,7 @@ func parseCatalog(data []byte, strict, gitPolicy bool) (*GettextPO, error) {
 				if strict {
 					return nil, fmt.Errorf("quoted string outside PO entry at line %d", line1Based)
 				}
-				log.Warnf("unrecognized PO line at %d (quoted string outside context): %s", line1Based, line)
+				warnf("unrecognized PO line at %d (quoted string outside context): %s", line1Based, line)
 			}
 
 		case poLineBlank:
@@ -1223,7 +1227,7 @@ func parseCatalog(data []byte, strict, gitPolicy bool) (*GettextPO, error) {
 			if strict {
 				return nil, fmt.Errorf("unrecognized PO line at line %d", line1Based)
 			}
-			log.Warnf("unrecognized PO line at %d: %s", line1Based, line)
+			warnf("unrecognized PO line at %d: %s", line1Based, line)
 		}
 	}
 

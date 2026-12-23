@@ -1208,6 +1208,8 @@ test_expect_success "PR 977 combines private emails, missing keys and repeated t
 			msgid ""
 			msgstr ""
 			"Project-Id-Version: Git\n"
+			"Language: uk\n"
+			"Content-Transfer-Encoding: 8bit\n"
 			"Content-Type: text/plain; charset=UTF-8\n"
 
 			msgid "hello"
@@ -1540,6 +1542,8 @@ test_expect_success "group translations by original author and path in traversal
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: zh_CN\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
@@ -1589,7 +1593,7 @@ test_expect_success "group translations by original author and path in traversal
 		test_grep "ERROR .*3 commits by Igor" err &&
 		test 1 = "$(grep -c "Fix: Squash trivial" err)" &&
 		base=$(git rev-parse HEAD) &&
-		cp po/zh_CN.po po/fr.po &&
+		sed "s/Language: zh_CN/Language: fr/" po/zh_CN.po >po/fr.po &&
 		translation_commit Alice Bob zh_CN &&
 		translation_commit Alice Bob fr &&
 		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
@@ -1690,6 +1694,9 @@ test_expect_success "root PO additions, edits and deletions count without readin
 		cp ../groups/po/zh_CN.po po/zh_CN.po &&
 		translation_commit Alice Alice zh_CN &&
 		git mv po/zh_CN.po po/fr.po &&
+		sed "s/Language: zh_CN/Language: fr/" po/fr.po >fixed &&
+		mv fixed po/fr.po &&
+		git add po/fr.po &&
 		GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com git commit -s -m "l10n: rename" &&
 		translation_commit Alice Alice fr &&
 		git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
@@ -2016,6 +2023,8 @@ test_expect_success "workflow prefix is local to each commit and excludes mixed 
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: zh_CN\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
@@ -2194,6 +2203,8 @@ test_expect_success "a path selects the whole commit including other PO files an
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: fr\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
@@ -2219,6 +2230,8 @@ test_expect_success "restored PO files get the same POT check from a subdirector
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: fr\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
@@ -2253,7 +2266,7 @@ test_expect_success "root checks PO content and unrelated paths together" '
 	)
 '
 
-test_expect_success "merge checks novel content but excludes a version inherited from any parent" '
+test_expect_success "merge checks novel content in history and inherited content only at the tip" '
 	git init merge-content &&
 	(
 		cd merge-content &&
@@ -2278,10 +2291,16 @@ test_expect_success "merge checks novel content but excludes a version inherited
 		test_grep ! "fr.po@" final &&
 		p3=$(git commit-tree "$changed" -p "$common" -m "l10n: third") &&
 		head=$(GIT_COMMITTER_DATE="946684800 +0000" git commit-tree "$changed" -p "$p1" -p "$p2" -p "$p3" -m "Merge topics" -m "Take third translation.") &&
-		git $HELPER check-commits $POT_NO -- -1 "$head" 2>err &&
+		short=$(echo "$head" | cut -c1-7) &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO -- -1 "$head" 2>err &&
+		test_grep "checking commits: 1 passed" err &&
+		sed -n "1,/checking commits:/p" err >history &&
+		test_grep ! "fr.po@" history &&
+		test $(grep -c "po/fr.po@$short.*header.structure" err) -eq 1 &&
+		test_grep "po/fr.po@$short.*missing .*msgstr" err &&
+		git $HELPER check-commits $POT_NO --policy=generic -- -1 "$head" 2>err &&
 		test_grep ! "fr.po@" err &&
 		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$head" 2>err &&
-		short=$(echo "$head" | cut -c1-7) &&
 		sed -n "/Range final changes:/,\$p" err >final &&
 		test_grep "fr.po@$short" final &&
 		test_grep "4 of 4 commits checked, 1 final path" err

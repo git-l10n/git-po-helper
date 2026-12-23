@@ -2,7 +2,9 @@ package util
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -60,16 +62,16 @@ func getConfigsFromManpage(configsDir string, onlyCamelCase bool) ([]string, err
 }
 
 func getConfigsFromOneManpage(filename string, onlyCamelCase bool) ([]string, error) {
-	var (
-		configs []string
-		err     error
-	)
-
 	f, err := os.Open(filename)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	return parseConfigManpage(filename, f, onlyCamelCase)
+}
+
+func parseConfigManpage(filename string, f io.Reader, onlyCamelCase bool) ([]string, error) {
+	var configs []string
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -82,7 +84,7 @@ func getConfigsFromOneManpage(filename string, onlyCamelCase bool) ([]string, er
 			// Trim suffix such as " (deprecated)"
 			word = strings.Replace(word, " (deprecated)", "", -1)
 			// Ignore config variable such as: advice.*
-			if strings.Contains(word, "*") {
+			if word == "" || strings.Contains(word, "*") {
 				continue
 			}
 			if onlyCamelCase && !gitConfigCamelCasePattern.MatchString(word) {
@@ -121,30 +123,58 @@ func CheckGitPotFile(potFile string) (CheckResult, error) {
 
 const configMismatchExcerptLen = 80
 
+// Git config names use ASCII case. Keep byte offsets into the original
+// excerpt even when Unicode case conversion would change its length.
+func lowerConfigText(text string) string {
+	b := []byte(text)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] += 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
 // collectConfigMismatchErrs finds config variables in text that appear with wrong casing and returns error messages.
 // entryLine is the 1-based line number of the entry; fieldName is "msgid" or "msgid_plural".
 // Each error includes entry line, the full config variable name to use, and a short excerpt of the string.
 func collectConfigMismatchErrs(text string, configs []string, entryLine int, fieldName string) []string {
+	return configMismatches(text, configs, entryLine, fieldName, false)
+}
+
+func configMismatches(text string, configs []string, entryLine int, fieldName string, standalone bool) []string {
 	var errs []string
+	fold := strings.ToLower
+	if standalone {
+		fold = lowerConfigText
+	}
+	lower := fold(text)
 	for _, item := range configs {
-		for len(text) > 0 {
-			lowerText := strings.ToLower(text)
-			idx := strings.Index(lowerText, strings.ToLower(item))
+		if item == "" {
+			continue
+		}
+		name := fold(item)
+		rest, folded := text, lower
+		for len(rest) > 0 {
+			idx := strings.Index(folded, name)
 			if idx == -1 {
 				break
 			}
-			if strings.HasPrefix(text[idx:], item) {
-				log.Debugf("'%s' is found in: %s", item, text)
+			if idx+len(item) > len(rest) {
+				break
+			}
+			if strings.HasPrefix(rest[idx:], item) {
+				log.Debugf("'%s' is found in: %s", item, rest)
 			} else {
 				start := idx
 				if start > 25 {
 					start = idx - 25
 				}
 				end := idx + len(item) + 35
-				if end > len(text) {
-					end = len(text)
+				if end > len(rest) {
+					end = len(rest)
 				}
-				excerpt := text[start:end]
+				excerpt := rest[start:end]
 				excerpt = strings.ReplaceAll(excerpt, "\n", " ")
 				if len(excerpt) > configMismatchExcerptLen {
 					excerpt = excerpt[:configMismatchExcerptLen-3] + "..."
@@ -156,10 +186,91 @@ func collectConfigMismatchErrs(text string, configs []string, entryLine int, fie
 				errs = append(errs, fmt.Sprintf("%s(%s): should use %q in msgid: %q",
 					lineInfo, fieldName, item, excerpt))
 			}
-			text = text[idx+len(item):]
+			rest = rest[idx+len(item):]
+			folded = fold(rest)
+		}
+		if !standalone {
+			// Legacy POT checks resume the next search after the last match.
+			text, lower = rest, folded
 		}
 	}
 	return errs
+}
+
+type potAssessment struct {
+	project    []headerIssue
+	mismatches []string
+	err        error
+}
+
+func (a potAssessment) status() CheckResult {
+	if a.err != nil {
+		return CheckError
+	}
+	if len(a.project)+len(a.mismatches) > 0 {
+		return CheckFailed
+	}
+	return CheckPassed
+}
+
+// Standalone Git templates need only a project declaration. The caller
+// supplies documentation from the same checkout or immutable Git tree.
+func assessGitPot(path, revision string, data []byte, configs []string, docErr error) potAssessment {
+	extracted, err := extractPoEvidence(path, revision, data, true)
+	_, project := checkGitDeclarations(extracted.Original, true)
+	if len(configs) == 0 && docErr == nil {
+		docErr = errors.New("no Git config variables were scanned for checking POT msgid")
+	}
+	a := potAssessment{project: project, err: errors.Join(err, docErr)}
+	if docErr != nil {
+		return a
+	}
+	for _, e := range extracted.Original {
+		if e.Obsolete || e.DecodeErr != nil || e.Header != nil {
+			continue
+		}
+		for _, f := range e.Fields {
+			var name string
+			switch f.Kind {
+			case poLineMsgid:
+				name = "msgid"
+			case poLineMsgidPlural:
+				name = "msgid_plural"
+			default:
+				continue
+			}
+			a.mismatches = append(a.mismatches, configMismatches(f.Value, configs, f.FirstLine, name, true)...)
+		}
+	}
+	return a
+}
+
+func checkStandalonePot(path string) CheckResult {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		log.Error(diagnosticLine(err.Error()))
+		return CheckError
+	}
+	configs, err := getConfigsFromManpage(filepath.Join(filepath.Dir(path), "..", "Documentation", "config"), false)
+	return assessGitPot(path, "", data, configs, err).report("[" + path + "]")
+}
+
+func (a potAssessment) report(prompt string) CheckResult {
+	var headers FormatFindings
+	for _, issue := range a.project {
+		headers.Add(FormatFinding{FormatFindingKey: FormatFindingKey{
+			Rule: issue.rule, Reason: issue.message, FirstLine: issue.first,
+		}, Level: issue.level, Sources: []string{"Git"}})
+	}
+	poAssessment{findings: headers}.reportFindings(prompt, "PO header")
+	prompt = diagnosticLine(prompt)
+	if a.err != nil {
+		log.Errorf("%s %s", prompt, diagnosticLine(a.err.Error()))
+	}
+	if a.err == nil || len(a.mismatches) > 0 {
+		ReportSection("CamelCase config variables", len(a.mismatches) == 0, log.InfoLevel, prompt, a.mismatches...)
+	}
+	return a.status()
 }
 
 // checkMissMatchedConfigVariableInPotFile checks CamelCase config variables using the parsed POT (po).

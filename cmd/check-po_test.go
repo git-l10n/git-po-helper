@@ -4,10 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/spf13/viper"
 )
 
 func TestCheckPoBatch(t *testing.T) {
 	// Isolate catalog checks from the repository and template settings.
+	policy := checkPoCmd.Command().Flags().Lookup("policy")
+	t.Cleanup(func() { _ = policy.Value.Set(policy.DefValue) })
+	_ = policy.Value.Set("generic")
 	filter := checkPoCmd.Command().Flags().Lookup("no-check-filter")
 	pot := rootCmd.Command().PersistentFlags().Lookup("pot-file")
 	for flag, value := range map[string]string{"no-check-filter": "true", "pot-file": "no"} {
@@ -55,5 +60,17 @@ func TestCheckPoBatch(t *testing.T) {
 		if got := ExitCode(err); got != tc.want {
 			t.Errorf("check-po %v returned %d (%v), want %d", tc.args, got, err, tc.want)
 		}
+	}
+	root := rootCmd.Command()
+	old := viper.Get("check-po--policy")
+	t.Cleanup(func() { root.SetArgs(nil); viper.Set("check-po--policy", old) })
+	viper.Set("check-po--policy", "generic")
+	root.SetArgs([]string{"check-po", "--policy=generic", good})
+	if _, err := executeCommand(root); err != nil {
+		t.Fatal(err)
+	}
+	root.SetArgs([]string{"check-po", good})
+	if _, err := executeCommand(root); ExitCode(err) != 1 {
+		t.Fatalf("default must reject the Sample header after generic: %v", err)
 	}
 }

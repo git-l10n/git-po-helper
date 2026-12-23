@@ -183,7 +183,7 @@ By default, `check-po`, `check-commits` and `update` supplement native
 newlines, plural forms and C, Perl and shell format arguments. For
 example, a tool that ignores `#= c-format` can accept a translation
 that changes `%s` to `%d`. The Go checker catches this mismatch.
-Git policy also checks format declarations and arguments against
+Trusted Git comparisons also check format declarations and arguments against
 matching entries in the trusted POT, even if the PO drops a flag.
 
 Each format diagnostic shows the entry start line and its sources
@@ -202,8 +202,9 @@ git po-helper update --no-go-format-check --pot-file=po/git.pot po/fr.po po/de.p
 ```
 
 Native checks, existing project rules and POT coverage checks still
-apply. For generic checks, `--pot-file=no` skips template comparison
-independently of Go checks. Offline Git policy still requires a POT
+apply. In particular, Git header and UTF-8 checks remain enabled.
+`--pot-file=no` skips template comparison independently of Go checks.
+Strict `check-po --policy=git-l10n` still requires a POT
 path and cannot be combined with `--core`. The format option applies
 to both the full PO and core copy, and to history and final PO checks.
 
@@ -330,7 +331,7 @@ Available Commands:
   agent-run     Run agent commands for automation
   agent-test    Test agent commands with multiple runs
   check-commits Check commits for l10n conventions
-  check-po      Check syntax of XX.po or XX.pot file
+  check-po      Check Git translations and standalone POT files
   compare       Show changes between two l10n files
   help          Help about any command
   msg-cat       Concatenate and merge PO/POT/JSON files
@@ -416,6 +417,7 @@ Added or modified files must be regular, non-executable files (`100644`).
 | Path | Add or modify | Delete |
 | --- | --- | --- |
 | Direct `po/*.po` | Check syntax, locale, translation and filter | Warn |
+| Direct `po/*.pot` | Warn and check Git project and config names by default | Warn |
 | Nested PO such as `po/sub/fr.po` | Warn and run `msgfmt` and general PO format checks | Warn |
 | `po/TEAMS` | Check team configuration | Reject |
 | `po/.gitattributes` | Warn and check affected filters | Reject |
@@ -441,15 +443,38 @@ the signature could not be verified and continues without changing the
 exit status. An invalid signature still fails the check. Use `--no-gpg`
 to skip signature verification entirely.
 
-By default, `check-commits` enforces Git project rules on `pull_request`
-and `pull_request_target` events. It downloads the coordinator's template
-unless you supply a POT path or disable comparison with `--pot-file=no`.
-It rejects local builds and `use_if_exist` in this mode. For Gitk or
-other projects, pass `check-commits --policy=generic` to keep per-file
-project detection and template settings. This leaves range coverage and
-CI reporting unchanged. Push and local checks remain generic by default.
+### Choosing a project and template
 
-For PRs and offline `check-po --policy=git-l10n`, only
+`check-po` and `check-commits` default to Git (`--policy=auto`) locally,
+on push and on pull requests. A missing or incorrect `Project-Id-Version`
+fails the check and Git rules still apply. **For Gitk and other projects,
+pass `--policy=generic` explicitly** to detect the project per PO.
+This preserves the previous project settings, commit range and CI
+reporting. `update` retains its existing project selection and options.
+
+Run these offline examples from a checkout with the corresponding
+catalogs staged and filters configured. The last command checks the
+template itself, including Git configuration names in the messages.
+
+```sh
+git po-helper check-po --pot-file=no po/fr.po
+git po-helper check-po --policy=generic --pot-file=no gitk/po/fr.po
+git po-helper check-commits --pot-file=no -- -1 HEAD
+git po-helper check-commits --policy=generic --pot-file=no -- -1 HEAD
+git po-helper check-po --policy=git-l10n --pot-file=po/git.pot po/fr.po
+git po-helper check-po po/git.pot
+```
+
+Default `check-po` and local or push `check-commits` keep local template
+settings, including builds. Default `check-commits` on `pull_request`
+and `pull_request_target` downloads the coordinator's template unless
+you supply a POT path or disable comparison with `--pot-file=no`.
+It rejects local builds and bare `use_if_exist` in this mode. Strict
+`check-po --policy=git-l10n` accepts PO inputs only and requires a
+comparison path. See [header checks and exceptions](docs/check-diagnostics.md#git-po-headers)
+for the file scope, encoding rules and examples.
+
+For default PR checks and strict `check-po --policy=git-l10n`, only
 `projects.Git.min_gettext_version` can override Git policy. Use `-v` to
 see the source and version for all files, including history and nested
 POs. The repository root's `.git-po-helper.yaml` must be a regular file
@@ -463,12 +488,12 @@ files and pin the minimum, for example with this YAML.
 projects: {Git: {min_gettext_version: "0.14"}}
 ```
 
-Git policy ignores configured download URLs, build commands and POT
-settings. Offline checks require an explicit `--pot-file=<path>`.
+These two modes ignore configured download URLs, build commands and POT
+settings.
 `--no-go-format-check` restores the built-in Git minimum and skips
 reading project overrides. Template selection stays the same.
 
-In generic mode, `check-po`, `check-commits` and `update` accept `--pot-file` with
+With local template settings, both checks and `update` accept `--pot-file` with
 `auto`, `download`, `build` (aliases `make` and `update`), `no` (alias
 `false`) or `use_if_exist`. An empty value selects `auto`. Actions are
 case-insensitive. A value containing `/` or ending in `.pot` (any case)
@@ -491,7 +516,7 @@ A confirmed catalog rejection returns `1`. A tool failure or an
 unrecognized failure diagnostic returns `2`. The checker runs `msgfmt`
 in the C locale to recognize its error summaries.
 
-The Git policy also compiles the POT with `msgfmt` without `--check`
+Trusted Git comparisons also compile the POT with `msgfmt` without `--check`
 because templates can contain placeholder header values. If the Go
 reader cannot extract entries accepted by gettext, the checker retries
 with `msgcat` in memory. In that case line numbers can refer to the
@@ -530,8 +555,8 @@ esac
 
 | Command | Description |
 |---------|-------------|
-| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--no-go-format-check`, `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
-| `check-po` | Check syntax of XX.po or XX.pot file. Usage: `check-po <XX.po|XX.pot>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--no-go-format-check`, `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--policy`, `--no-go-format-check`, `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-po` | Check Git translations and standalone POT files. Usage: `check-po <XX.po\|git.pot\|directory>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--policy`, `--no-go-format-check`, `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 
 Initial ASCII letter case checking is disabled by default because translations
 may legitimately change word order or capitalization. Enable it explicitly with

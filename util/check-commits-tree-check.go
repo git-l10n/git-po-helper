@@ -83,7 +83,7 @@ func (p *prCoverage) checkTree(stage, commit string, parents []string, changes [
 			catalogs = append(catalogs, c.path)
 			touched[c.path] = true
 		}
-		if c.status != 'D' && (c.path == "po/TEAMS" || strings.HasSuffix(c.path, ".po")) {
+		if c.status != 'D' && (c.path == "po/TEAMS" || strings.HasSuffix(c.path, ".po") || p.session.standalonePot(c)) {
 			candidates[c.path] = c
 		}
 	}
@@ -121,12 +121,14 @@ func (p *prCoverage) checkTree(stage, commit string, parents []string, changes [
 			continue
 		}
 		var check CheckResult
-		if c.status == 0 {
+		if p.session.standalonePot(c) {
+			check = policy.checkPot(commit, c)
+		} else if c.status == 0 {
 			// Attribute-only changes need no translation, header or typo checks.
 			check = checkLocationBlob(commit, c, s.filters[c.path])
 			checks.locations = true
 		} else {
-			check = files.checkBlob(commit, c.path, c.newOID, s.filters)
+			check = files.checkBlob(commit, c, c.newOID, s.filters)
 			checks.content = true
 		}
 		result = result.Merge(check)

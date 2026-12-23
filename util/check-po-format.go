@@ -12,14 +12,6 @@ type poFormatRule func(string, *FormatCoverage, []decodedPoEntry, *FormatFinding
 // Select the project from a reliable header even when a later entry
 // prevents the legacy parser from loading the complete catalog.
 func decodedProject(entries []decodedPoEntry) string {
-	for i := range entries {
-		e := &entries[i]
-		if e.Obsolete || e.HasContext || len(e.Fields) != 2 ||
-			e.Fields[0].Kind != poLineMsgid || e.Fields[0].Value != "" || e.Fields[1].Kind != poLineMsgstr {
-			continue
-		}
-		e.Header = strings.Split(e.Fields[1].Value, "\n")
-	}
 	for _, e := range entries {
 		for _, line := range e.Header {
 			name, value, ok := strings.Cut(strings.TrimSpace(line), ":")
@@ -42,7 +34,7 @@ func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevisio
 	var plurals pluralDistribution
 	var configErr error
 	var warning string
-	a := native.assessPo(file.File, file.Revision, data, nil, func(entries []decodedPoEntry, out *FormatFindings) {
+	a := native.assessCatalog(file.File, file.Revision, data, nil, s.policy, func(entries []decodedPoEntry, out *FormatFindings, headerKnown bool) {
 		cfg := s.project(decodedProject(entries), file.File)
 		coverage, err := NewFormatCoverage(cfg.MinGettextVersion)
 		if err != nil {
@@ -59,7 +51,7 @@ func (s *checkSession) assessWithSnapshot(native msgfmtResult, file *FileRevisio
 		}
 		checkFormatHeader(locale, coverage, entries, out)
 		checkFormatNewlines(locale, coverage, entries, out)
-		plurals = checkFormatPlurals(locale, coverage, entries, out)
+		plurals = checkFormatPlurals(locale, coverage, entries, out, headerKnown)
 		formatParsers().check(locale, coverage, entries, plurals, out)
 		for _, e := range entries {
 			compareTrustedFlags(locale, nil, e, out)
@@ -109,9 +101,12 @@ func checkStandaloneFeatures(locale string, target GettextTargetVersion, entries
 }
 
 func (a poAssessment) report(prompt string) {
-	msgs, status := a.native.messages()
-	ReportSection("Syntax check with msgfmt", status == CheckPassed, log.InfoLevel, prompt, msgs...)
-	a.reportCompatibility(prompt)
+	headerPrompt := prompt
+	if len(a.entries) > 0 && a.entries[0].Path != "" {
+		e := a.entries[0]
+		headerPrompt = catalogPrompt(e.Path, e.Revision)
+	}
+	a.reportCatalog(prompt, headerPrompt, "Syntax check with msgfmt")
 }
 
 // Only the selected Git revision can receive additional template evidence.

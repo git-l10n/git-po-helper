@@ -90,6 +90,82 @@ from the catalog, even if they start with `ERROR`. For a specific field,
 compare `Expected` with `Found`. For a pattern mismatch, check whether
 localization explains the difference before editing.
 
+## Git PO headers
+
+The **PO header** section groups header diagnostics before syntax and
+translation format results. The source labels identify Git policy, Go
+checks and `msgfmt`. Matching findings appear once at the highest severity.
+An unrelated fatal error does not turn a `msgfmt` warning into an error.
+Use `-v` to see sources and details on separate lines.
+
+For example, running `git po-helper check-po --pot-file=no po/fr.po`
+with `Language: de` on line 8 exits 1 and reports
+
+```text
+❌ PO header
+    ERROR   [po/fr.po:8]  header.locale-mismatch expected Language "fr", got "de" [Git]
+```
+
+Check the intended language before fixing either the filename or the
+declaration. The filename must be a valid locale. Case and separators
+in the declaration can vary (`pt-PT` matches `pt_PT.po`). A different or
+missing region or script fails. A valid extension on a matching locale,
+such as `fr.UTF-8`, prompts review. It cannot hide a different locale.
+
+Git requires one active header. The first word of `Project-Id-Version`
+must be Git (case insensitive). Declare `Language`,
+`Content-Type: text/plain; charset=UTF-8` and
+`Content-Transfer-Encoding: 8bit` once each. Duplicates of these fields,
+the project or `Plural-Forms` fail even when values agree. A quoted
+`Charset = "utf-8"` is valid, a second charset is an error. Native
+`msgfmt` may still object. A merged report preserves its failure status.
+
+The entire file must be UTF-8, including comments and obsolete lines.
+After joining continuation lines and decoding PO escapes, each active
+`msgstr` (including fuzzy entries and the header) must also be UTF-8.
+For example, `\303\251` encodes é and may span continuations. A lone
+`\351` fails. Each plural index must decode independently.
+
+| Input or option | Git header checks |
+| --- | --- |
+| Default `check-po` | Supplied PO files and immediate PO children of directories |
+| Default `check-commits` | Direct `po/*.po` additions and content changes, including inherited final versions and renamed targets |
+| Nested files in commits, deletions, mode or attribute changes alone | No new header checks. Existing path, mode, syntax and filter rules still apply where relevant |
+| Direct POT argument or changed direct `po/*.pot` in commits | Git project and CamelCase config names only. Translation fields and locale filenames are unnecessary |
+| `--pot-file=no` | Keeps independent checks, including standalone POT. Unavailable with strict `check-po --policy=git-l10n` |
+| `--no-go-format-check` | Keeps native, Git header and encoding checks. Skips plural advice |
+| Explicit `--policy=generic` or the separate `update` command | Previous per-project behavior, including existing POT support |
+
+Every checked revision must pass, even if the problem predates the
+change. Editing only the body exposes an old mismatch. Repairing it
+later leaves the earlier violation in the range. Inspect the revision
+in the report. A repeated path at the same revision is checked once.
+
+Standalone templates need readable config definitions in
+`Documentation/config` (`.txt` or `.adoc`) relative to the project
+containing the POT or in the same commit tree. Missing definitions
+give exit 2 even when a project error is also reported. A comparison
+template supplied via `--pot-file` has separate validation.
+
+### Advice that leaves the exit status unchanged
+
+- Use a numeric zone for `PO-Revision-Date`, e.g. `2026-01-01 12:00+0000`.
+  Placeholders, invalid dates and times more than 24 hours ahead warn.
+  Old dates are valid.
+- Only exact template values trigger contact advice for `Last-Translator`
+  and `Language-Team`. Team names, URLs, lists and proxy submissions are fine.
+- For trusted final comparisons (strict `check-po` and default PR checks),
+  `-v` shows different `POT-Creation-Date` instants in UTC. Missing,
+  ambiguous or invalid dates skip this comparison. Message coverage
+  uses the same template snapshot.
+- Git's `zh_TW` catalog normally uses one plural form. Multiple observed
+  results for active translations in reliable samples from 0 to 1000
+  prompt review. Sampling cannot establish equivalence. The two forms
+  in `zh_CN` are valid. Invalid expressions and indexes still fail.
+
+See the [frozen catalog results](po-header-compatibility.md) for
+historical exceptions and offline reproduction.
+
 ## Visibility and exit status
 
 In the commit examples above, default output, `-v` and `-q` show both the

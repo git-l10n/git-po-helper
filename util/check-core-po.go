@@ -33,7 +33,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 		if len(errs) > 0 {
 			ReportSection(coreTitle, false, log.InfoLevel, prompt, errs...)
 		}
-		assessment.reportCompatibility(prompt)
+		assessment.reportCatalog(prompt, prompt, coreTitle)
 	}()
 
 	localeErrs := ValidateLocale(locale)
@@ -90,6 +90,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 	}
 
 	native := collectPoSyntax(fout.Name())
+	assessment.native = native
 	if s.formatsEnabled() {
 		data, err := os.ReadFile(fout.Name())
 		if err != nil {
@@ -100,13 +101,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 			assessment = s.assessFormats(native, &FileRevision{File: poFile}, locale, data)
 		}
 	}
-	msgs, syntax := native.messages()
-	if syntax == CheckPassed {
-		infos = append(infos, msgs...)
-	} else {
-		errs = append(errs, msgs...)
-	}
-	return syntax.Merge(assessment.status)
+	return native.status.Merge(assessment.status)
 }
 
 // genCorePot will generate "po/git-core.pot"

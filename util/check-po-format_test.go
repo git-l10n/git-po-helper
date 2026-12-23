@@ -79,12 +79,12 @@ func TestPoFormatReport(t *testing.T) {
 func TestInheritedFormats(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
 	log.SetLevel(log.InfoLevel)
-	for _, key := range []string{"pot-file", "github-action-event", "check-commits--policy", "check--no-check-filter"} {
+	for _, key := range []string{"pot-file", "github-action-event", "check--no-check-filter"} {
 		defer viper.Set(key, viper.Get(key))
 	}
 	viper.Set("check--no-check-filter", true)
-	body := potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n")
-	preparePoFilterTestRepo(t, body)
+	body := "msgid \"A\"\nmsgstr \"a\"\n"
+	preparePoFilterTestRepo(t, potCheckPOHeader(body))
 	t.Setenv("GIT_AUTHOR_NAME", "Test Writer")
 	t.Setenv("GIT_COMMITTER_NAME", "Test Writer")
 	t.Setenv("GIT_AUTHOR_EMAIL", "t@t.com")
@@ -100,7 +100,7 @@ func TestInheritedFormats(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	write := func(path string) {
-		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(gitCatalogFixture(path, body)), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -113,7 +113,6 @@ func TestInheritedFormats(t *testing.T) {
 	git("add", "po/de.po")
 	head := git("commit-tree", git("write-tree"), "-p", "HEAD", "-p", first, "-m", "Merge translations\n\nSigned-off-by: Test Writer <t@t.com>")
 	for _, policy := range []string{"generic", "auto"} {
-		viper.Set("check-commits--policy", policy)
 		history := []string{head, "^HEAD"}
 		for _, tc := range []struct {
 			event     string
@@ -138,7 +137,7 @@ func TestInheritedFormats(t *testing.T) {
 					}
 					inv := &CheckInvocation{NoGoFormatCheck: off, formatRules: []poFormatRule{rule}}
 					var got CheckResult
-					output := adviceOutput(t, func() { got = inv.CheckCommits(tc.revisions, nil, option) })
+					output := adviceOutput(t, func() { got = inv.CheckCommitsWithPolicy(policy, tc.revisions, nil, option) })
 					ok := got == CheckPassed && len(calls) == 0
 					if !off {
 						ok = got == CheckFailed && len(calls) == 3 &&
@@ -148,7 +147,9 @@ func TestInheritedFormats(t *testing.T) {
 							strings.Count(output, "format.inherited") == 1
 					}
 					wantNative := 3
-					if off {
+					// Git header checks also assess inherited translations with
+					// msgfmt when Go format simulation is disabled.
+					if off && policy == "generic" {
 						wantNative = tc.nativeOff
 					}
 					if !ok || strings.Count(output, "Syntax check with msgfmt") != wantNative {
@@ -179,7 +180,7 @@ Signed-off-by: Test Writer <t@t.com>`)
 		if err := os.WriteFile(".git-po-helper.yaml", []byte(`projects: {Git: {min_gettext_version: "1.1"}}`), 0600); err != nil {
 			t.Fatal(err)
 		}
-		check := func(off bool) {
+		check := func(policy string, off bool) {
 			t.Helper()
 			var nested, top int
 			rule := func(locale string, c *FormatCoverage, entries []decodedPoEntry, out *FormatFindings) {
@@ -199,7 +200,7 @@ Signed-off-by: Test Writer <t@t.com>`)
 			}
 			inv := &CheckInvocation{NoGoFormatCheck: off, formatRules: []poFormatRule{rule}}
 			var got CheckResult
-			output := adviceOutput(t, func() { got = inv.CheckCommits([]string{"HEAD.." + tip}, nil, pot) })
+			output := adviceOutput(t, func() { got = inv.CheckCommitsWithPolicy(policy, []string{"HEAD.." + tip}, nil, pot) })
 			warnings := strings.Count(output, "is unverified")
 			ok := got == CheckPassed && nested == 0 && top == 0 && warnings == 0
 			if !off {
@@ -210,10 +211,9 @@ Signed-off-by: Test Writer <t@t.com>`)
 			}
 		}
 		for _, policy := range []string{"generic", "auto"} {
-			viper.Set("check-commits--policy", policy)
-			check(true)
-			check(false)
-			check(false) // A fresh invocation must warn again.
+			check(policy, true)
+			check(policy, false)
+			check(policy, false) // A fresh invocation must warn again.
 		}
 	})
 }
@@ -271,7 +271,8 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 	log.SetLevel(log.InfoLevel)
 	inv := new(CheckInvocation)
 	key := catalogRevision{"abcdef123456", "po/fr.po"}
-	data := []byte(potCheckPOHeader("msgid \"one\"\nmsgstr \"un\"\n"))
+	const entry = "msgid \"one\"\nmsgstr \"un\"\n"
+	data := []byte(gitCatalogFixture(key.path, entry))
 	path := filepath.Join(t.TempDir(), "retry.pot")
 	for _, stage := range []string{"early", "missing", "retry"} {
 		s, err := inv.commitSession("pull_request", path)
@@ -281,9 +282,9 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 		out := adviceOutput(t, func() {
 			s.beginFormats(key.revision)
 			defer s.drainFormats()
-			s.checked = map[catalogRevision]catalogStatus{key: {CheckPassed, CheckPassed}}
+			s.checked = map[catalogRevision]catalogStatus{key: {syntax: CheckPassed, result: CheckPassed}}
 			if stage == "retry" {
-				if err := os.WriteFile(path, data, 0600); err != nil {
+				if err := os.WriteFile(path, []byte(potCheckPOHeader(entry)), 0600); err != nil {
 					t.Fatal(err)
 				}
 				if got := s.compareGitCatalog(key.revision, key.path, data); got != CheckPassed {
@@ -298,7 +299,7 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 			if stage == "early" {
 				return
 			}
-			s.checked[key] = catalogStatus{CheckPassed, CheckFailed}
+			s.checked[key] = catalogStatus{syntax: CheckPassed, result: CheckFailed}
 			if got := s.compareGitCatalog(key.revision, key.path, data); got != CheckError {
 				t.Fatalf("got %v", got)
 			}
@@ -348,20 +349,20 @@ func TestFinalTrustedFormats(t *testing.T) {
 				t.Fatal(err)
 			}
 			key := catalogRevision{head, "po/fr.po"}
-			data := []byte(potCheckPOHeader(tc.data))
+			data := []byte(gitCatalogFixture(key.path, tc.data))
 			if tc.name == "recovery" {
 				dir := t.TempDir()
 				t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 				script := `#!/bin/sh
 /bin/cat >/dev/null
 /bin/mkdir "$0.ran" || exit 7
-printf '%s' '` + potCheckPOHeader(bad) + `'`
+printf '%s' '` + gitCatalogFixture(key.path, bad) + `'`
 				if err := os.WriteFile(filepath.Join(dir, "msgcat"), []byte(script), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
 			s.beginFormats(head)
-			const message = "fr.po:8: format specifications in 'msgid' and 'msgstr' for argument 1 are not the same"
+			const message = "fr.po:10: format specifications in 'msgid' and 'msgstr' for argument 1 are not the same"
 			out := adviceOutput(t, func() {
 				defer s.drainFormats()
 				if !tc.inherited {
@@ -374,7 +375,7 @@ printf '%s' '` + potCheckPOHeader(bad) + `'`
 						t.Fatalf("first recovery failed: %v", a.extractionErr)
 					}
 					s.reportFormats(key, "[fr.po]", a)
-					s.checked = map[catalogRevision]catalogStatus{key: {native.status, a.status}}
+					s.checked = map[catalogRevision]catalogStatus{key: {syntax: native.status, result: a.status}}
 				}
 				if got := s.compareGitCatalog(head, key.path, data); got != tc.want {
 					t.Errorf("got %v want %v", got, tc.want)
@@ -424,12 +425,12 @@ func TestFinalFormatIsolation(t *testing.T) {
 			defer session.drainFormats()
 			history := &FileRevision{Revision: "123456abcdef", File: tc.file}
 			locale := strings.TrimSuffix(filepath.Base(tc.file), ".po")
-			a := session.assessFormats(msgfmtResult{status: CheckPassed}, history, locale, []byte(potCheckPOHeader(entry)))
+			a := session.assessFormats(msgfmtResult{status: CheckPassed}, history, locale, []byte(gitCatalogFixture(tc.file, entry)))
 			session.reportFormats(catalogRevision{history.Revision, history.File}, "[old]", a)
 			if a.status != CheckPassed || len(session.pending.files) != 0 {
 				t.Fatal("template applied or diagnostics deferred for an earlier revision")
 			}
-			data := []byte(potCheckPOHeader(tc.flags + entry))
+			data := []byte(gitCatalogFixture(tc.file, tc.flags+entry))
 			if got := session.compareGitCatalog(head, tc.file, data); got != tc.want {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
@@ -463,7 +464,7 @@ func TestFinalFormatSwitches(t *testing.T) {
 				// Missing and out-of-order entries still fail without Go formats.
 				want = CheckFailed
 			}
-			if got := s.compareGitCatalog(head, "po/fr.po", []byte(potCheckPOHeader(input))); got != want {
+			if got := s.compareGitCatalog(head, "po/fr.po", []byte(gitCatalogFixture("fr.po", input))); got != want {
 				t.Errorf("%s: got %v, want %v", option, got, want)
 			}
 		}

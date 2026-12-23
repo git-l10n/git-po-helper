@@ -15,6 +15,8 @@ test_expect_success "commit with a location, typo, long subject and trailer warn
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: zh_CN\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		#: file.c:42
@@ -90,7 +92,7 @@ test_expect_success "quiet mode filters trailer warnings but preserves section l
 
 test_expect_success "index error dominates a violation and a warning" '
 	command=check-po input=po/zh_CN.po &&
-	cp repo/po/zh_CN.po repo/po/fr.po &&
+	sed "s/Language: zh_CN/Language: fr/" repo/po/zh_CN.po >repo/po/fr.po &&
 	git -C repo add po/fr.po &&
 	git -C repo rm --cached po/zh_CN.po &&
 	for policy in none warn error

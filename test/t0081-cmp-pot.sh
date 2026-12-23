@@ -39,20 +39,22 @@ test_expect_success "same project in two directories uses independent templates"
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\\n"
+		"Language: en\\n"
+		"Content-Transfer-Encoding: 8bit\\n"
 		"Content-Type: text/plain; charset=UTF-8\\n"
 
 		msgid "$dir"
 		msgstr "$dir"
 		EOF
-		cp "$dir/en.po" "$dir/git.pot" || return 1
+		sed "/Language:/d;/Content-Transfer-Encoding:/d" "$dir/en.po" >"$dir/git.pot" || return 1
 	done &&
 	check="git $HELPER check-po --no-check-filter --pot-file=use_if_exist" &&
 	$check A/en.po B/en.po &&
 	$check B/en.po A/en.po &&
 	mv B/git.pot saved.pot &&
 	$check A/en.po B/en.po >out 2>&1 &&
-	test_grep "WARNING.*B/en.po" out &&
-	test_grep ! "WARNING.*A/en.po" out &&
+	test_grep "WARNING.*B/en.po.*No POT file found" out &&
+	test_grep ! "WARNING.*A/en.po.*No POT file found" out &&
 	echo invalid >B/git.pot &&
 	test_expect_code 2 $check A/en.po B/en.po &&
 	test_expect_code 2 $check B/en.po A/en.po &&
@@ -165,7 +167,7 @@ test_expect_success "malformed PO keeps explicit template errors and checks late
 	mkdir dir.pot &&
 	>empty.pot &&
 	echo invalid >broken.pot &&
-	sed "s/^msgstr \"A\"/msgstr \"A/" A/en.po >de.po &&
+	sed -e "s/Language: en/Language: de/" -e "s/^msgstr \"A\"/msgstr \"A/" A/en.po >de.po &&
 	for pot in missing.pot dir.pot empty.pot broken.pot
 	do
 		test_expect_code 2 $check --pot-file="$pot" de.po 2>err &&
@@ -177,13 +179,13 @@ test_expect_success "malformed PO keeps explicit template errors and checks late
 	test_expect_code 1 $check --pot-file=no de.po &&
 	test_expect_code 1 $check --pot-file=A/git.pot de.po A/en.po 2>err &&
 	test_grep "INFO.*en.po.*translated message" err &&
-	cp A/en.po de.po &&
+	sed "s/Language: en/Language: de/" A/en.po >de.po &&
 	$check --pot-file=A/git.pot de.po
 '
 
 test_expect_success "adjacent PO literals preserve keys and escape boundaries" '
-	sed -e "s/^msgid \"A\"/msgid \"Hi there\"/" A/en.po >de.po &&
-	sed -e "s/Hi there/Hi\\\" \\\" there/" de.po >fr.po &&
+	sed -e "s/Language: en/Language: de/" -e "s/^msgid \"A\"/msgid \"Hi there\"/" A/en.po >de.po &&
+	sed -e "s/Language: de/Language: fr/" -e "s/Hi there/Hi\\\" \\\" there/" de.po >fr.po &&
 	test_grep "Hi.*\" \" there" fr.po &&
 	for po in de.po fr.po
 	do

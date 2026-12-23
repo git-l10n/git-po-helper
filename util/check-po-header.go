@@ -79,7 +79,7 @@ func invalidLiteralBytes(raw, charset string) bool {
 		if i < 0 || raw[i] == '#' {
 			return false
 		}
-		_, rest, ok := decodePoLiteral(raw[i:])
+		_, rest, ok := decodePoLiteral(raw[i:], nil)
 		if !ok {
 			return false
 		}

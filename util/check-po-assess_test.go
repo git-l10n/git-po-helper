@@ -12,6 +12,18 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+// Pass a nil rule set when disabled. Rules see the reliable subset even
+// if msgfmt failed, and cannot depend on the native diagnostics.
+func (r msgfmtResult) assessPo(path, revision string, data []byte, readErr error,
+	rules func([]decodedPoEntry, *FormatFindings)) poAssessment {
+	if rules == nil {
+		return poAssessment{native: r, status: r.status}
+	}
+	return r.assessCatalog(path, revision, data, readErr, genericProject, func(entries []decodedPoEntry, out *FormatFindings, _ bool) {
+		rules(entries, out)
+	})
+}
+
 func TestPoAssessment(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)

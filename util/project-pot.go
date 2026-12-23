@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,6 +113,7 @@ type ProjectPotConfig struct {
 	// actualPotFile is the explicit or acquired path for this instance.
 	actualPotFile   string
 	trustedDownload bool
+	transport       http.RoundTripper
 	resolvedURL     string
 	// buildDir is the working directory for executing build cmd (inferred from poFile).
 	// E.g. repo root when poFile is "po/zh_CN.po".

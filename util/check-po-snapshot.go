@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -60,6 +61,7 @@ func (idx messageIndex) lookup(key messageKey) (GettextEntry, int, bool) {
 }
 
 type templateSnapshot struct {
+	created  *potCreationDate
 	messages messageIndex
 	source   string
 	digest   [sha256.Size]byte
@@ -131,7 +133,8 @@ func parseSnapshot(data []byte, source string) (*templateSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(projectHeaders(catalog)) > 1 {
+	entries, _ := decodePoCatalog(source, "", catalog)
+	if len(projectHeaders(entries)) > 1 {
 		return nil, fmt.Errorf("duplicate POT header")
 	}
 	idx, err := indexMessages(po.Entries)
@@ -146,7 +149,11 @@ func parseSnapshot(data []byte, source string) (*templateSnapshot, error) {
 			return nil, err
 		}
 	}
-	return &templateSnapshot{messages: idx, source: source, digest: sha256.Sum256(data)}, nil
+	if !bytes.Equal(data, catalog) {
+		// Normalization may change declarations. Only trust the original.
+		entries, _ = decodePoCatalog(source, "", data)
+	}
+	return &templateSnapshot{messages: idx, source: source, digest: sha256.Sum256(data), created: creationDate(entries)}, nil
 }
 
 type catalogDifference struct {
@@ -187,22 +194,21 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 func (s *checkSession) compareGitCatalog(commit, file string, data []byte) CheckResult {
 	status, checked := s.checked[catalogRevision{commit, file}]
 	if !checked {
-		status = s.checkInherited(commit, file, data)
+		status = s.checkInherited(commit, file, data, s.checkInheritedHeader(commit, file))
 	}
 	syntax, result := status.syntax, status.result
-	po, catalog, err := extractGitCatalog(data, syntax)
-	if !checked && (err == nil || syntax != CheckPassed) {
-		if projectErr := validateGitProject(catalog); projectErr != nil {
-			log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), projectErr)
-			result = result.Merge(CheckFailed)
-		}
+	po, _, err := extractGitCatalog(data, syntax)
+	date := status.pendingDate
+	if date != nil {
+		status.pendingDate = nil
+		s.checked[catalogRevision{commit, file}] = status
 	}
-	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax, data))
+	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax, data, date))
 }
 
 // Both entry points pass the same parsed catalog and snapshot to the
 // comparison. Additional checks can use these indexes without another read.
-func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error, syntax CheckResult, finalBlob []byte) CheckResult {
+func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, parseErr error, syntax CheckResult, finalBlob []byte, date *potCreationDate) CheckResult {
 	name := file
 	if commit != "" {
 		name += "@" + AbbrevCommit(commit)
@@ -224,6 +230,10 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 		return reportComparisonFailure(commit, file, err.Error(), templateFix(s.git))
 	}
 	log.Infof("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)
+	if date != nil && snap.created != nil && !date.date.Equal(snap.created.date) {
+		log.Debugf("%s header.pot-creation-date: POT-Creation-Date at line %d is %s, template has %s",
+			prompt, date.line, date.date.Format(time.RFC3339), snap.created.date.Format(time.RFC3339))
+	}
 	if parseErr != nil {
 		return syntax
 	}

@@ -205,7 +205,7 @@ func missingShallowParent(commit, parent string) bool {
 // compares the mode and object ID, including absence on either side.
 // A surviving TEAMS file is special: check it once if it differs from
 // any parent. New team membership is still relative to the first parent.
-func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
+func (s *checkSession) getCommitChanges(commit string, parents []string, tipPO map[string]bool) ([]treeChange, error) {
 	if len(parents) == 0 {
 		return diffTrees("", commit)
 	}
@@ -217,6 +217,18 @@ func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
 	changes, err := diffTrees(parents[0], commit)
 	if err != nil {
 		return nil, err
+	}
+	if tipPO != nil && len(parents) > 1 && s.policy != genericProject {
+		s.potPaths = []string{}
+		for _, change := range changes {
+			if s.standalonePot(change) {
+				s.potPaths = append(s.potPaths, change.path)
+			} else if catalogPath(change.path) && change.newMode == "100644" && !change.modeOnly() {
+				// Preserve inherited catalogs for the final check only.
+				tipPO[change.path] = false
+				s.recordCatalogChange(change)
+			}
+		}
 	}
 	for _, parent := range parents[1:] {
 		diff, err := diffTrees(parent, commit)
@@ -237,7 +249,10 @@ func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
 			if ok || (change.path == "po/TEAMS" && change.status != 'D') {
 				// Preserve a type or mode transition relative to any parent.
 				if ok && (other.status == 'T' || other.status == 'M' && other.oldMode != other.newMode) {
-					change = other
+					// Keep first-parent content evidence for the tip check.
+					if _, content := tipPO[change.path]; !content || !other.modeOnly() {
+						change = other
+					}
 				}
 				common = append(common, change)
 				if change.path == "po/TEAMS" {

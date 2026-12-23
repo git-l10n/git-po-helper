@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -111,6 +112,7 @@ func (load templateLoader) checkWithPotFile(commit, projectName, poFile string) 
 }
 
 func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string) CheckResult {
+	projectName = s.policy.effectiveProject(projectName)
 	cfg := s.project(projectName, poFile)
 	if cfg.GetEffectiveAction() == DefaultPotActionNo {
 		return CheckPassed
@@ -207,7 +209,9 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 	for _, file := range poFiles {
 		status, checked := s.checked[catalogRevision{commit, file}]
 		result = result.Merge(status.result)
-		if disabled && (checked || (s.git == nil && !s.formatsEnabled())) {
+		header := !checked && s.checkInheritedHeader(commit, file)
+		independent := s.formatsEnabled() || header
+		if disabled && (checked || (s.git == nil && !independent)) {
 			continue
 		}
 		data, err := readCatalogBlob(file, commit, blobs[file])
@@ -219,8 +223,8 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 			result = result.Merge(s.compareGitCatalog(commit, file, data))
 			continue
 		}
-		if err == nil && !checked && s.formatsEnabled() {
-			status = s.checkInherited(commit, file, data)
+		if err == nil && !checked && independent {
+			status = s.checkInherited(commit, file, data, header)
 			result = result.Merge(status.result)
 			if disabled {
 				continue
@@ -238,7 +242,8 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 				"Check that the PO file is accessible and its project header is readable.")
 			continue
 		}
-		result = result.Merge(s.checkWithPotBlob(commit, po.GetProject(), file, blobs[file]))
+		project := s.policy.effectiveProject(po.GetProject())
+		result = result.Merge(s.checkWithPotBlob(commit, project, file, blobs[file]))
 	}
 	return result
 }
@@ -247,21 +252,41 @@ func (s *checkSession) formatsEnabled() bool {
 	return s.invocation != nil && !s.invocation.NoGoFormatCheck
 }
 
-func (s *checkSession) checkInherited(commit, file string, data []byte) catalogStatus {
+func (s *checkSession) checkInheritedHeader(commit, file string) bool {
+	if s.policy == genericProject || !catalogPath(file) {
+		return false
+	}
+	// A merge may inherit a different blob without a recorded change.
+	if oid := s.modeOnly[file]; oid != "" {
+		tip, err := exec.Command("git", "rev-parse", "--verify", commit+":"+file).Output()
+		return err != nil || strings.TrimSpace(string(tip)) != oid
+	}
+	return true
+}
+
+func (s *checkSession) checkInherited(commit, file string, data []byte, header bool) catalogStatus {
 	cmd := poCheckCommand("msgfmt", "-")
 	cmd.Stdin = bytes.NewReader(data)
 	native := collectMsgfmt(cmd)
+	a := poAssessment{native: native, status: native.status}
 	if s.formatsEnabled() {
 		locale := strings.TrimSuffix(filepath.Base(file), ".po")
-		a := s.assessFormats(native, &FileRevision{File: file, Revision: commit}, locale, data)
-		s.reportFormats(catalogRevision{commit, file}, diagnosticLine(fmt.Sprintf("[%s@%s]", file, AbbrevCommit(commit))), a)
-		return catalogStatus{native.status, a.status}
+		a = s.assessFormats(native, &FileRevision{File: file, Revision: commit}, locale, data)
 	}
-	if native.status != CheckPassed {
-		msgs, _ := native.messages()
-		ReportSection("Syntax check with msgfmt", false, log.InfoLevel, diagnosticLine("["+file+"]"), msgs...)
+	if header {
+		a.checkGitHeader(file, commit, data, s.now)
 	}
-	return catalogStatus{native.status, native.status}
+	key := catalogRevision{commit, file}
+	s.reportFormats(key, diagnosticLine(fmt.Sprintf("[%s@%s]", file, AbbrevCommit(commit))), a)
+	if s.checked == nil {
+		s.checked = make(map[catalogRevision]catalogStatus)
+	}
+	status := catalogStatus{syntax: native.status, result: a.status}
+	if header {
+		status.pendingDate = creationDate(a.entries)
+	}
+	s.checked[key] = status
+	return s.checked[key]
 }
 
 func readCatalogBlob(poFile, commit, oid string) ([]byte, error) {

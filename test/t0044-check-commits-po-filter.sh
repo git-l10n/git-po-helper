@@ -24,6 +24,8 @@ test_expect_success "check-commits passes when gettext-no-location and no #: lin
 	msgid ""
 	msgstr ""
 	"Project-Id-Version: Git\n"
+	"Language: sw\n"
+	"Content-Transfer-Encoding: 8bit\n"
 	"Content-Type: text/plain; charset=UTF-8\n"
 
 	msgid "probe-filter-msg"
@@ -112,6 +114,8 @@ test_expect_success "stage and commit a numbered reference immediately after the
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: sw\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 		#: main.c:42
 		msgid "probe-filter-msg"

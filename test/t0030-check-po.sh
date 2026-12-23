@@ -21,6 +21,8 @@ test_expect_success "missing final newline in a plural translation exits 1" '
 	msgid ""
 	msgstr ""
 	"Project-Id-Version: Git\n"
+	"Language: en\n"
+	"Content-Transfer-Encoding: 8bit\n"
 	"Content-Type: text/plain; charset=UTF-8\n"
 	"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -30,7 +32,11 @@ test_expect_success "missing final newline in a plural translation exits 1" '
 	msgstr[1] "many"
 	EOF
 	test_expect_code 1 git -C workdir $HELPER check-po --no-check-filter --pot-file=no en.po >out 2>&1 &&
-	test_grep "Syntax check with msgfmt" out
+	test_grep "Syntax check with msgfmt" out &&
+	test_grep "WARNING.*PO-Revision-Date.*msgfmt" out &&
+	test_grep ! "ERROR.*PO-Revision-Date" out &&
+	test "$(grep -c "PO header" out)" = 1 &&
+	test "$(grep -c "PO-Revision-Date" out)" = 1
 '
 
 test_expect_success "bad syntax of zh_CN.po" '
@@ -110,7 +116,7 @@ test_expect_success "check update of zh_CN.po" '
 '
 
 test_expect_success "check core update of zh_CN.po" '
-	git -C workdir $HELPER check-po $POT_FILE --report-file-locations=none --core po/zh_CN.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_FILE --report-file-locations=none --core po/zh_CN.po po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	cp "$TEST_DIRECTORY/t0030-check-core.expect" expect &&
 	test_cmp expect actual
@@ -124,13 +130,15 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: git French Localization Project\n"
+		"Language: fr\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
 		msgstr "bonjour"
 		EOF
-		cp fr.po git.pot &&
-		cp fr.po de.po &&
+		sed "/Language:/d;/Content-Transfer-Encoding:/d" fr.po >git.pot &&
+		sed "s/Language: fr/Language: de/" fr.po >de.po &&
 		opts="check-po --policy=git-l10n --no-check-filter" &&
 		git-po-helper $opts --pot-file=git.pot . >out 2>&1 &&
 		test $(grep -c "SHA-256 " out) -eq 2 &&
@@ -145,14 +153,21 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		test_expect_code 2 git-po-helper check-po --policy=unknown fr.po &&
 		echo "{}" >invalid.pot &&
 		test_expect_code 2 git-po-helper $opts --pot-file=invalid.pot fr.po &&
-		sed "s/Version: git/Version: Other/" fr.po >es.po &&
+		sed "s/Language: fr/Language: es/;s/Version: git/Version: Other/" fr.po >es.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot es.po fr.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
 		test_grep "fr.po.*SHA-256" out &&
 		test_expect_code 2 git-po-helper $opts --pot-file=missing.pot es.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
 		test_grep "missing.pot" out &&
-		git-po-helper check-po --no-check-filter es.po &&
+		git-po-helper check-po --policy=generic --no-check-filter es.po &&
+		test_expect_code 2 git-po-helper check-po --policy= fr.po &&
+		sed "s/bonjour/\\\\351/" fr.po >it.po &&
+		printf "# \351\n" >>it.po &&
+		test_expect_code 1 git-po-helper check-po --no-go-format-check --no-check-filter --pot-file=no it.po >out 2>&1 &&
+		test_grep "encoding.raw" out &&
+		test_grep "encoding.translation" out &&
+		test_grep "header.locale-mismatch" out &&
 		cat >>es.po <<-\EOF &&
 
 		msgid "exit code $res from $command is < 0 or >= 128"
@@ -170,14 +185,30 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 	)
 '
 
+test_expect_success "default checks use Git literals and git.pot despite a Gitk declaration" '
+	mkdir local-policy &&
+	(
+		cd local-policy &&
+		sed "s/Version: Other/Version: Gitk/" ../offline/es.po >gitk.pot &&
+		cp gitk.pot es.po &&
+		cp "../offline/more strings.pot" git.pot &&
+		opts="check-po --no-check-filter --report-typos=warn --pot-file=use_if_exist" &&
+		test_expect_code 1 git-po-helper $opts es.po >out 2>&1 &&
+		test_grep "expected Git in Project-Id-Version" out &&
+		test_grep "msgid/msgstr pattern check" out &&
+		test_grep "new string(s) in POT" out &&
+		git-po-helper $opts --policy=generic es.po
+	)
+'
+
 test_expect_success "native PO rejection, valid alternate spelling and broken Git POT" '
 	(
 		cd offline &&
 		opts="check-po --no-check-filter" &&
-		sed "s/msgstr \"bonjour\"/msgstr\"bonjour\"/" fr.po >it.po &&
+		sed "s/Language: fr/Language: it/;s/msgstr \"bonjour\"/msgstr\"bonjour\"/" fr.po >it.po &&
 		msgfmt --check -o /dev/null it.po &&
 		git-po-helper $opts --policy=git-l10n --pot-file=git.pot it.po &&
-		sed "/^msgid \"hello\"/,\$d" fr.po >it.po &&
+		sed "s/Language: fr/Language: it/;/^msgid \"hello\"/,\$d" fr.po >it.po &&
 		cat >>it.po <<-\EOF &&
 		#, c-format
 		msgid "hello %s"
@@ -209,19 +240,19 @@ test_expect_success "offline Git policy compares format declarations and merges 
 		msgid "hello %s"
 		msgstr ""
 		EOF
-		sed "/^#,/d;\$s/msgstr \"\"/msgstr \"bonjour %s\"/" git.pot >fr.po &&
+		sed "s/Content-Type:/Language: fr\\\\nContent-Transfer-Encoding: 8bit\\\\nContent-Type:/;/^#,/d;\$s/msgstr \"\"/msgstr \"bonjour %s\"/" git.pot >fr.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "c-format: flag mismatch" out &&
 		test_grep ! "argument 1 expects" out &&
 		git-po-helper $opts --no-go-format-check --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "SHA-256" out &&
 		test_grep ! "flag mismatch" out &&
-		sed "s/bonjour %s/bonjour %d/" fr.po >de.po &&
+		sed "s/Language: fr/Language: de/;s/bonjour %s/bonjour %d/" fr.po >de.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot de.po >out 2>&1 &&
 		test_grep "c-format: flag mismatch" out &&
 		test_grep "c-format: argument 1 expects %s, got %d" out &&
 		test $(grep -c "PO format compatibility" out) -eq 1 &&
-		sed "\$s/msgstr \"\"/msgstr \"bonjour %d\"/" git.pot >it.po &&
+		sed "s/Content-Type:/Language: it\\\\nContent-Transfer-Encoding: 8bit\\\\nContent-Type:/;\$s/msgstr \"\"/msgstr \"bonjour %d\"/" git.pot >it.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot it.po >out 2>&1 &&
 		test $(grep -c "c-format: argument 1 expects %s, got %d" out) -eq 1 &&
 		test_grep "Go, msgfmt, POT" out &&
@@ -230,7 +261,7 @@ test_expect_success "offline Git policy compares format declarations and merges 
 		test_grep "Rule: format.argument-mismatch" out &&
 		test_grep "Sources: Go, msgfmt, POT" out &&
 		test_grep "msgfmt: .*format specifications" out &&
-		sed "s/c-format/c-format, no-c-format/;s/bonjour %d/bonjour %s/" it.po >es.po &&
+		sed "s/Language: it/Language: es/;s/c-format/c-format, no-c-format/;s/bonjour %d/bonjour %s/" it.po >es.po &&
 		for policy in "--pot-file=no" "--policy=git-l10n --pot-file=git.pot"
 		do
 			test_expect_code 1 git-po-helper check-po --no-check-filter $policy es.po >out 2>&1 &&
@@ -252,7 +283,7 @@ test_expect_success "offline Git snapshot validation and coverage survive the fo
 		msgid "missing"
 		msgstr ""
 		EOF
-		sed "/^msgid .*hello/,\$d" fr.po >pt.po &&
+		sed "s/Language: fr/Language: pt/;/^msgid .*hello/,\$d" fr.po >pt.po &&
 		cat >>pt.po <<-\EOF &&
 		msgid "next"
 		msgstr "suite"
@@ -270,6 +301,169 @@ test_expect_success "offline Git snapshot validation and coverage survive the fo
 			test_grep "Incomplete translations" out &&
 			test_grep "out of order" out || exit 1
 		done
+	)
+'
+
+test_expect_success "Git requires exact header names and merges native missing fields" '
+	mkdir -p fields/po fields/Documentation/config &&
+	(
+		cd fields &&
+		echo "core.oldName::" >Documentation/config/core.txt &&
+		cat >valid <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Language: fr\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+		"Content-Transfer-Encoding: 8bit\n"
+
+		msgid "hello"
+		msgstr "bonjour"
+		EOF
+		opts="check-po --no-check-filter --pot-file=no" &&
+		tab=$(printf "\t") &&
+		for pair in Project-Id-Version:project Language:language Content-Type:mime Content-Transfer-Encoding:transfer
+		do
+			key=${pair%:*} &&
+			rule=${pair#*:} &&
+			for name in "$key " " $key" "$key$tab"
+			do
+				sed "s/$key:/$name:/" valid >fr.po &&
+				test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
+				test_grep "ERROR.*\[fr.po\].*header\.$rule missing $key.*\[msgfmt, Git\]" out &&
+				test $(grep -Ec "$key([^A-Za-z-]|$)" out) -eq 1 || exit 1
+			done || exit 1
+		done &&
+		sed "s/Version:/Version :/" valid >fr.po &&
+		test_expect_code 1 git-po-helper $opts --policy=generic fr.po >out 2>&1 &&
+		test_grep "project name is not defined in PO file" out &&
+		sed "/Language:/d;/Content-Transfer-Encoding:/d;s/bonjour//" valid >po/git.pot &&
+		git-po-helper $opts po/git.pot &&
+		sed "s/Version:/Version :/" po/git.pot >po/bad.pot &&
+		test_expect_code 1 git-po-helper $opts po/bad.pot >out 2>&1 &&
+		test_grep "ERROR.*\[po/bad.pot\].*header\.project missing Project-Id-Version \[Git\]" out &&
+		test $(grep -c "header.project" out) -eq 1
+	)
+'
+
+test_expect_success "report plural errors once in the PO header with and without Go" '
+	mkdir plurals &&
+	(
+		cd plurals &&
+		cat >valid <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"PO-Revision-Date: 2026-01-01 12:00+0000\n"
+		"Last-Translator: A <a@example.org>\n"
+		"Language-Team: French <fr@example.org>\n"
+		"MIME-Version: 1.0\n"
+		"Language: fr\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+		"Content-Transfer-Encoding: 8bit\n"
+		"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+		msgid "one"
+		msgid_plural "many"
+		msgstr[0] "un"
+		msgstr[1] "plusieurs"
+		EOF
+		opts="check-po --no-check-filter --pot-file=no" &&
+		cp valid fr.po &&
+		git-po-helper $opts fr.po &&
+		for expr in bogus "(n / 0)"
+		do
+			sed "s|(n > 1)|$expr|" valid >fr.po &&
+			test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
+			test_grep "ERROR.*\[fr.po:1\].*plural expression.*\[Go, msgfmt" out &&
+			test $(grep -c "plural expression" out) -eq 1 &&
+			test_expect_code 1 git-po-helper $opts --no-go-format-check fr.po >out 2>&1 &&
+			test_grep "PO header" out &&
+			test_grep "ERROR.*\[fr.po:2\].*plural expression.*\[msgfmt\]" out &&
+			test $(grep -c "plural expression" out) -eq 1 &&
+			sed "/Plural-Forms/{h;s|(n > 1)|$expr|;G;}" valid >fr.po &&
+			test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
+			test_grep "header.duplicate duplicate Plural-Forms at lines 11 and 12" out &&
+			test_grep "ERROR.*\[fr.po:1\].*plural expression.*\[Go\]" out &&
+			test_grep "ERROR.*\[fr.po:2\].*plural expression.*\[msgfmt\]" out &&
+			test $(grep -c "plural expression" out) -eq 2 || exit 1
+		done
+	)
+'
+
+trace_msgfmt () {
+	cd inputs &&
+	REAL_MSGFMT=$(command -v msgfmt) &&
+	PATH="$PWD:$PATH" &&
+	export REAL_MSGFMT PATH
+}
+
+check_po_inputs () {
+	expected_status=$1 &&
+	shift &&
+	>calls &&
+	test_expect_code "$expected_status" git-po-helper check-po --no-check-filter --pot-file=no "$@" >out 2>&1 &&
+	test_cmp expected_calls calls &&
+	sed -n "s/^.*ERROR *\[\(.*\):8\] *header\.locale-mismatch .*\[Git\]$/\1/p" out >actual &&
+	test_cmp mismatches actual
+}
+
+test_expect_success "prepare identical catalogs and trace native PO checks" '
+	mkdir -p inputs/po &&
+	cp plurals/valid inputs/fr.po &&
+	cp inputs/fr.po inputs/po/de.po &&
+	cp inputs/fr.po inputs/po/es.po &&
+	write_script inputs/msgfmt <<-\EOF
+	for arg
+	do
+		case "$arg" in
+		*.po) echo "$arg" >>calls ;;
+		esac
+	done
+	exec "$REAL_MSGFMT" "$@"
+	EOF
+'
+
+test_expect_success "check each explicit PO path once" '
+	(
+		trace_msgfmt &&
+		echo po/de.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po/de.po po/de.po
+	)
+'
+
+test_expect_success "overlapping directories and files preserve the first occurrence" '
+	(
+		trace_msgfmt &&
+		printf "%s\n" po/es.po po/de.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po/es.po po &&
+		printf "%s\n" po/de.po po/es.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po po/es.po
+	)
+'
+
+test_expect_success "retain distinct spellings, locales and access failures" '
+	(
+		trace_msgfmt &&
+		>mismatches &&
+		echo fr.po >expected_calls &&
+		check_po_inputs 0 fr.po fr.po &&
+		check_po_inputs 2 fr.po missing.po fr.po &&
+		test_grep "cannot access .*missing.po" out &&
+		printf "%s\n" fr.po ./fr.po >expected_calls &&
+		check_po_inputs 0 fr.po ./fr.po &&
+		echo po/de.po >mismatches &&
+		printf "%s\n" fr.po po/de.po >expected_calls &&
+		check_po_inputs 1 fr.po po/de.po &&
+		printf "%s\n" po/de.po fr.po >expected_calls &&
+		check_po_inputs 1 po/de.po fr.po &&
+		cp po/de.po de.po &&
+		printf "%s\n" po/de.po de.po ./de.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po/de.po de.po ./de.po
 	)
 '
 

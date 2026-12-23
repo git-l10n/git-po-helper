@@ -58,6 +58,9 @@ func (c *ProjectPotConfig) httpDownload(fileName string, showProgress bool) erro
 	log.Debugf("will download %s to %s", displayURL, fileName)
 
 	client := httpClient()
+	if c.transport != nil {
+		client.Transport = c.transport
+	}
 	req, err := http.NewRequest("GET", URL, nil)
 	if err != nil {
 		return err
