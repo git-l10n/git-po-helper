@@ -264,9 +264,10 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 			}
 		}
 		if task != nil {
-			result = result.Merge(task.compare(snap, idx, entries.Original))
+			result = result.Merge(task.compareWithSession(snap, idx, entries.Original, s))
 		}
 	}
+	result = result.Merge(s.finishUnicode(key, snap, nil, nil))
 	if finalBlob != nil && s.formatsEnabled() {
 		coverage, _ := NewFormatCoverage(s.git.MinGettextVersion)
 		var prior pendingFile

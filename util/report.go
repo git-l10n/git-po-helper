@@ -166,6 +166,8 @@ func findingStyle(withBanner bool) reportLineStyle {
 }
 
 func writeReportLine(level log.Level, prompt, line string, style reportLineStyle) {
+	prompt = diagnosticLine(prompt)
+	line = diagnosticLine(line)
 	if markdownRange {
 		if style == reportStandalone {
 			fmt.Fprintf(os.Stderr, "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))

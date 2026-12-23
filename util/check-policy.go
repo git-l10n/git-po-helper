@@ -35,14 +35,16 @@ type CheckInvocation struct {
 
 // A nil git config uses local template acquisition under either policy.
 type checkSession struct {
-	report      *rangeReport
-	regressions map[string]*regressionTask
-	now         func() time.Time
-	policy      projectPolicy
-	invocation  *CheckInvocation
-	git         *ProjectPotConfig
-	snapshot    func() (*templateSnapshot, error)
-	load        templateLoader
+	report         *rangeReport
+	regressions    map[string]*regressionTask
+	unicodeHead    string
+	unicodePending map[catalogRevision][]unicodeField
+	now            func() time.Time
+	policy         projectPolicy
+	invocation     *CheckInvocation
+	git            *ProjectPotConfig
+	snapshot       func() (*templateSnapshot, error)
+	load           templateLoader
 	// A merge can inherit a file that was never checked at the tip.
 	checked map[catalogRevision]catalogStatus
 	pending *pendingFormats

@@ -356,6 +356,7 @@ func (s *checkSession) checkInherited(commit, file string, data []byte, header b
 	}
 	if header {
 		a.checkGitHeader(file, commit, data, s.now)
+		a.status = a.status.Merge(s.checkUnicode(catalogRevision{commit, file}, data, a.entries))
 	}
 	key := catalogRevision{commit, file}
 	s.reportFormats(key, diagnosticLine(fmt.Sprintf("[%s@%s]", file, AbbrevCommit(commit))), a)

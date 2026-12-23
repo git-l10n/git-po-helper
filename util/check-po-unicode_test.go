@@ -1,0 +1,174 @@
+package util
+
+import (
+	"bytes"
+	"fmt"
+	"os/exec"
+	"strings"
+	"testing"
+
+	log "github.com/sirupsen/logrus"
+)
+
+func unicodeFindings(t *testing.T, locale, data string, snap *templateSnapshot, base, head *translationCatalog) []FormatFinding {
+	t.Helper()
+	path := "po/" + locale + ".po"
+	entries, _ := decodePoCatalog(path, "", []byte(data))
+	var out FormatFindings
+	fields := collectControls(catalogRevision{"", path}, []byte(data), entries, true, &out)
+	reviewUnicode(fields, snap, base, head, &out)
+	return out.Ordered()
+}
+
+func TestUnicodePositions(t *testing.T) {
+	const prefix = "#, fuzzy\r\nmsgid \"x\" msgstr "
+	for _, tc := range []struct {
+		body, needle, code string
+		first, last        int
+	}{
+		{`"中\033[31m"`, `\033`, "001B", 2, 2},
+		{`"中\x1b[31m"`, `\x1b`, "001B", 2, 2},
+		{"\"中\x1b\"", "\x1b", "001B", 2, 2},
+		{`"a\000b" "c"`, `\000`, "0000", 2, 2},
+		{"\"a\x00b\"", "\x00", "0000", 2, 2},
+		{"\"a\\0\\\r\n33\"", "\\0", "001B", 2, 3},
+		{"\"a\"\r\n\"\\342\"\r\n\"\\200\\256\"", "\\342", "202E", 3, 4},
+		{"\"a\"\r\n\"\\r\"", "\\r", "000D", 3, 3},
+		{`"a\302\233"`, `\302`, "009B", 2, 2},
+		{`"a\177"`, `\177`, "007F", 2, 2},
+	} {
+		data := prefix + tc.body
+		got := unicodeFindings(t, "fr", data, nil, nil, nil)
+		want := fmt.Sprintf("msgstr U+%s char=2 byte=%d", tc.code, strings.Index(data, tc.needle))
+		if len(got) != 1 || !strings.Contains(got[0].Reason, want) || got[0].FirstLine != tc.first || got[0].LastLine != tc.last || got[0].Level != log.ErrorLevel {
+			t.Errorf("%q: want %s, got %+v", tc.body, want, got)
+		}
+	}
+	entries, err := decodePoCatalog("fr.po", "", []byte(prefix+`"a\000b" "c"`))
+	if err != nil || entries[0].Fields[1].Value != "ac" {
+		t.Fatalf("gettext truncation: %+v, %v", entries, err)
+	}
+}
+
+func TestUnicodeGettext(t *testing.T) {
+	data := `msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "example"
+msgstr "中\033[31m\\033"
+"\342"
+"\200\256"
+`
+	entries, err := decodePoCatalog("fr.po", "", []byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("msgfmt", "-o", "-", "-")
+	cmd.Stdin = strings.NewReader(data)
+	mo, err := cmd.Output()
+	value := entries[1].Fields[1].Value
+	if err != nil || value != "中\x1b[31m\\033\u202e" || !bytes.Contains(mo, []byte("\x00"+value+"\x00")) {
+		t.Fatalf("msgfmt: %v, decoded=%q, MO=%q", err, value, mo)
+	}
+}
+
+func TestUnicodeLayout(t *testing.T) {
+	for _, tc := range []struct{ locale, value string }{
+		{"zh_CN", `中文，标点。\\033\t\n�`},
+		{"ar", "مثال \u2066git\u2069"},
+		{"fa", "می\u200cروم"},
+	} {
+		data := fmt.Sprintf("msgid \"x\"\nmsgstr \"%s\"\n#~ msgid \"old\"\n#~ msgstr \"\\033\"", tc.value)
+		if got := unicodeFindings(t, tc.locale, data, nil, nil, nil); len(got) != 0 {
+			t.Errorf("%s: %+v", tc.locale, got)
+		}
+	}
+	for _, data := range []string{"\ufeffmsgid \"x\"\nmsgstr \"y\"", "msgid \"x\"\nmsgstr \"a\ufeffb\""} {
+		if got := unicodeFindings(t, "fr", data, nil, nil, nil); len(got) != 1 || got[0].Level != log.WarnLevel {
+			t.Errorf("BOM: %+v", got)
+		}
+	}
+	got := unicodeFindings(t, "fr", "msgid \"\"\nmsgstr \"X: \\033\\n\"\nmsgid \"a\"\nmsgid_plural \"b\"\nmsgstr[0] \"\u2066\"\nmsgstr[1] \"\u2069\"", nil, nil, nil)
+	if len(got) != 3 || got[0].SourceField != "Header msgstr" || got[1].Rule != bidiRule || got[2].Rule != bidiRule || got[2].Form != 1 {
+		t.Errorf("forms: %+v", got)
+	}
+}
+
+func TestUnicodeBidi(t *testing.T) {
+	for _, tc := range []struct {
+		value  string
+		errors int
+	}{
+		{"\u202a\u2066\u202eabc\u202c\u2069\u202c", 0},
+		{"\u202a\u2066\u202c\u2069\u202c", 1},
+		{"\u2067\u202eabc\u2069", 1},
+		{"\u2066abc\n\u2069", 2},
+		{"\u202c\u2069", 2},
+		{strings.Repeat("\u2068", maxBidiDepth) + strings.Repeat("\u2069", maxBidiDepth), 0},
+	} {
+		n := 0
+		for _, m := range scanControls(tc.value) {
+			if m.rule == bidiRule {
+				n++
+			}
+		}
+		if n != tc.errors {
+			t.Errorf("%q: %d errors", tc.value, n)
+		}
+	}
+	marks := scanControls(strings.Repeat("\u2068", 10000) + "\x1b\n\u2069")
+	if len(marks) != maxBidiDepth+3 || !marks[maxBidiDepth].review || marks[maxBidiDepth+1].code != 27 || marks[maxBidiDepth+2].rule != bidiRule {
+		t.Errorf("overflow lost synchronization: %d", len(marks))
+	}
+}
+
+func TestUnicodeHistory(t *testing.T) {
+	for _, tc := range []struct{ source, old, current, want string }{
+		{"x", "\u202eabc\u202c", "\u202eabc\u202c", ""},
+		{"x", "\u202eabc\u202c", "\u202edef\u202c", "review_required msgstr U+202E char=1..5"},
+		{"a\u200b", "a\u200b", "a\u200b\u200b", "U+200B char=3"},
+		{"x", "hello\u200b", "he\u200bllo\u200b", "U+200B char=3"},
+		{"x", "x", "--for\u200bce", "U+200B char=6"},
+	} {
+		po := func(v string) string { return fmt.Sprintf("msgid \"%s\"\nmsgstr \"%s\"\n", tc.source, v) }
+		base := regressionCatalog(t, po(tc.old))
+		data := "# new comment\n" + po(tc.current)
+		head := regressionCatalog(t, data)
+		got := unicodeFindings(t, "fr", data, &templateSnapshot{messages: head.index}, base, head)
+		if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0].Reason, tc.want)) {
+			t.Errorf("%q: %+v", tc.current, got)
+		}
+	}
+}
+
+func TestUnicodeExceptions(t *testing.T) {
+	old := unicodeExceptions
+	t.Cleanup(func() { unicodeExceptions = old })
+	key := unicodeException{"fr", messageKey{id: "x"}, "", "msgstr", '\u200b', 2}
+	unicodeExceptions = map[unicodeException]string{key: "test only"}
+	data := "msgid \"x\"\nmsgstr \"a\u200b\u200b\""
+	if got := unicodeFindings(t, "fr", data, nil, nil, nil); len(got) != 1 || got[0].Occurrence != 3 {
+		t.Errorf("position: %+v", got)
+	}
+	if got := unicodeFindings(t, "es", data, nil, nil, nil); len(got) != 2 {
+		t.Errorf("language: %+v", got)
+	}
+	unicodeExceptions[key] = " "
+	if got := unicodeFindings(t, "fr", data, nil, nil, nil); len(got) != 2 {
+		t.Errorf("reason: %+v", got)
+	}
+}
+
+func TestUnicodePluralBaseline(t *testing.T) {
+	data := regressionHeader + "msgid \"x\"\nmsgid_plural \"xs\"\nmsgstr[0] \"a\"\nmsgstr[1] \"\u202eabc\u202c\"\n"
+	base := regressionCatalog(t, data)
+	snap := &templateSnapshot{messages: base.index}
+	if got := unicodeFindings(t, "fr", data, snap, base, base); len(got) != 0 {
+		t.Errorf("unchanged: %+v", got)
+	}
+	change := strings.Replace(data, "n != 1", "n > 1", 1)
+	head := regressionCatalog(t, change)
+	if got := unicodeFindings(t, "fr", change, snap, base, head); len(got) != 1 || !strings.Contains(got[0].Reason, "no comparable baseline") {
+		t.Errorf("formula changed: %+v", got)
+	}
+}

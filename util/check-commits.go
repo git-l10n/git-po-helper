@@ -555,6 +555,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 			log.Infof("Range history: %s..%s", pr.base, pr.head)
 		}
 	}
+	s.unicodeHead = tipCommit
 	s.beginFormats(tipCommit)
 	defer s.drainFormats()
 	if !flag.NoUseMailmap() {
@@ -675,7 +676,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		if template == CheckError {
 			pr.incomplete = append(pr.incomplete, "final template comparison failed")
 		}
-		return result.Merge(template)
+		return result.Merge(template).Merge(s.drainUnicode())
 	}
 
 	// Merges omit changes inherited from a parent in the history walk.
@@ -714,5 +715,5 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		poFiles = append(poFiles, file)
 	}
 	sort.Strings(poFiles)
-	return result.Merge(s.checkUnfinishedBlobs(tipCommit, poFiles, nil))
+	return result.Merge(s.checkUnfinishedBlobs(tipCommit, poFiles, nil)).Merge(s.drainUnicode())
 }

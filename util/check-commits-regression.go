@@ -85,6 +85,10 @@ func baselineCatalog(path, revision, oid string) (*translationCatalog, error) {
 }
 
 func (task *regressionTask) compare(snap *templateSnapshot, idx messageIndex, entries []decodedPoEntry) CheckResult {
+	return task.compareWithSession(snap, idx, entries, nil)
+}
+
+func (task *regressionTask) compareWithSession(snap *templateSnapshot, idx messageIndex, entries []decodedPoEntry, session *checkSession) CheckResult {
 	task.digest = snap.digest
 	head, err := newTranslationCatalog(idx, entries)
 	if err != nil {
@@ -104,6 +108,9 @@ func (task *regressionTask) compare(snap *templateSnapshot, idx messageIndex, en
 		}
 	}
 	d := compareTranslations(snap.messages, base, head)
+	if session != nil {
+		result = result.Merge(session.finishUnicode(catalogRevision{task.head, task.path}, snap, base, head))
+	}
 	if err != nil {
 		d.unavailable = "baseline: " + err.Error()
 	}

@@ -90,12 +90,16 @@ func (c *translationCatalog) coverage(template messageIndex) translationCoverage
 	return result
 }
 
+func comparablePlurals(base, head *translationCatalog) bool {
+	return base.distribution.known && head.distribution.known && base.count == head.count && reflect.DeepEqual(base.distribution.expr, head.distribution.expr)
+}
+
 func compareTranslations(template messageIndex, base, head *translationCatalog) translationDelta {
 	d := translationDelta{after: head.coverage(template), currentOnly: base == nil}
 	comparable := false
 	if base != nil {
 		d.before = base.coverage(template)
-		comparable = base.distribution.known && head.distribution.known && base.count == head.count && reflect.DeepEqual(base.distribution.expr, head.distribution.expr)
+		comparable = comparablePlurals(base, head)
 		d.countChanges(base, head, comparable)
 	}
 	for _, t := range template.entries {

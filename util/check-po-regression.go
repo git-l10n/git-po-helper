@@ -29,6 +29,7 @@ type translationCatalog struct {
 	evidence     map[messageKey]translationEvidence
 	count        string
 	distribution pluralDistribution
+	header       []string
 }
 
 type literalSource struct {
@@ -37,6 +38,10 @@ type literalSource struct {
 
 func (idx *messageIndex) recordLiteral(e decodedPoEntry) (messageKey, string) {
 	k := declarationKey("", e)
+	return idx.recordSource(k)
+}
+
+func (idx *messageIndex) recordSource(k FormatFindingKey) (messageKey, string) {
 	// poEscape preserves existing escape sequences. Quote decoded
 	// backslashes first so literal backslash-n stays distinct from LF.
 	escape := func(value string) string {
@@ -61,6 +66,7 @@ func newTranslationCatalog(idx messageIndex, entries []decodedPoEntry) (*transla
 			continue
 		}
 		if e.Header != nil {
+			c.header = append(c.header, strings.Join(e.Header, "\n"))
 			for _, line := range e.Header {
 				name, value, ok := strings.Cut(line, ":")
 				if !ok || !strings.EqualFold(name, "Plural-Forms") {

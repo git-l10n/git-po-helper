@@ -266,6 +266,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	checkHeader := err == nil && s.policy != genericProject && !fileRev.modeOnly && (fileRev.Revision == "" || catalogPath(fileRev.File))
 	if checkHeader {
 		assessment.checkGitHeader(fileRev.File, fileRev.Revision, poData, s.now)
+		assessment.status = assessment.status.Merge(s.checkUnicode(catalogRevision{fileRev.Revision, fileRev.File}, poData, assessment.entries))
 	}
 	// Collect legacy metadata checks before emitting the single header section.
 	var po *GettextPO
@@ -356,7 +357,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		return result
 	}
 	for _, warning := range parseWarnings {
-		log.Warn(warning)
+		log.Warn(diagnosticLine(warning))
 	}
 	if parseErr != nil {
 		log.Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, parseErr)

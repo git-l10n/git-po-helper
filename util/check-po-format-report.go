@@ -35,7 +35,7 @@ func (f FormatFinding) location(prompt string) string {
 
 func (f FormatFinding) summary() string {
 	form, arg := "", ""
-	if f.HasForm {
+	if f.HasForm && !strings.HasPrefix(f.Rule, "unicode.") {
 		form = fmt.Sprintf("msgstr[%d] ", f.Form)
 	}
 	if f.Argument > 0 {
