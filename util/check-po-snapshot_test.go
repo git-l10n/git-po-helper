@@ -11,9 +11,112 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	log "github.com/sirupsen/logrus"
+	"github.com/spf13/viper"
 )
 
 const samplePOT = "msgid \"one\"\nmsgstr \"\"\n"
+
+func TestFinalHeaderCache(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	const head = "abcdef123456"
+	const entry = "msgid \"one\"\nmsgstr \"un\"\n"
+	data := []byte(gitCatalogFixture("pt.po", entry))
+	path := filepath.Join(t.TempDir(), "git.pot")
+	if err := os.WriteFile(path, []byte(samplePOT), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, option := range []string{"no", path} {
+		for _, off := range []bool{true, false} {
+			s, err := (&CheckInvocation{NoGoFormatCheck: off}).commitSession("pull_request", option)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := adviceOutput(t, func() {
+				s.beginFormats(head)
+				defer s.drainFormats()
+				for _, file := range []string{"po/pt.po", "po/pt_PT.po", "po/pt_PT.po"} {
+					want := CheckPassed
+					if file != "po/pt.po" {
+						want = CheckFailed
+					}
+					if got := s.compareGitCatalog(head, file, data); got != want {
+						t.Errorf("%s: got %v want %v", file, got, want)
+					}
+				}
+			})
+			if strings.Count(out, "header.locale-mismatch") != 1 || !strings.Contains(out, "po/pt_PT.po") {
+				t.Errorf("%s off=%v: %s", option, off, out)
+			}
+		}
+	}
+}
+
+func TestLocalInheritedHeader(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	defer viper.Set("pot-file", viper.Get("pot-file"))
+	const file = "po/pt_PT.po"
+	const entry = "msgid \"one\"\nmsgstr \"um\"\n"
+	preparePoFilterTestRepo(t, "")
+	git := func(args ...string) string {
+		out, err := replayGit(".", args...)
+		if err != nil {
+			t.Fatal(args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	writeReviewCheckFile(t, file, gitCatalogFixture("pt.po", entry))
+	git("add", file)
+	git("commit", "-m", "add old translation")
+	old := git("rev-parse", "HEAD")
+	git("commit", "--allow-empty", "-m", "unrelated")
+	head := git("rev-parse", "HEAD")
+	writeReviewCheckFile(t, file, gitCatalogFixture("pt.po", strings.Replace(entry, "um", "uma", 1)))
+	git("commit", "-m", "inherited content", "--", file)
+	inherited := git("rev-parse", "HEAD")
+	viper.Set("pot-file", "no")
+	for _, modeOnly := range []bool{true, false} {
+		s, err := (&CheckInvocation{NoGoFormatCheck: true}).commitSession("push", "no")
+		if err != nil {
+			t.Fatal(err)
+		}
+		change := treeChange{path: file, status: 'M', oldOID: "a", newOID: git("rev-parse", old+":"+file)}
+		want, count := CheckFailed, 3
+		if modeOnly {
+			change.oldOID = change.newOID
+			want, count = CheckPassed, 1
+		}
+		out := adviceOutput(t, func() {
+			_, result, _ := s.checkChangedFiles(old, []treeChange{change}, map[string]bool{}, false, false)
+			if result != want {
+				t.Errorf("history: got %v want %v", result, want)
+			}
+			for rev, want := range map[string]CheckResult{old: want, head: want, inherited: CheckFailed} {
+				if got := s.checkUnfinishedBlobs(rev, []string{file}, nil); got != want {
+					t.Errorf("%s: got %v want %v", rev, got, want)
+				}
+			}
+		})
+		if strings.Count(out, "header.locale-mismatch") != count {
+			t.Errorf("modeOnly=%v: %s", modeOnly, out)
+		}
+		if modeOnly {
+			path := filepath.Join(t.TempDir(), "git.pot")
+			writeReviewCheckFile(t, path, "msgid \"missing\"\nmsgstr \"\"\n")
+			viper.Set("pot-file", path)
+			out := adviceOutput(t, func() {
+				s.checkUnfinishedBlobs(head, []string{file}, nil)
+			})
+			if !strings.Contains(out, "1 new") || strings.Contains(out, "header.locale-mismatch") {
+				t.Fatal(out)
+			}
+			viper.Set("pot-file", "no")
+		}
+	}
+}
 
 func TestGitCatalogHorizontalWhitespace(t *testing.T) {
 	const data = `msgid "" ""

@@ -149,7 +149,9 @@ func compareReplayOutput(t *testing.T, row []string, data []byte) {
 	b, newOutput := run("HEADER_GENERIC", "--policy=generic")
 	def, output := run("HEADER_GENERIC")
 	mismatches := strings.Count(row[6], "pt")
-	if def != max(a, mismatches) || bytes.Count(output, []byte("header.locale-mismatch")) != mismatches {
+	projects := strings.Count(row[6], "Gitk")
+	if def != max(a, mismatches, projects) || bytes.Count(output, []byte("header.locale-mismatch")) != mismatches ||
+		bytes.Count(output, []byte("header.project")) != projects {
 		t.Errorf("%v default exit %d: %s", row, def, output)
 	}
 	if a != b || !bytes.Equal(old, newOutput) || fmt.Sprintf("%d/%d", a, b) != row[4] || fmt.Sprint(bytes.Count(old, []byte("    ERROR "))) != row[5] {
@@ -186,8 +188,8 @@ func TestReplayGitk(t *testing.T) {
 	data := []byte(strings.Replace(quotedMIME, "Charset = \\\"utf-8\\\"", "charset=UTF-8", 1))
 	data = bytes.Replace(data, []byte("msgctxt \"context\"\n"), nil, 1)
 	checkReplayHeader(t, "po/fr.po", data, "Gitk")
-	compareReplayOutput(t, []string{2: "po/fr.po", 4: "0/0", "0"}, data)
-	compareReplayOutput(t, []string{2: "po/git.pot", 4: "2/2", "0"}, data)
+	compareReplayOutput(t, []string{2: "po/fr.po", 4: "0/0", "0", "Gitk"}, data)
+	compareReplayOutput(t, []string{2: "po/git.pot", 4: "2/2", "0", "Gitk"}, data)
 	if a := assessGitPot("po/git.pot", "", data, []string{"core.ignoreCase"}, nil); a.status() != CheckFailed || len(a.project) != 1 || len(a.mismatches) != 0 {
 		t.Fatal(a)
 	}

@@ -147,7 +147,9 @@ func TestInheritedFormats(t *testing.T) {
 							strings.Count(output, "format.inherited") == 1
 					}
 					wantNative := 3
-					if off {
+					// Git header checks also assess inherited translations with
+					// msgfmt when Go format simulation is disabled.
+					if off && policy == "generic" {
 						wantNative = tc.nativeOff
 					}
 					if !ok || strings.Count(output, "Syntax check with msgfmt") != wantNative {

@@ -93,10 +93,14 @@ type commitFileDiagnostics struct {
 	previousTeams map[string]bool
 }
 
+func (c treeChange) modeOnly() bool {
+	return c.oldOID != "" && c.oldOID == c.newOID
+}
+
 func (d *commitFileDiagnostics) checkBlob(commit string, change treeChange, oid string, filters map[string]string) CheckResult {
 	fileName := change.path
 	tmpFile := &FileRevision{
-		modeOnly: change.oldOID != "" && change.oldOID == change.newOID,
+		modeOnly: change.modeOnly(),
 		blobOID:  oid,
 		Revision: commit,
 		File:     fileName,
@@ -468,6 +472,15 @@ func (s *checkSession) checkChangedFiles(commit string, changes []treeChange, po
 			continue
 		}
 		if strings.HasSuffix(path, ".po") {
+			if s.modeOnly == nil {
+				s.modeOnly = make(map[string]string)
+			}
+			oid, seen := s.modeOnly[path]
+			if change.modeOnly() && (!seen || oid == change.newOID) {
+				s.modeOnly[path] = change.newOID
+			} else {
+				s.modeOnly[path] = ""
+			}
 			poDeleted[path] = poDeleted[path] || change.status == 'D'
 		} else if path != "po/TEAMS" {
 			continue

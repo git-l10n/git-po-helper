@@ -188,16 +188,10 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 func (s *checkSession) compareGitCatalog(commit, file string, data []byte) CheckResult {
 	status, checked := s.checked[catalogRevision{commit, file}]
 	if !checked {
-		status = s.checkInherited(commit, file, data)
+		status = s.checkInherited(commit, file, data, s.checkInheritedHeader(commit, file))
 	}
 	syntax, result := status.syntax, status.result
-	po, catalog, err := extractGitCatalog(data, syntax)
-	if !checked && (err == nil || syntax != CheckPassed) {
-		if projectErr := validateGitProject(catalog); projectErr != nil {
-			log.Errorf("final [%s@%s] %v", diagnosticLine(file), AbbrevCommit(commit), projectErr)
-			result = result.Merge(CheckFailed)
-		}
-	}
+	po, _, err := extractGitCatalog(data, syntax)
 	return result.Merge(s.compareGitEntries(commit, file, po, err, syntax, data))
 }
 

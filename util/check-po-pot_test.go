@@ -369,6 +369,18 @@ func TestCommitTemplateBatch(t *testing.T) {
 	check([]string{"po/missing.po", files[0], "po/it.po"}, CheckError, 5, 2)
 	viper.Set("pot-file", "no")
 	check(files, CheckPassed, 5, 2)
+	// The same inherited Gitk declaration must use Git's template locally.
+	viper.Set("pot-file", "download")
+	s := checkSession{policy: localGitProject, invocation: &CheckInvocation{NoGoFormatCheck: true}}
+	out := adviceOutput(t, func() {
+		if got := s.checkUnfinishedBlobs(revision, []string{"po/it.po"}, nil); got != CheckFailed {
+			t.Errorf("local comparison: got %v", got)
+		}
+	})
+	if strings.Count(out, "header.project") != 1 || !strings.Contains(out, "1 new") ||
+		atomic.LoadInt32(&calls) != 6 || atomic.LoadInt32(&otherCalls) != 2 {
+		t.Fatal(out)
+	}
 }
 
 func TestExplicitTemplateLoad(t *testing.T) {
