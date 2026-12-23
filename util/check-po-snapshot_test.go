@@ -1,10 +1,12 @@
 package util
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +19,114 @@ import (
 )
 
 const samplePOT = "msgid \"one\"\nmsgstr \"\"\n"
+
+type potResponse struct {
+	body  string
+	loads int
+}
+
+func (p *potResponse) RoundTrip(req *http.Request) (*http.Response, error) {
+	p.loads++
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(p.body)), Request: req}, nil
+}
+
+func datedCatalog(file, date, body string) string {
+	return strings.Replace(gitCatalogFixture(file, body), "Language:", "POT-Creation-Date: "+date+"\\n\"\n\"Language:", 1)
+}
+
+func TestOptionalSnapshotDate(t *testing.T) {
+	for _, d := range []string{"", "YEAR-MO-DA HO:MI+ZONE", "2024-01-01 12:00",
+		"2024-01-01 12:00+0000\\npot-creation-date: 2024-01-01 12:00+0000"} {
+		snap, err := parseSnapshot([]byte(datedCatalog("fr.po", d, samplePOT)), "test")
+		if err != nil || snap.created != nil {
+			t.Errorf("date %q: %+v, %v", d, snap, err)
+		}
+	}
+}
+
+func TestSnapshotDate(t *testing.T) {
+	defer viper.Set("check-po--no-check-filter", viper.Get("check-po--no-check-filter"))
+	viper.Set("check-po--no-check-filter", true)
+	defer log.SetOutput(log.StandardLogger().Out)
+	defer log.SetLevel(log.GetLevel())
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	const entry = "msgid \"one\"\nmsgstr \"un\"\n"
+	const different = "2024-01-01 00:00+0000"
+	const rule = "header.pot-creation-date"
+	path := filepath.Join(t.TempDir(), "git.pot")
+	for _, option := range []string{path, "download"} {
+		response := new(potResponse)
+		session := func() *checkSession {
+			s, err := (&CheckInvocation{NoGoFormatCheck: true}).gitSession(option, option == path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.git.transport = response
+			return s
+		}
+		replace := func(date, body string) {
+			response.body = datedCatalog("fr.po", date, body)
+			writeReviewCheckFile(t, path, response.body)
+		}
+		replace("2024-01-01 08:01+0800", samplePOT)
+		s := session()
+		first, err := s.snapshot()
+		if err != nil || first.created == nil || first.digest != sha256.Sum256([]byte(response.body)) {
+			t.Fatal(first, err)
+		}
+		replace(different, strings.Replace(samplePOT, "one", "two", 1))
+		for _, tc := range []struct {
+			locale, date string
+			level        log.Level
+			want         int
+			history      bool
+		}{
+			{"fr", different, log.InfoLevel, 0, false},
+			{"pt", different, log.DebugLevel, 1, false},
+			{"de", different, log.DebugLevel, 1, true},
+			{"es", "2024-01-01 00:01+0000", log.DebugLevel, 0, false},
+			{"it", "invalid", log.DebugLevel, 0, false},
+		} {
+			log.SetLevel(tc.level)
+			out.Reset()
+			file := "po/" + tc.locale + ".po"
+			raw := datedCatalog(file, tc.date, entry)
+			const head = "abcdef123456"
+			if tc.history {
+				tmp := filepath.Join(t.TempDir(), filepath.Base(file))
+				writeReviewCheckFile(t, tmp, raw)
+				rev := &FileRevision{Revision: head, File: file, tmpfile: tmp, cached: true}
+				if got := s.checkPoFileWithPrompt(tc.locale, false, "", rev); got != CheckPassed || strings.Contains(out.String(), rule) {
+					t.Fatal(file, got, out.String())
+				}
+				out.Reset()
+			}
+			for range 2 {
+				if got := s.compareGitCatalog(head, file, []byte(raw)); got != CheckPassed {
+					t.Fatal(file, got, out.String())
+				}
+			}
+			if strings.Count(out.String(), rule) != tc.want {
+				t.Error(file, out.String())
+			}
+		}
+		if option == path {
+			file := filepath.Join(t.TempDir(), "fr.po")
+			writeReviewCheckFile(t, file, datedCatalog(file, different, entry))
+			out.Reset()
+			if got := s.checkPoFileWithPrompt("fr", true, "", &FileRevision{File: file}); got != CheckPassed || strings.Count(out.String(), rule) != 1 {
+				t.Fatal(got, out.String())
+			}
+		}
+		next, err := session().snapshot()
+		if err != nil || next.created == nil || next.created.date.Equal(first.created.date) ||
+			next.digest != sha256.Sum256([]byte(response.body)) || next.messages.entries[0].MsgID != "two" ||
+			(option == "download" && response.loads != 2) {
+			t.Fatal(next, err, response.loads)
+		}
+	}
+}
 
 func TestFinalHeaderCache(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
@@ -327,7 +437,7 @@ func TestGitExtractionFailure(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	key := catalogRevision{"HEAD", "fr.po"}
 	for syntax, want := range map[CheckResult]CheckResult{CheckPassed: CheckError, CheckFailed: CheckFailed} {
-		s.checked = map[catalogRevision]catalogStatus{key: {syntax, syntax}}
+		s.checked = map[catalogRevision]catalogStatus{key: {syntax: syntax, result: syntax}}
 		if got := s.compareGitCatalog(key.revision, key.path, []byte("msgid \"one\"\nmsgstr\"bonjour\"\n")); got != want {
 			t.Errorf("syntax %v: got %v, want %v", syntax, got, want)
 		}

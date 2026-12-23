@@ -17,7 +17,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type catalogStatus struct{ syntax, result CheckResult }
+type catalogStatus struct {
+	syntax, result CheckResult
+	pendingDate    *potCreationDate
+}
 
 type catalogRevision struct{ revision, path string }
 

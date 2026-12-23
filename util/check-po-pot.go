@@ -281,7 +281,11 @@ func (s *checkSession) checkInherited(commit, file string, data []byte, header b
 	if s.checked == nil {
 		s.checked = make(map[catalogRevision]catalogStatus)
 	}
-	s.checked[key] = catalogStatus{native.status, a.status}
+	status := catalogStatus{syntax: native.status, result: a.status}
+	if header {
+		status.pendingDate = creationDate(a.entries)
+	}
+	s.checked[key] = status
 	return s.checked[key]
 }
 

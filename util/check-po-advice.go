@@ -25,6 +25,27 @@ func parseGettextDate(value string) (time.Time, bool) {
 	return date.UTC(), err == nil
 }
 
+type potCreationDate struct {
+	date time.Time
+	line int
+}
+
+func creationDate(entries []decodedPoEntry) *potCreationDate {
+	headers := projectHeaders(entries)
+	if len(headers) != 1 || headers[0].origin == headerUnknown {
+		return nil
+	}
+	fields := headers[0].lookup("POT-Creation-Date")
+	if len(fields) != 1 {
+		return nil
+	}
+	date, ok := parseGettextDate(fields[0].value)
+	if !ok {
+		return nil
+	}
+	return &potCreationDate{date, fields[0].first}
+}
+
 func headerAdvice(h *headerEvidence, now func() time.Time) []headerIssue {
 	if h == nil {
 		return nil

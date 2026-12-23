@@ -291,17 +291,21 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
 		return CheckError
 	}
+	var date *potCreationDate
+	if checkHeader && s.git != nil {
+		date = creationDate(assessment.entries)
+	}
 	if fileRev.Revision != "" {
 		if s.checked == nil {
 			s.checked = make(map[catalogRevision]catalogStatus)
 		}
-		s.checked[catalogRevision{fileRev.Revision, fileRev.File}] = catalogStatus{syntax, assessment.status}
+		s.checked[catalogRevision{fileRev.Revision, fileRev.File}] = catalogStatus{syntax, assessment.status, date}
 	}
 	var po *GettextPO
 	if s.git != nil {
 		po, _, err = extractGitCatalog(poData, syntax)
 		if compareWithPot {
-			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil))
+			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil, date))
 		} else if err != nil && syntax == CheckPassed {
 			log.Errorf("%s %v", prompt, err)
 			result = CheckError

@@ -282,7 +282,7 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 		out := adviceOutput(t, func() {
 			s.beginFormats(key.revision)
 			defer s.drainFormats()
-			s.checked = map[catalogRevision]catalogStatus{key: {CheckPassed, CheckPassed}}
+			s.checked = map[catalogRevision]catalogStatus{key: {syntax: CheckPassed, result: CheckPassed}}
 			if stage == "retry" {
 				if err := os.WriteFile(path, []byte(potCheckPOHeader(entry)), 0600); err != nil {
 					t.Fatal(err)
@@ -299,7 +299,7 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 			if stage == "early" {
 				return
 			}
-			s.checked[key] = catalogStatus{CheckPassed, CheckFailed}
+			s.checked[key] = catalogStatus{syntax: CheckPassed, result: CheckFailed}
 			if got := s.compareGitCatalog(key.revision, key.path, data); got != CheckError {
 				t.Fatalf("got %v", got)
 			}
@@ -375,7 +375,7 @@ printf '%s' '` + gitCatalogFixture(key.path, bad) + `'`
 						t.Fatalf("first recovery failed: %v", a.extractionErr)
 					}
 					s.reportFormats(key, "[fr.po]", a)
-					s.checked = map[catalogRevision]catalogStatus{key: {native.status, a.status}}
+					s.checked = map[catalogRevision]catalogStatus{key: {syntax: native.status, result: a.status}}
 				}
 				if got := s.compareGitCatalog(head, key.path, data); got != tc.want {
 					t.Errorf("got %v want %v", got, tc.want)
