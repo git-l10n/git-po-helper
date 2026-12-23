@@ -160,97 +160,40 @@ func (s *checkSession) project(name, path string) *ProjectPotConfig {
 	return cfg
 }
 
-type headerField struct {
-	name, value string
-	line        int
+type projectPolicy uint8
+
+const (
+	genericProject projectPolicy = iota
+	localGitProject
+	trustedGitProject
+)
+
+// Local and trusted sessions differ in template acquisition only.
+func (p projectPolicy) effectiveProject(declared string) string {
+	if p == genericProject {
+		return declared
+	}
+	return "Git"
 }
 
-// Inspect physical declarations before conversion to a single HeaderEntry
-// can discard duplicate headers. Decode each literal before folding lines.
-func projectHeaders(data []byte) [][]headerField {
-	var headers [][]headerField
-	lines := strings.Split(string(data), "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimSpace(normalizePoLine(line))
-	}
-	context := false
-	for i, line := range lines {
-		if strings.HasPrefix(line, "msgctxt ") {
-			context = true
-			continue
+func projectHeaders(entries []decodedPoEntry) []*headerEvidence {
+	var headers []*headerEvidence
+	for _, e := range entries {
+		if e.Evidence != nil {
+			headers = append(headers, e.Evidence)
 		}
-		if !strings.HasPrefix(line, "msgid ") {
-			continue
-		}
-		hasContext := context
-		context = false
-		if hasContext || strings.TrimSpace(strings.TrimPrefix(line, "msgid ")) != "\"\"" {
-			continue
-		}
-		j := i + 1
-		for j < len(lines) && lines[j] == "\"\"" {
-			j++
-		}
-		if j >= len(lines) || !strings.HasPrefix(lines[j], "msgstr ") {
-			continue
-		}
-		var fields []headerField
-		var field strings.Builder
-		start := j + 1
-		flush := func() {
-			if name, value, ok := strings.Cut(field.String(), ":"); ok {
-				fields = append(fields, headerField{strings.TrimSpace(name), strings.TrimSpace(value), start})
-			}
-			field.Reset()
-		}
-		for ; j < len(lines); j++ {
-			literal := lines[j]
-			if strings.HasPrefix(literal, "msgstr ") {
-				literal = strings.TrimSpace(strings.TrimPrefix(literal, "msgstr "))
-			}
-			if !strings.HasPrefix(literal, "\"") {
-				break
-			}
-			for part := range strings.SplitAfterSeq(poUnescape(strDeQuote(literal)), "\n") {
-				if field.Len() == 0 {
-					start = j + 1
-				}
-				field.WriteString(part)
-				if strings.HasSuffix(part, "\n") {
-					flush()
-				}
-			}
-		}
-		flush()
-		headers = append(headers, fields)
 	}
 	return headers
 }
 
 func validateGitProject(data []byte) error {
-	headers := projectHeaders(data)
-	if len(headers) != 1 {
-		return fmt.Errorf("expected one active PO header, found %d", len(headers))
+	entries, _ := decodePoCatalog("", "", data)
+	h, issues := checkGitDeclarations(entries, true)
+	if len(issues) > 0 {
+		return fmt.Errorf("%s", issues[0].message)
 	}
-	var project *headerField
-	for i, f := range headers[0] {
-		if len(f.name) != len("Project-Id-Version") || !strings.EqualFold(f.name, "Project-Id-Version") {
-			continue
-		}
-		if project != nil {
-			return fmt.Errorf("duplicate Project-Id-Version at lines %d and %d", project.line, f.line)
-		}
-		project = &headers[0][i]
-	}
-	if project == nil {
-		return fmt.Errorf("missing Project-Id-Version")
-	}
-	word := project.value
-	if i := strings.IndexAny(word, " \t"); i >= 0 {
-		word = word[:i]
-	}
-	if len(word) != 3 || !strings.EqualFold(word, "Git") {
-		return fmt.Errorf("expected Git in Project-Id-Version at line %d, got %q", project.line, project.value)
+	if h == nil {
+		return fmt.Errorf("cannot decode Project-Id-Version")
 	}
 	return nil
 }

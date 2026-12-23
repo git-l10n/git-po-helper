@@ -131,7 +131,8 @@ func parseSnapshot(data []byte, source string) (*templateSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(projectHeaders(catalog)) > 1 {
+	entries, _ := decodePoCatalog(source, "", catalog)
+	if len(projectHeaders(entries)) > 1 {
 		return nil, fmt.Errorf("duplicate POT header")
 	}
 	idx, err := indexMessages(po.Entries)
