@@ -205,7 +205,7 @@ func missingShallowParent(commit, parent string) bool {
 // compares the mode and object ID, including absence on either side.
 // A surviving TEAMS file is special: check it once if it differs from
 // any parent. New team membership is still relative to the first parent.
-func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
+func (s *checkSession) getCommitChanges(commit string, parents []string, tip bool) ([]treeChange, error) {
 	if len(parents) == 0 {
 		return diffTrees("", commit)
 	}
@@ -217,6 +217,14 @@ func getCommitChanges(commit string, parents []string) ([]treeChange, error) {
 	changes, err := diffTrees(parents[0], commit)
 	if err != nil {
 		return nil, err
+	}
+	if tip && len(parents) > 1 && s.policy != genericProject {
+		s.potPaths = []string{}
+		for _, change := range changes {
+			if s.standalonePot(change) {
+				s.potPaths = append(s.potPaths, change.path)
+			}
+		}
 	}
 	for _, parent := range parents[1:] {
 		diff, err := diffTrees(parent, commit)

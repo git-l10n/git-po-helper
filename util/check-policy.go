@@ -40,6 +40,8 @@ type checkSession struct {
 	pending *pendingFormats
 	// Ordinary ranges still compare catalogs touched only by chmod.
 	modeOnly map[string]string // path to unchanged blob, empty after content changes
+	potTrees treePolicy
+	potPaths []string
 }
 
 func (inv *CheckInvocation) commitSession(event, option string) (*checkSession, error) {

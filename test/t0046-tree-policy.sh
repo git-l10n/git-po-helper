@@ -917,4 +917,66 @@ test_expect_success "body edits expose an inherited language mismatch once befor
 	)
 '
 
+test_expect_success "standalone POT checks use committed docs across history and bare merge tips" '
+	mkdir pot &&
+	(
+	cd pot &&
+	setup_tree &&
+	cat >po/test.pot <<-\EOF &&
+	msgid ""
+	msgstr ""
+	"Project-Id-Version: Gitk\n"
+	"Content-Type: text/plain; charset=CHARSET\n"
+
+	msgid "core.oldname core.newname"
+	msgstr ""
+	EOF
+	save_tree &&
+	check_range 2 &&
+	test_grep "expected Git in Project-Id-Version" out &&
+	check_range 0 --policy=generic &&
+	mkdir -p Documentation/config &&
+	echo "core.oldName::" >Documentation/config/core.txt &&
+	git add Documentation &&
+	git rm --cached po/test.pot &&
+	git commit -m docs &&
+	git tag -f base &&
+	mkdir po/nested &&
+	cp po/test.pot po/nested/ignored.pot &&
+	save_tree &&
+	test_expect_code 1 git-po-helper check-commits --pot-file=no -- -1 HEAD >out 2>&1 &&
+	test_grep "expected Git in Project-Id-Version" out &&
+	test_grep "should use .*core.oldName" out &&
+	test_grep ! "ignored.pot@" out &&
+	git-po-helper check-commits --policy=generic --pot-file=no -- -1 HEAD &&
+	check_range 1 --pot-file=missing.pot &&
+	test $(grep -c "expected Git in Project-Id-Version" out) -eq 1 &&
+	git rm Documentation/config/core.txt &&
+	mkdir -p Documentation/config &&
+	echo "core.newName::" >Documentation/config/core.adoc &&
+	echo >>po/test.pot &&
+	git add Documentation po &&
+	git commit -s -m "l10n: change config" &&
+	git branch topic &&
+	git checkout -b other base &&
+	git commit --allow-empty -s -m "l10n: other" &&
+	git merge -m "Merge topic" topic &&
+	test_expect_code 1 git-po-helper check-commits --pot-file=no -- -1 HEAD >out 2>&1 &&
+	test $(grep -c "should use .*core.newName" out) -eq 1 &&
+	test $(grep -c "expected Git in Project-Id-Version" out) -eq 1 &&
+	git clone --bare . bare &&
+	cd bare &&
+	check_range 1 &&
+	test $(grep -c "should use .*core.oldName" out) -eq 1 &&
+	test $(grep -c "should use .*core.newName" out) -eq 2 &&
+	test $(grep -c "expected Git in Project-Id-Version" out) -eq 3 &&
+	cd .. &&
+	git tag -f base &&
+	sed "s/Gitk/Git/;s/core.newname/core.newName/" po/test.pot >fixed &&
+	mv fixed po/test.pot &&
+	save_tree &&
+	check_range 0 --pot-file=missing.pot
+	)
+'
+
 test_done

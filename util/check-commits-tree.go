@@ -138,7 +138,7 @@ func (s *treeSnapshot) listTree(prefix, tree string) error {
 			s.conflicts[other] = true
 		}
 		seen[key] = name
-		if prefix == "po/" || name == ".gitattributes" || fields[0] == "040000" {
+		if prefix == "po/" || prefix == "Documentation/config/" || name == ".gitattributes" || fields[0] == "040000" {
 			s.entries[name] = treeChange{path: name, newMode: fields[0], newOID: fields[2]}
 		}
 	}
@@ -250,6 +250,7 @@ func (p *treePolicy) attributes(s *treeSnapshot, commit string, paths []string) 
 }
 
 type treePolicy struct {
+	configDocs       map[string]func() ([]string, error)
 	attrDir, objects string
 	snapshots        map[string]*treeSnapshot
 	sizes            map[string]int64

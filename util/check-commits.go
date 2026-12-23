@@ -482,6 +482,13 @@ func (s *checkSession) checkChangedFiles(commit string, changes []treeChange, po
 				s.modeOnly[path] = ""
 			}
 			poDeleted[path] = poDeleted[path] || change.status == 'D'
+		} else if s.standalonePot(change) {
+			if s.potPaths != nil {
+				s.potPaths = append(s.potPaths, path)
+			}
+			l10n = append(l10n, path)
+			result = result.Merge(s.potTrees.checkPot(commit, change))
+			continue
 		} else if path != "po/TEAMS" {
 			continue
 		}
@@ -550,7 +557,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 			continue
 		}
 		record.parents, _ = entry.Meta["parent"].([]string)
-		changes, err := getCommitChanges(commit, record.parents)
+		changes, err := s.getCommitChanges(commit, record.parents, pr == nil && commit == tipCommit)
 		if err != nil {
 			log.Errorf("commit %s: %v", AbbrevCommit(commit), err)
 			result = CheckError
@@ -625,6 +632,20 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		return result.Merge(template)
 	}
 
+	// Merges omit changes inherited from a parent in the history walk.
+	if len(s.potPaths) > 0 {
+		tip, err := s.potTrees.snapshot(tipCommit)
+		if err != nil {
+			log.Error(err)
+			result = CheckError
+		} else {
+			for _, name := range s.potPaths {
+				if c, ok := tip.entries[name]; ok && c.newMode == "100644" && !tip.checksFor(name).content {
+					result = result.Merge(s.potTrees.checkPot(tipCommit, c))
+				}
+			}
+		}
+	}
 	// We can disable this check using "--pot-file=no".
 	poFiles := []string{}
 	for file, deleted := range poDeleted {
