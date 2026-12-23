@@ -1208,6 +1208,8 @@ test_expect_success "PR 977 combines private emails, missing keys and repeated t
 			msgid ""
 			msgstr ""
 			"Project-Id-Version: Git\n"
+			"Language: uk\n"
+			"Content-Transfer-Encoding: 8bit\n"
 			"Content-Type: text/plain; charset=UTF-8\n"
 
 			msgid "hello"
@@ -1540,6 +1542,8 @@ test_expect_success "group translations by original author and path in traversal
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: zh_CN\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
@@ -1589,7 +1593,7 @@ test_expect_success "group translations by original author and path in traversal
 		test_grep "ERROR .*3 commits by Igor" err &&
 		test 1 = "$(grep -c "Fix: Squash trivial" err)" &&
 		base=$(git rev-parse HEAD) &&
-		cp po/zh_CN.po po/fr.po &&
+		sed "s/Language: zh_CN/Language: fr/" po/zh_CN.po >po/fr.po &&
 		translation_commit Alice Bob zh_CN &&
 		translation_commit Alice Bob fr &&
 		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
@@ -1690,6 +1694,9 @@ test_expect_success "root PO additions, edits and deletions count without readin
 		cp ../groups/po/zh_CN.po po/zh_CN.po &&
 		translation_commit Alice Alice zh_CN &&
 		git mv po/zh_CN.po po/fr.po &&
+		sed "s/Language: zh_CN/Language: fr/" po/fr.po >fixed &&
+		mv fixed po/fr.po &&
+		git add po/fr.po &&
 		GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com git commit -s -m "l10n: rename" &&
 		translation_commit Alice Alice fr &&
 		git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
@@ -2016,6 +2023,8 @@ test_expect_success "workflow prefix is local to each commit and excludes mixed 
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: zh_CN\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
@@ -2194,6 +2203,8 @@ test_expect_success "a path selects the whole commit including other PO files an
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: fr\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
@@ -2219,6 +2230,8 @@ test_expect_success "restored PO files get the same POT check from a subdirector
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: fr\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"

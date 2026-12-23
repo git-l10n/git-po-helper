@@ -140,6 +140,8 @@ test_expect_success "clean filter normalizes the index while typos use the worki
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: zh_CN\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		#: main.c:42
@@ -208,6 +210,8 @@ test_expect_success "check-po detects the first location in a headerless index b
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: zh_CN\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "Hello"

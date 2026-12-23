@@ -21,6 +21,8 @@ test_expect_success "missing final newline in a plural translation exits 1" '
 	msgid ""
 	msgstr ""
 	"Project-Id-Version: Git\n"
+	"Language: en\n"
+	"Content-Transfer-Encoding: 8bit\n"
 	"Content-Type: text/plain; charset=UTF-8\n"
 	"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -124,13 +126,15 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: git French Localization Project\n"
+		"Language: fr\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		msgid "hello"
 		msgstr "bonjour"
 		EOF
-		cp fr.po git.pot &&
-		cp fr.po de.po &&
+		sed "/Language:/d;/Content-Transfer-Encoding:/d" fr.po >git.pot &&
+		sed "s/Language: fr/Language: de/" fr.po >de.po &&
 		opts="check-po --policy=git-l10n --no-check-filter" &&
 		git-po-helper $opts --pot-file=git.pot . >out 2>&1 &&
 		test $(grep -c "SHA-256 " out) -eq 2 &&
@@ -145,14 +149,14 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		test_expect_code 2 git-po-helper check-po --policy=unknown fr.po &&
 		echo "{}" >invalid.pot &&
 		test_expect_code 2 git-po-helper $opts --pot-file=invalid.pot fr.po &&
-		sed "s/Version: git/Version: Other/" fr.po >es.po &&
+		sed "s/Language: fr/Language: es/;s/Version: git/Version: Other/" fr.po >es.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot es.po fr.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
 		test_grep "fr.po.*SHA-256" out &&
 		test_expect_code 2 git-po-helper $opts --pot-file=missing.pot es.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
 		test_grep "missing.pot" out &&
-		git-po-helper check-po --no-check-filter es.po &&
+		git-po-helper check-po --policy=generic --no-check-filter es.po &&
 		cat >>es.po <<-\EOF &&
 
 		msgid "exit code $res from $command is < 0 or >= 128"
@@ -174,10 +178,10 @@ test_expect_success "native PO rejection, valid alternate spelling and broken Gi
 	(
 		cd offline &&
 		opts="check-po --no-check-filter" &&
-		sed "s/msgstr \"bonjour\"/msgstr\"bonjour\"/" fr.po >it.po &&
+		sed "s/Language: fr/Language: it/;s/msgstr \"bonjour\"/msgstr\"bonjour\"/" fr.po >it.po &&
 		msgfmt --check -o /dev/null it.po &&
 		git-po-helper $opts --policy=git-l10n --pot-file=git.pot it.po &&
-		sed "/^msgid \"hello\"/,\$d" fr.po >it.po &&
+		sed "s/Language: fr/Language: it/;/^msgid \"hello\"/,\$d" fr.po >it.po &&
 		cat >>it.po <<-\EOF &&
 		#, c-format
 		msgid "hello %s"
@@ -209,19 +213,19 @@ test_expect_success "offline Git policy compares format declarations and merges 
 		msgid "hello %s"
 		msgstr ""
 		EOF
-		sed "/^#,/d;\$s/msgstr \"\"/msgstr \"bonjour %s\"/" git.pot >fr.po &&
+		sed "s/Content-Type:/Language: fr\\\\nContent-Transfer-Encoding: 8bit\\\\nContent-Type:/;/^#,/d;\$s/msgstr \"\"/msgstr \"bonjour %s\"/" git.pot >fr.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "c-format: flag mismatch" out &&
 		test_grep ! "argument 1 expects" out &&
 		git-po-helper $opts --no-go-format-check --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "SHA-256" out &&
 		test_grep ! "flag mismatch" out &&
-		sed "s/bonjour %s/bonjour %d/" fr.po >de.po &&
+		sed "s/Language: fr/Language: de/;s/bonjour %s/bonjour %d/" fr.po >de.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot de.po >out 2>&1 &&
 		test_grep "c-format: flag mismatch" out &&
 		test_grep "c-format: argument 1 expects %s, got %d" out &&
 		test $(grep -c "PO format compatibility" out) -eq 1 &&
-		sed "\$s/msgstr \"\"/msgstr \"bonjour %d\"/" git.pot >it.po &&
+		sed "s/Content-Type:/Language: it\\\\nContent-Transfer-Encoding: 8bit\\\\nContent-Type:/;\$s/msgstr \"\"/msgstr \"bonjour %d\"/" git.pot >it.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot it.po >out 2>&1 &&
 		test $(grep -c "c-format: argument 1 expects %s, got %d" out) -eq 1 &&
 		test_grep "Go, msgfmt, POT" out &&
@@ -230,7 +234,7 @@ test_expect_success "offline Git policy compares format declarations and merges 
 		test_grep "Rule: format.argument-mismatch" out &&
 		test_grep "Sources: Go, msgfmt, POT" out &&
 		test_grep "msgfmt: .*format specifications" out &&
-		sed "s/c-format/c-format, no-c-format/;s/bonjour %d/bonjour %s/" it.po >es.po &&
+		sed "s/Language: it/Language: es/;s/c-format/c-format, no-c-format/;s/bonjour %d/bonjour %s/" it.po >es.po &&
 		for policy in "--pot-file=no" "--policy=git-l10n --pot-file=git.pot"
 		do
 			test_expect_code 1 git-po-helper check-po --no-check-filter $policy es.po >out 2>&1 &&
@@ -252,7 +256,7 @@ test_expect_success "offline Git snapshot validation and coverage survive the fo
 		msgid "missing"
 		msgstr ""
 		EOF
-		sed "/^msgid .*hello/,\$d" fr.po >pt.po &&
+		sed "s/Language: fr/Language: pt/;/^msgid .*hello/,\$d" fr.po >pt.po &&
 		cat >>pt.po <<-\EOF &&
 		msgid "next"
 		msgstr "suite"

@@ -83,8 +83,8 @@ func TestInheritedFormats(t *testing.T) {
 		defer viper.Set(key, viper.Get(key))
 	}
 	viper.Set("check--no-check-filter", true)
-	body := potCheckPOHeader("msgid \"A\"\nmsgstr \"a\"\n")
-	preparePoFilterTestRepo(t, body)
+	body := "msgid \"A\"\nmsgstr \"a\"\n"
+	preparePoFilterTestRepo(t, potCheckPOHeader(body))
 	t.Setenv("GIT_AUTHOR_NAME", "Test Writer")
 	t.Setenv("GIT_COMMITTER_NAME", "Test Writer")
 	t.Setenv("GIT_AUTHOR_EMAIL", "t@t.com")
@@ -100,7 +100,7 @@ func TestInheritedFormats(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	write := func(path string) {
-		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(gitCatalogFixture(path, body)), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -271,7 +271,8 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 	log.SetLevel(log.InfoLevel)
 	inv := new(CheckInvocation)
 	key := catalogRevision{"abcdef123456", "po/fr.po"}
-	data := []byte(potCheckPOHeader("msgid \"one\"\nmsgstr \"un\"\n"))
+	const entry = "msgid \"one\"\nmsgstr \"un\"\n"
+	data := []byte(gitCatalogFixture(key.path, entry))
 	path := filepath.Join(t.TempDir(), "retry.pot")
 	for _, stage := range []string{"early", "missing", "retry"} {
 		s, err := inv.commitSession("pull_request", path)
@@ -283,7 +284,7 @@ func TestDrainFormatsOnFailure(t *testing.T) {
 			defer s.drainFormats()
 			s.checked = map[catalogRevision]catalogStatus{key: {CheckPassed, CheckPassed}}
 			if stage == "retry" {
-				if err := os.WriteFile(path, data, 0600); err != nil {
+				if err := os.WriteFile(path, []byte(potCheckPOHeader(entry)), 0600); err != nil {
 					t.Fatal(err)
 				}
 				if got := s.compareGitCatalog(key.revision, key.path, data); got != CheckPassed {
@@ -348,20 +349,20 @@ func TestFinalTrustedFormats(t *testing.T) {
 				t.Fatal(err)
 			}
 			key := catalogRevision{head, "po/fr.po"}
-			data := []byte(potCheckPOHeader(tc.data))
+			data := []byte(gitCatalogFixture(key.path, tc.data))
 			if tc.name == "recovery" {
 				dir := t.TempDir()
 				t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 				script := `#!/bin/sh
 /bin/cat >/dev/null
 /bin/mkdir "$0.ran" || exit 7
-printf '%s' '` + potCheckPOHeader(bad) + `'`
+printf '%s' '` + gitCatalogFixture(key.path, bad) + `'`
 				if err := os.WriteFile(filepath.Join(dir, "msgcat"), []byte(script), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
 			s.beginFormats(head)
-			const message = "fr.po:8: format specifications in 'msgid' and 'msgstr' for argument 1 are not the same"
+			const message = "fr.po:10: format specifications in 'msgid' and 'msgstr' for argument 1 are not the same"
 			out := adviceOutput(t, func() {
 				defer s.drainFormats()
 				if !tc.inherited {
@@ -424,12 +425,12 @@ func TestFinalFormatIsolation(t *testing.T) {
 			defer session.drainFormats()
 			history := &FileRevision{Revision: "123456abcdef", File: tc.file}
 			locale := strings.TrimSuffix(filepath.Base(tc.file), ".po")
-			a := session.assessFormats(msgfmtResult{status: CheckPassed}, history, locale, []byte(potCheckPOHeader(entry)))
+			a := session.assessFormats(msgfmtResult{status: CheckPassed}, history, locale, []byte(gitCatalogFixture(tc.file, entry)))
 			session.reportFormats(catalogRevision{history.Revision, history.File}, "[old]", a)
 			if a.status != CheckPassed || len(session.pending.files) != 0 {
 				t.Fatal("template applied or diagnostics deferred for an earlier revision")
 			}
-			data := []byte(potCheckPOHeader(tc.flags + entry))
+			data := []byte(gitCatalogFixture(tc.file, tc.flags+entry))
 			if got := session.compareGitCatalog(head, tc.file, data); got != tc.want {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
@@ -463,7 +464,7 @@ func TestFinalFormatSwitches(t *testing.T) {
 				// Missing and out-of-order entries still fail without Go formats.
 				want = CheckFailed
 			}
-			if got := s.compareGitCatalog(head, "po/fr.po", []byte(potCheckPOHeader(input))); got != want {
+			if got := s.compareGitCatalog(head, "po/fr.po", []byte(gitCatalogFixture("fr.po", input))); got != want {
 				t.Errorf("%s: got %v, want %v", option, got, want)
 			}
 		}

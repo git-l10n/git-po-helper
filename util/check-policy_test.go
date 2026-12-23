@@ -95,16 +95,16 @@ func TestFormatInvocation(t *testing.T) {
 }
 
 func TestGitMinimum(t *testing.T) {
-	body := potCheckPOHeader("msgctxt \"context\"\nmsgid \"A\"\nmsgstr \"a\"\n")
-	preparePoFilterTestRepo(t, body)
+	const body = "msgctxt \"context\"\nmsgid \"A\"\nmsgstr \"a\"\n"
+	preparePoFilterTestRepo(t, potCheckPOHeader(body))
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	defer viper.Set("config", viper.Get("config"))
 	defer viper.Set("check--no-check-filter", viper.Get("check--no-check-filter"))
 	viper.Set("check--no-check-filter", true)
 	viper.Set("config", "")
-	writeReviewCheckFile(t, "git.pot", body)
-	writeReviewCheckFile(t, "po/fr.po", body)
+	writeReviewCheckFile(t, "git.pot", potCheckPOHeader(body))
+	writeReviewCheckFile(t, "po/fr.po", gitCatalogFixture("fr.po", body))
 	configure := func(path, version string) {
 		writeReviewCheckFile(t, path, `projects:
   Other: {min_gettext_version: "1.1"}

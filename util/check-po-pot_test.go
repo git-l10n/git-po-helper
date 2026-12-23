@@ -241,7 +241,10 @@ func TestCheckPoTemplateBatch(t *testing.T) {
 		}
 		return path
 	}
-	en, de, fr := write(a, "en.po", data), write(a, "de.po", data), write(b, "fr.po", data)
+	writePO := func(dir, name string) string {
+		return write(dir, name, gitCatalogFixture(name, entry))
+	}
+	en, de, fr := writePO(a, "en.po"), writePO(a, "de.po"), writePO(b, "fr.po")
 	cfg := findProjectByName(getMergedProjectPotConfigs(), "Git")
 	old := *cfg
 	defer func() { *cfg = old }()
@@ -286,7 +289,7 @@ func TestCheckPoTemplateBatch(t *testing.T) {
 	}
 	check(CheckError, 2)
 	check(CheckPassed, 3)
-	write(a, "en.po", potCheckPOHeader(""))
+	write(a, "en.po", gitCatalogFixture("en.po", ""))
 	check(CheckFailed, 4)
 }
 
@@ -583,6 +586,32 @@ func mustParsePOJSON(t *testing.T, content string) *GettextJSON {
 		t.Fatalf("LoadFileToGettextJSON: %v", err)
 	}
 	return j
+}
+
+func gitCatalogFixture(path, body string) string {
+	if locale, ok := strings.CutSuffix(filepath.Base(path), ".po"); ok {
+		return `msgid ""
+msgstr ""
+"Project-Id-Version: Git\n"
+"Language: ` + locale + `\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+` + body
+	}
+	return potCheckPOHeader(body)
+}
+
+func TestGitCatalogFixture(t *testing.T) {
+	const body = "msgid \"A\"\nmsgstr \"a\"\n"
+	for _, path := range []string{"po/fr.po", "po/pt_PT.po"} {
+		checkReplayHeader(t, path, []byte(gitCatalogFixture(path, body)), "-")
+	}
+	checkReplayHeader(t, "po/pt_PT.po", []byte(gitCatalogFixture("pt.po", body)), "pt")
+	pot := gitCatalogFixture("git.pot", body)
+	if strings.Contains(pot, "Language:") || validateGitProject([]byte(pot)) != nil {
+		t.Fatal(pot)
+	}
 }
 
 func potCheckPOHeader(extra string) string {

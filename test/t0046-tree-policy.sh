@@ -12,13 +12,15 @@ setup_tree () {
 	msgid ""
 	msgstr ""
 	"Project-Id-Version: Git\n"
+	"Language: fr\n"
+	"Content-Transfer-Encoding: 8bit\n"
 	"Content-Type: text/plain; charset=UTF-8\n"
 
 	msgid "hello"
 	msgstr "bonjour"
 	EOF
-	cp po/fr.po po/it.po &&
-	cp po/fr.po po/ko.po &&
+	sed "s/Language: fr/Language: it/" po/fr.po >po/it.po &&
+	sed "s/Language: fr/Language: ko/" po/fr.po >po/ko.po &&
 	git add po &&
 	git commit -m base &&
 	git tag base
@@ -42,7 +44,7 @@ test_expect_success "valid PO succeeds without touching legacy filters" '
 	(
 		cd valid &&
 		setup_tree &&
-		cp po/fr.po po/zh_CN.po &&
+		sed "s/Language: fr/Language: zh_CN/" po/fr.po >po/zh_CN.po &&
 		save_tree &&
 		check_range 0 &&
 		test_grep "zh_CN.po@" out &&
@@ -407,6 +409,8 @@ test_expect_success "a directory replacing a catalog does not suppress other POT
 		cd mixed-template &&
 		setup_tree &&
 		git mv po/fr.po po/de.po &&
+		sed "s/Language: fr/Language: de/" po/de.po >changed &&
+		mv changed po/de.po &&
 		mkdir po/fr.po &&
 		echo text >po/fr.po/file &&
 		save_tree &&
@@ -442,6 +446,8 @@ test_expect_success "--no-check-filter accepts historical translations without a
 		msgid ""
 		msgstr ""
 		"Project-Id-Version: Git\n"
+		"Language: fr\n"
+		"Content-Transfer-Encoding: 8bit\n"
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		#: source.c:42
@@ -844,8 +850,8 @@ test_expect_success "PR policy checks the project even with POT disabled or a pa
 	test_expect_code 1 git-po-helper check-commits --github-action-event="$event" --pot-file=false HEAD -- po/fr.po >out 2>&1 &&
 	test_grep "expected Git in Project-Id-Version" out || exit 1
 	done &&
-	git-po-helper check-commits --github-action-event=push base..HEAD &&
-	env -u GITHUB_EVENT_NAME git-po-helper check-commits base..HEAD
+	git-po-helper check-commits --policy=generic --github-action-event=push base..HEAD &&
+	env -u GITHUB_EVENT_NAME git-po-helper check-commits --policy=generic base..HEAD
 	) &&
 	git checkout base -- po/fr.po &&
 	save_tree &&
@@ -860,8 +866,8 @@ test_expect_success "PR snapshot reports project and coverage failures together"
 	(
 	cd snapshot &&
 	setup_tree &&
-	sed "s/Version: Git/Version: Gitk/" po/fr.po >po/de.po &&
-	cp po/fr.po po/es.po &&
+	sed "s/Language: fr/Language: de/;s/Version: Git/Version: Gitk/" po/fr.po >po/de.po &&
+	sed "s/Language: fr/Language: es/" po/fr.po >po/es.po &&
 	save_tree &&
 	cp po/fr.po local.pot &&
 	printf "\nmsgid \"more\"\nmsgstr \"\"\n" >>local.pot &&
