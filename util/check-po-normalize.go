@@ -33,6 +33,13 @@ type decodedPoEntry struct {
 	Header    []string // decoded logical lines, including duplicates and original spacing
 }
 
+func (e *decodedPoEntry) decodeHeader() {
+	if !e.Obsolete && !e.HasContext && len(e.Fields) == 2 &&
+		e.Fields[0].Kind == poLineMsgid && e.Fields[0].Value == "" && e.Fields[1].Kind == poLineMsgstr {
+		e.Header = strings.Split(e.Fields[1].Value, "\n")
+	}
+}
+
 func decodePoCatalog(path, revision string, data []byte) ([]decodedPoEntry, error) {
 	raw := scanRawPoEntries(path, revision, data)
 	entries := make([]decodedPoEntry, len(raw))
@@ -40,7 +47,9 @@ func decodePoCatalog(path, revision string, data []byte) ([]decodedPoEntry, erro
 	for i, entry := range raw {
 		fields, err := entry.decodedFields()
 		entries[i] = decodedPoEntry{rawPoEntry: entry, Fields: fields, DecodeErr: err}
-		if firstErr == nil {
+		if err == nil {
+			entries[i].decodeHeader()
+		} else if firstErr == nil {
 			firstErr = err
 		}
 	}

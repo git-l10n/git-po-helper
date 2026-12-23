@@ -125,6 +125,7 @@ func recoverPoEntries(original, normalized []decodedPoEntry) error {
 	for i := range original {
 		if original[i].DecodeErr != nil {
 			original[i].Fields, original[i].DecodeErr = recovered[i], nil
+			original[i].decodeHeader()
 		}
 	}
 	return nil

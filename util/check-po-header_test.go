@@ -1,9 +1,71 @@
 package util
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestDecodedHeader(t *testing.T) {
+	const header = `msgid ""
+msgstr "Project-Id-Ver"
+"sion: Gitk 1\nX: one\nX:  two "`
+	entries, err := decodePoCatalog("de.po", "", []byte(header))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("decode: %v, entries: %d", err, len(entries))
+	}
+	want := []string{"Project-Id-Version: Gitk 1", "X: one", "X:  two "}
+	lines := entries[0].Header
+	if !slices.Equal(lines, want) {
+		t.Fatalf("decoded header: %q", lines)
+	}
+	generic := checkSession{invocation: new(CheckInvocation)}
+	for range 2 {
+		project := decodedProject(entries)
+		if project != "Gitk" || generic.project(project, "de.po").ProjectName != "Gitk" {
+			t.Fatalf("generic project selection for %q", project)
+		}
+		if !slices.Equal(entries[0].Header, want) || &entries[0].Header[0] != &lines[0] {
+			t.Fatal("project lookup modified or replaced header lines")
+		}
+	}
+}
+
+func TestDecodedNonHeaders(t *testing.T) {
+	for _, data := range []string{
+		`msgid "text"
+msgstr "Project-Id-Version: Git"`,
+		`msgctxt ""
+msgid ""
+msgstr "Project-Id-Version: Git"`,
+		`#~ msgid ""
+#~ msgstr "Project-Id-Version: Git"`,
+	} {
+		entries, err := decodePoCatalog("", "", []byte(data))
+		if err != nil || len(entries) != 1 || entries[0].Header != nil || decodedProject(entries) != "" {
+			t.Errorf("expected non-header for %q, got %+v, %v", data, entries, err)
+		}
+	}
+}
+
+func TestRecoveredHeader(t *testing.T) {
+	original, err := decodePoCatalog("", "", []byte(`msgid ""
+msgstr "Project-Id-Version: Git\q"`))
+	if err == nil || len(original) != 1 || original[0].Header != nil {
+		t.Fatalf("expected undecodable header: %+v, %v", original, err)
+	}
+	copyEntries, err := decodePoCatalog("", "", []byte(`msgid ""
+msgstr "Project-Id-Version: Git"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverPoEntries(original, copyEntries); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(original[0].Header, []string{"Project-Id-Version: Git"}) {
+		t.Fatalf("recovered header: %q", original[0].Header)
+	}
+}
 
 func TestFormatHeader(t *testing.T) {
 	const header = "msgid \"\"\nmsgstr \"\"\n" +

@@ -12,14 +12,6 @@ type poFormatRule func(string, *FormatCoverage, []decodedPoEntry, *FormatFinding
 // Select the project from a reliable header even when a later entry
 // prevents the legacy parser from loading the complete catalog.
 func decodedProject(entries []decodedPoEntry) string {
-	for i := range entries {
-		e := &entries[i]
-		if e.Obsolete || e.HasContext || len(e.Fields) != 2 ||
-			e.Fields[0].Kind != poLineMsgid || e.Fields[0].Value != "" || e.Fields[1].Kind != poLineMsgstr {
-			continue
-		}
-		e.Header = strings.Split(e.Fields[1].Value, "\n")
-	}
 	for _, e := range entries {
 		for _, line := range e.Header {
 			name, value, ok := strings.Cut(strings.TrimSpace(line), ":")

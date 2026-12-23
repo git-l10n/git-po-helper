@@ -119,7 +119,6 @@ func TestFormatCalibration(t *testing.T) {
 			t.Fatalf("%s: empty or invalid catalog: %v", path, err)
 		}
 		total += len(entries)
-		decodedProject(entries)
 		var out FormatFindings
 		checkFormatHeader(locale, coverage, entries, &out)
 		checkFormatNewlines(locale, coverage, entries, &out)
