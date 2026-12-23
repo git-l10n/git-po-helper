@@ -47,6 +47,77 @@ func TestContactAdvice(t *testing.T) {
 	}
 }
 
+func TestPluralAdvice(t *testing.T) {
+	const one = `msgid "item" msgid_plural "items" msgstr[0] "a"`
+	const two = one + ` msgstr[1] "b"`
+	const normal = "nplurals=2; plural=(n != 1);"
+	for _, tc := range []struct {
+		file, language, declaration, body string
+		want                              int
+		status                            CheckResult
+	}{
+		{"zh_TW", "zh-TW", normal, two, 1, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=2; plural=n==1;", two, 1, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=2; plural=n==1000;", two, 1, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=1; plural=0;", one, 0, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=1; plural=n-n;", one, 0, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=2; plural=1;", two, 0, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=2; plural=n>1000;", two, 0, CheckPassed},
+		{"zh_CN", "zh_CN", normal, two, 0, CheckPassed},
+		{"zh_CN", "zh_CN", "nplurals=2; plural=n==1?0:1;", two, 0, CheckPassed},
+		{"fr", "fr", normal, two, 0, CheckPassed},
+		{"bg", "bg", "Plural-Forms: " + normal, two, 0, CheckPassed},
+		{"zh_TW", "zh_CN", normal, two, 0, CheckFailed},
+		{"zh_CN", "zh_TW", normal, two, 0, CheckFailed},
+		{"zh_TW", "zh_TW@custom", normal, two, 0, CheckPassed},
+		{"zh_TW", "zh_TW", "", "", 0, CheckPassed},
+		{"zh_TW", "zh_TW", normal, "", 0, CheckPassed},
+		{"zh_TW", "zh_TW", normal, "#, fuzzy\n" + two, 0, CheckPassed},
+		{"zh_TW", "zh_TW", normal, strings.Replace(two, `"a"`, `""`, 1), 0, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=2; plural=n==1000?4294967296:n%2;", two, 0, CheckPassed},
+		{"zh_TW", "zh_TW", "nplurals=2; plural=n+;", two, 0, CheckFailed},
+		{"zh_TW", "zh_TW", "nplurals=2; plural=n%3;", two, 0, CheckFailed},
+	} {
+		header, _, _ := strings.Cut(quotedMIME, "\n\n")
+		header = strings.NewReplacer("Gitk", "Git", "Language: fr", "Language: "+tc.language).Replace(header)
+		if tc.declaration != "" {
+			header += "\n" + `"Plural-Forms: ` + tc.declaration + `\n"`
+		}
+		data := []byte(header + "\n\n" + tc.body + "\n")
+		path := tc.file + ".po"
+		s := checkSession{invocation: new(CheckInvocation)}
+		a := s.assessWithSnapshot(msgfmtResult{status: CheckPassed}, &FileRevision{File: path}, tc.file, data, nil, false)
+		a.checkGitHeader(path, "", data, nil)
+		got := 0
+		for _, f := range a.findings.items {
+			if f.Rule == "header.plural-forms" {
+				got++
+				if f.Level != log.WarnLevel || f.SourceField != "Plural-Forms" || f.FirstLine != 11 {
+					t.Errorf("unexpected advice: %+v", f)
+				}
+			}
+		}
+		if got != tc.want || a.status != tc.status {
+			t.Errorf("%+v: status %v, findings %+v", tc, a.status, a.findings.items)
+		}
+		if strings.Contains(tc.declaration, "n%3") && (len(a.findings.items) != 1 || a.findings.items[0].Reason != "plural result outside declared range") {
+			t.Errorf("expected one range error: %+v", a.findings.items)
+		}
+		if tc.want == 1 {
+			h, _ := checkGitDeclarations(a.entries, false)
+			locale, _ := checkGitLocale(path, h)
+			if len(pluralAdvice(h, locale, a.plurals, nil)) != 0 {
+				t.Error("unexpected advice with empty allowlist")
+			}
+			var disabled poAssessment
+			disabled.checkGitHeader(path, "", data, nil)
+			if len(disabled.findings.items) != 0 {
+				t.Errorf("analysis disabled: %+v", disabled.findings.items)
+			}
+		}
+	}
+}
+
 func TestMergeHeaderAdvice(t *testing.T) {
 	data := strings.NewReplacer("Gitk", "Git", "2026-01-01 00:00+0000", "YEAR-MO-DA HO:MI+ZONE",
 		"Translator <t@example.com>", "FULL NAME <EMAIL@ADDRESS>", "French", "LANGUAGE <LL@li.org>").Replace(quotedMIME)

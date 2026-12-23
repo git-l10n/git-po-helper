@@ -98,6 +98,7 @@ func checkFormatPlurals(locale string, coverage *FormatCoverage, entries []decod
 			if flags.fuzzy() || fields[0].Value == "" {
 				continue
 			}
+			distribution.active = true
 			if !present {
 				// Attribute the single catalog diagnostic to its first active entry.
 				if missing.Rule == "" {
@@ -121,6 +122,7 @@ type pluralDistribution struct {
 	expr    *pluralExpr
 	hits    map[uint64]int
 	known   bool
+	active  bool // at least one translated, non-fuzzy plural entry
 	limited map[uint64]int
 }
 

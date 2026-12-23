@@ -73,10 +73,11 @@ func (a *poAssessment) checkGitHeader(path, revision string, data []byte, now fu
 		}
 	}
 	h, issues := checkGitDeclarations(a.entries, false)
-	_, language := checkGitLocale(path, h)
+	locale, language := checkGitLocale(path, h)
 	issues = append(issues, language...)
 	issues = append(issues, checkGitMIME(h)...)
 	issues = append(issues, headerAdvice(h, now)...)
+	issues = append(issues, pluralAdvice(h, locale, a.plurals, singleFormLocales)...)
 	issues = append(issues, checkGitUTF8(data, a.entries)...)
 	a.mergeGit(path, revision, data, a.entries, issues)
 }

@@ -1,12 +1,31 @@
 package util
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 )
+
+// Both Git v2.56.0 and the frozen master catalog use nplurals=1;
+// plural=0 for zh_TW. In particular, zh_CN uses two forms.
+var singleFormLocales = map[string]bool{"zh_TW": true}
+
+func pluralAdvice(h *headerEvidence, locale headerLocale, d pluralDistribution, singleForm map[string]bool) []headerIssue {
+	if h == nil || locale.state != localeComparable || locale.expected != locale.canonical ||
+		!singleForm[locale.canonical] || !d.active || !d.known || len(d.hits) < 2 {
+		return nil
+	}
+	fields := h.lookup("Plural-Forms")
+	if len(fields) != 1 {
+		return nil
+	}
+	msg := fmt.Sprintf("Plural-Forms selects multiple forms for n=0..%d, but Git's %s catalog normally uses one",
+		pluralSampleMax, locale.canonical)
+	return []headerIssue{{"header.plural-forms", "Plural-Forms", msg, fields[0].first, fields[0].last, log.WarnLevel}}
+}
 
 // Go accepts offsets such as +2400 and +0160. Require a numeric zone
 // and restrict its components before parsing the calendar fields.
