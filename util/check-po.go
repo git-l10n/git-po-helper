@@ -482,6 +482,15 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 	type checkItem struct{ locale, poFile string }
 	var toCheck []checkItem
 	var potFilesToCheck []string
+	seen := make(map[string]bool)
+	addPO := func(path string) {
+		if seen[path] {
+			return
+		}
+		seen[path] = true
+		locale := strings.TrimSuffix(filepath.Base(path), ".po")
+		toCheck = append(toCheck, checkItem{locale: locale, poFile: path})
+	}
 
 	for _, arg := range args {
 		info, err := os.Stat(arg)
@@ -504,9 +513,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 				if filepath.Ext(e.Name()) != ".po" {
 					continue
 				}
-				poFile := filepath.Join(arg, e.Name())
-				locale := strings.TrimSuffix(e.Name(), ".po")
-				toCheck = append(toCheck, checkItem{locale: locale, poFile: poFile})
+				addPO(filepath.Join(arg, e.Name()))
 			}
 			continue
 		}
@@ -525,9 +532,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 			result = CheckError
 			continue
 		}
-		poFile := arg
-		locale := strings.TrimSuffix(filepath.Base(arg), ".po")
-		toCheck = append(toCheck, checkItem{locale: locale, poFile: poFile})
+		addPO(arg)
 	}
 
 	if len(toCheck) == 0 && len(potFilesToCheck) == 0 {

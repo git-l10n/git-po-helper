@@ -116,7 +116,7 @@ test_expect_success "check update of zh_CN.po" '
 '
 
 test_expect_success "check core update of zh_CN.po" '
-	git -C workdir $HELPER check-po $POT_FILE --report-file-locations=none --core po/zh_CN.po >out 2>&1 &&
+	git -C workdir $HELPER check-po $POT_FILE --report-file-locations=none --core po/zh_CN.po po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	cp "$TEST_DIRECTORY/t0030-check-core.expect" expect &&
 	test_cmp expect actual
@@ -388,6 +388,82 @@ test_expect_success "report plural errors once in the PO header with and without
 			test_grep "ERROR.*\[fr.po:2\].*plural expression.*\[msgfmt\]" out &&
 			test $(grep -c "plural expression" out) -eq 2 || exit 1
 		done
+	)
+'
+
+trace_msgfmt () {
+	cd inputs &&
+	REAL_MSGFMT=$(command -v msgfmt) &&
+	PATH="$PWD:$PATH" &&
+	export REAL_MSGFMT PATH
+}
+
+check_po_inputs () {
+	expected_status=$1 &&
+	shift &&
+	>calls &&
+	test_expect_code "$expected_status" git-po-helper check-po --no-check-filter --pot-file=no "$@" >out 2>&1 &&
+	test_cmp expected_calls calls &&
+	sed -n "s/^.*ERROR *\[\(.*\):8\] *header\.locale-mismatch .*\[Git\]$/\1/p" out >actual &&
+	test_cmp mismatches actual
+}
+
+test_expect_success "prepare identical catalogs and trace native PO checks" '
+	mkdir -p inputs/po &&
+	cp plurals/valid inputs/fr.po &&
+	cp inputs/fr.po inputs/po/de.po &&
+	cp inputs/fr.po inputs/po/es.po &&
+	write_script inputs/msgfmt <<-\EOF
+	for arg
+	do
+		case "$arg" in
+		*.po) echo "$arg" >>calls ;;
+		esac
+	done
+	exec "$REAL_MSGFMT" "$@"
+	EOF
+'
+
+test_expect_success "check each explicit PO path once" '
+	(
+		trace_msgfmt &&
+		echo po/de.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po/de.po po/de.po
+	)
+'
+
+test_expect_success "overlapping directories and files preserve the first occurrence" '
+	(
+		trace_msgfmt &&
+		printf "%s\n" po/es.po po/de.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po/es.po po &&
+		printf "%s\n" po/de.po po/es.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po po/es.po
+	)
+'
+
+test_expect_success "retain distinct spellings, locales and access failures" '
+	(
+		trace_msgfmt &&
+		>mismatches &&
+		echo fr.po >expected_calls &&
+		check_po_inputs 0 fr.po fr.po &&
+		check_po_inputs 2 fr.po missing.po fr.po &&
+		test_grep "cannot access .*missing.po" out &&
+		printf "%s\n" fr.po ./fr.po >expected_calls &&
+		check_po_inputs 0 fr.po ./fr.po &&
+		echo po/de.po >mismatches &&
+		printf "%s\n" fr.po po/de.po >expected_calls &&
+		check_po_inputs 1 fr.po po/de.po &&
+		printf "%s\n" po/de.po fr.po >expected_calls &&
+		check_po_inputs 1 po/de.po fr.po &&
+		cp po/de.po de.po &&
+		printf "%s\n" po/de.po de.po ./de.po >expected_calls &&
+		cp expected_calls mismatches &&
+		check_po_inputs 1 po/de.po de.po ./de.po
 	)
 '
 
