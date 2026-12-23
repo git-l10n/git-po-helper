@@ -322,7 +322,8 @@ test_expect_success "full CI ranges ignore upstream paths inherited by a sync me
 			base=$(git rev-parse target) &&
 			head=$(git rev-parse sync) &&
 			workflow_check pull_request_target "$base" "$head" 0 &&
-			test_grep "WARNING: tree.review-required .*po/README.md" git-po-helper.out &&
+			test_grep "WARNING .*Files requiring review.*tree.review-required" git-po-helper.out &&
+			test_grep "| .*po/README.md.* |  *1 | Yes" git-po-helper.out &&
 			test_grep ! "tree.path-denied" git-po-helper.out &&
 			test_grep "2 of 2 commits checked, 1 final path" git-po-helper.out &&
 			test_grep ! "Changes outside" git-po-helper.out

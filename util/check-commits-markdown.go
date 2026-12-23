@@ -1,0 +1,185 @@
+package util
+
+import (
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+
+	log "github.com/sirupsen/logrus"
+)
+
+// Table cells are single lines. Measure the printed Markdown, including
+// escape characters, so delimiters also align in a terminal.
+type reportTable struct {
+	rows   [][]string
+	widths []int
+	right  []bool
+}
+
+var cellEscapes = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ", "|", "\\|")
+var reportSGR = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+func tableWidth(s string) int {
+	plain := reportSGR.ReplaceAllString(s, "")
+	// The warning symbol uses the emoji presentation selector.
+	return commitMsgDisplayWidth(strings.ReplaceAll(plain, "⚠️", "")) + 2*strings.Count(plain, "⚠️")
+}
+
+func newReportTable(alignment string, header ...string) *reportTable {
+	t := &reportTable{widths: make([]int, len(header)), right: make([]bool, len(header))}
+	for i := range header {
+		t.right[i] = alignment[i] == 'r'
+	}
+	t.append(header)
+	return t
+}
+
+func (t *reportTable) add(values ...any) {
+	cells := make([]string, len(values))
+	for i, v := range values {
+		cells[i] = fmt.Sprint(v)
+	}
+	t.append(cells)
+}
+
+func (t *reportTable) append(cells []string) {
+	for i, s := range cells {
+		s = cellEscapes.Replace(s)
+		cells[i] = s
+		t.widths[i] = max(3, t.widths[i], tableWidth(s))
+	}
+	t.rows = append(t.rows, cells)
+}
+
+func (t *reportTable) String() string {
+	var b strings.Builder
+	for n, row := range t.rows {
+		b.WriteByte('|')
+		for i, s := range row {
+			pad := strings.Repeat(" ", t.widths[i]-tableWidth(s))
+			if t.right[i] {
+				b.WriteString(" " + pad + s + " |")
+			} else {
+				b.WriteString(" " + s + pad + " |")
+			}
+		}
+		b.WriteByte('\n')
+		if n == 0 {
+			b.WriteByte('|')
+			for i, w := range t.widths {
+				b.WriteString(strings.Repeat("-", w+1))
+				if t.right[i] {
+					b.WriteByte(':')
+				} else {
+					b.WriteByte('-')
+				}
+				b.WriteByte('|')
+			}
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+// Use a delimiter longer than any run of backticks in the input.
+func backticks(s string, minimum int) string {
+	n := 0
+	for _, c := range s {
+		if c == '`' {
+			n++
+			minimum = max(minimum, n+1)
+		} else {
+			n = 0
+		}
+	}
+	return strings.Repeat("`", minimum)
+}
+
+func mdCode(s string) string {
+	s = diagnosticLine(s)
+	delim := backticks(s, 1)
+	if strings.HasPrefix(s, "`") || strings.HasSuffix(s, "`") || strings.HasPrefix(s, " ") || strings.HasSuffix(s, " ") {
+		s = " " + s + " "
+	}
+	return delim + s + delim
+}
+
+func mdBlock(lines []string) string {
+	clean := make([]string, len(lines))
+	for i, line := range lines {
+		clean[i] = diagnosticLine(line)
+	}
+	body := strings.Join(clean, "\n")
+	fence := backticks(body, 3)
+	return fence + "text\n" + body + "\n" + fence
+}
+
+// ReportLogMessage protects interpolated log messages in numbered reports.
+func ReportLogMessage(message string) string {
+	if !markdownRange {
+		return message
+	}
+	return mdText(strings.TrimSuffix(message, "\n"))
+}
+
+// Numbered reports use the same Markdown in a terminal and in CI.
+// Other commands share the diagnostic writers but retain their own layout.
+var markdownRange bool
+
+func mdBanner(level log.Level, title string) {
+	label := strings.TrimSpace(levelLabelPadded(level))
+	fmt.Fprintf(os.Stderr, "\n%s%s **%s — %s**%s\n\n", levelColor(level), sectionIcon(level), label, title, colorReset)
+}
+
+func mdDetails(details []diagnosticDetail) {
+	var block []string
+	flush := func() {
+		if len(block) > 0 {
+			fmt.Fprintf(os.Stderr, "\n%s\n\n", mdBlock(block))
+			block = nil
+		}
+	}
+	for _, d := range details {
+		if len(d.Lines) == 0 {
+			continue
+		}
+		if d.Label != "" && d.Lines[0] == "" {
+			block = append(block, d.Label+":")
+			block = append(block, d.Lines[1:]...)
+			continue
+		}
+		flush()
+		for i, line := range d.Lines {
+			label := d.Label
+			if i != 0 {
+				label = ""
+			}
+			if label == "" {
+				switch key, value, _ := strings.Cut(line, ": "); key {
+				case "Fix", "Note", "See", "Commits", "Peak", "Reason", "Impact":
+					if value != "" {
+						label, line = key, value
+					}
+				}
+			}
+			if line == "" {
+				continue
+			}
+			if label != "" {
+				fmt.Fprintf(os.Stderr, "- **%s:** %s\n", label, mdText(line))
+			} else {
+				fmt.Fprintln(os.Stderr, "- "+mdText(line))
+			}
+		}
+	}
+	flush()
+}
+
+// Preserve ordinary prose, protecting text that can introduce Markdown.
+func mdText(s string) string {
+	if strings.ContainsAny(s, "<>[]*_~`|\\@&") {
+		return mdCode(s)
+	}
+	return diagnosticLine(s)
+}

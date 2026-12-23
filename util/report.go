@@ -166,6 +166,18 @@ func findingStyle(withBanner bool) reportLineStyle {
 }
 
 func writeReportLine(level log.Level, prompt, line string, style reportLineStyle) {
+	if markdownRange {
+		if style == reportStandalone {
+			fmt.Fprintf(os.Stderr, "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
+		} else {
+			fmt.Fprint(os.Stderr, "- ")
+		}
+		if prompt != "" {
+			fmt.Fprint(os.Stderr, mdCode(strings.TrimSpace(prompt))+" ")
+		}
+		fmt.Fprintln(os.Stderr, mdText(line))
+		return
+	}
 	lc := levelColor(level)
 	pc := colorPrompt
 	rs := colorReset
@@ -207,6 +219,10 @@ func reportBanner(level log.Level, title string) {
 // reportSectionStart prints a banner while the caller holds reportMu.
 func reportSectionStart(level log.Level, title string) {
 	refreshReportColors()
+	if markdownRange {
+		mdBanner(level, title)
+		return
+	}
 	icon := sectionIcon(level)
 	lc := levelColor(level)
 	rs := colorReset
@@ -324,6 +340,10 @@ func shellPath(path string) string {
 }
 
 func writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
+	if markdownRange {
+		mdDetails(details)
+		return
+	}
 	for _, detail := range details {
 		for i, line := range detail.Lines {
 			if detail.Label != "" {

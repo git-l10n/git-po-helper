@@ -30,23 +30,6 @@ func TestCommitDiagnosticIcons(t *testing.T) {
 	}
 }
 
-func TestReviewScope(t *testing.T) {
-	v := pathReview{final: true, commits: map[string]bool{}}
-	if got := v.scope(); got != "final changes only" {
-		t.Fatal(got)
-	}
-	v.commits["a"] = true
-	v.final = false
-	if got := v.scope(); got != "1 commit, history only" {
-		t.Fatal(got)
-	}
-	v.commits["b"] = true
-	v.final = true
-	if got := v.scope(); got != "2 commits, present in final changes" {
-		t.Fatal(got)
-	}
-}
-
 func TestRangeReport(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
 	defer log.SetOutput(log.StandardLogger().Out)
@@ -72,24 +55,28 @@ func TestRangeReport(t *testing.T) {
 	}
 	p := &prCoverage{session: &checkSession{regressions: tasks}}
 	diagnostics := adviceOutput(t, func() { r.finish(p, 0, "final paths: unknown", CheckError) })
-	for _, label := range []string{"Lost (error)", "New-fuzzy (warning)", "Now-source (warning)"} {
+	for _, label := range []string{"ERROR — Lost", "WARNING — New-fuzzy", "WARNING — Now-source"} {
 		if strings.Count(out.String(), label) != 1 {
 			t.Errorf("expected one explanation for %s in %s", label, out.String())
 		}
 	}
-	for _, want := range []string{"1 commit, present in final changes", "fr (head): fuzzy=6", "es: comparison unavailable", "❌ Result: INCOMPLETE", "6 lost, 6 new-fuzzy, 6 now-source"} {
+	for _, want := range []string{"Files requiring review", "fr (head): fuzzy=6", "es: comparison unavailable", "❌ Result: INCOMPLETE", "6 lost, 6 new-fuzzy, 6 now-source"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in %s", want, out.String())
 		}
 	}
-	flat := strings.Join(strings.Fields(out.String()), " ")
+	flat := strings.Join(strings.Fields(strings.ReplaceAll(out.String(), "|", " ")), " ")
+	if !strings.Contains(flat, "`po/README.md` 1 Yes review") {
+		t.Errorf("review counts should use distinct commits: %s", flat)
+	}
 	for _, want := range []string{"de 0 ? 0 - - - -", "it 0 new 0 - - - -"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("missing %q in %s", want, flat)
 		}
 	}
-	if strings.Count(diagnostics, "translation.lost (base)") != 6 || strings.Count(diagnostics, "translation.new-fuzzy (base)") != 5 || strings.Count(diagnostics, "translation.now-source (base)") != 5 || strings.Count(diagnostics, "use -v") != 2 || strings.Index(diagnostics, "translation.new-fuzzy") < strings.LastIndex(diagnostics, "translation.lost") {
-		t.Fatalf("unexpected diagnostics:\n%s", diagnostics)
+	body := out.String() + diagnostics
+	if strings.Count(body, "- (base):") != 16 || strings.Count(body, "Use `-v`") != 2 || strings.Index(body, "translation.new-fuzzy") < strings.Index(body, "translation.lost") || !strings.Contains(body, "1 more translation.new-fuzzy") || !strings.Contains(body, "1 more translation.now-source") {
+		t.Fatalf("unexpected diagnostics:\n%s", body)
 	}
 }
 

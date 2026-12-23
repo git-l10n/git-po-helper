@@ -67,10 +67,17 @@ both sides. Local runs use the configured POT source or an explicit
 `--pot-file`. The `(base)` label identifies the unique merge base and
 `(head)` identifies the final commit in the range. History counts
 edits, including additions and deletions, separately from final losses.
-Numbered headings separate commit checks, file checks, translation
+Save the same numbered range report as Markdown with
+`git-po-helper check-commits BASE..HEAD 2>report.md`. The command
+keeps stdout free. Only a terminal receives ANSI styling. The PR
+workflow wraps the report in a single collapsible section.
+
+Level-three headings separate commit checks, file checks, translation
 statistics, regressions and the summary. Empty sections are omitted.
-A diagnostic with a title uses one icon on the title. Standalone
-warnings and errors carry their own icon before the severity label.
+Diagnostic groups use a bold label with one icon. Tables use spaces to
+align column separators in the terminal, including the summary.
+Standalone warnings and errors carry their own icon before the severity
+label.
 
 The default report lists net catalog changes by language. The columns
 `Complete (base)` and `Complete (head)` count complete messages in the

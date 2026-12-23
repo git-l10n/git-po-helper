@@ -50,7 +50,7 @@ test_expect_success 'clearing and marking fuzzy counts only one loss' '
 	save_po &&
 	check_pr 1 -vv &&
 	test_grep "Translation matrix (base) -> (head):" out &&
-	test_grep "translation.lost (base):9 (head):10" out &&
+	test_grep "(base):9 → (head):10" out &&
 	test_grep ! "translation.new-fuzzy" out &&
 	test_grep "Translation changes: added=0 removed=1 modified=0 unchanged=1" out &&
 	test_grep "Translation regressions: lost=1 new-fuzzy=0 now-source=0" out
@@ -76,7 +76,7 @@ test_expect_success 'target advance and intermediate edits do not change the bas
 	git add po/fr.po &&
 	git commit -s --author="$GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" -m "l10n: update greeting" &&
 	check_pr 0 &&
-	grep "^[0-9][0-9]*\\. " out >sections &&
+	sed -n "s/^### \\([0-9][0-9]*\\. .*\\)/\\1/p" out >sections &&
 	cat >expect <<-EOF &&
 	1. Commit checks
 	2. File checks
@@ -85,12 +85,13 @@ test_expect_success 'target advance and intermediate edits do not change the bas
 	5. Summary
 	EOF
 	test_cmp expect sections &&
-	test_grep "Complete (base)  *Complete (head)" out &&
-	test_grep "Now-source (warning): .*changed to match the source" out &&
-	test_grep ! "New-fuzzy (warning)" out &&
-	test_grep ! "Lost (error)" out &&
-	test_grep "⚠️ WARNING .*translation.now-source" out &&
-	test_grep "fr  *3  *2  *2  *0  *0  *1  *1$" out &&
+	test_grep "Complete (base) |  *Complete (head)" out &&
+	test_grep "changed to match the source" out &&
+	test_grep ! "WARNING — New-fuzzy" out &&
+	test_grep ! "ERROR — Lost" out &&
+	test_grep "⚠️ .*WARNING — Now-source" out &&
+	tr "|" " " <out | sed "s/ *$//" >rows &&
+	test_grep "fr  *3  *2  *2  *0  *0  *1  *1$" rows &&
 	test_grep "msgfmt: 3 checks passed" out &&
 	test_grep ! "Syntax check with msgfmt" out &&
 	test_grep "✅ Result: PASSED" out &&
@@ -119,7 +120,8 @@ test_expect_success 'delete and recreate preserves the original baseline' '
 	sed "s/articles//" original >po/fr.po &&
 	save_po &&
 	check_pr 1 &&
-	test_grep "translation.lost.*forms=\\[1\\]" out
+	test_grep "ERROR — Lost" out &&
+	test_grep "forms=\\[1\\]" out
 '
 
 test_expect_success 'a new language only reports current coverage' '
@@ -127,7 +129,8 @@ test_expect_success 'a new language only reports current coverage' '
 	sed "s/Language: fr/Language: it/" po/fr.po >po/it.po &&
 	save_po &&
 	check_pr 0 &&
-	test_grep "it  *1  *new  *2  *-  *-  *-  *-$" out &&
+	tr "|" " " <out | sed "s/ *$//" >rows &&
+	test_grep "it  *1  *new  *2  *-  *-  *-  *-$" rows &&
 	test_grep ! "Translation coverage (base):" out &&
 	test_grep ! "Translation changes" out
 '
@@ -145,7 +148,7 @@ test_expect_success 'inherited fuzzy content warns once even with Go format chec
 	test_grep "translation.new-fuzzy" out &&
 	test_grep "Translation regressions: lost=0 new-fuzzy=1 now-source=0" out &&
 	test_grep ! "translation.lost" out &&
-	grep "Translation changes" out >summary &&
+	grep "Translation changes:" out >summary &&
 	test_line_count = 1 summary &&
 	git-po-helper check-po --pot-file=git.pot po/fr.po >out 2>&1 &&
 	test_grep ! "Translation changes" out &&
@@ -177,13 +180,14 @@ test_expect_success 'local two-dot ranges build once and compare the final blobs
 	git checkout start -- po/fr.po &&
 	test_expect_code 1 git-po-helper check-commits start..HEAD >stdout 2>out &&
 	test_must_be_empty stdout &&
-	test_grep "Lost (error)" out &&
-	test_grep ! "Now-source (warning)" out &&
+	test_grep "ERROR — Lost" out &&
+	test_grep ! "WARNING — Now-source" out &&
 	test_line_count = 1 builds &&
-	test_grep "❌ ERROR .*translation.lost.*forms=\\[1\\]" out &&
-	test_grep "fr  *1  *2  *1  *0  *1  *0  *0$" out &&
-	test_grep "it  *1  *new  *2" out &&
-	test_grep "Total  *2  *-  *-  *0  *1  *0  *0$" out &&
+	test_grep "forms=\\[1\\]" out &&
+	tr "|" " " <out | sed "s/ *$//" >rows &&
+	test_grep "fr  *1  *2  *1  *0  *1  *0  *0$" rows &&
+	test_grep "it  *1  *new  *2" rows &&
+	test_grep "Total  *2  *-  *-  *0  *1  *0  *0$" rows &&
 	test_grep "❌ Result: FAILED" out &&
 	test_grep ! "check-commits command failed" out &&
 	git checkout HEAD -- po/fr.po
@@ -219,11 +223,11 @@ test_expect_success 'warning examples are limited by rule and language only at n
 	sed -e "s/msgstr .*/msgstr \"\"/" po/fr.po >git.pot &&
 	save_po &&
 	check_pr 0 &&
-	grep "⚠️ WARNING .*translation.now-source" out >warnings &&
+	grep "^- (base):" out >warnings &&
 	test_line_count = 5 warnings &&
 	test_grep "1 more translation.now-source" out &&
 	check_pr 0 -v &&
-	grep "⚠️ WARNING .*translation.now-source" out >warnings &&
+	grep "^- (base):" out >warnings &&
 	test_line_count = 6 warnings &&
 	test_grep ! "Translation matrix" out &&
 	check_pr 0 -qq &&

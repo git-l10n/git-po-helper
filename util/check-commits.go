@@ -304,6 +304,10 @@ func (inv *CheckInvocation) CheckCommits(revisions, paths []string, option strin
 
 func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, paths []string, option string) (result CheckResult) {
 	inv.SummaryShown = false
+	if ReportSeverityIcons {
+		previous := markdownRange
+		defer func() { markdownRange = previous }()
+	}
 	s := &checkSession{invocation: inv}
 	switch policy {
 	case "auto":
@@ -538,6 +542,9 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		if s.regressionsEnabled() {
 			pr.edits = make(map[string]int)
 			s.report = newRangeReport()
+			if ReportSeverityIcons {
+				markdownRange = true
+			}
 			s.report.section("Commit checks", "")
 		}
 		tipCommit = pr.head

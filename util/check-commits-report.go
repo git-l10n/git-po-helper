@@ -36,17 +36,6 @@ func reportCount(n int, noun string) string {
 	return fmt.Sprintf("%d %s", n, noun)
 }
 
-func (v *pathReview) scope() string {
-	if len(v.commits) == 0 {
-		return "final changes only"
-	}
-	history := reportCount(len(v.commits), "commit")
-	if v.final {
-		return history + ", present in final changes"
-	}
-	return history + ", history only"
-}
-
 func (r *rangeReport) review(path, stage, commit, reason string) {
 	v := r.reviews[path]
 	if v == nil {
@@ -100,19 +89,25 @@ func (r *rangeReport) section(title, body string) bool {
 		fmt.Fprintln(out)
 	}
 	r.sectionNumber++
-	_, err := fmt.Fprintf(out, "%s%d. %s%s\n", colorBold, r.sectionNumber, title, colorReset)
+	_, err := fmt.Fprintf(out, "%s### %d. %s%s\n\n", colorBold, r.sectionNumber, title, colorReset)
 	if body != "" {
-		_, err = fmt.Fprintln(out, strings.TrimSuffix(body, "\n"))
+		_, err = fmt.Fprintln(out, strings.TrimRight(body, "\n"))
 	}
 	return err == nil
 }
 
 func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result CheckResult) {
-	if !log.IsLevelEnabled(log.DebugLevel) {
-		for _, path := range slices.Sorted(maps.Keys(r.reviews)) {
-			v := r.reviews[path]
-			log.Warnf("%s %q: %s (%s)", treeReview, path, v.reason, v.scope())
+	if len(r.reviews) > 0 && !log.IsLevelEnabled(log.DebugLevel) && log.IsLevelEnabled(log.WarnLevel) {
+		files := newReportTable("lrll", "File", "Commits", "In final changes", "Reason")
+		for _, name := range slices.Sorted(maps.Keys(r.reviews)) {
+			v := r.reviews[name]
+			final := "No"
+			if v.final {
+				final = "Yes"
+			}
+			files.add(mdCode(name), len(v.commits), final, strings.TrimSuffix(v.reason, " requires review"))
 		}
+		fmt.Fprintln(log.StandardLogger().Out, "\n⚠️ **WARNING — Files requiring review** (`tree.review-required`)\n\n"+files.String())
 	}
 	if r.syntax > 0 {
 		log.Infof("msgfmt: %s passed", reportCount(r.syntax, "check"))
@@ -121,20 +116,18 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 	for _, reason := range p.incomplete {
 		log.Errorf("Incomplete range coverage: %s", reason)
 	}
-	var summary strings.Builder
-	fmt.Fprintf(&summary, "  Range coverage: %d of %s checked, %s\n", checked, reportCount(p.total, "commit"), paths)
-	fmt.Fprintf(&summary, "  Commits: %d passed, %d failed\n", r.pass, r.fail)
-	for _, failure := range r.failures {
-		fmt.Fprintf(&summary, "  - %s\n", diagnosticLine(failure))
-	}
+	summary := newReportTable("ll", "Check", "Result")
+	summary.add("Range coverage", fmt.Sprintf("%d of %s checked, %s", checked, reportCount(p.total, "commit"), paths))
+	summary.add("Commits", fmt.Sprintf("%d passed, %d failed", r.pass, r.fail))
 	if stats.languages > 0 {
-		fmt.Fprintf(&summary, "  Translations: %s, %d new, %d fully translated\n", reportCount(stats.languages, "language"), stats.newFiles, stats.complete)
+		summary.add("Translation coverage", fmt.Sprintf("%s, %d new, %d fully translated", reportCount(stats.languages, "language"), stats.newFiles, stats.complete))
 	}
 	if stats.compared > 0 {
-		fmt.Fprintf(&summary, "  Regressions: %d lost, %d new-fuzzy, %d now-source\n", stats.lost, stats.fuzzy, stats.source)
+		summary.add("Translation changes", fmt.Sprintf("+%d / -%d / %d modified", stats.added, stats.removed, stats.modified))
+		summary.add("Translation regressions", fmt.Sprintf("%d lost, %d new-fuzzy, %d now-source", stats.lost, stats.fuzzy, stats.source))
 	}
 	if len(r.reviews) > 0 {
-		fmt.Fprintf(&summary, "  Files requiring review: %d\n", len(r.reviews))
+		summary.add("Files requiring review", len(r.reviews))
 	}
 	status := "✅ Result: PASSED"
 	if result == CheckFailed {
@@ -142,8 +135,16 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 	} else if result == CheckError {
 		status = "❌ Result: INCOMPLETE"
 	}
-	summary.WriteString("  " + status)
-	shown := r.section("Summary", summary.String())
+	var body strings.Builder
+	body.WriteString(summary.String())
+	if len(r.failures) > 0 {
+		body.WriteString("\n**Failures**\n\n")
+		for _, failure := range r.failures {
+			fmt.Fprintf(&body, "- %s\n", mdCode(failure))
+		}
+	}
+	body.WriteString("\n" + status)
+	shown := r.section("Summary", body.String())
 	if inv := p.session.invocation; inv != nil {
 		inv.SummaryShown = shown
 	}
