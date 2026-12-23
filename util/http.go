@@ -134,7 +134,7 @@ func (c *ProjectPotConfig) httpDownload(fileName string, showProgress bool) erro
 					percent = 100
 				}
 
-				fmt.Printf("Download %s: %s %3.0f%%\r",
+				fmt.Fprintf(os.Stderr, "Download %s: %s %3.0f%%\r",
 					name,
 					strings.Repeat("#", int(percent/100*float64(maxWidth))),
 					percent)
@@ -145,7 +145,7 @@ func (c *ProjectPotConfig) httpDownload(fileName string, showProgress bool) erro
 
 				time.Sleep(time.Second)
 			}
-			fmt.Printf("\n")
+			fmt.Fprintln(os.Stderr)
 		}(fileName, contentLength)
 	}
 

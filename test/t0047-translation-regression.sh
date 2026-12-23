@@ -48,7 +48,7 @@ test_expect_success 'clearing and marking fuzzy counts only one loss' '
 " -e "s/bonjour//" po/fr.po >tmp &&
 	mv tmp po/fr.po &&
 	save_po &&
-	check_pr 1 -v &&
+	check_pr 1 -vv &&
 	test_grep "Translation matrix (base) -> (head):" out &&
 	test_grep "translation.lost (base):9 (head):10" out &&
 	test_grep ! "translation.new-fuzzy" out &&
@@ -76,11 +76,25 @@ test_expect_success 'target advance and intermediate edits do not change the bas
 	git add po/fr.po &&
 	git commit -s --author="$GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" -m "l10n: update greeting" &&
 	check_pr 0 &&
-	test_grep "translation.now-source" out &&
-	grep "Translation changes" out >summary &&
-	test_line_count = 1 summary &&
-	test_grep "added=0 removed=0 modified=1$" summary &&
-	test_grep "Translation regressions: lost=0 new-fuzzy=0 now-source=1" out &&
+	grep "^[0-9][0-9]*\\. " out >sections &&
+	cat >expect <<-EOF &&
+	1. Commit checks
+	2. File checks
+	3. Translation statistics
+	4. Translation regressions
+	5. Summary
+	EOF
+	test_cmp expect sections &&
+	test_grep "Complete (base)  *Complete (head)" out &&
+	test_grep "Now-source (warning): .*changed to match the source" out &&
+	test_grep ! "New-fuzzy (warning)" out &&
+	test_grep ! "Lost (error)" out &&
+	test_grep "⚠️ WARNING .*translation.now-source" out &&
+	test_grep "fr  *3  *2  *2  *0  *0  *1  *1$" out &&
+	test_grep "msgfmt: 3 checks passed" out &&
+	test_grep ! "Syntax check with msgfmt" out &&
+	test_grep "✅ Result: PASSED" out &&
+	test_grep ! "Translation matrix" out &&
 	base=$(git rev-parse start)
 '
 
@@ -113,7 +127,7 @@ test_expect_success 'a new language only reports current coverage' '
 	sed "s/Language: fr/Language: it/" po/fr.po >po/it.po &&
 	save_po &&
 	check_pr 0 &&
-	test_grep "Translation coverage (head):.*complete=2" out &&
+	test_grep "it  *1  *new  *2  *-  *-  *-  *-$" out &&
 	test_grep ! "Translation coverage (base):" out &&
 	test_grep ! "Translation changes" out
 '
@@ -127,7 +141,7 @@ test_expect_success 'inherited fuzzy content warns once even with Go format chec
 	save_po &&
 	git checkout -b inherited start &&
 	git merge --no-ff --log -m "Merge fuzzy" fuzzy &&
-	check_pr 0 --no-go-format-check &&
+	check_pr 0 -v --no-go-format-check &&
 	test_grep "translation.new-fuzzy" out &&
 	test_grep "Translation regressions: lost=0 new-fuzzy=1 now-source=0" out &&
 	test_grep ! "translation.lost" out &&
@@ -145,7 +159,9 @@ test_expect_success 'a missing baseline blob is an execution error' '
 	obj=.git/objects/$(echo "$oid" | cut -c1-2)/$(echo "$oid" | cut -c3-) &&
 	mv "$obj" saved-blob &&
 	test_when_finished "mv saved-blob $obj" &&
-	check_pr 2 &&
+	check_pr 2 -v &&
+	test_grep "❌ Result: INCOMPLETE" out &&
+	test_grep ! "check-commits command failed" out &&
 	test_grep "Cannot read translation baseline" out &&
 	test_grep "Translation coverage (head):" out
 '
@@ -159,16 +175,17 @@ test_expect_success 'local two-dot ranges build once and compare the final blobs
 	save_po &&
 	printf "pot:\n\t@echo built >>builds\n\t@cp git.pot po/git.pot\n" >Makefile &&
 	git checkout start -- po/fr.po &&
-	test_expect_code 1 git-po-helper check-commits start..HEAD >out 2>&1 &&
+	test_expect_code 1 git-po-helper check-commits start..HEAD >stdout 2>out &&
+	test_must_be_empty stdout &&
+	test_grep "Lost (error)" out &&
+	test_grep ! "Now-source (warning)" out &&
 	test_line_count = 1 builds &&
-	test_grep "Translation history.*fr.po.*1 edit" out &&
-	test_grep "translation.lost.*forms=\\[1\\]" out &&
-	test_grep "Translation changes: added=0 removed=1 modified=0$" out &&
-	test_grep "Translation regressions: lost=1 new-fuzzy=0 now-source=0" out &&
-	grep "Translation coverage (head):" out >heads &&
-	test_line_count = 2 heads &&
-	grep "Translation coverage (base):" out >bases &&
-	test_line_count = 1 bases &&
+	test_grep "❌ ERROR .*translation.lost.*forms=\\[1\\]" out &&
+	test_grep "fr  *1  *2  *1  *0  *1  *0  *0$" out &&
+	test_grep "it  *1  *new  *2" out &&
+	test_grep "Total  *2  *-  *-  *0  *1  *0  *0$" out &&
+	test_grep "❌ Result: FAILED" out &&
+	test_grep ! "check-commits command failed" out &&
 	git checkout HEAD -- po/fr.po
 '
 
@@ -176,6 +193,9 @@ test_expect_success 'local explicit templates and skipped comparisons' '
 	unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
 	test_expect_code 1 git-po-helper check-commits --no-go-format-check --pot-file=git.pot start..HEAD >out 2>&1 &&
 	test_grep "translation.lost" out &&
+	test_expect_code 1 git-po-helper check-commits -qq --pot-file=git.pot start..HEAD >out 2>&1 &&
+	test_grep ! "Result:" out &&
+	test_grep "❌ ERROR: check-commits command failed" out &&
 	git-po-helper check-commits --pot-file=no start..HEAD >out 2>&1 &&
 	test_grep ! "Translation history" out &&
 	test_grep ! "Translation changes" out &&
@@ -184,6 +204,32 @@ test_expect_success 'local explicit templates and skipped comparisons' '
 	git-po-helper check-commits --pot-file=git.pot start..HEAD -- po/fr.po >out 2>&1 &&
 	test_grep ! "Translation changes" out &&
 	test_line_count = 1 builds
+'
+
+test_expect_success 'warning examples are limited by rule and language only at normal verbosity' '
+	git checkout -b examples start &&
+	for n in 1 2 3 4 5 6
+	do
+		printf "\nmsgid \"test %s\"\nmsgstr \"essai %s\"\n" "$n" "$n" >>po/fr.po || return 1
+	done &&
+	save_po &&
+	base=$(git rev-parse HEAD) &&
+	sed "s/essai/test/" po/fr.po >tmp &&
+	mv tmp po/fr.po &&
+	sed -e "s/msgstr .*/msgstr \"\"/" po/fr.po >git.pot &&
+	save_po &&
+	check_pr 0 &&
+	grep "⚠️ WARNING .*translation.now-source" out >warnings &&
+	test_line_count = 5 warnings &&
+	test_grep "1 more translation.now-source" out &&
+	check_pr 0 -v &&
+	grep "⚠️ WARNING .*translation.now-source" out >warnings &&
+	test_line_count = 6 warnings &&
+	test_grep ! "Translation matrix" out &&
+	check_pr 0 -qq &&
+	test_grep ! "translation.now-source" out &&
+	test_grep ! "Translation statistics" out &&
+	test_grep ! "Commit checks" out
 '
 
 test_done

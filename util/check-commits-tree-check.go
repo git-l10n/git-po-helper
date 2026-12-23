@@ -29,6 +29,12 @@ func (p *prCoverage) checkTree(stage, commit string, parents []string, changes [
 	finding := func(c treeChange, rule, reason string) {
 		const format = "%s %s %s %q (%s -> %s): %s"
 		if rule == treeReview {
+			if r := p.session.report; r != nil {
+				r.review(c.path, stage, commit, reason)
+				if !log.IsLevelEnabled(log.DebugLevel) {
+					return
+				}
+			}
 			log.Warnf(format, rule, stage, commit, c.path, c.oldMode, c.newMode, reason)
 			return
 		}

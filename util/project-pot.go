@@ -15,6 +15,7 @@ import (
 	"github.com/git-l10n/git-po-helper/config"
 	"github.com/git-l10n/git-po-helper/flag"
 	"github.com/git-l10n/git-po-helper/repository"
+	"github.com/mattn/go-isatty"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -408,7 +409,7 @@ func (c *ProjectPotConfig) DownloadPotFile() (string, error) {
 	}
 	tmpfile.Close()
 	path := tmpfile.Name()
-	showProgress := flag.GitHubActionEvent() == ""
+	showProgress := flag.GitHubActionEvent() == "" && log.IsLevelEnabled(log.InfoLevel) && isatty.IsTerminal(os.Stderr.Fd())
 	reportBanner(log.InfoLevel, "Download pot template")
 	log.Infof("downloading pot file from %s", diagnosticLine(url))
 	if err := c.httpDownload(path, showProgress); err != nil {

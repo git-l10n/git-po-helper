@@ -7,6 +7,7 @@
 # redundant to the more machine-readable output the tests already assert.
 make_user_friendly_and_stable_output () {
 	sed \
+		-e "s/^⚠️ WARNING:/WARNING:/" -e "s/^❌ ERROR:/ERROR:/" \
 		-e "/^⚠️ Commit date$/,/git show --no-patch --format=fuller/d" \
 		-e "s/--format=fuller [0-9a-f][0-9a-f]*$/--format=fuller <OID>/" \
 		-e "s/  */ /g" \

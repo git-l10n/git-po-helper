@@ -219,7 +219,7 @@ func reportSyntax(title, prompt string, messages []syntaxMessage) {
 	for _, m := range messages {
 		if log.IsLevelEnabled(m.level) {
 			for _, line := range strings.Split(m.text, "\n") {
-				writeReportLine(m.level, prompt, diagnosticLine(line), false)
+				writeReportLine(m.level, prompt, diagnosticLine(line), reportNested)
 			}
 		}
 	}

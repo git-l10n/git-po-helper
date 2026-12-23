@@ -113,7 +113,12 @@ func isCommitPath(arg string) bool {
 
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
-	return checkResultError(checkInvocation(v.cmd).CheckCommitsWithPolicy(policy, revisions, paths, explicitPotOption(v.cmd)), NewStandardError("check-commits command failed"))
+	inv := checkInvocation(v.cmd)
+	result := inv.CheckCommitsWithPolicy(policy, revisions, paths, explicitPotOption(v.cmd))
+	if inv.SummaryShown {
+		return checkResultError(result, nil)
+	}
+	return checkResultError(result, NewStandardError("check-commits command failed"))
 }
 
 var checkCommitsCmd = checkCommitsCommand{}

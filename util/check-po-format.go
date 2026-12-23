@@ -132,6 +132,18 @@ func (s *checkSession) beginFormats(head string) {
 }
 
 func (s *checkSession) reportFormats(key catalogRevision, prompt string, a poAssessment) {
+	if s.report != nil && a.native.status == CheckPassed && a.native.input != "" {
+		s.report.syntax++
+		if !log.IsLevelEnabled(log.DebugLevel) {
+			var lines []msgfmtLine
+			for _, line := range a.native.lines {
+				if line.kind != msgfmtStatistics {
+					lines = append(lines, line)
+				}
+			}
+			a.native.lines = lines
+		}
+	}
 	p := s.pending
 	if p != nil && p.head == key.revision && (p.head == "" || catalogPath(key.path)) {
 		file, exists := p.files[key]

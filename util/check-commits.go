@@ -302,7 +302,8 @@ func (inv *CheckInvocation) CheckCommits(revisions, paths []string, option strin
 	return inv.CheckCommitsWithPolicy("auto", revisions, paths, option)
 }
 
-func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, paths []string, option string) CheckResult {
+func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, paths []string, option string) (result CheckResult) {
+	inv.SummaryShown = false
 	s := &checkSession{invocation: inv}
 	switch policy {
 	case "auto":
@@ -368,7 +369,7 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 	if pr != nil {
 		pr.total = nr
 		defer pr.policy.cleanup()
-		defer pr.report()
+		defer func() { pr.report(result) }()
 	}
 	if nr == 0 {
 		if pr != nil {
@@ -536,10 +537,16 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		pr.session = s
 		if s.regressionsEnabled() {
 			pr.edits = make(map[string]int)
+			s.report = newRangeReport()
+			s.report.section("Commit checks", "")
 		}
 		tipCommit = pr.head
 		pr.history = make(map[string]*commitRecord, total)
-		log.Infof("Range history: %s..%s", pr.base, pr.head)
+		if s.report != nil && !log.IsLevelEnabled(log.DebugLevel) {
+			log.Infof("Range history: %s..%s (%s)", AbbrevCommit(pr.base), AbbrevCommit(pr.head), reportCount(total, "commit"))
+		} else {
+			log.Infof("Range history: %s..%s", pr.base, pr.head)
+		}
 	}
 	s.beginFormats(tipCommit)
 	defer s.drainFormats()
@@ -632,8 +639,14 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		}
 	}
 
-	if violations := groups.report(window); violations > 0 {
+	violations := groups.report(window, s.report)
+	if violations > 0 {
 		result = result.Merge(CheckFailed)
+	}
+	if s.report != nil {
+		s.report.pass = pass
+		s.report.fail = fail
+	} else if violations > 0 {
 		log.Infof("checking commits: %d passed, %d failed, %d skipped. Translation window violations: %d.",
 			pass, fail, total-pass-fail, violations)
 	} else if total > pass+fail {
@@ -645,9 +658,12 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 	}
 
 	if pr != nil {
+		if s.report != nil {
+			s.report.section("File checks", "")
+		}
 		result = result.Merge(pr.checkFinal(poDeleted))
-		pr.reportEdits()
 		s.regressions = pr.planRegressions()
+		pr.reportEdits()
 		template := pr.policy.checkTemplates(pr.head, poDeleted, s)
 		if template == CheckError {
 			pr.incomplete = append(pr.incomplete, "final template comparison failed")

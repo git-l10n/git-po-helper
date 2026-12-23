@@ -67,18 +67,38 @@ both sides. Local runs use the configured POT source or an explicit
 `--pot-file`. The `(base)` label identifies the unique merge base and
 `(head)` identifies the final commit in the range. History counts
 edits, including additions and deletions, separately from final losses.
-Only net content changes to the same path have a pair of summaries.
+Numbered headings separate commit checks, file checks, translation
+statistics, regressions and the summary. Empty sections are omitted.
+A diagnostic with a title uses one icon on the title. Standalone
+warnings and errors carry their own icon before the severity label.
+
+The default report lists net catalog changes by language. The columns
+`Complete (base)` and `Complete (head)` count complete messages in the
+shared template.
+A new catalog shows `new`, an unavailable baseline shows `?`, and
+dashes mark unavailable or inapplicable counts. Only comparable pairs
+contribute to change totals. Warn counts new-fuzzy and now-source.
+The regression table lists only affected languages. Each rule with
+findings has a short explanation below the table. For example, if
+the translation of `keep` changes from `зберегти` to `keep`, it counts
+as Now-source. A translation that already matched the source at the
+base does not trigger this warning. All losses and
+plural reviews are displayed before warning examples. Each warning
+rule shows up to five examples per language in template order.
+
+Use `-v` for every example, full range IDs, individual msgfmt results,
+tree reviews and per-catalog counters like these.
 
 ```text
 Translation coverage (base): missing=0 fuzzy=4 empty=6 partial=0 complete=90 unknown=0 extra=0 rewritten=0
 Translation coverage (head): missing=0 fuzzy=6 empty=4 partial=0 complete=90 unknown=0 extra=0 rewritten=0
-Translation changes: added=3 removed=3 modified=0
+Translation changes: added=3 removed=3 modified=0 unchanged=87
 Translation regressions: lost=1 new-fuzzy=2 now-source=0
 ```
 
 In this example three empty entries were completed. One complete
-translation was cleared and two became fuzzy. Read the findings in
-template order to identify them. For example, `(base):9 (head):10`
+translation was cleared and two became fuzzy. Use the reported line numbers to
+identify each entry. For example, `(base):9 (head):10`
 locates the message at line 9 in the merge base catalog and line 10
 in the final catalog. Form indices start at zero.
 
@@ -92,7 +112,7 @@ in the final catalog. Form indices start at zero.
 Every active template message contributes to the first matching state
 in the order missing, fuzzy, empty, partial, complete. Only an empty
 string counts as empty. Unknown evidence is reported separately and
-makes the full matrix unavailable. With complete evidence the debug
+makes the full matrix unavailable. With complete evidence the `-vv`
 matrix uses that state order for `(base)` rows and `(head)` columns.
 
 Missing includes a changed plural declaration, also shown as rewritten.

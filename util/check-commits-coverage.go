@@ -27,7 +27,7 @@ type prCoverage struct {
 	policy                treePolicy
 }
 
-func (p *prCoverage) report() {
+func (p *prCoverage) report(result CheckResult) {
 	var totalBytes, largest int64
 	for _, size := range p.policy.sizes {
 		totalBytes += size
@@ -45,6 +45,16 @@ func (p *prCoverage) report() {
 	paths := "final paths: unknown"
 	if p.finalPathsKnown {
 		paths = fmt.Sprintf("%d final paths", len(p.final))
+	}
+	if p.session != nil && p.session.report != nil {
+		if p.base != p.mergeBase {
+			log.Infof("Comparison revisions: merge base %s, head %s", p.mergeBase, p.head)
+		}
+		if p.finalPathsKnown {
+			paths = reportCount(len(p.final), "final path")
+		}
+		p.session.report.finish(p, checked, paths, result)
+		return
 	}
 	log.Infof("Range coverage: base %s, merge base %s, head %s; %d of %d commits checked, %s",
 		p.base, p.mergeBase, p.head, checked, p.total, paths)
@@ -270,7 +280,11 @@ func (s *checkSession) getCommitChanges(commit string, parents []string, tipPO m
 }
 
 func (p *prCoverage) checkFinal(poDeleted map[string]bool) CheckResult {
-	log.Infof("Range final changes: %s..%s", p.mergeBase, p.head)
+	if p.session.report != nil && !log.IsLevelEnabled(log.DebugLevel) {
+		log.Infof("Range final changes: %s..%s", AbbrevCommit(p.mergeBase), AbbrevCommit(p.head))
+	} else {
+		log.Infof("Range final changes: %s..%s", p.mergeBase, p.head)
+	}
 	var err error
 	p.final, err = diffTrees(p.mergeBase, p.head)
 	if err != nil {

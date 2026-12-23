@@ -53,6 +53,9 @@ func (p *prCoverage) reportEdits() {
 	}
 	sort.Strings(names)
 	for _, name := range names {
+		if p.session.regressions[name] != nil && !log.IsLevelEnabled(log.DebugLevel) {
+			continue
+		}
 		log.Infof("Translation history %q: %d edit(s)", name, p.edits[name])
 	}
 }

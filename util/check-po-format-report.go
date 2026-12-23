@@ -204,11 +204,11 @@ func (a poAssessment) reportFindings(prompt, title string) {
 	defer reportMu.Unlock()
 	reportSectionStart(level, title)
 	if a.warning != "" && log.IsLevelEnabled(log.WarnLevel) {
-		writeReportLine(log.WarnLevel, diagnosticLine(prompt), diagnosticLine(a.warning), false)
+		writeReportLine(log.WarnLevel, diagnosticLine(prompt), diagnosticLine(a.warning), reportNested)
 	}
 	for _, err := range []error{a.configErr, a.extractionErr} {
 		if err != nil {
-			writeReportLine(log.ErrorLevel, diagnosticLine(prompt), diagnosticLine(err.Error()), false)
+			writeReportLine(log.ErrorLevel, diagnosticLine(prompt), diagnosticLine(err.Error()), reportNested)
 		}
 	}
 	verbose := log.IsLevelEnabled(log.DebugLevel)
@@ -226,7 +226,7 @@ func (a poAssessment) reportFindings(prompt, title string) {
 				msg += " [" + strings.Join(names, ", ") + "]"
 			}
 		}
-		writeReportLine(f.Level, loc, diagnosticLine(msg), false)
+		writeReportLine(f.Level, loc, diagnosticLine(msg), reportNested)
 		if verbose {
 			var details []diagnosticDetail
 			if !strings.HasPrefix(msg, f.Rule) {

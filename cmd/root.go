@@ -21,7 +21,7 @@ type plainFormatter struct{}
 
 func (f *plainFormatter) Format(entry *log.Entry) ([]byte, error) {
 	level := strings.ToUpper(entry.Level.String())
-	return []byte(level + ": " + entry.Message + "\n"), nil
+	return []byte(util.SeverityPrefix(entry.Level) + level + ": " + entry.Message + "\n"), nil
 }
 
 var rootCmd = rootCommand{}
@@ -125,6 +125,7 @@ Exit status
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			util.ReportSeverityIcons = cmd.Name() == "check-commits"
 			if potFileVisibleCommands[cmd.Name()] && flag.IsPotFileSet() {
 				if _, _, err := util.ParsePotOption(flag.GetPotFileRaw()); err != nil {
 					return err

@@ -1022,8 +1022,8 @@ test_expect_success "bad commit range" '
 	test_must_fail git -C workdir $HELPER \
 		check-commits $POT_NO -qq non_exist_commit..HEAD >out 2>&1 &&
 	cat >expect <<-EOF &&
-	ERROR: Incomplete range coverage: missing or invalid range commit non_exist_commit
-	ERROR: check-commits command failed
+	❌ ERROR: Incomplete range coverage: missing or invalid range commit non_exist_commit
+	❌ ERROR: check-commits command failed
 	EOF
 	test_cmp expect out
 '

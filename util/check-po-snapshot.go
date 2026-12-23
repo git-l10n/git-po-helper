@@ -265,7 +265,6 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 		}
 		if task != nil {
 			result = result.Merge(task.compare(snap, idx, entries.Original))
-			task.report(prompt)
 		}
 	}
 	if finalBlob != nil && s.formatsEnabled() {

@@ -397,7 +397,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	// Check possible typos in a .po file (Git project only).
 	if strings.EqualFold(projectName, "Git") {
-		result = result.Merge(reportTypos(locale, prompt, po))
+		result = result.Merge(s.reportTypos(locale, prompt, po, fileRev))
 	}
 
 	// Check incomplete translations against POT (can be disabled with "--pot-file=no" inside CheckWithPoFile).

@@ -105,7 +105,7 @@ func translationWindows(group map[string]translationCommit, window int64) []tran
 	return reports
 }
 
-func (groups translationGroups) report(window int64) int {
+func (groups translationGroups) report(window int64, r *rangeReport) int {
 	var warnings, failures []string
 	for _, key := range groups.repeated() {
 		for _, w := range translationWindows(groups[key], window) {
@@ -116,6 +116,9 @@ func (groups translationGroups) report(window int64) int {
 			finding := fmt.Sprintf("%s: %d commits by %s\nPeak: %d commits in %dd\nCommits: %s",
 				key.file, len(hashes), key.author, w.peak, window/secondsPerDay, strings.Join(hashes, " "))
 			if w.peak >= 3 {
+				if r != nil {
+					r.failures = append(r.failures, fmt.Sprintf("%s: %d translation commits in %dd by %s", key.file, w.peak, window/secondsPerDay, key.author))
+				}
 				failures = append(failures, finding)
 			} else {
 				warnings = append(warnings, finding)
@@ -124,11 +127,15 @@ func (groups translationGroups) report(window int64) int {
 	}
 	// Print the shared advice once, at the highest severity present.
 	const title = "Multiple translation commits"
+	advice := translationAdvice
+	if r != nil && !log.IsLevelEnabled(log.DebugLevel) {
+		advice = []string{"Fix: Squash trivial commits by the same author. Keep other authors separate.", translationAdvice[len(translationAdvice)-1]}
+	}
 	if len(failures) == 0 {
-		reportFindings(title, log.WarnLevel, warnings, translationAdvice...)
+		reportFindings(title, log.WarnLevel, warnings, advice...)
 	} else {
 		reportFindings(title, log.WarnLevel, warnings)
-		reportFindings(title, log.ErrorLevel, failures, translationAdvice...)
+		reportFindings(title, log.ErrorLevel, failures, advice...)
 	}
 	return len(failures)
 }

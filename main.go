@@ -20,6 +20,9 @@ func main() {
 		if !cmd.IsExitWithoutMessage(resp.Err) {
 			errOut := resp.Cmd.ErrOrStderr()
 			msg := strings.TrimRight(resp.Err.Error(), "\n")
+			if resp.Cmd.Name() == "check-commits" {
+				fmt.Fprint(errOut, "❌ ")
+			}
 			fmt.Fprintf(errOut, "ERROR: %s\n", msg)
 			if cmd.IsErrorWithUsage(resp.Err) {
 				fmt.Fprint(errOut, resp.Cmd.UsageString())

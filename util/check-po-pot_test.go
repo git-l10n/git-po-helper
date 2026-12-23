@@ -162,6 +162,22 @@ func TestTemplateBuildRedaction(t *testing.T) {
 	}
 }
 
+func TestTemplateDownloadProgress(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("template"))
+	}))
+	defer server.Close()
+	cfg := ProjectPotConfig{DownloadURL: server.URL + "/git.pot"}
+	out := adviceOutput(t, func() {
+		if err := cfg.httpDownload(filepath.Join(t.TempDir(), "git.pot"), true); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(out, "Download git.pot") || !strings.HasSuffix(out, "100%\r\n") {
+		t.Fatalf("missing download progress on stderr: %q", out)
+	}
+}
+
 func TestTemplateDownloadRedaction(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("token") != "SENTINEL" {

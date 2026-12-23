@@ -28,12 +28,14 @@ type catalogRevision struct{ revision, path string }
 // Each session selects its own project configuration.
 type CheckInvocation struct {
 	NoGoFormatCheck bool
+	SummaryShown    bool // The last check-commits run printed its final status.
 	OverrideWarning sync.Once
 	formatRules     []poFormatRule
 }
 
 // A nil git config uses local template acquisition under either policy.
 type checkSession struct {
+	report      *rangeReport
 	regressions map[string]*regressionTask
 	now         func() time.Time
 	policy      projectPolicy

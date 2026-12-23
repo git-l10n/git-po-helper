@@ -139,7 +139,33 @@ func messageStartColumnWidth(prompt string) int {
 	return reportLevelWidth + 1 + commitMsgDisplayWidth(formatPromptField(prompt)) + len(reportMsgSep)
 }
 
-func writeReportLine(level log.Level, prompt, line string, usePadding bool) {
+// ReportSeverityIcons enables severity markers for check-commits.
+var ReportSeverityIcons bool
+
+func SeverityPrefix(level log.Level) string {
+	if ReportSeverityIcons && (level == log.WarnLevel || level == log.ErrorLevel) {
+		return sectionIcon(level) + " "
+	}
+	return ""
+}
+
+type reportLineStyle int
+
+const (
+	reportNested reportLineStyle = iota
+	reportStandalone
+	reportContinuation
+)
+
+// A titled diagnostic already has a severity icon on its banner.
+func findingStyle(withBanner bool) reportLineStyle {
+	if withBanner {
+		return reportNested
+	}
+	return reportStandalone
+}
+
+func writeReportLine(level log.Level, prompt, line string, style reportLineStyle) {
 	lc := levelColor(level)
 	pc := colorPrompt
 	rs := colorReset
@@ -147,8 +173,12 @@ func writeReportLine(level log.Level, prompt, line string, usePadding bool) {
 	promptFmt := formatPromptField(prompt)
 
 	var b strings.Builder
-	b.WriteString(reportIndent)
-	if usePadding {
+	if marker := SeverityPrefix(level); style == reportStandalone && marker != "" {
+		b.WriteString(" " + marker)
+	} else {
+		b.WriteString(reportIndent)
+	}
+	if style == reportContinuation {
 		b.WriteString(strings.Repeat(" ", messageStartColumnWidth(prompt)))
 		b.WriteString(line)
 	} else {
@@ -304,7 +334,7 @@ func writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
 					line = "  " + line
 				}
 			}
-			writeReportLine(level, prompt, diagnosticLine(line), true)
+			writeReportLine(level, prompt, diagnosticLine(line), reportContinuation)
 		}
 	}
 }
@@ -326,10 +356,14 @@ func reportDiagnostics(title string, level log.Level, visibility reportVisibilit
 			continue
 		}
 		if !shown {
-			reportSectionStart(level, diagnosticLine(title))
+			if title != "" {
+				reportSectionStart(level, diagnosticLine(title))
+			} else {
+				refreshReportColors()
+			}
 			shown = true
 		}
-		writeReportLine(level, prompt, diagnosticLine(finding.Message), false)
+		writeReportLine(level, prompt, diagnosticLine(finding.Message), findingStyle(title != ""))
 		writeDetails(level, prompt, finding.Details)
 	}
 	if shown {
@@ -362,18 +396,22 @@ func reportResultMessages(sectionTitle string, level log.Level, prompt string, e
 	firstLine := true
 	for _, err := range errs {
 		if err == "" {
-			writeReportLine(level, prompt, "", false)
+			writeReportLine(level, prompt, "", findingStyle(withBanner))
 			firstLine = true
 			continue
 		}
 		lines := strings.Split(err, "\n")
 		for _, line := range lines {
 			if line == "" {
-				writeReportLine(level, prompt, "", false)
+				writeReportLine(level, prompt, "", findingStyle(withBanner))
 				firstLine = true
 				continue
 			}
-			writeReportLine(level, prompt, line, !firstLine && ReportContinuationStyle == ReportContinuationPadding)
+			style := findingStyle(withBanner)
+			if !firstLine && ReportContinuationStyle == ReportContinuationPadding {
+				style = reportContinuation
+			}
+			writeReportLine(level, prompt, line, style)
 			firstLine = false
 		}
 	}

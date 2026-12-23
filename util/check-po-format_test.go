@@ -78,7 +78,8 @@ func TestPoFormatReport(t *testing.T) {
 
 func TestInheritedFormats(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
-	log.SetLevel(log.InfoLevel)
+	// Count individual msgfmt runs, including successful inherited files.
+	log.SetLevel(log.DebugLevel)
 	for _, key := range []string{"pot-file", "github-action-event", "check--no-check-filter"} {
 		defer viper.Set(key, viper.Get(key))
 	}

@@ -326,7 +326,6 @@ func (t *localRangeTemplate) check(commit, file string, data []byte, syntax Chec
 	}
 	log.Debugf("%s POT %s SHA-256 %x", prompt, diagnosticLine(t.snapshot.source), t.snapshot.digest)
 	result = result.Merge(task.compare(t.snapshot, idx, entries.Original))
-	task.report(prompt)
 	return result
 }
 

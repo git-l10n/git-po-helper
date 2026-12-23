@@ -58,7 +58,7 @@ func (f typoFinding) word() string {
 	return f.observed
 }
 
-func reportTypos(locale, prompt string, po *GettextPO) CheckResult {
+func (s *checkSession) reportTypos(locale, prompt string, po *GettextPO, file *FileRevision) CheckResult {
 	mode := flag.ReportTypos()
 	if mode == flag.ReportIssueNone {
 		return CheckPassed
@@ -71,7 +71,25 @@ func reportTypos(locale, prompt string, po *GettextPO) CheckResult {
 	if len(items) != 0 && mode == flag.ReportIssueError {
 		level, result = log.ErrorLevel, CheckFailed
 	}
-	reportDiagnostics("msgid/msgstr pattern check", level, reportAlways, prompt, items)
+	var advice []diagnosticDetail
+	if r := s.report; r != nil && len(items) > 0 && file.blobOID != "" {
+		key := catalogRevision{file.blobOID, file.File}
+		previous := r.patterns[key]
+		if previous == "" {
+			r.patterns[key] = prompt
+			if result == CheckFailed {
+				r.failures = append(r.failures, fmt.Sprintf("%s: %s", prompt, reportCount(len(items), "pattern issue")))
+			}
+		}
+		if !log.IsLevelEnabled(log.DebugLevel) {
+			if previous != "" {
+				reportDiagnostics("msgid/msgstr pattern check", level, reportAlways, prompt, []diagnostic{{Message: fmt.Sprintf("%s unchanged from %s", reportCount(len(items), "issue"), previous)}})
+				return result
+			}
+			advice = sharedPatternFix(items)
+		}
+	}
+	reportDiagnostics("msgid/msgstr pattern check", level, reportAlways, prompt, items, advice...)
 	return result
 }
 

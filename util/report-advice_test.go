@@ -97,7 +97,7 @@ func TestVisibleEmailAndGroupAdvice(t *testing.T) {
 			groups.add("po/de.po", id.raw, oid, 0)
 		}
 		log.SetLevel(log.WarnLevel)
-		groups.report(30 * 86400)
+		groups.report(30*86400, nil)
 	}
 	got := adviceOutput(t, run)
 	for _, s := range []string{"commit def5678:", "commit 1122334:", "Possible cause:", "git config --show-origin",
