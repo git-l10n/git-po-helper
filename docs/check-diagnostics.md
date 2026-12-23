@@ -92,10 +92,17 @@ localization explains the difference before editing.
 
 ## Git PO headers
 
+The **PO header** section groups header diagnostics before syntax and
+translation format results. The source labels identify Git policy, Go
+checks and `msgfmt`. Matching findings appear once at the highest severity.
+An unrelated fatal error does not turn a `msgfmt` warning into an error.
+Use `-v` to see sources and details on separate lines.
+
 For example, running `git po-helper check-po --pot-file=no po/fr.po`
 with `Language: de` on line 8 exits 1 and reports
 
 ```text
+❌ PO header
     ERROR   [po/fr.po:8]  header.locale-mismatch expected Language "fr", got "de" [Git]
 ```
 
