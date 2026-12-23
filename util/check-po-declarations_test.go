@@ -20,6 +20,9 @@ func TestGitDeclarations(t *testing.T) {
 		{head + `"Project-Id-Version: \t"`, "header.project"},
 		{git + `"PROJECT-ID-VERSION: Git"`, "header.duplicate"},
 		{git, ""},
+		{head + `"Project-Id-Version : Git"`, "header.project"},
+		{git + `"Project-Id-Version : Git"`, ""},
+		{head + `"PROJECT-id-VERSION:  \tGit"`, ""},
 		{head + `"Project-Id-Version: \107it v2.53"`, ""},
 	} {
 		entries, err := decodePoCatalog("", "", []byte(tc.data))
@@ -82,6 +85,38 @@ msgstr ""
 			issues[0].field != "Project-Id-Version" ||
 			!pot && (issues[1].rule != "header.duplicate" || issues[1].field != "Language") {
 			t.Errorf("POT=%t: header=%v, issues=%+v", pot, h, issues)
+		}
+	}
+}
+
+func TestGitDeclarationsFieldNames(t *testing.T) {
+	const valid = `msgid ""
+msgstr ""
+"Project-Id-Version: Git\n"
+"Language: fr\n"
+"Content-Type: text/plain; charset = UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+`
+	for _, tc := range []struct{ key, rule string }{
+		{"Project-Id-Version", "header.project"},
+		{"Language", "header.language"},
+		{"Content-Type", "header.mime"},
+		{"Content-Transfer-Encoding", "header.transfer"},
+	} {
+		for _, name := range []string{" " + tc.key, tc.key + " ", tc.key + `\t`} {
+			data := strings.Replace(valid, tc.key, name, 1)
+			entries, err := decodePoCatalog("", "", []byte(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, issues := checkGitDeclarations(entries, false)
+			_, locale := checkGitLocale("fr.po", h)
+			issues = append(issues, locale...)
+			issues = append(issues, checkGitMIME(h)...)
+			if len(issues) != 1 || issues[0].rule != tc.rule || issues[0].field != tc.key ||
+				issues[0].status() != CheckFailed || !strings.HasPrefix(issues[0].message, "missing ") {
+				t.Errorf("%q: %+v", name, issues)
+			}
 		}
 	}
 }

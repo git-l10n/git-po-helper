@@ -304,4 +304,46 @@ test_expect_success "offline Git snapshot validation and coverage survive the fo
 	)
 '
 
+test_expect_success "Git requires exact header names and merges native missing fields" '
+	mkdir -p fields/po fields/Documentation/config &&
+	(
+		cd fields &&
+		echo "core.oldName::" >Documentation/config/core.txt &&
+		cat >valid <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Language: fr\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+		"Content-Transfer-Encoding: 8bit\n"
+
+		msgid "hello"
+		msgstr "bonjour"
+		EOF
+		opts="check-po --no-check-filter --pot-file=no" &&
+		tab=$(printf "\t") &&
+		for pair in Project-Id-Version:project Language:language Content-Type:mime Content-Transfer-Encoding:transfer
+		do
+			key=${pair%:*} &&
+			rule=${pair#*:} &&
+			for name in "$key " " $key" "$key$tab"
+			do
+				sed "s/$key:/$name:/" valid >fr.po &&
+				test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
+				test_grep "ERROR.*\[fr.po\].*header\.$rule missing $key.*\[msgfmt, Git\]" out &&
+				test $(grep -Ec "$key([^A-Za-z-]|$)" out) -eq 1 || exit 1
+			done || exit 1
+		done &&
+		sed "s/Version:/Version :/" valid >fr.po &&
+		test_expect_code 1 git-po-helper $opts --policy=generic fr.po >out 2>&1 &&
+		test_grep "project name is not defined in PO file" out &&
+		sed "/Language:/d;/Content-Transfer-Encoding:/d;s/bonjour//" valid >po/git.pot &&
+		git-po-helper $opts po/git.pot &&
+		sed "s/Version:/Version :/" po/git.pot >po/bad.pot &&
+		test_expect_code 1 git-po-helper $opts po/bad.pot >out 2>&1 &&
+		test_grep "ERROR.*\[po/bad.pot\].*header\.project missing Project-Id-Version \[Git\]" out &&
+		test $(grep -c "header.project" out) -eq 1
+	)
+'
+
 test_done

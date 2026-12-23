@@ -32,8 +32,7 @@ func (h *headerEvidence) finish() {
 func (h *headerEvidence) lookup(key string) []headerDeclaration {
 	var found []headerDeclaration
 	for _, f := range h.fields {
-		name := strings.TrimSpace(f.name)
-		if len(name) == len(key) && strings.EqualFold(name, key) {
+		if len(f.name) == len(key) && strings.EqualFold(f.name, key) {
 			found = append(found, f)
 		}
 	}
