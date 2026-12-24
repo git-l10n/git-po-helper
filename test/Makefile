@@ -38,6 +38,11 @@ TEST_RESULTS_DIRECTORY_SQ = $(subst ','\'',$(TEST_RESULTS_DIRECTORY))
 CHAINLINTTMP_SQ = $(subst ','\'',$(CHAINLINTTMP))
 
 T = $(sort $(wildcard t[0-9][0-9][0-9][0-9]-*.sh))
+# Start long jobs early so short scripts can fill the remaining slots.
+LONG_TESTS = t0054-% t0057-% t0046-% t0052-% t0055-% t0040-% t0056-% \
+	t0053-% t0060-% t0049-% t0047-% t0051-%
+PROVE_TESTS = $(foreach pattern,$(LONG_TESTS),$(filter $(pattern),$(T))) \
+	$(filter-out $(LONG_TESTS),$(T))
 THELPERS = $(sort $(filter-out $(T),$(wildcard *.sh)))
 TLIBS = $(sort $(wildcard $(TEST_LIB_DIRECTORY)/lib-*.sh))
 TPERF = $(sort $(wildcard perf/p[0-9][0-9][0-9][0-9]-*.sh))
@@ -61,7 +66,7 @@ failed:
 	test -z "$$failed" || $(MAKE) $$failed
 
 prove: pre-clean check-chainlint $(TEST_LINT)
-	@echo "*** prove ***"; $(CHAINLINTSUPPRESS) $(PROVE) --exec '$(TEST_SHELL_PATH_SQ)' $(GIT_PROVE_OPTS) $(T) :: $(GIT_TEST_OPTS)
+	@echo "*** prove ***"; $(CHAINLINTSUPPRESS) $(PROVE) --exec '$(TEST_SHELL_PATH_SQ)' $(GIT_PROVE_OPTS) $(PROVE_TESTS) :: $(GIT_TEST_OPTS)
 	$(MAKE) clean-except-prove-cache
 
 $(T):

@@ -112,6 +112,58 @@ py-test: py-lint py-ut ## Run all Python checks
 
 test: $(TARGET) lint ut it ## Run lint, unit and integration tests
 
+# Keep one build graph for all jobs. Do not run it and gh-it together:
+# both use the same test-results and trash directories.
+TEST_JOBS ?= 4
+COMMIT_TESTS ?= t0030-check-po.sh t0039-typo-eval.sh \
+	t0041-check-commits-with-typos.sh t0045-report-visibility.sh
+
+# An Intel Go installation on Apple Silicon otherwise starts hundreds
+# of translated helper processes. Keep explicit GOARCH choices intact.
+ifneq ($(filter test-l1 test-l2 test-l3 test-fast,$(MAKECMDGOALS)),)
+ifeq ($(shell uname -sm),Darwin arm64)
+export GOARCH ?= arm64
+export GIT_PROVE_OPTS ?= --timer --jobs 7
+endif
+endif
+
+.PHONY: test-l1 test-l2 test-l3 test-fast
+.PHONY: test-report test-check-po test-check-commits test-typo-eval
+REPORT_TESTS = .*Report|RangeWarning|Preview|SharedPatternFix|CommitDiagnostic
+PO_TESTS = .*Typo|HeaderReport|CommandPath|DefaultCommandPath|FindMismatched
+COMMIT_UNIT_TESTS = Commit|PRRange|RangeReport
+
+test-l1: test-fast ## Quick feedback on reports, PO rules and commit checks
+test-fast: test-typo-eval
+	$(GOTEST) ./util -run '^Test($(REPORT_TESTS)|$(PO_TESTS)|$(COMMIT_UNIT_TESTS))'
+
+test-report: ## Check diagnostic and report rendering
+	$(GOTEST) ./util -run '^Test($(REPORT_TESTS))'
+
+test-check-po: ## Check PO patterns, headers and command literals
+	$(GOTEST) ./util -run '^Test($(PO_TESTS))'
+
+test-check-commits: ## Check commit handling and range selection
+	$(GOTEST) ./util -run '^Test($(COMMIT_UNIT_TESTS))'
+
+test-typo-eval: ## Run offline replay and scoring tests
+	$(PYTHON) -B -m unittest discover -s test/typo-eval
+
+test-l2: ## Run commit checks with focused integration coverage
+	$(if $(strip $(COMMIT_TESTS)),,$(error COMMIT_TESTS must select at least one script))
+	$(MAKE) -j$(TEST_JOBS) lint ut py-test gh-it T="$(COMMIT_TESTS)"
+
+test-l3: ## Run all push and pull request CI checks locally
+	$(if $(filter command line,$(origin T)),$(error T would filter the full CI suite))
+	$(MAKE) -j$(TEST_JOBS) build gh-it ut golint py-test
+
+.PHONY: test-bench
+test-bench: ## Time each tier without cached Go test results
+	@set -e; for tier in test-l1 test-l2 test-l3; do \
+		echo "### Timing $$tier"; \
+		/usr/bin/time -p $(MAKE) "$$tier" GOFLAGS="$(GOFLAGS) -count=1"; \
+	done
+
 # Variables set for github-test (simulate a GitHub-hosted runner; see flag.GitHubActionEvent,
 # checkCommitDate slack, ReportTypos defaults, checkPoFilterContent skip, etc.).
 GITHUB_TEST_ENV = -u GITHUB_EVENT_NAME GITHUB_ACTIONS=true CI=true

@@ -53,4 +53,19 @@ test_expect_success 'failed builds do not save flags and clean removes them' '
 	test_path_is_missing BUILD-FLAGS
 '
 
+test_expect_success 'commit checks select scripts and full CI rejects a partial suite' '
+	write_script bin/record-make <<-\EOF &&
+	printf "%s\n" "$@" >goals
+	EOF
+	MAKEFLAGS= make MAKE=bin/record-make test-l2 COMMIT_TESTS=t0045-report-visibility.sh &&
+	test_grep "^T=t0045-report-visibility.sh$" goals &&
+	MAKEFLAGS= make MAKE=bin/record-make test-l3 &&
+	for goal in build gh-it ut golint py-test
+	do
+		test_grep "^$goal$" goals || return 1
+	done &&
+	test_grep ! "^T=" goals &&
+	test_must_fail make MAKE=bin/record-make test-l3 T=t0045-report-visibility.sh
+'
+
 test_done

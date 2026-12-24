@@ -309,6 +309,38 @@ $ make test
 
 Run `make` to list the available targets.
 
+### Local test tiers
+
+Run one tier at a time from the repository root. Install the Go and
+gettext tools used by CI and the pinned Ruff in
+`scripts/requirements-dev.txt`. The integration suite prepares a shared
+Git fixture on its first run.
+
+| Command | Coverage | Local time budget |
+| --- | --- | --- |
+| `make test-l1` | Focused Go tests for reports, PO rules and commits, plus offline typo evaluation | 30 s |
+| `make test-l2` | Static analysis, all Go unit tests, Python checks and selected Actions integration scripts | 60 s |
+| `make test-l3` | All push and pull request checks from [main.yml](.github/workflows/main.yml) with the installed toolchain | 120 s |
+
+For a tighter loop, run `make test-report`, `make test-check-po`,
+`make test-check-commits` or `make test-typo-eval` separately.
+L2 covers PO checks, replay, commit typos and report visibility by
+default. To focus on a different change, select scripts relative to
+`test/`, for example
+`make test-l2 COMMIT_TESTS="t0053-commit-identity.sh t0055-commit-paths.sh"`.
+L3 runs the full integration suite with GitHub Actions defaults,
+alongside `build`, `ut`, `golint` and `py-test`. CI also tests the Linux
+Go version matrix. Use `make it` separately for local policy defaults.
+
+Use `make test-bench` to time the three tiers in sequence with Go test
+result caching disabled. Compare the `real` times on the same machine
+with dependencies, build caches and fixtures prepared. Budgets are
+targets, not timeouts. No test is stopped to meet a budget.
+Set `TEST_JOBS` to control concurrent make jobs and
+`GIT_PROVE_OPTS="--timer --jobs 6"` to tune script concurrency.
+On Apple Silicon the tiers default to native arm64 binaries. An
+explicit `GOARCH` takes precedence.
+
 The build embeds a version via `VERSION-GEN`, in this order:
 
 1. a `version` file (for release tarballs / zip trees without `.git`)

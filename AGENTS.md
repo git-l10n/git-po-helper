@@ -328,9 +328,16 @@ Fix any failures and rerun the affected checks before committing.
 
 1. Run `gofmt -w` on the changed Go source files and stage the formatted
    versions. Use the generator to update generated Go files.
-2. Run `make lint` for static analysis.
-3. Run `make ut` for unit tests.
-4. Run `make gh-it` for integration tests with GitHub Actions defaults.
+2. Use `make test-l1` for quick feedback while editing. Also run the
+   specific regression tests for the changed behavior.
+3. Before each commit run `make test-l2` for lint, Go unit tests,
+   Python checks and focused GitHub Actions integration tests. Use
+   `COMMIT_TESTS` to select relevant scripts when the default set
+   does not cover the change.
+4. Run `make test-l3` before final delivery or when changing the test
+   harness. It covers L2 and all GitHub Actions integration scripts.
+   Follow any additional checks required by the active spec.
+   See [local test tiers](README.md#local-test-tiers).
 
 Before releasing a version, run `make gh-ut` to exercise unit tests with
 GitHub Actions defaults, and `make it` for integration tests. Fix any
