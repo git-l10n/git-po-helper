@@ -45,6 +45,9 @@ func indexMessages(entries []GettextEntry) (messageIndex, error) {
 		}
 		k := identity(e)
 		if prev, ok := idx.positions[k]; ok {
+			if idx.entries[prev].EntryLocation == 0 || e.EntryLocation == 0 {
+				return messageIndex{}, fmt.Errorf("duplicate message")
+			}
 			return messageIndex{}, fmt.Errorf("duplicate message at lines %d and %d", idx.entries[prev].EntryLocation, e.EntryLocation)
 		}
 		idx.positions[k] = len(idx.entries)
@@ -83,6 +86,9 @@ func checkTemplateFlags(e GettextEntry) error {
 			}
 			family := strings.TrimPrefix(strings.TrimPrefix(flag, "no-"), "possible-")
 			if prev := seen[family]; prev != "" && prev != flag {
+				if e.EntryLocation == 0 {
+					return fmt.Errorf("conflicting format flags %s and %s", prev, flag)
+				}
 				return fmt.Errorf("conflicting format flags %s and %s at line %d", prev, flag, e.EntryLocation)
 			}
 			seen[family] = flag
@@ -120,6 +126,11 @@ func extractGitCatalog(data []byte, syntax CheckResult) (*GettextPO, []byte, err
 	po, err = parseCatalog(normalized, true, true)
 	if err != nil {
 		return nil, data, fmt.Errorf("cannot extract catalog after msgcat normalization: %w", err)
+	}
+	// msgcat can rewrap or reorder entries. Copy offsets are not source locations.
+	for i := range po.Entries {
+		po.Entries[i].EntryLocation = 0
+		po.Entries[i].commentLines = nil
 	}
 	return po, normalized, nil
 }
@@ -169,7 +180,52 @@ func newTemplateSnapshot(idx messageIndex, entries []decodedPoEntry, data []byte
 }
 
 type catalogDifference struct {
-	missing, extra, plural, order, fuzzy, untranslated []GettextEntry
+	missing, extra, order, fuzzy, untranslated []GettextEntry
+	plural                                     []pluralMismatch
+}
+
+type pluralMismatch struct {
+	entry    GettextEntry
+	expected string
+}
+
+func pluralDeclaration(value string) string {
+	if value == "" {
+		return "no msgid_plural"
+	}
+	// The parser already stores PO escapes, including literal \n.
+	return `msgid_plural "` + value + `"`
+}
+
+func pluralDiagnostic(prompt string, mismatches []pluralMismatch) diagnostic {
+	lines := []string{""}
+	for i, m := range mismatches {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		kind := "changed"
+		switch {
+		case m.entry.MsgIDPlural == "":
+			kind = "missing"
+		case m.expected == "":
+			kind = "unexpected"
+		}
+		lines = append(lines, promptAtLine(prompt, m.entry.EntryLocation)+" "+kind+" msgid_plural")
+		if m.entry.MsgCtxt != nil {
+			lines = append(lines, `  msgctxt:  "`+*m.entry.MsgCtxt+`"`)
+		}
+		lines = append(lines,
+			`  msgid:    "`+m.entry.MsgID+`"`,
+			"  Expected: "+pluralDeclaration(m.expected),
+			"  Found:    "+pluralDeclaration(m.entry.MsgIDPlural))
+	}
+	return diagnostic{
+		Message: reportCount(len(mismatches), "inconsistent msgid_plural declaration"),
+		Details: []diagnosticDetail{
+			{Label: "Entries", Lines: lines},
+			{Label: "Fix", Lines: []string{"Update the PO file against the current POT and review the plural forms."}},
+		},
+	}
 }
 
 func (idx messageIndex) compare(po messageIndex) catalogDifference {
@@ -179,27 +235,24 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 			d.missing = append(d.missing, e)
 		}
 	}
-	prev := -1
-	for _, e := range po.entries {
+	var matches []orderMatch
+	for i, e := range po.entries {
 		original, pos, ok := idx.lookup(identity(e))
 		if !ok {
 			d.extra = append(d.extra, e)
 			continue
 		}
 		if e.MsgIDPlural != original.MsgIDPlural {
-			d.plural = append(d.plural, e)
+			d.plural = append(d.plural, pluralMismatch{entry: e, expected: original.MsgIDPlural})
 		}
-		if pos < prev {
-			d.order = append(d.order, e)
-		} else {
-			prev = pos
-		}
+		matches = append(matches, orderMatch{po: i, pot: pos})
 		if e.Fuzzy {
 			d.fuzzy = append(d.fuzzy, e)
 		} else if isUntranslatedGettextEntry(e) {
 			d.untranslated = append(d.untranslated, e)
 		}
 	}
+	d.order = orderMoves(po.entries, matches)
 	return d
 }
 
@@ -231,7 +284,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 		idx, parseErr = indexMessages(po.Entries)
 	}
 	if parseErr != nil && syntax == CheckPassed {
-		syntax = CheckError
+		syntax = currentPOFile().executionError("parser")
 		outputFor(CheckError).reportComparison(prompt, log.ErrorLevel, parseErr.Error(), "Check gettext and git-po-helper compatibility.")
 	}
 	if s.git.GetEffectiveAction() == DefaultPotActionNo {
@@ -239,6 +292,9 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	}
 	snap, err := s.snapshot()
 	if err != nil {
+		if f := currentPOFile(); f != nil {
+			f.templateBlocked = true
+		}
 		return reportComparisonFailure(commit, file, err.Error(), templateFix(s.git))
 	}
 	log.Debugf("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)
@@ -280,19 +336,20 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	}
 	result = result.Merge(s.finishFormats(key, prompt, additions))
 	diff := snap.messages.compare(idx)
-	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file)
+	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file, prompt)
 	level := log.WarnLevel
 	if !ok {
 		level = log.ErrorLevel
 	}
+	currentPOFile().count("translation", "completeness", level, len(msgs))
 	reportDiagnostics("Incomplete translations found", level, reportAlways, prompt, msgs)
 	if len(diff.plural) > 0 {
-		reportDiagnostics("Plural mismatch", log.ErrorLevel, reportAlways, prompt, []diagnostic{{
-			Message: fmt.Sprintf("%d changed msgid_plural declaration(s)", len(diff.plural)),
-			Details: []diagnosticDetail{translationExamples(diff.plural, "PO file:")},
-		}})
+		currentPOFile().count("translation", "plural", log.ErrorLevel, 1)
+		reportDiagnostics("Plural mismatch", log.ErrorLevel, reportAlways, prompt,
+			[]diagnostic{pluralDiagnostic(prompt, diff.plural)})
 	}
-	order, ordered := orderFindings(diff.order, "Git", file)
+	order, ordered := orderFindings(diff.order, "Git", file, prompt)
+	currentPOFile().count("translation", "order", log.ErrorLevel, len(order))
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, order)
 	if !ok || !ordered || len(diff.plural) > 0 {
 		return result.Merge(CheckFailed)

@@ -197,6 +197,7 @@ func (e rawPoEntry) decodeWithEvidence(header **headerEvidence) ([]decodedPoFiel
 	}
 	if header != nil && *header != nil {
 		if len(fields) == 2 && fields[0].Kind == poLineMsgid && fields[1].Kind == poLineMsgstr {
+			(*header).msgid, (*header).msgstr = fields[0].FirstLine, fields[1].FirstLine
 			(*header).finish()
 			(*header).origin = headerOriginal
 		} else {

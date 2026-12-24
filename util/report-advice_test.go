@@ -12,14 +12,24 @@ import (
 
 func adviceOutput(t *testing.T, run func()) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "stderr")
+	return captureStream(t, &os.Stderr, run)
+}
+
+func reportStdout(t *testing.T, run func()) string {
+	t.Helper()
+	return captureStream(t, &os.Stdout, run)
+}
+
+func captureStream(t *testing.T, stream **os.File, run func()) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "output")
 	out, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := os.Stderr
-	os.Stderr = out
-	defer func() { os.Stderr = old; refreshReportColors() }()
+	old := *stream
+	*stream = out
+	defer func() { *stream = old; refreshReportColors() }()
 	defer out.Close()
 	run()
 	b, err := os.ReadFile(path)

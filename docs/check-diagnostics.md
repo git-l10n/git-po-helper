@@ -1,9 +1,106 @@
 # Reading check-commits and check-po reports
 
-Read the first line of each finding on standard error for the severity
-and location. A commit ID identifies the change. A file label such as
-`[fr.po@abc1234]` identifies the catalog and revision. In the synthetic
-examples below, the indentation shows which details belong together.
+Read the first line of each finding for the severity and location.
+Both commands default to `--format=text`. To save Markdown, redirect
+stdout for either command.
+
+```sh
+git po-helper check-po --format=markdown --pot-file=no po/ >report.md
+git po-helper check-commits --format=markdown main..HEAD >history.md
+```
+
+Both commands write warnings, violations, statistics and the result to
+stdout. Usage and execution errors go to stderr. An incomplete report
+still summarizes the affected files on stdout. `check-commits` also
+offers a separate Markdown preview. Only terminal text uses ANSI styling.
+
+## Checking files directly
+
+Start at the final `Result` line, then use `Failures` to find the files
+to revisit. The first applicable row determines the outcome.
+
+| Result | Exit | Meaning |
+| --- | ---: | --- |
+| INCOMPLETE | 2 | An execution error prevented a check. Correct the cause and rerun. |
+| FAILED | 1 | At least one check found a violation. |
+| PASSED WITH WARNINGS | 0 | Review the warnings. No violation blocked the check. |
+| PASSED | 0 | No warnings or violations. Informational messages are possible. |
+
+An invalid format is a usage error (2) before any checks run.
+Use `-q` to omit statistics, summary and result, or `-qq` to hide
+ordinary warnings too. [Visibility](#visibility-and-exit-status) does
+not change the exit status.
+
+Multiple files share numbered sections. Empty sections disappear.
+A single file needs no numbering or repeated path heading. A clean
+single PO can show just the translation table and final result.
+
+- **File checks** groups findings by input path. An identical pattern
+  fix appears once per rule within a file. Use `-v` to see each fix
+  and individual successful `msgfmt` results.
+- **Translation statistics** counts active PO entries, excluding the
+  header and obsolete entries. A fuzzy entry counts as Fuzzy first.
+  Otherwise any nonempty form counts as Translated, even if identical
+  to the source or part of an incomplete plural. An entirely empty
+  entry counts as Untranslated. Each entry contributes once to its row
+  and to the multi-file total. Standalone POT files have no translation row.
+- **Summary** counts each checked file once, including standalone POT
+  files. Warnings alone count as a pass. A file with both violations
+  and an execution error counts as incomplete and retains both reasons.
+  A shared template failure counts once for the invocation. The affected
+  files still show which checks could not finish.
+
+The Syntax row counts syntax checks. A syntax pass alone cannot establish
+that a file passed. Errors and warnings count primary diagnostics at their
+effective severity. One mismatch listing two variables counts once.
+Excerpts, continuation lines and advice add nothing. Execution errors
+have a separate count.
+
+With a comparison template, Missing counts template entries absent
+from the PO and Extra counts PO entries outside the template.
+`--pot-file=no` omits those columns. A `?` means a value is unknown,
+including a total with an unknown contribution. A dash means the count
+does not apply.
+
+`--core` adds a separate **Core translations** table. It matches
+`git-core.pot` against the original PO before `msgmerge` updates a
+temporary copy. Translated, Fuzzy, Untranslated and Missing add up to
+Core total. Entries outside core are ignored, so there is no Extra
+column. Core checks do not add a second file to the summary.
+
+Pattern labels such as `[po/fr.po:9]` and `[fr.po@abc1234:9]` locate
+the one-based start of the `msgid` in the working file or the named
+revision. A plural diagnostic identifies the zero-based form, including
+`msgstr[0]`, when known. Other checks may point to a specific field.
+For `[po/fr.po:9] (core)`, open line 9 of the original PO. A label like
+`[po/fr.po] (core)` means the checker could not reliably map a location
+back to that file, for instance after a fuzzy rewrite.
+
+Translation, entry order and obsolete entry reports show up to three
+examples per finding. Use `-v` to show all of them. Open the indicated
+`msgid` or `#~ msgid` line in the PO. For a missing translation entry,
+open the template instead. A label such as `[po/git.pot:125]` names a
+local template. `[POT:125]` refers to a downloaded or generated template.
+If the original line is unknown, the label omits the number.
+
+For missing header fields, the number points to the header's `msgstr`.
+A literal `\\n` in header metadata points to the physical line containing
+the escape. For location comments, `[po/fr.po@index:8]` identifies the
+`#:` line in the staged file. Inspect it with `git show :po/fr.po`.
+When a comment is missing, the example points to the entry's `msgid`.
+
+**Plural mismatch** groups differences in `msgid_plural` into one error
+per file. Each entry points to the PO's `msgid` line. **Expected** shows
+the POT declaration and **Found** shows the PO declaration. A declaration
+is missing if only the POT has it, unexpected if only the PO has it, and
+changed if both have it with different text. Even identical singular and
+plural source strings require plural forms when the POT declares them.
+
+**Entry order mismatch** counts the fewest individual entries that need
+to move to restore the template order. Only entries shared by the PO and
+POT participate. For example, if the template lists A, B, C, D and the PO
+lists D, A, B, C, moving D to the end fixes the order in one move. When
+several solutions are equally short, examples come from one such solution.
 
 ## Two problems, one fix
 
@@ -73,7 +170,7 @@ tables. Empty sections are omitted. For `check-commits`, stdout
 contains the report, including check warnings and violations. stderr
 carries argument errors and execution failures. For example, an
 invalid translation appears in the report, while a missing `msgfmt`
-is reported on stderr. Direct `check-po` diagnostics remain on stderr.
+is reported on stderr.
 Only a terminal receives ANSI styling. To save a full report with
 level-three Markdown headings and pipe tables, run
 `git-po-helper check-commits --format=markdown BASE..HEAD >report.md`.
@@ -173,14 +270,14 @@ The same entry now groups the original text and translation below the
 finding. Here the translation dropped the final `e` from `--verbose`.
 
 ```text
-    ERROR   [zh_CN.po]  mismatched patterns: --verbos, --verbose
-                        Source:
-                          one --verbose
-                          two
-                        Translation:
-                          one --verbos
-                          two
-                        Fix: Check whether the highlighted patterns changed unintentionally.
+    ERROR   [po/zh_CN.po:9]  mismatched patterns: --verbos, --verbose
+                             Source:
+                               one --verbose
+                               two
+                             Translation:
+                               one --verbos
+                               two
+                             Fix: Check whether the highlighted patterns changed unintentionally.
 ```
 
 When several findings refer to the same translation form, they can share
@@ -188,6 +285,9 @@ one `Source` and `Translation` pair. Lines inside those blocks are text
 from the catalog, even if they start with `ERROR`. For a specific field,
 compare `Expected` with `Found`. For a pattern mismatch, check whether
 localization explains the difference before editing.
+
+For offline comparisons of historical and current text reports, see
+[replay formats and plural attribution](../test/typo-eval/cases.md#replaying-text-reports).
 
 ## Git PO headers
 

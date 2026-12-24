@@ -45,9 +45,9 @@ func TestCheckPoMetaNewlines(t *testing.T) {
 				},
 				Entries: []GettextEntry{},
 			}
-			errs, ok := checkPoMetaEscapeChars(po)
-			if ok == tt.wantErr {
-				t.Errorf("checkPoMetaNewlines() ok = %v, want %v", ok, !tt.wantErr)
+			errs := checkPoMetaEscapeChars(po, nil)
+			if (len(errs) != 0) != tt.wantErr {
+				t.Errorf("metadata diagnostics = %v, want error %v", errs, tt.wantErr)
 			}
 			if tt.wantErr && len(errs) < tt.wantMsgs {
 				t.Errorf("checkPoMetaNewlines() got %d errs, want at least %d", len(errs), tt.wantMsgs)
@@ -111,9 +111,9 @@ func TestClassifyPoLocations(t *testing.T) {
 					MsgID: "active", Fuzzy: true, Comments: comments, EntryLocation: 12,
 				})
 			}
-			filter, diagnostic := classifyPoLocations(po)
+			filter, diagnostic := classifyPoLocations(po, "[fr.po@index]")
 			if filter != tt.filter || (tt.problem == "" && diagnostic != "") ||
-				(tt.problem != "" && (!strings.Contains(diagnostic, tt.problem) || !strings.Contains(diagnostic, "@L12"))) {
+				(tt.problem != "" && (!strings.Contains(diagnostic, tt.problem) || !strings.Contains(diagnostic, "[fr.po@index:12]"))) {
 				t.Errorf("classifyPoLocations() = %q, %q, want filter %q and diagnostic %q", filter, diagnostic, tt.filter, tt.problem)
 			}
 		})
@@ -211,7 +211,7 @@ func TestCheckPoCompatibility(t *testing.T) {
 				t.Errorf("checkPoCompatibility(_, %q) ok = %v, want %v", tt.minVersion, ok, !tt.wantErr)
 			}
 			if tt.wantErr && tt.wantMsg != "" {
-				if len(errs) == 0 || !strings.Contains(errs[0], tt.wantMsg) {
+				if len(errs) == 0 || !strings.Contains(errs[0].Message, tt.wantMsg) {
 					t.Errorf("checkPoCompatibility() errs = %v, want containing %q", errs, tt.wantMsg)
 				}
 			}

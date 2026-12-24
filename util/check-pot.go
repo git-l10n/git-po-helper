@@ -138,12 +138,12 @@ func lowerConfigText(text string) string {
 // collectConfigMismatchErrs finds config variables in text that appear with wrong casing and returns error messages.
 // entryLine is the 1-based line number of the entry; fieldName is "msgid" or "msgid_plural".
 // Each error includes entry line, the full config variable name to use, and a short excerpt of the string.
-func collectConfigMismatchErrs(text string, configs []string, entryLine int, fieldName string) []string {
+func collectConfigMismatchErrs(text string, configs []string, entryLine int, fieldName string) []diagnostic {
 	return configMismatches(text, configs, entryLine, fieldName, false)
 }
 
-func configMismatches(text string, configs []string, entryLine int, fieldName string, standalone bool) []string {
-	var errs []string
+func configMismatches(text string, configs []string, entryLine int, fieldName string, standalone bool) []diagnostic {
+	var errs []diagnostic
 	fold := strings.ToLower
 	if standalone {
 		fold = lowerConfigText
@@ -179,12 +179,7 @@ func configMismatches(text string, configs []string, entryLine int, fieldName st
 				if len(excerpt) > configMismatchExcerptLen {
 					excerpt = excerpt[:configMismatchExcerptLen-3] + "..."
 				}
-				lineInfo := ""
-				if entryLine > 0 {
-					lineInfo = fmt.Sprintf("entry at L%d ", entryLine)
-				}
-				errs = append(errs, fmt.Sprintf("%s(%s): should use %q in msgid: %q",
-					lineInfo, fieldName, item, excerpt))
+				errs = append(errs, diagnostic{Line: entryLine, Message: fmt.Sprintf("(%s): should use %q in msgid: %q", fieldName, item, excerpt)})
 			}
 			rest = rest[idx+len(item):]
 			folded = fold(rest)
@@ -199,7 +194,7 @@ func configMismatches(text string, configs []string, entryLine int, fieldName st
 
 type potAssessment struct {
 	project    []headerIssue
-	mismatches []string
+	mismatches []diagnostic
 	err        error
 }
 
@@ -222,7 +217,11 @@ func assessGitPot(path, revision string, data []byte, configs []string, docErr e
 		docErr = errors.New("no Git config variables were scanned for checking POT msgid")
 	}
 	a := potAssessment{project: project, err: errors.Join(err, docErr)}
+	if err != nil {
+		currentPOFile().executionError("extraction")
+	}
 	if docErr != nil {
+		currentPOFile().executionError("Documentation/config")
 		return a
 	}
 	for _, e := range extracted.Original {
@@ -249,7 +248,7 @@ func checkStandalonePot(path string) CheckResult {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		log.Error(diagnosticLine(err.Error()))
-		return CheckError
+		return currentPOFile().executionError("input")
 	}
 	configs, err := getConfigsFromManpage(filepath.Join(filepath.Dir(path), "..", "Documentation", "config"), false)
 	return assessGitPot(path, "", data, configs, err).report("[" + path + "]")
@@ -262,20 +261,20 @@ func (a potAssessment) report(prompt string) CheckResult {
 			Rule: issue.rule, Reason: issue.message, FirstLine: issue.first,
 		}, Level: issue.level, Sources: []string{"Git"}})
 	}
+	currentPOFile().countFindings("header", headers)
+	currentPOFile().count("config", "camel-case", log.ErrorLevel, len(a.mismatches))
 	poAssessment{findings: headers}.reportFindings(prompt, "PO header")
 	prompt = diagnosticLine(prompt)
 	if a.err != nil {
 		executionLog().Errorf("%s %s", prompt, diagnosticLine(a.err.Error()))
 	}
-	if a.err == nil || len(a.mismatches) > 0 {
-		ReportSection("CamelCase config variables", len(a.mismatches) == 0, log.InfoLevel, prompt, a.mismatches...)
-	}
+	reportDiagnostics("CamelCase config variables", log.ErrorLevel, reportAlways, prompt, a.mismatches)
 	return a.status()
 }
 
 // checkMissMatchedConfigVariableInPotFile checks CamelCase config variables using the parsed POT (po).
 func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) (CheckResult, error) {
-	prompt := "[" + filepath.Base(potFile) + "]"
+	prompt := diagnosticLine(catalogPrompt(potFile, ""))
 	if !filepath.IsAbs(potFile) {
 		absPotFile, err := filepath.Abs(potFile)
 		if err != nil {
@@ -292,7 +291,7 @@ func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) (Che
 		return CheckError, fmt.Errorf("no Git config variables were scanned for checking POT msgid")
 	}
 
-	var errs []string
+	var errs []diagnostic
 	for _, e := range po.Entries {
 		errs = append(errs, collectConfigMismatchErrs(e.MsgID, configs, e.EntryLocation, "msgid")...)
 		if e.MsgIDPlural != "" {
@@ -301,7 +300,8 @@ func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) (Che
 	}
 
 	if len(errs) > 0 {
-		ReportSection("CamelCase config variables", false, log.InfoLevel, prompt, errs...)
+		currentPOFile().count("config", "camel-case", log.ErrorLevel, len(errs))
+		reportDiagnostics("CamelCase config variables", log.ErrorLevel, reportAlways, prompt, errs)
 		return CheckFailed, fmt.Errorf("%d entries checked, %d config variables, %d mismatched",
 			len(po.Entries), len(configs), len(errs))
 	}

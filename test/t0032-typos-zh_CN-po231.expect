@@ -1,72 +1,85 @@
-ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 5104 translated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:154] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
- WARNING [zh_CN.po] mismatched patterns: crlf_action
- WARNING [zh_CN.po] >> msgid: illegal crlf_action %d
- WARNING [zh_CN.po] >> msgstr: 非法的 crlf 动作 %d
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: dimmed_zebra
- WARNING [zh_CN.po] >> msgid: color moved setting must be one of 'no', 'default', 'blocks', 'zebra', 'dimmed-zebra', 'plain'
- WARNING [zh_CN.po] >> msgstr: 移动的颜色设置必须是 'no'、'default'、'blocks'、'zebra'、'dimmed_zebra' 或 'plain'
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: lasy_name, lazy_name
- WARNING [zh_CN.po] >> msgid: unable to join lazy_name thread: %s
- WARNING [zh_CN.po] >> msgstr: 不能加入 lasy_name 线程：%s
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] pathspec: expected "prefix", found ""
- WARNING [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
- WARNING [zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: --signed
- WARNING [zh_CN.po] >> msgid: the receiving end does not support --signed push
- WARNING [zh_CN.po] >> msgstr: 接收端不支持签名推送
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: --signed
- WARNING [zh_CN.po] >> msgid: not sending a push certificate since the receiving end does not support --signed push
- WARNING [zh_CN.po] >> msgstr: 未发送推送证书，因为接收端不支持签名推送
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: --atomic
- WARNING [zh_CN.po] >> msgid: the receiving end does not support --atomic push
- WARNING [zh_CN.po] >> msgstr: 接收端不支持原子推送
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: --porcelain
- WARNING [zh_CN.po] >> msgid: --progress can't be used with --incremental or porcelain formats
- WARNING [zh_CN.po] >> msgstr: --progress 不能和 --incremental 或 --porcelain 同时使用
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: --type=bool
- WARNING [zh_CN.po] >> msgid: option `--default' expects a boolean value with `--type=bool`, not `%s`
- WARNING [zh_CN.po] >> msgstr: 选项 `--default' 和 `type=bool` 期望一个布尔值，不是 `%s`
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: --type=ulong
- WARNING [zh_CN.po] >> msgid: option `--default' expects an unsigned long value with `--type=ulong`, not `%s`
- WARNING [zh_CN.po] >> msgstr: 选项 `--default' 和 `type=ulong` 期望一个无符号长整型，不是 `%s`
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: extensions.partialClone, extensions.partialclone
- WARNING [zh_CN.po] >> msgid: --filter can only be used with the remote configured in extensions.partialclone
- WARNING [zh_CN.po] >> msgstr: 只可以将 --filter 用于在 extensions.partialClone 中配置的远程仓库
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: FSCK_IGNORE
- WARNING [zh_CN.po] >> msgid: %d (FSCK_IGNORE?) should never trigger this callback
- WARNING [zh_CN.po] >> msgstr: %d（忽略 FSCK?）不应该触发这个调用
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: git-am
- WARNING [zh_CN.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.
- WARNING [zh_CN.po] >> msgstr: 看起来 'git-am' 正在执行中。无法变基。
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: refs/remotes/
- WARNING [zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
- WARNING [zh_CN.po] to delete it, use:
- WARNING [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: refs/remotes/
- WARNING [zh_CN.po] >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
- WARNING [zh_CN.po] to delete them, use:
- WARNING [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: submodule.alternateLocaion, submodule.alternateLocation
- WARNING [zh_CN.po] >> msgid: Value '%s' for submodule.alternateLocation is not recognized
- WARNING [zh_CN.po] >> msgstr: 不能识别 submodule.alternateLocaion 的取值 '%s'
- WARNING [zh_CN.po]
+ WARNING [po/zh_CN.po:3047] mismatched patterns: crlf_action
+ WARNING [po/zh_CN.po] >> msgid: illegal crlf_action %d
+ WARNING [po/zh_CN.po] >> msgstr: 非法的 crlf 动作 %d
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:3337] mismatched patterns: dimmed_zebra
+ WARNING [po/zh_CN.po] >> msgid: color moved setting must be one of 'no', 'default', 'blocks', 'zebra', 'dimmed-zebra', 'plain'
+ WARNING [po/zh_CN.po] >> msgstr: 移动的颜色设置必须是 'no'、'default'、'blocks'、'zebra'、'dimmed_zebra' 或 'plain'
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:5307] mismatched patterns: lasy_name, lazy_name
+ WARNING [po/zh_CN.po] >> msgid: unable to join lazy_name thread: %s
+ WARNING [po/zh_CN.po] >> msgstr: 不能加入 lasy_name 线程：%s
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:5932] pathspec: expected "prefix", found ""
+ WARNING [po/zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
+ WARNING [po/zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:7263] mismatched patterns: --signed
+ WARNING [po/zh_CN.po] >> msgid: the receiving end does not support --signed push
+ WARNING [po/zh_CN.po] >> msgstr: 接收端不支持签名推送
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:7267] mismatched patterns: --signed
+ WARNING [po/zh_CN.po] >> msgid: not sending a push certificate since the receiving end does not support --signed push
+ WARNING [po/zh_CN.po] >> msgstr: 未发送推送证书，因为接收端不支持签名推送
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:7273] mismatched patterns: --atomic
+ WARNING [po/zh_CN.po] >> msgid: the receiving end does not support --atomic push
+ WARNING [po/zh_CN.po] >> msgstr: 接收端不支持原子推送
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:11009] mismatched patterns: --porcelain
+ WARNING [po/zh_CN.po] >> msgid: --progress can't be used with --incremental or porcelain formats
+ WARNING [po/zh_CN.po] >> msgstr: --progress 不能和 --incremental 或 --porcelain 同时使用
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:14303] mismatched patterns: --type=bool
+ WARNING [po/zh_CN.po] >> msgid: option `--default' expects a boolean value with `--type=bool`, not `%s`
+ WARNING [po/zh_CN.po] >> msgstr: 选项 `--default' 和 `type=bool` 期望一个布尔值，不是 `%s`
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:14308] mismatched patterns: --type=ulong
+ WARNING [po/zh_CN.po] >> msgid: option `--default' expects an unsigned long value with `--type=ulong`, not `%s`
+ WARNING [po/zh_CN.po] >> msgstr: 选项 `--default' 和 `type=ulong` 期望一个无符号长整型，不是 `%s`
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:14809] mismatched patterns: extensions.partialClone, extensions.partialclone
+ WARNING [po/zh_CN.po] >> msgid: --filter can only be used with the remote configured in extensions.partialclone
+ WARNING [po/zh_CN.po] >> msgstr: 只可以将 --filter 用于在 extensions.partialClone 中配置的远程仓库
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:17468] mismatched patterns: FSCK_IGNORE
+ WARNING [po/zh_CN.po] >> msgid: %d (FSCK_IGNORE?) should never trigger this callback
+ WARNING [po/zh_CN.po] >> msgstr: %d（忽略 FSCK?）不应该触发这个调用
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:19561] mismatched patterns: git-am
+ WARNING [po/zh_CN.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.
+ WARNING [po/zh_CN.po] >> msgstr: 看起来 'git-am' 正在执行中。无法变基。
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:20078] msgstr[0] mismatched patterns: refs/remotes/
+ WARNING [po/zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
+ WARNING [po/zh_CN.po] to delete it, use:
+ WARNING [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:20078] msgstr[1] mismatched patterns: refs/remotes/
+ WARNING [po/zh_CN.po] >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
+ WARNING [po/zh_CN.po] to delete them, use:
+ WARNING [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po:22030] mismatched patterns: submodule.alternateLocaion, submodule.alternateLocation
+ WARNING [po/zh_CN.po] >> msgid: Value '%s' for submodule.alternateLocation is not recognized
+ WARNING [po/zh_CN.po] >> msgstr: 不能识别 submodule.alternateLocaion 的取值 '%s'
+ WARNING [po/zh_CN.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/zh_CN.po 5104 0 0
+
+Summary
+
+Check Result
+Files 1 checked, 1 passed
+Syntax 1 passed
+Warnings 16
+Pattern checks 16 warnings
+
+✅ Result: PASSED WITH WARNINGS

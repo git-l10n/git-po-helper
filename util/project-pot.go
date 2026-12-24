@@ -329,6 +329,17 @@ type buildStderr struct {
 	line strings.Builder
 }
 
+func (w *buildStderr) flushLine() {
+	out := outputFor(CheckError)
+	if markdownPrimary() {
+		// A fixed label keeps leading backticks from opening a fence.
+		fmt.Fprintln(out, "- **Builder:** "+mdCode(w.line.String()))
+	} else {
+		fmt.Fprintln(out, diagnosticLine(w.line.String()))
+	}
+	w.line.Reset()
+}
+
 func (w *buildStderr) Write(p []byte) (int, error) {
 	n := len(p)
 	for len(p) > 0 {
@@ -338,8 +349,7 @@ func (w *buildStderr) Write(p []byte) (int, error) {
 			break
 		}
 		w.line.Write(p[:i])
-		fmt.Fprintln(os.Stderr, diagnosticLine(w.line.String()))
-		w.line.Reset()
+		w.flushLine()
 		p = p[i+1:]
 	}
 	return n, nil
@@ -380,7 +390,7 @@ func (c *ProjectPotConfig) BuildPotFile() (string, error) {
 	log.Infof("update pot file by running: %s (in %s)", diagnosticLine(strings.Join(args, " ")), diagnosticLine(buildDir))
 	err := cmd.Run()
 	if stderr.line.Len() > 0 {
-		fmt.Fprintln(os.Stderr, diagnosticLine(stderr.line.String()))
+		stderr.flushLine()
 	}
 	if err != nil {
 		if c.DownloadURL != "" {

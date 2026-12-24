@@ -1,64 +1,80 @@
-ℹ️ Syntax check with msgfmt
- INFO [pt_PT.po] 4344 translated messages, 2 fuzzy translations, 936 untranslated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [pt_PT.po] location comment contains line number: entry 1@L249 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/pt_PT.po] location comment contains line number: [po/pt_PT.po@index:247] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [pt_PT.po] rebase-alias: expected "m", found "n"
- ERROR [pt_PT.po] >> msgid:
- ERROR [pt_PT.po] Commands:
- ERROR [pt_PT.po] p, pick <commit> = use commit
- ERROR [pt_PT.po] r, reword <commit> = use commit, but edit the commit message
- ERROR [pt_PT.po] e, edit <commit> = use commit, but stop for amending
- ERROR [pt_PT.po] s, squash <commit> = use commit, but meld into previous commit
- ERROR [pt_PT.po] f, fixup [-C | -c] <commit> = like "squash" but keep only the previous
- ERROR [pt_PT.po] commit's log message, unless -C is used, in which case
- ERROR [pt_PT.po] keep only this commit's message; -c is same as -C but
- ERROR [pt_PT.po] opens the editor
- ERROR [pt_PT.po] x, exec <command> = run command (the rest of the line) using shell
- ERROR [pt_PT.po] b, break = stop here (continue rebase later with 'git rebase --continue')
- ERROR [pt_PT.po] d, drop <commit> = remove commit
- ERROR [pt_PT.po] l, label <label> = label current HEAD with a name
- ERROR [pt_PT.po] t, reset <label> = reset HEAD to a label
- ERROR [pt_PT.po] m, merge [-C <commit> | -c <commit>] <label> [# <oneline>]
- ERROR [pt_PT.po] . create a merge commit using the original merge commit's
- ERROR [pt_PT.po] . message (or the oneline, if no original merge commit was
- ERROR [pt_PT.po] . specified); use -c <commit> to reword the commit message
- ERROR [pt_PT.po]
- ERROR [pt_PT.po] These lines can be re-ordered; they are executed from top to bottom.
- ERROR [pt_PT.po]
- ERROR [pt_PT.po] >> msgstr:
- ERROR [pt_PT.po] Comandos:
- ERROR [pt_PT.po] p, pick <memória> = usar memória
- ERROR [pt_PT.po] r, reword <memória> = usar memória, mas editar a mensagem de memória
- ERROR [pt_PT.po] e, edit <memória> = usar memória, mas parar para emendar
- ERROR [pt_PT.po] s, squash <memória> = usar memória, mas fundir com a memória anterior
- ERROR [pt_PT.po] f, fixup [-C | -c] <memória> = como "squash", mas mantém apenas a
- ERROR [pt_PT.po] mensagem de registo da memória anterior, a menos que
- ERROR [pt_PT.po] -C seja usada, e neste caso mantém apenas esta mensagem
- ERROR [pt_PT.po] de memória; -c é o mesmo que -C mas abre o editor
- ERROR [pt_PT.po] x, exec <comando> = executar o comando (o resto da linha) usando a shell
- ERROR [pt_PT.po] b, break = parar aqui (continuar rebase mais tarde com 'git rebase --continue')
- ERROR [pt_PT.po] d, drop <memória> = remover memória
- ERROR [pt_PT.po] l, label <rótulo> = rotular HEAD atual com um nome
- ERROR [pt_PT.po] t, reset <rótulo> = restabelecer HEAD a um rótulo
- ERROR [pt_PT.po] n, merge [-C <memória> | -c <memória>] <rótulo> [# <oneline>]
- ERROR [pt_PT.po] . criar uma memória de junção usando a mensagem de memória
- ERROR [pt_PT.po] . original (ou oneline, se nenhuma memória de junção for
- ERROR [pt_PT.po] . especificada); usa -c <memória> para refrasear a mensagem
- ERROR [pt_PT.po] . de memória
- ERROR [pt_PT.po]
- ERROR [pt_PT.po] Estas linhas pode ser reordenadas; são executadas de cima para baixo.
- ERROR [pt_PT.po]
- ERROR [pt_PT.po]
- ERROR [pt_PT.po] fetch.showForcedUpdates value: expected "false", found "true"
- ERROR [pt_PT.po] >> msgid: it took %.2f seconds to check forced updates; you can use
- ERROR [pt_PT.po] '--no-show-forced-updates' or run 'git config fetch.showForcedUpdates false'
- ERROR [pt_PT.po] to avoid this check
- ERROR [pt_PT.po]
- ERROR [pt_PT.po] >> msgstr: demorou %.2f segundos a verificar por atualizações forçadas: podes usar
- ERROR [pt_PT.po] '--no-show-forced-updates' ou executar 'git config fetch.showForcedUpdates true'
- ERROR [pt_PT.po] para evitar esta verificação
- ERROR [pt_PT.po]
- ERROR [pt_PT.po]
-ERROR: check-po command failed
+ ERROR [po/pt_PT.po:6930] rebase-alias: expected "m", found "n"
+ ERROR [po/pt_PT.po] >> msgid:
+ ERROR [po/pt_PT.po] Commands:
+ ERROR [po/pt_PT.po] p, pick <commit> = use commit
+ ERROR [po/pt_PT.po] r, reword <commit> = use commit, but edit the commit message
+ ERROR [po/pt_PT.po] e, edit <commit> = use commit, but stop for amending
+ ERROR [po/pt_PT.po] s, squash <commit> = use commit, but meld into previous commit
+ ERROR [po/pt_PT.po] f, fixup [-C | -c] <commit> = like "squash" but keep only the previous
+ ERROR [po/pt_PT.po] commit's log message, unless -C is used, in which case
+ ERROR [po/pt_PT.po] keep only this commit's message; -c is same as -C but
+ ERROR [po/pt_PT.po] opens the editor
+ ERROR [po/pt_PT.po] x, exec <command> = run command (the rest of the line) using shell
+ ERROR [po/pt_PT.po] b, break = stop here (continue rebase later with 'git rebase --continue')
+ ERROR [po/pt_PT.po] d, drop <commit> = remove commit
+ ERROR [po/pt_PT.po] l, label <label> = label current HEAD with a name
+ ERROR [po/pt_PT.po] t, reset <label> = reset HEAD to a label
+ ERROR [po/pt_PT.po] m, merge [-C <commit> | -c <commit>] <label> [# <oneline>]
+ ERROR [po/pt_PT.po] . create a merge commit using the original merge commit's
+ ERROR [po/pt_PT.po] . message (or the oneline, if no original merge commit was
+ ERROR [po/pt_PT.po] . specified); use -c <commit> to reword the commit message
+ ERROR [po/pt_PT.po]
+ ERROR [po/pt_PT.po] These lines can be re-ordered; they are executed from top to bottom.
+ ERROR [po/pt_PT.po]
+ ERROR [po/pt_PT.po] >> msgstr:
+ ERROR [po/pt_PT.po] Comandos:
+ ERROR [po/pt_PT.po] p, pick <memória> = usar memória
+ ERROR [po/pt_PT.po] r, reword <memória> = usar memória, mas editar a mensagem de memória
+ ERROR [po/pt_PT.po] e, edit <memória> = usar memória, mas parar para emendar
+ ERROR [po/pt_PT.po] s, squash <memória> = usar memória, mas fundir com a memória anterior
+ ERROR [po/pt_PT.po] f, fixup [-C | -c] <memória> = como "squash", mas mantém apenas a
+ ERROR [po/pt_PT.po] mensagem de registo da memória anterior, a menos que
+ ERROR [po/pt_PT.po] -C seja usada, e neste caso mantém apenas esta mensagem
+ ERROR [po/pt_PT.po] de memória; -c é o mesmo que -C mas abre o editor
+ ERROR [po/pt_PT.po] x, exec <comando> = executar o comando (o resto da linha) usando a shell
+ ERROR [po/pt_PT.po] b, break = parar aqui (continuar rebase mais tarde com 'git rebase --continue')
+ ERROR [po/pt_PT.po] d, drop <memória> = remover memória
+ ERROR [po/pt_PT.po] l, label <rótulo> = rotular HEAD atual com um nome
+ ERROR [po/pt_PT.po] t, reset <rótulo> = restabelecer HEAD a um rótulo
+ ERROR [po/pt_PT.po] n, merge [-C <memória> | -c <memória>] <rótulo> [# <oneline>]
+ ERROR [po/pt_PT.po] . criar uma memória de junção usando a mensagem de memória
+ ERROR [po/pt_PT.po] . original (ou oneline, se nenhuma memória de junção for
+ ERROR [po/pt_PT.po] . especificada); usa -c <memória> para refrasear a mensagem
+ ERROR [po/pt_PT.po] . de memória
+ ERROR [po/pt_PT.po]
+ ERROR [po/pt_PT.po] Estas linhas pode ser reordenadas; são executadas de cima para baixo.
+ ERROR [po/pt_PT.po]
+ ERROR [po/pt_PT.po]
+ ERROR [po/pt_PT.po:15564] fetch.showForcedUpdates value: expected "false", found "true"
+ ERROR [po/pt_PT.po] >> msgid: it took %.2f seconds to check forced updates; you can use
+ ERROR [po/pt_PT.po] '--no-show-forced-updates' or run 'git config fetch.showForcedUpdates false'
+ ERROR [po/pt_PT.po] to avoid this check
+ ERROR [po/pt_PT.po]
+ ERROR [po/pt_PT.po] >> msgstr: demorou %.2f segundos a verificar por atualizações forçadas: podes usar
+ ERROR [po/pt_PT.po] '--no-show-forced-updates' ou executar 'git config fetch.showForcedUpdates true'
+ ERROR [po/pt_PT.po] para evitar esta verificação
+ ERROR [po/pt_PT.po]
+ ERROR [po/pt_PT.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/pt_PT.po 4344 2 936
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 2
+Pattern checks 2 errors
+
+Failures
+
+- po/pt_PT.po: 2 pattern issues
+
+❌ Result: FAILED

@@ -85,4 +85,4 @@ jobs:
         run: |
           export GO111MODULE=on
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
-          make golint
+          make lint

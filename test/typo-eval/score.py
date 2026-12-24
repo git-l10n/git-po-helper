@@ -96,20 +96,20 @@ REPORT_ROW = re.compile(r"^ *(?:ERROR|WARNING) +\[[^]]+\] *(.*)$")
 QUOTED = r'"(?:[^"\\]|\\(?:[abfnrtv"\\]|x[\da-f]{2}|u[\da-f]{4}|U[\da-f]{8}))*"'
 
 
-def structured_messages(entry, lines):
-    first = REPORT_ROW.match(lines[0])
-    if not first:
-        return [], False
-    prefix = lines[0][:first.start(1)]
-    indent = " " * len(prefix)
-    lines = ["" if line == indent else line for line in lines]
-    pairs = list(excerpt_blocks(entry, indent)) if entry is not None else None
+def structured_messages(entry, lines, forms=None, row=REPORT_ROW, evidence=None):
     messages = []
+    group = []
     i = 0
     while i < len(lines):
-        if not lines[i].startswith(prefix):
+        finding = row.fullmatch(lines[i])
+        if not finding:
             return messages, False
-        rule = lines[i][len(prefix):]
+        indent = " " * finding.start(1)
+        rule = finding[1]
+        index = re.match(r"msgstr\[(0|[1-9]\d*)\] ", rule)
+        group.append(int(index[1]) if index else None)
+        if index:
+            rule = rule[index.end():]
         i += 1
         if re.fullmatch(r"initial letter case mismatch|mismatched patterns: .+|"
                         r"field overlap needs review: .+", rule):
@@ -125,9 +125,9 @@ def structured_messages(entry, lines):
                 values.append(field[1])
                 i += 1
             messages.append(f"{rule}: expected {values[0]}, found {values[1]}")
-        if i < len(lines) and lines[i].startswith(prefix):
+        if i < len(lines) and row.fullmatch(lines[i]):
             continue  # More findings before the shared excerpt.
-        if pairs is None:
+        if entry is None:
             # Catalog replay can verify framing only. Isolated scoring
             # always verifies the exact source and translation below.
             for label in ("Source:", "Translation:"):
@@ -135,25 +135,40 @@ def structured_messages(entry, lines):
                     return messages, False
                 i += 1
                 start = i
-                while i < len(lines) and (not lines[i] or lines[i].startswith(indent + "  ")):
+                while i < len(lines) and (lines[i] in ("", indent) or lines[i].startswith(indent + "  ")):
                     i += 1
-                if start == i:
+                if not any(s not in ("", indent) for s in lines[start:i]):
                     return messages, False
         else:
-            pair = next((p for p in pairs if i + len(p) <= len(lines)
-                         and all(matches_display(s, lines[i+j]) for j, s in enumerate(p))), None)
-            if pair is None:
+            index = group[0]
+            if any(n != index for n in group) or (index is not None and not entry.get("msgid_plural")):
                 return messages, False
+            pairs = excerpt_blocks(entry, indent)
+            pair = next((p for n, p in enumerate(pairs) if (index is None or n == index)
+                         and i + len(p) <= len(lines)
+                         and all(matches_display(s, "" if line == indent else line)
+                                 for s, line in zip(p, lines[i:i + len(p)]))), None)
+            if not pair:
+                return messages, False
+            if evidence is not None:
+                excerpt = tuple(line[len(indent):] for line in pair)
+                evidence.update((m, excerpt) for m in messages[-len(group):])
             i += len(pair)
-        if i < len(lines) and re.fullmatch(indent + r"Fix: \S.*", lines[i]):
+        if forms is not None:
+            forms.extend(group)
+        # A shared excerpt can have a separate suggestion per finding.
+        for _ in group:
+            if i >= len(lines) or not re.fullmatch(indent + r"Fix: \S.*", lines[i]):
+                break
             i += 1
+        group.clear()
     return messages, True
 
 
-def diagnostic_messages(entry, lines):
+def diagnostic_messages(entry, lines, forms=None, evidence=None):
     rows = lines[1:] if lines and lines[0].endswith("msgid/msgstr pattern check") else lines
     if any(not REPORT_ROW.match(line) for line in rows):
-        return structured_messages(entry, rows)
+        return structured_messages(entry, rows, forms, evidence=evidence)
     # check-po logs every physical line of its msgid and msgstr excerpts
     # with the same severity as the actual findings. Match the complete
     # excerpt pair against the isolated entry before consuming any lines.
@@ -165,12 +180,21 @@ def diagnostic_messages(entry, lines):
             pair.extend(s.strip() for s in (marker + value).split("\n"))
         excerpts.append(pair)
     messages = []
+    start = 0
     i = 0
     while i < len(bodies):
         if bodies[i].startswith(">> "):
-            pair = next((p for p in excerpts if bodies[i:i + len(p)] == p), None)
-            if pair is None:
+            matches = [n for n, p in enumerate(excerpts) if bodies[i:i + len(p)] == p]
+            if not matches:
                 return messages, False
+            if evidence is not None:
+                # Only compare the excerpt, never infer a legacy plural index.
+                blocks = {tuple(p) for n, p in enumerate(excerpt_blocks(entry, "")) if n in matches}
+                if len(blocks) == 1:
+                    excerpt = blocks.pop()
+                    evidence.update((m, excerpt) for m in messages[start:])
+            start = len(messages)
+            pair = excerpts[matches[0]]
             i += len(pair)
         else:
             if bodies[i]:
@@ -179,14 +203,19 @@ def diagnostic_messages(entry, lines):
     return messages, True
 
 
-def score(case, entry, lines):
+def score(case, entry, lines, evidence=None):
     # Unknown diagnostics and unverified excerpts require review.
-    messages, verified = diagnostic_messages(entry, lines)
+    forms = []
+    messages, verified = diagnostic_messages(entry, lines, forms, evidence)
     target = set(case["target_diagnostics"])
     other = set(case.get("other_diagnostics", []))
     if target & other or not target:
         raise ValueError(f"{case['id']}: ambiguous or empty signature labels")
-    hit = bool(target.intersection(messages))
+    plural = bool(entry.get("msgid_plural")) or len(entry["msgstr"]) > 1
+    if not forms:
+        forms = [None] * len(messages)
+    hit = any(m in target and (not plural or n == case["plural_index"])
+              for m, n in zip(messages, forms))
     value = entry["msgstr"][case["plural_index"]]
     literal = case["field_literal"]
     reason = ""
@@ -196,7 +225,7 @@ def score(case, entry, lines):
         reason = "unresolved annotation"
     elif not verified or set(messages) - target - other or (lines and not messages):
         reason = "unclassified pattern diagnostic"
-    elif messages and len(entry["msgstr"]) > 1:
+    elif messages and plural and None in forms:
         # Legacy output has no plural index. Be conservative even when the
         # strings differ: continuation lines and duplicates are legal.
         reason = "plural diagnostic lacks form attribution"
@@ -205,13 +234,14 @@ def score(case, entry, lines):
     if case["truth"] not in ("error", "valid", "uncertain"):
         raise ValueError(f"{case['id']}: invalid truth label")
     outcome = ("TP" if hit else "FN") if case["truth"] == "error" else ("FP" if hit else "TN")
-    return {"outcome": "pending" if reason else outcome, "reason": reason,
+    return {"outcome": "pending" if reason else outcome, "reason": reason, "forms": forms,
             "diagnostics": messages, "other": [m for m in messages if m in other]}
 
 
-def evaluate(cases, snapshot, output, runs, env, checked_sections, legacy_runners=()):
+def evaluate(cases, snapshot, output, runs, env, checked_sections, legacy_runners=(), formats=None):
     catalogs = {}
     results = {}
+    evidence = {}
     counts = defaultdict(Counter)
     for case in cases:
         name, locale, catalog_name = case["id"], case["locale"], case["catalog"]
@@ -234,19 +264,33 @@ def evaluate(cases, snapshot, output, runs, env, checked_sections, legacy_runner
                                   "--report-typos=error", po.name], env=env, cwd=directory,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             (directory / (label + ".log")).write_bytes(run.stdout)
-            legacy = label in legacy_runners
-            section = checked_sections(run, label, po, legacy=legacy)["pattern"]
-            result = score(case, entry, section)
-            result.update(exit_code=run.returncode, legacy_exit_code=legacy)
+            fmt = formats[label] if formats else ("legacy" if label in legacy_runners else "classic")
+            section = checked_sections(run, label, po, report_format=fmt)["pattern"]
+            evidence[name, label] = Counter()
+            result = score(case, entry, section, evidence[name, label])
+            result.update(exit_code=run.returncode, legacy_exit_code=fmt == "legacy", report_format=fmt)
             results[name]["runs"][label] = result
             group = (label, locale, case["rule"], "injected" if "replacement" in case else "real")
             counts[group][result["outcome"]] += 1
     totals = [{"runner": runner, "locale": locale, "rule": rule, "source": source,
                "counts": dict(count), "denominator": sum(count.values()) - count["pending"]}
               for (runner, locale, rule, source), count in sorted(counts.items())]
-    for record in results.values():
+    attribution_count = 0
+    for name, record in results.items():
         baseline = record["runs"]["baseline"]["outcome"]
         record["transitions"] = {label: [baseline, result["outcome"]]
                                  for label, result in record["runs"].items()
                                  if label != "baseline" and "pending" not in (baseline, result["outcome"])}
-    return {"cases": results, "totals": totals}
+        changes = record["attribution_changes"] = {}
+        old = record["runs"]["baseline"]
+        for label, new in record["runs"].items():
+            if (old["reason"] == "plural diagnostic lacks form attribution"
+                    and new["outcome"] != "pending" and all(n is None for n in old["forms"])
+                    and evidence[name, "baseline"].total() == len(old["diagnostics"])
+                    and evidence[name, "baseline"] == evidence[name, label]):
+                changes[label] = {"plural_index": record["annotation"]["plural_index"],
+                                  "baseline": baseline, "candidate": new["outcome"],
+                                  "reason": old["reason"], "diagnostics": new["diagnostics"],
+                                  "forms": new["forms"]}
+                attribution_count += 1
+    return {"cases": results, "totals": totals, "attribution_count": attribution_count}

@@ -21,6 +21,36 @@ func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
 		}
 	}
 	syntax := a.partition(&headers)
+	if a.core != nil {
+		a.core.remap(&headers, a.entries)
+		a.core.remap(&body, a.entries)
+		for i, m := range syntax {
+			syntax[i].line = a.core.lines[m.line]
+			syntax[i].text = a.core.clean(m.text)
+		}
+	}
+	if file := currentPOFile(); file != nil {
+		file.countFindings("header", headers)
+		if a.native.status == CheckError {
+			file.executionError("msgfmt")
+		}
+		if a.configErr != nil {
+			file.executionError("configuration")
+		}
+		if a.extractionErr != nil {
+			file.executionError("extraction")
+		}
+		if a.native.input != "" && a.native.status == CheckPassed {
+			file.syntaxPassed++
+		} else if a.native.status == CheckFailed {
+			file.syntaxFailed++
+		}
+		for _, m := range syntax {
+			if m.primary && (m.level == log.WarnLevel || a.native.status == CheckFailed) {
+				file.count("syntax", "msgfmt", m.level, 1)
+			}
+		}
+	}
 	poAssessment{findings: headers}.reportFindings(headerPrompt, "PO header")
 	outputFor(a.native.status).reportSyntax(title, prompt, syntax)
 	a.findings = body
@@ -47,8 +77,10 @@ func (a poAssessment) headerFinding(f FormatFinding) bool {
 }
 
 type syntaxMessage struct {
-	level log.Level
-	text  string
+	primary bool
+	line    int
+	level   log.Level
+	text    string
 }
 
 var (
@@ -92,7 +124,7 @@ func nativeHeaderMessage(text string) bool {
 // spelled or malformed Git declaration. Only merge confirmed matches.
 func (f FormatFinding) matchesHeader(text string) bool {
 	if field := missingField.FindStringSubmatch(text); field != nil {
-		return f.SourceField == field[1] && f.FirstLine == 0 &&
+		return f.SourceField == field[1] &&
 			(strings.HasPrefix(f.Reason, "missing ") || f.Reason == "project name is not defined in PO file")
 	}
 	if f.FirstLine > 0 && text == "header field '"+f.SourceField+"' still has the initial default value" {
@@ -171,6 +203,12 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 	for i := 0; i < len(r.lines); i++ {
 		start := i
 		raw := r.lines[i]
+		// The direct report has a table. Preserve diagnostics and verbose detail.
+		if raw.kind == msgfmtStatistics && r.status == CheckPassed && !log.IsLevelEnabled(log.DebugLevel) {
+			if inv := reportingCheck.Load(); inv != nil && inv.poReport != nil && inv.ReportFormat != "" {
+				continue
+			}
+		}
 		line, body, warning := r.diagnostic(raw.text)
 		level := log.InfoLevel
 		if warning {
@@ -194,11 +232,29 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 		if header {
 			addNativeHeader(headers, line, headerLine, uniquePlural, body, r.lines[start:i+1], level)
 		} else {
-			syntax = append(syntax, syntaxMessage{level, raw.text})
+			primary := raw.kind == msgfmtDiagnostic && raw.text != "" && !strings.HasPrefix(body, "...this is the location of the first definition")
+			// msgfmt locates the declaration and mismatched entry separately.
+			// Keep both locations visible, but count the pair only once.
+			if primary && start > 0 && strings.HasPrefix(body, "...but some messages have ") {
+				_, prev, _ := r.diagnostic(r.lines[start-1].text)
+				primary = !(strings.HasPrefix(prev, "nplurals = ") && strings.HasSuffix(prev, "..."))
+			}
+			if line > 0 && a.core == nil {
+				// Keep any column and continuation text. Core locations are
+				// resolved separately from the untouched msgmerge diagnostics.
+				prefix := r.input + ":" + strconv.Itoa(line) + ":"
+				if _, rest, ok := strings.Cut(raw.text, prefix); ok {
+					raw.text = strings.TrimPrefix(rest, " ")
+					if !strings.HasPrefix(rest, " ") {
+						raw.text = "column " + rest
+					}
+				}
+			}
+			syntax = append(syntax, syntaxMessage{primary: primary, level: level, line: line, text: raw.text})
 		}
 	}
 	if r.err != nil {
-		syntax = append(syntax, syntaxMessage{log.ErrorLevel, r.err.Error()})
+		syntax = append(syntax, syntaxMessage{level: log.ErrorLevel, text: r.err.Error()})
 	}
 	return syntax
 }
@@ -219,7 +275,7 @@ func (out diagnosticOutput) reportSyntax(title, prompt string, messages []syntax
 	for _, m := range messages {
 		if log.IsLevelEnabled(m.level) {
 			for _, line := range strings.Split(m.text, "\n") {
-				out.writeReportLine(m.level, prompt, diagnosticLine(line), reportNested)
+				out.writeReportLine(m.level, promptAtLine(prompt, m.line), diagnosticLine(line), reportNested)
 			}
 		}
 	}

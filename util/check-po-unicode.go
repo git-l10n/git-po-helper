@@ -42,6 +42,7 @@ func reportUnicode(out FormatFindings) CheckResult {
 	if len(out.items) == 0 {
 		return CheckPassed
 	}
+	currentPOFile().countFindings("unicode", out)
 	poAssessment{findings: out}.reportFindings("", "PO Unicode controls")
 	for _, f := range out.items {
 		if f.Level <= log.ErrorLevel {

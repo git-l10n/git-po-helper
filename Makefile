@@ -89,8 +89,39 @@ data/iso-639.go: data/iso-639.csv data/iso-639.t
 	$(call message,Generate code for iso-639 and iso-3166)
 	go generate github.com/git-l10n/git-po-helper/data/...
 
-.PHONY: golint lint
-golint: lint ## Alias for lint
+# Run one tier per invocation. Each tier selects its own checks, and
+# independent integration runs would overwrite the same test directories.
+TEST_TIERS := test-l1 test-l2 test-l3
+CI_CHECKS := lint ut py-test gh-it
+TEST_GOALS := $(TEST_TIERS) test-bench test test-typo-eval $(CI_CHECKS) it gh-ut py-lint py-ut
+ifneq ($(filter $(TEST_TIERS) test-bench,$(MAKECMDGOALS)),)
+ifneq ($(words $(filter $(TEST_GOALS),$(MAKECMDGOALS))),1)
+$(error Run one test tier at a time without additional test targets)
+endif
+ifneq ($(findstring command line,$(origin T) $(origin RUN)),)
+$(error T and RUN are for individual checks; use COMMIT_TESTS to select L2 scripts)
+endif
+endif
+ifneq ($(filter it test,$(MAKECMDGOALS)),)
+ifneq ($(filter gh-it,$(MAKECMDGOALS)),)
+$(error Run local and Actions integration tests separately)
+endif
+endif
+
+.PHONY: test $(TEST_TIERS) test-typo-eval test-bench
+test-l1: test-typo-eval ## Quick development checks (target 30s)
+	$(GOTEST) ./util -run '^Test($(REPORT_TESTS)|$(PO_TESTS)|$(COMMIT_UNIT_TESTS))'
+
+test-l2: ## Pre-commit checks with selected integration tests (target 60s)
+	$(if $(strip $(COMMIT_TESTS)),,$(error COMMIT_TESTS must select at least one script))
+	$(MAKE) -j$(TEST_JOBS) $(CI_CHECKS) T="$(COMMIT_TESTS)"
+
+test-l3: ## Full push and pull request checks (target 120s)
+	$(MAKE) -j$(TEST_JOBS) $(CI_CHECKS)
+
+test: lint ut it ## Local regression with local policy defaults
+
+.PHONY: lint ut it gh-ut gh-it
 lint: ## Run static analysis
 	$(call message,Testing using static analysis tools for better coding style)
 	go vet ./...
@@ -101,101 +132,77 @@ py-fmt: ## Fix lint issues and format Python scripts
 	$(RUFF) check --fix scripts
 	$(RUFF) format scripts
 
-py-lint: ## Check Python scripts and formatting without editing files
+py-lint:
 	$(RUFF) check scripts
 	$(RUFF) format --check scripts
 
-py-ut: ## Run offline Python unit tests
+py-ut:
 	$(PYTHON) -m unittest discover -s scripts
 
 py-test: py-lint py-ut ## Run all Python checks
 
-test: $(TARGET) lint ut it ## Run lint, unit and integration tests
-
-# Keep one build graph for all jobs. Do not run it and gh-it together:
-# both use the same test-results and trash directories.
+# ut and both integration runners share the binary prerequisite.
 TEST_JOBS ?= 4
 COMMIT_TESTS ?= t0030-check-po.sh t0039-typo-eval.sh \
 	t0041-check-commits-with-typos.sh t0045-report-visibility.sh
 
 # An Intel Go installation on Apple Silicon otherwise starts hundreds
 # of translated helper processes. Keep explicit GOARCH choices intact.
-ifneq ($(filter test-l1 test-l2 test-l3 test-fast,$(MAKECMDGOALS)),)
+ifneq ($(filter $(TEST_TIERS),$(MAKECMDGOALS)),)
 ifeq ($(shell uname -sm),Darwin arm64)
 export GOARCH ?= arm64
 export GIT_PROVE_OPTS ?= --timer --jobs 7
 endif
 endif
 
-.PHONY: test-l1 test-l2 test-l3 test-fast
-.PHONY: test-report test-check-po test-check-commits test-typo-eval
 REPORT_TESTS = .*Report|RangeWarning|Preview|SharedPatternFix|CommitDiagnostic
 PO_TESTS = .*Typo|HeaderReport|CommandPath|DefaultCommandPath|FindMismatched
 COMMIT_UNIT_TESTS = Commit|PRRange|RangeReport
 
-test-l1: test-fast ## Quick feedback on reports, PO rules and commit checks
-test-fast: test-typo-eval
-	$(GOTEST) ./util -run '^Test($(REPORT_TESTS)|$(PO_TESTS)|$(COMMIT_UNIT_TESTS))'
-
-test-report: ## Check diagnostic and report rendering
-	$(GOTEST) ./util -run '^Test($(REPORT_TESTS))'
-
-test-check-po: ## Check PO patterns, headers and command literals
-	$(GOTEST) ./util -run '^Test($(PO_TESTS))'
-
-test-check-commits: ## Check commit handling and range selection
-	$(GOTEST) ./util -run '^Test($(COMMIT_UNIT_TESTS))'
-
-test-typo-eval: ## Run offline replay and scoring tests
+test-typo-eval:
 	$(PYTHON) -B -m unittest discover -s test/typo-eval
 
-test-l2: ## Run commit checks with focused integration coverage
-	$(if $(strip $(COMMIT_TESTS)),,$(error COMMIT_TESTS must select at least one script))
-	$(MAKE) -j$(TEST_JOBS) lint ut py-test gh-it T="$(COMMIT_TESTS)"
-
-test-l3: ## Run all push and pull request CI checks locally
-	$(if $(filter command line,$(origin T)),$(error T would filter the full CI suite))
-	$(MAKE) -j$(TEST_JOBS) build gh-it ut golint py-test
-
-.PHONY: test-bench
-test-bench: ## Time each tier without cached Go test results
-	@set -e; for tier in test-l1 test-l2 test-l3; do \
+test-bench:
+	@set -e; for tier in $(TEST_TIERS); do \
 		echo "### Timing $$tier"; \
 		/usr/bin/time -p $(MAKE) "$$tier" GOFLAGS="$(GOFLAGS) -count=1"; \
 	done
 
-# Variables set for github-test (simulate a GitHub-hosted runner; see flag.GitHubActionEvent,
-# checkCommitDate slack, ReportTypos defaults, checkPoFilterContent skip, etc.).
+# Clear the host event so only tests that select an event use its policy.
 GITHUB_TEST_ENV = -u GITHUB_EVENT_NAME GITHUB_ACTIONS=true CI=true
 
-ut: $(TARGET) ## Run unit tests
-	$(call message,Testing git-po-helper for unit tests)
-	$(GOTEST) $(PKG)/...
+# Pass the regex as a single shell argument, preserving anchors and quotes.
+ifeq ($(origin RUN),command line)
+ifneq ($(filter test,$(MAKECMDGOALS)),)
+$(error Use make ut RUN=... to filter unit tests)
+endif
+export GO_TEST_PATTERN := $(value RUN)
+UT_FLAGS := -run "$$GO_TEST_PATTERN"
+endif
 
-it: $(TARGET) ## Run integration tests
+ut: $(TARGET) ## Run Go unit tests (RUN=<regexp>)
+	$(call message,Testing git-po-helper for unit tests)
+	$(GOTEST) $(PKG)/... $(UT_FLAGS)
+
+it: $(TARGET) ## Run local integration tests (T=<scripts>)
 	$(call message,Testing git-po-helper for integration tests)
-	@make -C test GIT_TEST_OPTS="--debug --verbose-log -x" prove
+	@$(MAKE) -C test GIT_TEST_OPTS="--debug --verbose-log -x" prove
 
 # Unit tests with GITHUB_ACTIONS/CI set (see flag.GitHubActionEvent, ReportTypos defaults, etc.).
-gh-ut: $(TARGET) ## Run unit tests with GitHub Actions defaults
+gh-ut: $(TARGET)
 	$(call message,Unit tests with GitHub Actions-like environment)
 	env $(GITHUB_TEST_ENV) $(GOTEST) $(PKG)/...
 
-# Integration tests with the same GitHub Actions-like environment (lighter GIT_TEST_OPTS than "it").
-gh-it: $(TARGET) ## Run integration tests with GitHub Actions defaults
+# Integration tests with the same GitHub Actions-like environment.
+gh-it: $(TARGET)
 	$(call message,Integration tests with GitHub Actions-like environment)
 	env $(GITHUB_TEST_ENV) $(MAKE) -C test GIT_TEST_OPTS="--debug --verbose-log -x" DEFAULT_TEST_TARGET=prove
-
-# Same coverage as "make test" (lint + unit + integration) under GITHUB_ACTIONS=true and CI=true.
-# Clear the host event so only tests that select an event use its policy.
-github-test: $(TARGET) lint gh-ut gh-it ## Run lint and both GitHub Actions test suites
 
 clean: ## Remove build artifacts
 	$(call message,Cleaning $(TARGET))
 	@rm -f $(TARGET)
 	@rm -f VERSION-FILE BUILD-FLAGS
 
-.PHONY: test clean
+.PHONY: clean
 .PHONY: go-gen
 .PHONY: FORCE
-.PHONY: ut it gh-ut gh-it github-test

@@ -330,6 +330,83 @@ func TestGitSnapshotIdentity(t *testing.T) {
 	}
 }
 
+func TestPluralMismatchReport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	configureDirectReport(t)
+	writeReviewCheckFile(t, "git.pot", potCheckPOHeader(`msgid "more\n"
+msgid_plural "more\n"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "byte"
+msgstr ""
+
+msgctxt "size"
+msgid "byte"
+msgid_plural "bytes"
+msgstr[0] ""
+msgstr[1] ""
+`))
+	writeReviewCheckFile(t, "de.po", `msgid ""
+msgstr ""
+"Project-Id-Version: Git\n"
+"Language: de\n"
+"PO-Revision-Date: 2026-01-01 00:00+0000\n"
+"Last-Translator: Tester <tester@example.org>\n"
+"Language-Team: German\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "more\n"
+msgstr "mehr\n"
+
+msgid "byte"
+msgid_plural "bytes"
+msgstr[0] "Byte"
+msgstr[1] "Byte"
+
+msgctxt "size"
+msgid "byte"
+msgid_plural "old bytes"
+msgstr[0] "Byte"
+msgstr[1] "Byte"
+`)
+	for _, format := range []string{"text", "markdown"} {
+		inv := &CheckInvocation{ReportFormat: format}
+		out := reportStdout(t, func() {
+			if got := inv.CheckPo("auto", "git.pot", "de.po"); got != CheckFailed {
+				t.Errorf("%s: got %v, want CheckFailed", format, got)
+			}
+		})
+		file := inv.poReport.files[0]
+		if file.syntaxPassed != 1 || file.issues[poIssue{"translation", "plural", log.ErrorLevel}] != 1 {
+			t.Fatalf("%s: expected valid syntax and one plural error: %s", format, out)
+		}
+		// Both formats must pair each PO location with its own POT declaration.
+		rest := out
+		for _, want := range []string{
+			"Plural mismatch", "3 inconsistent", "Entries:",
+			"[de.po:13] missing msgid_plural", `msgid:    "more\n"`,
+			`Expected: msgid_plural "more\n"`, "Found:    no msgid_plural",
+			"[de.po:16] unexpected msgid_plural", `msgid:    "byte"`,
+			"Expected: no msgid_plural", `Found:    msgid_plural "bytes"`,
+			"[de.po:22] changed msgid_plural", `msgctxt:  "size"`, `msgid:    "byte"`,
+			`Expected: msgid_plural "bytes"`, `Found:    msgid_plural "old bytes"`,
+			"Update the PO file", "Result: FAILED",
+		} {
+			var ok bool
+			if _, rest, ok = strings.Cut(rest, want); !ok {
+				t.Fatalf("%s: missing %q in %s", format, want, out)
+			}
+		}
+		if format == "markdown" && !strings.Contains(out, "```text\nEntries:\n") {
+			t.Errorf("unfenced declarations: %s", out)
+		}
+	}
+}
+
 func TestGitIndexPreservesTemplateMetadata(t *testing.T) {
 	snap, err := parseSnapshot([]byte("#, c-format\nmsgctxt \"\"\nmsgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"\"\nmsgstr[1] \"\"\n"), "test")
 	if err != nil {

@@ -25,16 +25,19 @@ type catalogStatus struct {
 
 type catalogRevision struct{ revision, path string }
 
-// CheckInvocation shares only command-wide settings and warning state.
+// CheckInvocation shares command-wide settings and reporting state.
 // Each session selects its own project configuration.
 type CheckInvocation struct {
+	poReport        *poReport
+	reportTarget    diagnosticOutput
+	errorTarget     diagnosticOutput
 	executionLog    *log.Logger
 	stdout          *reportWriter
 	MarkdownPreview *MarkdownPreview
 	ReportFormat    string // CLI format. Empty for internal checks.
 	PreflightError  error
 	NoGoFormatCheck bool
-	SummaryShown    bool // The numbered summary was printed.
+	SummaryShown    bool // The report provided the command's conclusion.
 	hasWarnings     atomic.Bool
 	OverrideWarning sync.Once
 	formatRules     []poFormatRule
@@ -100,7 +103,11 @@ func (inv *CheckInvocation) gitSession(option string, offline bool) (*checkSessi
 	cfg.trustedDownload = true
 	s := &checkSession{invocation: inv, git: cfg, policy: trustedGitProject}
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
-		return loadGitSnapshot(cfg)
+		snapshot, err := loadGitSnapshot(cfg)
+		if err != nil && inv.poReport != nil {
+			inv.poReport.callError(path, "template")
+		}
+		return snapshot, err
 	})
 
 	return s, nil

@@ -1,1033 +1,1056 @@
-ℹ️ Syntax check with msgfmt
- INFO [pt_PT.po] 2876 translated messages, 1320 fuzzy translations, 842 untranslated messages.
 ❌ Obsolete #~ entries
- ERROR [pt_PT.po] you have 225 obsolete entries, please remove them
+ ERROR [po/pt_PT.po] you have 225 obsolete entries, please remove them
+ Examples:
+ > [po/pt_PT.po:25874] store only
+ > [po/pt_PT.po:25877] compress faster
+ > [po/pt_PT.po:25880] compress better
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [pt_PT.po] location comment contains line number: entry 1@L147 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/pt_PT.po] location comment contains line number: [po/pt_PT.po@index:145] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
- WARNING [pt_PT.po] mismatched patterns: --add-file, --fixup, --remote, --squash
- WARNING [pt_PT.po] >> msgid: Options --add-file and --remote cannot be used together
- WARNING [pt_PT.po] >> msgstr: As opções --squash e --fixup não podem ser usadas juntas
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --deepen
- WARNING [pt_PT.po] >> msgid: server doesn't support feature '%s'
- WARNING [pt_PT.po] >> msgstr: O servidor não suporta --deepen
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --signed
- WARNING [pt_PT.po] >> msgid: ssh variant 'simple' does not support setting port
- WARNING [pt_PT.po] >> msgstr: o recetor não suporta publicação com --signed
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "diff", found "worktree"
- WARNING [pt_PT.po] mismatched patterns: --no-index
- WARNING [pt_PT.po] >> msgid: git diff --no-index [<options>] <path> <path>
- WARNING [pt_PT.po] >> msgstr: git worktree add [<opções>] <caminho> [<ramo>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --detach, --find-object
- WARNING [pt_PT.po] >> msgid: -G, -S and --find-object are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: -b, -B e --detach são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --stat
- WARNING [pt_PT.po] >> msgid: invalid --stat value: %s
- WARNING [pt_PT.po] >> msgstr: valor de cor inválido: %.*s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --color-moved
- WARNING [pt_PT.po] >> msgid: bad --color-moved argument: %s
- WARNING [pt_PT.po] >> msgstr: argumento não reconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --color-moved-ws
- WARNING [pt_PT.po] >> msgid: invalid mode '%s' in --color-moved-ws
- WARNING [pt_PT.po] >> msgstr: objeto inválido '%s' fornecido.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --raw, --stat
- WARNING [pt_PT.po] >> msgid: synonym for '-p --raw'
- WARNING [pt_PT.po] >> msgstr: (sinónimo de --stat)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --stat
- WARNING [pt_PT.po] >> msgid: machine friendly --stat
- WARNING [pt_PT.po] >> msgstr: saída inteligível por máquina
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --dirstat=cumulative, --files-with-matches
- WARNING [pt_PT.po] >> msgid: synonym for --dirstat=cumulative
- WARNING [pt_PT.po] >> msgstr: sinónimo de --files-with-matches
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: GIT_DIR
- WARNING [pt_PT.po] >> msgid: could not set GIT_DIR to '%s'
- WARNING [pt_PT.po] >> msgstr: não foi possível definir '%s' como '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --deepen
- WARNING [pt_PT.po] >> msgid: Server does not support this repository's object format
- WARNING [pt_PT.po] >> msgstr: O servidor não suporta --deepen
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $command
- WARNING [pt_PT.po] >> msgid: External commands
- WARNING [pt_PT.po] >> msgstr: a executar $command
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "version", found "column"
- WARNING [pt_PT.po] >> msgid: git version [<options>]
- WARNING [pt_PT.po] >> msgstr: git column [<opções>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --pretty
- WARNING [pt_PT.po] >> msgid: unable to parse sparse filter data in %s
- WARNING [pt_PT.po] >> msgstr: não foi possível analisar o formato de --pretty
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: add_cacheinfo, addinfo_cache
- WARNING [pt_PT.po] >> msgid: add_cacheinfo failed for path '%s'; merge aborting.
- WARNING [pt_PT.po] >> msgstr: addinfo_cache falhou no caminho '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: add_cacheinfo, addinfo_cache
- WARNING [pt_PT.po] >> msgid: add_cacheinfo failed to refresh for path '%s'; merge aborting.
- WARNING [pt_PT.po] >> msgstr: addinfo_cache falhou no caminho '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $sm_path
- WARNING [pt_PT.po] >> msgid: Failed to merge submodule %s (not checked out)
- WARNING [pt_PT.po] >> msgstr: Falha ao registar o submódulo '$sm_path'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $sm_path
- WARNING [pt_PT.po] >> msgid: Failed to merge submodule %s (commits not present)
- WARNING [pt_PT.po] >> msgstr: Falha ao registar o submódulo '$sm_path'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $sha1
- WARNING [pt_PT.po] >> msgid: Fast-forwarding submodule %s
- WARNING [pt_PT.po] >> msgstr: Avanço-rápido para $sha1
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $sm_path
- WARNING [pt_PT.po] >> msgid: Failed to merge submodule %s (not fast-forward)
- WARNING [pt_PT.po] >> msgstr: Falha ao registar o submódulo '$sm_path'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: lazy_dir
- WARNING [pt_PT.po] >> msgid: unable to create lazy_dir thread: %s
- WARNING [pt_PT.po] >> msgstr: não foi possível criar thread: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: lazy_name
- WARNING [pt_PT.po] >> msgid: unable to create lazy_name thread: %s
- WARNING [pt_PT.po] >> msgstr: não foi possível criar thread: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: lazy_name
- WARNING [pt_PT.po] >> msgid: unable to join lazy_name thread: %s
- WARNING [pt_PT.po] >> msgstr: não foi possível criar thread: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --abbrev=0, --long
- WARNING [pt_PT.po] >> msgid: %s is incompatible with %s
- WARNING [pt_PT.po] >> msgstr: --long é incompatível com --abbrev=0
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --dirty
- WARNING [pt_PT.po] >> msgid: %s : incompatible with something else
- WARNING [pt_PT.po] >> msgstr: --dirty é incompatível com commits ou semelhantes
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --confirm
- WARNING [pt_PT.po] >> msgid: unknown non-ascii option in string: `%s'
- WARNING [pt_PT.po] >> msgstr: Definidição --confirm desconhecida: '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: load_cache_entries
- WARNING [pt_PT.po] >> msgid: unable to create load_cache_entries thread: %s
- WARNING [pt_PT.po] >> msgstr: não foi possível criar thread: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: load_cache_entries
- WARNING [pt_PT.po] >> msgid: unable to join load_cache_entries thread: %s
- WARNING [pt_PT.po] >> msgstr: não foi possível criar thread: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: load_index_extensions
- WARNING [pt_PT.po] >> msgid: unable to create load_index_extensions thread: %s
- WARNING [pt_PT.po] >> msgstr: não foi possível criar thread: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: load_index_extensions
- WARNING [pt_PT.po] >> msgid: unable to join load_index_extensions thread: %s
- WARNING [pt_PT.po] >> msgstr: não foi possível criar thread: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --abort
- WARNING [pt_PT.po] >> msgid: You can fix this with 'git rebase --edit-todo' and then run 'git rebase --continue'.
- WARNING [pt_PT.po] Or you can abort the rebase with 'git rebase --abort'.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] >> msgstr: Pode corrí-lo com 'git rebase --edit-todo' e depois executar 'git rebase --continue'.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $check_level
- WARNING [pt_PT.po] >> msgid: unrecognized setting %s for option rebase.missingCommitsCheck. Ignoring.
- WARNING [pt_PT.po] >> msgstr: Definição $check_level desconhecida da opção rebase.missingCommitsCheck. Ignorado.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --continue
- WARNING [pt_PT.po] >> msgid:
- WARNING [pt_PT.po] Commands:
- WARNING [pt_PT.po] p, pick <commit> = use commit
- WARNING [pt_PT.po] r, reword <commit> = use commit, but edit the commit message
- WARNING [pt_PT.po] e, edit <commit> = use commit, but stop for amending
- WARNING [pt_PT.po] s, squash <commit> = use commit, but meld into previous commit
- WARNING [pt_PT.po] f, fixup <commit> = like "squash", but discard this commit's log message
- WARNING [pt_PT.po] x, exec <command> = run command (the rest of the line) using shell
- WARNING [pt_PT.po] b, break = stop here (continue rebase later with 'git rebase --continue')
- WARNING [pt_PT.po] d, drop <commit> = remove commit
- WARNING [pt_PT.po] l, label <label> = label current HEAD with a name
- WARNING [pt_PT.po] t, reset <label> = reset HEAD to a label
- WARNING [pt_PT.po] m, merge [-C <commit> | -c <commit>] <label> [# <oneline>]
- WARNING [pt_PT.po] . create a merge commit using the original merge commit's
- WARNING [pt_PT.po] . message (or the oneline, if no original merge commit was
- WARNING [pt_PT.po] . specified). Use -c <commit> to reword the commit message.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] These lines can be re-ordered; they are executed from top to bottom.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] >> msgstr:
- WARNING [pt_PT.po] Comandos:
- WARNING [pt_PT.po] p, pick = usar commit
- WARNING [pt_PT.po] r, reword = usar commit, mas editar a mensagem de commit
- WARNING [pt_PT.po] e, edit = usar commit, mas parar para emendar
- WARNING [pt_PT.po] s, squash = usar commit, mas fundir com o commit anterior
- WARNING [pt_PT.po] f, fixup = como "squash", mas descartar a mensagem deste commit
- WARNING [pt_PT.po] x, exec = executar o comando (o resto da linha) usando a shell
- WARNING [pt_PT.po] d, drop = remover commit
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] Estas linhas pode ser reordenadas; são executadas de cima para baixo.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $shortonto, $shortrevisions, $todocount
- WARNING [pt_PT.po] >> msgid: Rebase %s onto %s (%d command)
- WARNING [pt_PT.po] >> msgstr: Rebase $shortrevisions sobre $shortonto ($todocount comando)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $shortonto, $shortrevisions, $todocount
- WARNING [pt_PT.po] >> msgid: Rebase %s onto %s (%d commands)
- WARNING [pt_PT.po] >> msgstr: Rebase $shortrevisions sobre $shortonto ($todocount comandos)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(objecttype), %%(subject)
- WARNING [pt_PT.po] >> msgid: %%(objecttype) does not take arguments
- WARNING [pt_PT.po] >> msgstr: %%(subject) não leva argumentos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(objectname), %%(objectsize)
- WARNING [pt_PT.po] >> msgid: unrecognized %%(objectsize) argument: %s
- WARNING [pt_PT.po] >> msgstr: argumento de %%(objectname) não reconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(deltabase), %%(trailers)
- WARNING [pt_PT.po] >> msgid: %%(deltabase) does not take arguments
- WARNING [pt_PT.po] >> msgstr: %%(trailers) não leva argumentos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(objectname), %%(subject)
- WARNING [pt_PT.po] >> msgid: unrecognized %%(subject) argument: %s
- WARNING [pt_PT.po] >> msgstr: argumento de %%(objectname) não reconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(trailers)
- WARNING [pt_PT.po] >> msgid: unknown %%(trailers) argument: %s
- WARNING [pt_PT.po] >> msgstr: argumento de mirror desconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(%s)
- WARNING [pt_PT.po] >> msgid: positive value expected '%s' in %%(%s)
- WARNING [pt_PT.po] >> msgstr: valor positivo esperado contents:lines=%s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(%s)
- WARNING [pt_PT.po] >> msgid: unrecognized argument '%s' in %%(%s)
- WARNING [pt_PT.po] >> msgstr: argumento não reconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(algn), %%(align)
- WARNING [pt_PT.po] >> msgid: positive width expected with the %%(align) atom
- WARNING [pt_PT.po] >> msgstr: largura positiva esperada com o átomo %%(algn)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: update_ref
- WARNING [pt_PT.po] >> msgid: update_ref failed for ref '%s': %s
- WARNING [pt_PT.po] >> msgstr: falha ao abrir '%s': %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --diff-merges
- WARNING [pt_PT.po] >> msgid: unknown value for --diff-merges: %s
- WARNING [pt_PT.po] >> msgstr: valor desconhecido '%s' da chave '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(body)
- WARNING [pt_PT.po] >> msgid: %s does not accept arguments: '%s'
- WARNING [pt_PT.po] >> msgstr: %%(body) não leva argumentos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "revert", found "cherry-pick"
- WARNING [pt_PT.po] mismatched patterns: --abort, s--abort
- WARNING [pt_PT.po] >> msgid: try "git revert (--continue | %s--abort | --quit)"
- WARNING [pt_PT.po] >> msgstr: tente "git cherry-pick (--continue | --quit |--abort)"
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --abort, s--abort
- WARNING [pt_PT.po] >> msgid: try "git cherry-pick (--continue | %s--abort | --quit)"
- WARNING [pt_PT.po] >> msgstr: tente "git cherry-pick (--continue | --quit |--abort)"
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --hard
- WARNING [pt_PT.po] >> msgid: could not reset --hard
- WARNING [pt_PT.po] >> msgstr: não foi possível ler orig-head
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "switch", found "checkout"
- WARNING [pt_PT.po] >> msgid: Git normally never creates a ref that ends with 40 hex characters
- WARNING [pt_PT.po] because it will be ignored when you just specify 40-hex. These refs
- WARNING [pt_PT.po] may be created by mistake. For example,
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git switch -c $br $(git rev-parse ...)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] where "$br" is somehow empty and a 40-hex ref is created. Please
- WARNING [pt_PT.po] examine these refs and maybe delete them. Turn this message off by
- WARNING [pt_PT.po] running "git config advice.objectNameWarning false"
- WARNING [pt_PT.po] >> msgstr: Normalmente o Git nunca cria referências que terminem em 40 caracteres hexadecimais,
- WARNING [pt_PT.po] pois uma referência destas seria ignorada se indicasse só 40 caracteres hexadecimais.
- WARNING [pt_PT.po] Estas referências podem ser criadas por engano. Como no exemplo,
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git checkout -b $br $(git rev-parse ...)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] onde "$br" está vazio e é criada uma referência de 40 caracteres hexadecimais.
- WARNING [pt_PT.po] Analise estas referências e elimine-as se desejar. Desative esta
- WARNING [pt_PT.po] mensagem executando "git config advice.objectNameWarning false"
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: submodule.fetchJobs, submodule.fetchjobs
- WARNING [pt_PT.po] >> msgid: negative values not allowed for submodule.fetchjobs
- WARNING [pt_PT.po] >> msgstr: não é permitido valores negativos em submodule.fetchJobs
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --ignore-submodules, --submodule
- WARNING [pt_PT.po] >> msgid: bad --ignore-submodules argument: %s
- WARNING [pt_PT.po] >> msgstr: Falha ao analisar parâmetro da opção --submodule: '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "rev-list", found "status"
- WARNING [pt_PT.po] mismatched patterns: --not, --remotes
- WARNING [pt_PT.po] >> msgid: Could not run 'git rev-list <commits> --not --remotes -n 1' command in submodule %s
- WARNING [pt_PT.po] >> msgstr: não foi possível executar 'git status' no submódulo '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --porcelain=2
- WARNING [pt_PT.po] >> msgid: Could not run 'git status --porcelain=2' in submodule %s
- WARNING [pt_PT.po] >> msgstr: não foi possível executar 'git status' no submódulo '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --porcelain=2
- WARNING [pt_PT.po] >> msgid: 'git status --porcelain=2' failed in submodule %s
- WARNING [pt_PT.po] >> msgstr: não foi possível executar 'git status' no submódulo '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --recurse-submodules
- WARNING [pt_PT.po] >> msgid: operation not supported by protocol
- WARNING [pt_PT.po] >> msgstr: opção não suportada com --recurse-submodules.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --deepen
- WARNING [pt_PT.po] >> msgid: helper %s does not support dry-run
- WARNING [pt_PT.po] >> msgstr: O servidor não suporta --deepen
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --shallow-since, --signed
- WARNING [pt_PT.po] >> msgid: helper %s does not support --signed
- WARNING [pt_PT.po] >> msgstr: O servidor não suporta --shallow-since
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --signed, --signed=if
- WARNING [pt_PT.po] >> msgid: helper %s does not support --signed=if-asked
- WARNING [pt_PT.po] >> msgstr: o recetor não suporta publicação com --signed
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --atomic, --shallow-since
- WARNING [pt_PT.po] >> msgid: helper %s does not support --atomic
- WARNING [pt_PT.po] >> msgstr: O servidor não suporta --shallow-since
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --shallow-since
- WARNING [pt_PT.po] >> msgid: helper %s does not support --%s
- WARNING [pt_PT.po] >> msgstr: O servidor não suporta --shallow-since
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --deepen
- WARNING [pt_PT.po] >> msgid: helper %s does not support 'force'
- WARNING [pt_PT.po] >> msgstr: O servidor não suporta --deepen
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: transport.color
- WARNING [pt_PT.po] >> msgid: could not parse transport.color.* config
- WARNING [pt_PT.po] >> msgstr: não foi possível analisar o autor do script
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $sm_path
- WARNING [pt_PT.po] >> msgid: failed to push all needed submodules
- WARNING [pt_PT.po] >> msgstr: Falha ao adicionar o submódulo '$sm_path'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "restore", found "reset"
- WARNING [pt_PT.po] mismatched patterns: --staged
- WARNING [pt_PT.po] >> msgid: (use "git restore --staged <file>..." to unstage)
- WARNING [pt_PT.po] >> msgstr: (use "git reset %s <ficheiro>..." para despreparar)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "restore", found "reset"
- WARNING [pt_PT.po] mismatched patterns: --source, --staged
- WARNING [pt_PT.po] >> msgid: (use "git restore --source=%s --staged <file>..." to unstage)
- WARNING [pt_PT.po] >> msgstr: (use "git reset %s <ficheiro>..." para despreparar)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "restore", found "checkout"
- WARNING [pt_PT.po] >> msgid: (use "git restore <file>..." to discard changes in working directory)
- WARNING [pt_PT.po] >> msgstr: (use "git checkout -- <ficheiro>..." para descartar alterações no diretório de trabalho)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "merge", found "am"
- WARNING [pt_PT.po] >> msgid: (use "git merge --abort" to abort the merge)
- WARNING [pt_PT.po] >> msgstr: (use "git am --abort" para abortar a integração)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "cherry-pick", found "am"
- WARNING [pt_PT.po] >> msgid: (use "git cherry-pick --skip" to skip this patch)
- WARNING [pt_PT.po] >> msgstr: (use "git am --skip" para ignorar este patch)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "revert", found "rebase"
- WARNING [pt_PT.po] >> msgid: (use "git revert --skip" to skip this patch)
- WARNING [pt_PT.po] >> msgstr: (use "git rebase --skip" para ignorar este patch)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "revert", found "rever"
- WARNING [pt_PT.po] >> msgid: (use "git revert --abort" to cancel the revert operation)
- WARNING [pt_PT.po] >> msgstr: (use "git rever --abort" para cancelar a operação de reversão)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --stdin
- WARNING [pt_PT.po] >> msgid: adding embedded git repository: %s
- WARNING [pt_PT.po] >> msgstr: --stdin requer um repositório git
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect, --first-parent, --interactive, --patch, --pathspec-from-file
- WARNING [pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --interactive/--patch
- WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect, --edit, --first-parent, --pathspec-from-file
- WARNING [pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --edit
- WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --patch, --pathspec-from-file
- WARNING [pt_PT.po] >> msgid: --pathspec-from-file is incompatible with pathspec arguments
- WARNING [pt_PT.po] >> msgstr: --patch é incompatível com --{hard,mixed,soft}
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --patch-format, --show-current-patch
- WARNING [pt_PT.po] >> msgid: Invalid value for --show-current-patch: %s
- WARNING [pt_PT.po] >> msgstr: Valor inválido de --patch-format: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect, --first-parent, --show-current-patch
- WARNING [pt_PT.po] >> msgid: --show-current-patch=%s is incompatible with --show-current-patch=%s
- WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git-mailsplit
- WARNING [pt_PT.po] >> msgid: pass --keep-cr flag to git-mailsplit for mbox format
- WARNING [pt_PT.po] >> msgstr: passar a opção --keep-cr ao gitmailsplit para formato de mbox
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-reset, --next-all
- WARNING [pt_PT.po] >> msgid: git bisect--helper --bisect-reset [<commit>]
- WARNING [pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-next, --next-all
- WARNING [pt_PT.po] >> msgid: git bisect--helper --bisect-next
- WARNING [pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-auto-next, --next-all
- WARNING [pt_PT.po] >> msgid: git bisect--helper --bisect-auto-next
- WARNING [pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-state, --next-all
- WARNING [pt_PT.po] >> msgid: git bisect--helper --bisect-state (bad|new) [<rev>]
- WARNING [pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-state, --next-all
- WARNING [pt_PT.po] >> msgid: git bisect--helper --bisect-state (good|old) [<rev>...]
- WARNING [pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $term
- WARNING [pt_PT.po] >> msgid: can't use the builtin command '%s' as a term
- WARNING [pt_PT.po] >> msgstr: não é possível usar o comando '$term' como um termo
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $term
- WARNING [pt_PT.po] >> msgid: can't change the meaning of the term '%s'
- WARNING [pt_PT.po] >> msgstr: não é possível alterar o significado do termo '$term'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $state
- WARNING [pt_PT.po] >> msgid: Bad bisect_write argument: %s
- WARNING [pt_PT.po] >> msgstr: Argumento de bisect_write incorreto: $state
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $TERM_BAD, $TERM_GOOD
- WARNING [pt_PT.po] >> msgid: Invalid command: you're currently in a %s/%s bisect
- WARNING [pt_PT.po] >> msgstr: Comando inválido: está-se a bissetar usando os termos $TERM_BAD/$TERM_GOOD.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $bad_syn, $good_syn
- WARNING [pt_PT.po] >> msgid: You need to give me at least one %s and %s revision.
- WARNING [pt_PT.po] You can use "git bisect %s" and "git bisect %s" for that.
- WARNING [pt_PT.po] >> msgstr: Deve indicar pelo menos uma revisão $bad_syn e uma revisão $good_syn.
- WARNING [pt_PT.po] (Pode usar "git bisect $bad_syn" e "git bisect $good_syn" para esse fim.)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $bad_syn, $good_syn
- WARNING [pt_PT.po] >> msgid: You need to start by "git bisect start".
- WARNING [pt_PT.po] You then need to give me at least one %s and %s revision.
- WARNING [pt_PT.po] You can use "git bisect %s" and "git bisect %s" for that.
- WARNING [pt_PT.po] >> msgstr: Deve começar por executar "git bisect start".
- WARNING [pt_PT.po] Indique pelo menos uma revisão $good_syn e uma revisão $bad_syn.
- WARNING [pt_PT.po] (Pode usar "git bisect $bad_syn" e "git bisect $good_syn" para esse fim.)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $TERM_BAD
- WARNING [pt_PT.po] >> msgid: bisecting only with a %s commit
- WARNING [pt_PT.po] >> msgstr: Aviso: a bissetar só com um commit $TERM_BAD.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $term
- WARNING [pt_PT.po] >> msgid: '' is not a valid term
- WARNING [pt_PT.po] >> msgstr: '$term' não é um termo válido
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $arg
- WARNING [pt_PT.po] >> msgid: '%s' does not appear to be a valid revision
- WARNING [pt_PT.po] >> msgstr: '$arg' não parecer ser uma revisão válida
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git bisect action: expected "start", found "reset"
- WARNING [pt_PT.po] mismatched patterns: $start_head
- WARNING [pt_PT.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
- WARNING [pt_PT.po] >> msgstr: Falha ao extrair '$start_head'. Tente 'git bisect reset <ramo-válido>'.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-state, bisect_state
- WARNING [pt_PT.po] >> msgid: Please call `--bisect-state` with at least one argument
- WARNING [pt_PT.po] >> msgstr: Invoque 'bisect_state' com pelo menos um argumento.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $TERM_BAD
- WARNING [pt_PT.po] >> msgid: 'git bisect %s' can take only one argument.
- WARNING [pt_PT.po] >> msgstr: 'git bisect $TERM_BAD' só leva um argumento.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $arg
- WARNING [pt_PT.po] >> msgid: Bad rev input: %s
- WARNING [pt_PT.po] >> msgstr: Revisão incorreta na entrada: $arg
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-write
- WARNING [pt_PT.po] >> msgid: --bisect-write requires either 4 or 5 arguments
- WARNING [pt_PT.po] >> msgstr: :strip= requer um inteiro positivo como argumento
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-terms
- WARNING [pt_PT.po] >> msgid: --bisect-terms requires 0 or 1 argument
- WARNING [pt_PT.po] >> msgstr: :strip= requer um inteiro positivo como argumento
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-next, --continue
- WARNING [pt_PT.po] >> msgid: --bisect-next requires 0 arguments
- WARNING [pt_PT.po] >> msgstr: --continue não leva argumentos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect-auto-next, --continue
- WARNING [pt_PT.po] >> msgid: --bisect-auto-next requires 0 arguments
- WARNING [pt_PT.po] >> msgstr: --continue não leva argumentos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: color.blame.repeatedLines, log.graphColors
- WARNING [pt_PT.po] >> msgid: invalid color '%s' in color.blame.repeatedLines
- WARNING [pt_PT.po] >> msgstr: ignorar cor inválida '%.*s' em log.graphColors
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: blame.coloring
- WARNING [pt_PT.po] >> msgid: invalid value for blame.coloring
- WARNING [pt_PT.po] >> msgstr: valor inválido de %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: refs/heads, refs/heads/
- WARNING [pt_PT.po] >> msgid: HEAD (%s) points outside of refs/heads/
- WARNING [pt_PT.po] >> msgstr: HEAD não encontrada em refs/heads!
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "bundle", found "remote"
- WARNING [pt_PT.po] >> msgid: git bundle create [<options>] <file> <git-rev-list args>
- WARNING [pt_PT.po] >> msgstr: git remote add [<opções>] <nome> <url>
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "bundle", found "rm"
- WARNING [pt_PT.po] >> msgid: git bundle verify [<options>] <file>
- WARNING [pt_PT.po] >> msgstr: git rm [<opções>] [--] <ficheiro>...
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "switch", found "checkout"
- WARNING [pt_PT.po] >> msgid: git switch [<options>] [<branch>]
- WARNING [pt_PT.po] >> msgstr: git checkout [<opções>] <ramo>
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "restore", found "checkout"
- WARNING [pt_PT.po] >> msgid: git restore [<options>] [--source=<branch>] <file>...
- WARNING [pt_PT.po] >> msgstr: git checkout [<opções>] [<ramo>] -- <ficheiro>...
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --orphan, --overlay
- WARNING [pt_PT.po] >> msgid: -p and --overlay are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: -b, -B e --orphan são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect, --detach, --first-parent, --pathspec-from-file
- WARNING [pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --detach
- WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect, --first-parent, --patch, --pathspec-from-file
- WARNING [pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --patch
- WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "switch", found "checkout"
- WARNING [pt_PT.po] >> msgid: second guess 'git switch <no-such-branch>'
- WARNING [pt_PT.po] >> msgstr: tentar adivinhar 'git checkout <ramo-inexistente>'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "restore", found "checkout"
- WARNING [pt_PT.po] mismatched patterns: --source=HEAD
- WARNING [pt_PT.po] >> msgid: Clone succeeded, but checkout failed.
- WARNING [pt_PT.po] You can inspect what was checked out with 'git status'
- WARNING [pt_PT.po] and retry with 'git restore --source=HEAD :/'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] >> msgstr: Clonado com sucesso, mas a extração falhou.
- WARNING [pt_PT.po] Pode inspecionar o que foi extraído com 'git status'
- WARNING [pt_PT.po] e repetir a extração com 'git checkout -f HEAD'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --depth, --filter
- WARNING [pt_PT.po] >> msgid: --filter is ignored in local clones; use file:// instead.
- WARNING [pt_PT.po] >> msgstr: --depth é ignorado em clones locais; use file:// .
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --split
- WARNING [pt_PT.po] >> msgid: unrecognized --split argument, %s
- WARNING [pt_PT.po] >> msgstr: argumento não reconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git commit-tree
- WARNING [pt_PT.po] >> msgid: git commit-tree: failed to open '%s'
- WARNING [pt_PT.po] >> msgstr: falha ao abrir '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git commit-tree, git write-tree
- WARNING [pt_PT.po] >> msgid: git commit-tree: failed to read '%s'
- WARNING [pt_PT.po] >> msgstr: git write-tree falhou ao escrever uma árvore
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git commit-tree, git write-tree
- WARNING [pt_PT.po] >> msgid: git commit-tree: failed to close '%s'
- WARNING [pt_PT.po] >> msgstr: git write-tree falhou ao escrever uma árvore
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git commit-tree, git write-tree
- WARNING [pt_PT.po] >> msgid: git commit-tree: failed to read
- WARNING [pt_PT.po] >> msgstr: git write-tree falhou ao escrever uma árvore
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "rebase", found "reset"
- WARNING [pt_PT.po] mismatched patterns: --skip
- WARNING [pt_PT.po] >> msgid: Otherwise, please use 'git rebase --skip'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] >> msgstr: Caso contrário, use 'git reset'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "cherry-pick", found "reset"
- WARNING [pt_PT.po] mismatched patterns: --skip
- WARNING [pt_PT.po] >> msgid: Otherwise, please use 'git cherry-pick --skip'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] >> msgstr: Caso contrário, use 'git reset'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --pathspec-from-file
- WARNING [pt_PT.po] >> msgid: --pathspec-from-file with -a does not make sense
- WARNING [pt_PT.po] >> msgstr: Indicar caminhos com -a não faz sentido.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --fixup
- WARNING [pt_PT.po] >> msgid: Option -m cannot be combined with -c/-C/-F.
- WARNING [pt_PT.po] >> msgstr: A opção -m não pode ser combinada com -c/C/-F/--fixup.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "restore", found "reset"
- WARNING [pt_PT.po] mismatched patterns: --staged
- WARNING [pt_PT.po] >> msgid: repository has been updated, but unable to write
- WARNING [pt_PT.po] new_index file. Check that disk is not full and quota is
- WARNING [pt_PT.po] not exceeded, and then "git restore --staged :/" to recover.
- WARNING [pt_PT.po] >> msgstr: O repositório foi atualizado, mas não foi possível escrever
- WARNING [pt_PT.po] o ficheiro new_index. Verifique se o disco não está cheio
- WARNING [pt_PT.po] e que a quota não foi excedida e execute "git reset HEAD" para recuperar.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --type
- WARNING [pt_PT.po] >> msgid: unrecognized --type argument, %s
- WARNING [pt_PT.po] >> msgstr: argumento não reconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --int
- WARNING [pt_PT.po] >> msgid: value is --bool or string
- WARNING [pt_PT.po] >> msgstr: o valor é --bool ou --int
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --deepen
- WARNING [pt_PT.po] >> msgid: writing to stdin is not supported
- WARNING [pt_PT.po] >> msgstr: Não é suportada profundidade negativa em --deepen
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --cached, --local
- WARNING [pt_PT.po] >> msgid: --local can only be used inside a git repository
- WARNING [pt_PT.po] >> msgstr: --cached fora de um repositório
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --blob, --cached
- WARNING [pt_PT.po] >> msgid: --blob can only be used inside a git repository
- WARNING [pt_PT.po] >> msgstr: --cached fora de um repositório
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --worktree
- WARNING [pt_PT.po] >> msgid: --worktree can only be used inside a git repository
- WARNING [pt_PT.po] >> msgstr: '%s' não é reconhecido como um repositório git
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --deepen
- WARNING [pt_PT.po] >> msgid: editing stdin is not supported
- WARNING [pt_PT.po] >> msgstr: Não é suportada profundidade negativa em --deepen
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --deepen
- WARNING [pt_PT.po] >> msgid: editing blobs is not supported
- WARNING [pt_PT.po] >> msgstr: Não é suportada profundidade negativa em --deepen
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --merge-base, --orphan, --stdin
- WARNING [pt_PT.po] >> msgid: --stdin and --merge-base are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: -b, -B e --orphan são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --dir-diff, --dirty, --no-index
- WARNING [pt_PT.po] >> msgid: --dir-diff is incompatible with --no-index
- WARNING [pt_PT.po] >> msgstr: --dirty é incompatível com commits ou semelhantes
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --detach, --extcmd, --gui, --tool
- WARNING [pt_PT.po] >> msgid: --gui, --tool and --extcmd are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: -b, -B e --detach são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --anonymize, --anonymize-map, --name-only
- WARNING [pt_PT.po] >> msgid: --anonymize-map without --anonymize does not make sense
- WARNING [pt_PT.po] >> msgstr: --name-only não faz sentido
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] revision: expected "FETCH_HEAD", found ""
- WARNING [pt_PT.po] >> msgid: write fetched references to the FETCH_HEAD file
- WARNING [pt_PT.po] >> msgstr: escrever o arquivo para este ficheiro
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --auto
- WARNING [pt_PT.po] >> msgid: run 'maintenance --auto' after fetching
- WARNING [pt_PT.po] >> msgstr: eliminar remotos depois de obter
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: fetch.ouput, fetch.output
- WARNING [pt_PT.po] >> msgid: configuration fetch.output contains invalid value %s
- WARNING [pt_PT.po] >> msgstr: a configuração fetch.ouput contém o valor inválido %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --exec, --remote, --stdin
- WARNING [pt_PT.po] >> msgid: --stdin can only be used when fetching from one remote
- WARNING [pt_PT.po] >> msgstr: A opção --exec só pode ser usada em conjunto com --remote
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: %%(color:<...>)
- WARNING [pt_PT.po] >> msgid: respect format colors
- WARNING [pt_PT.po] >> msgstr: formato esperado: %%(color:<cor>)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: gc.logexpiry
- WARNING [pt_PT.po] >> msgid: failed to parse prune expiry value %s
- WARNING [pt_PT.po] >> msgstr: falha ao analisar o valor %s de gc.logexpiry
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --schedule
- WARNING [pt_PT.po] >> msgid: unrecognized --schedule argument '%s'
- WARNING [pt_PT.po] >> msgstr: argumento não reconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git pack-objects
- WARNING [pt_PT.po] >> msgid: failed to start 'git pack-objects' process
- WARNING [pt_PT.po] >> msgstr: Não foi possível lançar pack-objects
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git pack-objects
- WARNING [pt_PT.po] >> msgid: failed to finish 'git pack-objects' process
- WARNING [pt_PT.po] >> msgstr: Não foi possível lançar pack-objects
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git multi-pack-index
- WARNING [pt_PT.po] >> msgid: 'git multi-pack-index repack' failed
- WARNING [pt_PT.po] >> msgstr: falha ao ler o ficheiro de comando '%s'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "maintenance", found "notes"
- WARNING [pt_PT.po] >> msgid: git maintenance <subcommand> [<options>]
- WARNING [pt_PT.po] >> msgstr: git notes prune [<opções>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --untracked
- WARNING [pt_PT.po] >> msgid: --untracked not supported with --recurse-submodules
- WARNING [pt_PT.po] >> msgstr: opção não suportada com --recurse-submodules.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --threads
- WARNING [pt_PT.po] >> msgid: no threads support, ignoring --threads
- WARNING [pt_PT.po] >> msgstr: sem suporte de threads, %s ignorado
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: s.mergeoptions
- WARNING [pt_PT.po] >> msgid: bad alias.%s string: %s
- WARNING [pt_PT.po] >> msgstr: Valor de branch.%s.mergeoptions incorreto: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --fix-thin, --object-format
- WARNING [pt_PT.po] >> msgid: --object-format cannot be used with --stdin
- WARNING [pt_PT.po] >> msgstr: --fix-thin não pode ser usado sem --stdin
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bare, --deepen, --depth, --separate-git-dir
- WARNING [pt_PT.po] >> msgid: --separate-git-dir and --bare are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: --deepen e --depth são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect, --first-parent, --separate-git-dir
- WARNING [pt_PT.po] >> msgid: --separate-git-dir incompatible with bare repository
- WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --name-only, --only-input, --trailer
- WARNING [pt_PT.po] >> msgid: --trailer with --only-input does not make sense
- WARNING [pt_PT.po] >> msgstr: --name-only não faz sentido
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --detach, --output, --output-directory, --stdout
- WARNING [pt_PT.po] >> msgid: --stdout, --output, and --output-directory are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: -b, -B e --detach são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --abort
- WARNING [pt_PT.po] >> msgid: --abort but leave index and working tree alone
- WARNING [pt_PT.po] >> msgstr: repor HEAD, índice e árvore de trabalho
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --abort, --quit
- WARNING [pt_PT.po] >> msgid: --quit expects no arguments
- WARNING [pt_PT.po] >> msgstr: --abort não leva argumentos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --commit, --no-ff
- WARNING [pt_PT.po] >> msgid: You cannot combine --squash with --commit.
- WARNING [pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --missing
- WARNING [pt_PT.po] >> msgid: invalid value for --missing
- WARNING [pt_PT.po] >> msgstr: valor inválido de %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --fix-thin, --stdin, --thin
- WARNING [pt_PT.po] >> msgid: --thin cannot be used to build an indexable pack
- WARNING [pt_PT.po] >> msgstr: --fix-thin não pode ser usado sem --stdin
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --unpack-unreachable
- WARNING [pt_PT.po] >> msgid: --keep-unreachable and --unpack-unreachable are incompatible
- WARNING [pt_PT.po] >> msgstr: --keep-unreachable e -A são incompatíveis
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --filter, --stdout
- WARNING [pt_PT.po] >> msgid: cannot use --filter without --stdout
- WARNING [pt_PT.po] >> msgstr: não é possível usar -a com -d
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] usage option: expected "--progress", found ""
- WARNING [pt_PT.po] >> msgid: git prune [-n] [-v] [--progress] [--expire <time>] [--] [<head>...]
- WARNING [pt_PT.po] >> msgstr: git prune [-n] [-v] [--expire <tempo>] [--] [<head>...]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --help
- WARNING [pt_PT.po] >> msgid: Updates were rejected because the tip of the remote-tracking
- WARNING [pt_PT.po] branch has been updated since the last checkout. You may want
- WARNING [pt_PT.po] to integrate those changes locally (e.g., 'git pull ...')
- WARNING [pt_PT.po] before forcing an update.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] >> msgstr: As atualizações foram rejeitadas porque a ponta do ramo atual está atrasada
- WARNING [pt_PT.po] em relação ao homólogo remoto. Integre as alterações remotas (e.g.
- WARNING [pt_PT.po] 'git pull ...') antes de publicar de novo.
- WARNING [pt_PT.po] Consulte 'Note about fast-forwards' em 'git push --help' para obter detalhes.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "range-diff", found "merge"
- WARNING [pt_PT.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
- WARNING [pt_PT.po] >> msgstr: git merge [<opções>] [<commit>...]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "range-diff", found "mv"
- WARNING [pt_PT.po] >> msgid: git range-diff [<options>] <base> <old-tip> <new-tip>
- WARNING [pt_PT.po] >> msgstr: git mv [<opções>] <origem>... <destino>
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "rebase", found "am"
- WARNING [pt_PT.po] mismatched patterns: --edit-todo
- WARNING [pt_PT.po] >> msgid: git rebase --continue | --abort | --skip | --edit-todo
- WARNING [pt_PT.po] >> msgstr: git am [<opções>] (--continue | --skip | --abort)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git rebase--helper, git rebase--interactive
- WARNING [pt_PT.po] >> msgid: git rebase--interactive [<options>]
- WARNING [pt_PT.po] >> msgstr: git rebase--helper [<opções>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --files-with-matches, --reset-author-date
- WARNING [pt_PT.po] >> msgid: synonym of --reset-author-date
- WARNING [pt_PT.po] >> msgstr: sinónimo de --files-with-matches
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git-apply
- WARNING [pt_PT.po] >> msgid: passed to 'git apply'
- WARNING [pt_PT.po] >> msgstr: transmitir ao git-apply
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --abort
- WARNING [pt_PT.po] >> msgid: abort and check out the original branch
- WARNING [pt_PT.po] >> msgstr: (use "git rebase --abort" para restaurar o ramo original)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --edit-todo
- WARNING [pt_PT.po] >> msgid: edit the todo list during an interactive rebase
- WARNING [pt_PT.po] >> msgstr: A ação --edit-todo só pode ser usada durante um rebase interativo.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git merge-base
- WARNING [pt_PT.po] >> msgid: use 'merge-base --fork-point' to refine upstream
- WARNING [pt_PT.po] >> msgstr: git merge-base --fork-point <referência> [<commit>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git-am
- WARNING [pt_PT.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.
- WARNING [pt_PT.po] >> msgstr: Parece que o git-am está em curso. Não é possível efetuar rebase.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --keep-base, --no-ff, --onto, --squash
- WARNING [pt_PT.po] >> msgid: cannot combine '--keep-base' with '--onto'
- WARNING [pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --keep-base, --no-ff, --root, --squash
- WARNING [pt_PT.po] >> msgid: cannot combine '--keep-base' with '--root'
- WARNING [pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --fork-point, --no-ff, --root, --squash
- WARNING [pt_PT.po] >> msgid: cannot combine '--root' with '--fork-point'
- WARNING [pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $head_name
- WARNING [pt_PT.po] >> msgid: could not move back to %s
- WARNING [pt_PT.po] >> msgstr: Não foi possível voltar para $head_name
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --patch
- WARNING [pt_PT.po] >> msgid: Unknown mode: %s
- WARNING [pt_PT.po] >> msgstr: Mode de --patch desconhecido: %s
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $onto_name
- WARNING [pt_PT.po] >> msgid: Does not point to a valid commit '%s'
- WARNING [pt_PT.po] >> msgstr: Não aponta para um commit válido: $onto_name
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $branch_name
- WARNING [pt_PT.po] >> msgid: HEAD is up to date, rebase forced.
- WARNING [pt_PT.po] >> msgstr: O ramo atual $branch_name está atualizado, rebase forçado.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --no-write-bitmap-index
- WARNING [pt_PT.po] >> msgid: Incremental repacks are incompatible with bitmap indexes. Use
- WARNING [pt_PT.po] --no-write-bitmap-index or disable the pack.writebitmaps configuration.
- WARNING [pt_PT.po] >> msgstr: Repacks incrementais são incompatíveis com bitmap indexes. Usa
- WARNING [pt_PT.po] --no-write-bitmap-índex ou desative a configuração pack.writebitmaps.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --delta-islands, --local
- WARNING [pt_PT.po] >> msgid: pass --delta-islands to git-pack-objects
- WARNING [pt_PT.po] >> msgstr: passar --local ao git-pack-objects
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --convert-graft-file, --edit
- WARNING [pt_PT.po] >> msgid: git replace [-f] --convert-graft-file
- WARNING [pt_PT.po] >> msgstr: git replace [-f] --edit <objeto>
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --fix-thin, --format, --stdin
- WARNING [pt_PT.po] >> msgid: --format cannot be used when not listing
- WARNING [pt_PT.po] >> msgstr: --fix-thin não pode ser usado sem --stdin
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --stdin
- WARNING [pt_PT.po] >> msgid: -f only makes sense when writing a replacement
- WARNING [pt_PT.po] >> msgstr: -z só faz sentido com --stdin
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --edit, --raw, --stdin
- WARNING [pt_PT.po] >> msgid: --raw only makes sense with --edit
- WARNING [pt_PT.po] >> msgstr: -z só faz sentido com --stdin
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --continue, --convert-graft-file
- WARNING [pt_PT.po] >> msgid: --convert-graft-file takes no argument
- WARNING [pt_PT.po] >> msgstr: --continue não leva argumentos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --bisect, --first-parent, --objects
- WARNING [pt_PT.po] >> msgid: marked counting is incompatible with --objects
- WARNING [pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --pretty=short
- WARNING [pt_PT.po] >> msgid: git log --pretty=short | git shortlog [<options>]
- WARNING [pt_PT.po] >> msgstr: git worktree list [<opções>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --list, git sparse-checkout
- WARNING [pt_PT.po] >> msgid: git sparse-checkout list
- WARNING [pt_PT.po] >> msgstr: git archive --list
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git sparse-checkout
- WARNING [pt_PT.po] >> msgid: git sparse-checkout disable
- WARNING [pt_PT.po] >> msgstr: ignorar a aplicação do filtro de extração esparsa
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "stash", found "worktree"
- WARNING [pt_PT.po] >> msgid: git stash list [<options>]
- WARNING [pt_PT.po] >> msgstr: git worktree list [<opções>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "stash", found "remote"
- WARNING [pt_PT.po] >> msgid: git stash show [<options>] [<stash>]
- WARNING [pt_PT.po] >> msgstr: git remote show [<opções>] <nome>
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "stash", found "branch"
- WARNING [pt_PT.po] >> msgid: git stash branch <branchname> [<stash>]
- WARNING [pt_PT.po] >> msgstr: git branch [<opções>] [-l] [-f] <nome-ramo> [<ponto-de-partida>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $args
- WARNING [pt_PT.po] >> msgid: '%s' is not a stash-like commit
- WARNING [pt_PT.po] >> msgstr: '$args' não é um commit semelhante a pilha
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $REV
- WARNING [pt_PT.po] >> msgid: Too many revisions specified:%s
- WARNING [pt_PT.po] >> msgstr: Demasiadas revisões especificadas: $REV
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $REV, $s
- WARNING [pt_PT.po] >> msgid: Dropped %s (%s)
- WARNING [pt_PT.po] >> msgstr: A descartar ${REV} ($s)
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $REV
- WARNING [pt_PT.po] >> msgid: %s: Could not drop stash entry
- WARNING [pt_PT.po] >> msgstr: ${REV}: Não foi possível descartar elemento da pilha
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $args
- WARNING [pt_PT.po] >> msgid: '%s' is not a stash reference
- WARNING [pt_PT.po] >> msgstr: '$args' não é uma referência de pilha
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $ref_stash, $w_commit
- WARNING [pt_PT.po] >> msgid: Cannot update %s with %s
- WARNING [pt_PT.po] >> msgstr: Não é possível atualizar $ref_stash com $w_commit
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $stash_msg
- WARNING [pt_PT.po] >> msgid: Saved working directory and index state %s
- WARNING [pt_PT.po] >> msgstr: Diretório de trabalho e estado do índice $stash_msg guardados
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git command: expected "submodule", found "submodule--helper"
- WARNING [pt_PT.po] mismatched patterns: update_clone
- WARNING [pt_PT.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
- WARNING [pt_PT.po] >> msgstr: git submodule--helper update_clone [--prefix=<caminho>] [<caminho>...]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --cached, --deepen, --depth, --files
- WARNING [pt_PT.po] >> msgid: --cached and --files are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: --deepen e --depth são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $displaypath
- WARNING [pt_PT.po] >> msgid: Submodule work tree '%s' contains local modifications; use '-f' to discard them
- WARNING [pt_PT.po] >> msgstr: A árvore de trabalho do submódulo '$displaypath' contém alterações locais; use '-f' para as descartar
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $displaypath
- WARNING [pt_PT.po] >> msgid: could not create empty submodule directory %s
- WARNING [pt_PT.po] >> msgstr: Não foi possível criar o diretório vazio do submódulo '$displaypath'
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: update_clone
- WARNING [pt_PT.po] >> msgid: git submodule--helper update-clone [--prefix=<path>] [<path>...]
- WARNING [pt_PT.po] >> msgstr: git submodule--helper update_clone [--prefix=<caminho>] [<caminho>...]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git-dir, git-dirs
- WARNING [pt_PT.po] >> msgid: git submodule--helper absorb-git-dirs [<options>] [<path>...]
- WARNING [pt_PT.po] >> msgstr: git submodule--helper embed-git-dir [<caminho>...]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --unset
- WARNING [pt_PT.po] >> msgid: git submodule--helper config --unset <name>
- WARNING [pt_PT.po] >> msgstr: git submodule--helper init [<caminho>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --check-writeable
- WARNING [pt_PT.po] >> msgid: git submodule--helper config --check-writeable
- WARNING [pt_PT.po] >> msgstr: git submodule--helper init [<caminho>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --default
- WARNING [pt_PT.po] >> msgid: git submodule--helper set-branch [-q|--quiet] (-d|--default) <path>
- WARNING [pt_PT.po] >> msgstr: git submodule--helper list [--prefix=<caminho>] [<caminho>...]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --branch
- WARNING [pt_PT.po] >> msgid: git submodule--helper set-branch [-q|--quiet] (-b|--branch) <branch> <path>
- WARNING [pt_PT.po] >> msgstr: git submodule--helper list [--prefix=<caminho>] [<caminho>...]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --branch, --default
- WARNING [pt_PT.po] >> msgid: --branch or --default required
- WARNING [pt_PT.po] >> msgstr: nome do ramo é obrigatório
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --branch, --deepen, --default, --depth
- WARNING [pt_PT.po] >> msgid: --branch and --default are mutually exclusive
- WARNING [pt_PT.po] >> msgstr: --deepen e --depth são mutuamente exclusivos
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --contains, --no-contains
- WARNING [pt_PT.po] >> msgid: --no-contains option is only allowed in list mode
- WARNING [pt_PT.po] >> msgstr: a opção --contains só é permitida no modo lista
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: core.fsmonitor, core.splitIndex
- WARNING [pt_PT.po] >> msgid: core.fsmonitor is unset; set it if you really want to enable fsmonitor
- WARNING [pt_PT.po] >> msgstr: core.splitIndex está definida como false; remova ou altere-a se pretende mesmo ativar índice separado
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: core.fsmonitor, core.splitIndex
- WARNING [pt_PT.po] >> msgid: core.fsmonitor is set; remove it if you really want to disable fsmonitor
- WARNING [pt_PT.po] >> msgstr: core.splitIndex está definida como true; remova ou altere-a se pretende mesmo desativar índice separado
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git worktree action: expected "move", found "lock"
- WARNING [pt_PT.po] >> msgid: git worktree move <worktree> <new-path>
- WARNING [pt_PT.po] >> msgstr: git worktree lock [<opções>] <caminho>
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] git worktree action: expected "remove", found "lock"
- WARNING [pt_PT.po] >> msgid: git worktree remove [<options>] <worktree>
- WARNING [pt_PT.po] >> msgstr: git worktree lock [<opções>] <caminho>
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] literal.manpage: expected "git-branch(1)", found "git-pull(1)"
- WARNING [pt_PT.po] >> msgid: set up tracking mode (see git-branch(1))
- WARNING [pt_PT.po] >> msgstr: configurar modo de seguimento (consulte git-pull(1))
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --edit-todo
- WARNING [pt_PT.po] >> msgid: --[no-]track can only be used if a new branch is created
- WARNING [pt_PT.po] >> msgstr: A ação --edit-todo só pode ser usada durante um rebase interativo.
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git rebase--helper
- WARNING [pt_PT.po] >> msgid: test-tool serve-v2 [<options>]
- WARNING [pt_PT.po] >> msgstr: git rebase--helper [<opções>]
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: CURLSSLOPT_NO_REVOKE
- WARNING [pt_PT.po] >> msgid: CURLSSLOPT_NO_REVOKE not supported with cURL < 7.44.0
- WARNING [pt_PT.po] >> msgstr: Não é suportado afixar chaves públicas com cURL < 7.44.0
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] literal.version: expected "7.19.4", found "7.44.0"
- WARNING [pt_PT.po] >> msgid: Protocol restrictions not supported with cURL < 7.19.4
- WARNING [pt_PT.po] >> msgstr: Não é suportado afixar chaves públicas com cURL < 7.44.0
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $head_name
- WARNING [pt_PT.po] >> msgid: Could not set SSL backend to '%s': already set
- WARNING [pt_PT.po] >> msgstr: Não foi possível voltar para $head_name
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $rest
- WARNING [pt_PT.po] >> msgid: Authentication failed for '%s'
- WARNING [pt_PT.po] >> msgstr: Falha ao executar: $rest
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git-http-push
- WARNING [pt_PT.po] >> msgid: git-http-push failed
- WARNING [pt_PT.po] >> msgstr: falha ao executar o comando stash
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --pathspec-from-file
- WARNING [pt_PT.po] >> msgid: with --pathspec-from-file, pathspec elements are separated with NUL character
- WARNING [pt_PT.po] >> msgstr: os caminhos estão separados por caracteres NUL
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: --cached
- WARNING [pt_PT.po] >> msgid: Pack unpacked objects in a repository
- WARNING [pt_PT.po] >> msgstr: --cached fora de um repositório
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: bisect_state
- WARNING [pt_PT.po] >> msgid: bisect run failed:
- WARNING [pt_PT.po] 'bisect-state $state' exited with error code $res
- WARNING [pt_PT.po] >> msgstr: bisseção impossível:
- WARNING [pt_PT.po] 'bisect_state $state' retornou código $res de erro
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $sm_path
- WARNING [pt_PT.po] >> msgid: '$sm_path' does not have a commit checked out
- WARNING [pt_PT.po] >> msgstr: o caminho '%s' não tem a versão deles
- WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: $sha1
- WARNING [pt_PT.po] >> msgid: Unable to fetch in submodule path '$displaypath'; trying to directly fetch $sha1:
- WARNING [pt_PT.po] >> msgstr: Não é possível obter no caminho de submódulo '$displaypath'
- WARNING [pt_PT.po]
-ERROR: check-po command failed
+ WARNING [po/pt_PT.po:1826] mismatched patterns: --add-file, --fixup, --remote, --squash
+ WARNING [po/pt_PT.po] >> msgid: Options --add-file and --remote cannot be used together
+ WARNING [po/pt_PT.po] >> msgstr: As opções --squash e --fixup não podem ser usadas juntas
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:2913] mismatched patterns: --deepen
+ WARNING [po/pt_PT.po] >> msgid: server doesn't support feature '%s'
+ WARNING [po/pt_PT.po] >> msgstr: O servidor não suporta --deepen
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3047] mismatched patterns: --signed
+ WARNING [po/pt_PT.po] >> msgid: ssh variant 'simple' does not support setting port
+ WARNING [po/pt_PT.po] >> msgstr: o recetor não suporta publicação com --signed
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3341] git command: expected "diff", found "worktree"
+ WARNING [po/pt_PT.po:3341] mismatched patterns: --no-index
+ WARNING [po/pt_PT.po] >> msgid: git diff --no-index [<options>] <path> <path>
+ WARNING [po/pt_PT.po] >> msgstr: git worktree add [<opções>] <caminho> [<ramo>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3404] mismatched patterns: --detach, --find-object
+ WARNING [po/pt_PT.po] >> msgid: -G, -S and --find-object are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: -b, -B e --detach são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3413] mismatched patterns: --stat
+ WARNING [po/pt_PT.po] >> msgid: invalid --stat value: %s
+ WARNING [po/pt_PT.po] >> msgstr: valor de cor inválido: %.*s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3458] mismatched patterns: --color-moved
+ WARNING [po/pt_PT.po] >> msgid: bad --color-moved argument: %s
+ WARNING [po/pt_PT.po] >> msgstr: argumento não reconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3463] mismatched patterns: --color-moved-ws
+ WARNING [po/pt_PT.po] >> msgid: invalid mode '%s' in --color-moved-ws
+ WARNING [po/pt_PT.po] >> msgstr: objeto inválido '%s' fornecido.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3520] mismatched patterns: --raw, --stat
+ WARNING [po/pt_PT.po] >> msgid: synonym for '-p --raw'
+ WARNING [po/pt_PT.po] >> msgstr: (sinónimo de --stat)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3530] mismatched patterns: --stat
+ WARNING [po/pt_PT.po] >> msgid: machine friendly --stat
+ WARNING [po/pt_PT.po] >> msgstr: saída inteligível por máquina
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:3548] mismatched patterns: --dirstat=cumulative, --files-with-matches
+ WARNING [po/pt_PT.po] >> msgid: synonym for --dirstat=cumulative
+ WARNING [po/pt_PT.po] >> msgstr: sinónimo de --files-with-matches
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4060] mismatched patterns: GIT_DIR
+ WARNING [po/pt_PT.po] >> msgid: could not set GIT_DIR to '%s'
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível definir '%s' como '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4212] mismatched patterns: --deepen
+ WARNING [po/pt_PT.po] >> msgid: Server does not support this repository's object format
+ WARNING [po/pt_PT.po] >> msgstr: O servidor não suporta --deepen
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4440] mismatched patterns: $command
+ WARNING [po/pt_PT.po] >> msgid: External commands
+ WARNING [po/pt_PT.po] >> msgstr: a executar $command
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4492] git command: expected "version", found "column"
+ WARNING [po/pt_PT.po] >> msgid: git version [<options>]
+ WARNING [po/pt_PT.po] >> msgstr: git column [<opções>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4619] mismatched patterns: --pretty
+ WARNING [po/pt_PT.po] >> msgid: unable to parse sparse filter data in %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível analisar o formato de --pretty
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4686] mismatched patterns: add_cacheinfo, addinfo_cache
+ WARNING [po/pt_PT.po] >> msgid: add_cacheinfo failed for path '%s'; merge aborting.
+ WARNING [po/pt_PT.po] >> msgstr: addinfo_cache falhou no caminho '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4691] mismatched patterns: add_cacheinfo, addinfo_cache
+ WARNING [po/pt_PT.po] >> msgid: add_cacheinfo failed to refresh for path '%s'; merge aborting.
+ WARNING [po/pt_PT.po] >> msgstr: addinfo_cache falhou no caminho '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4740] mismatched patterns: $sm_path
+ WARNING [po/pt_PT.po] >> msgid: Failed to merge submodule %s (not checked out)
+ WARNING [po/pt_PT.po] >> msgstr: Falha ao registar o submódulo '$sm_path'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4745] mismatched patterns: $sm_path
+ WARNING [po/pt_PT.po] >> msgid: Failed to merge submodule %s (commits not present)
+ WARNING [po/pt_PT.po] >> msgstr: Falha ao registar o submódulo '$sm_path'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4760] mismatched patterns: $sha1
+ WARNING [po/pt_PT.po] >> msgid: Fast-forwarding submodule %s
+ WARNING [po/pt_PT.po] >> msgstr: Avanço-rápido para $sha1
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:4770] mismatched patterns: $sm_path
+ WARNING [po/pt_PT.po] >> msgid: Failed to merge submodule %s (not fast-forward)
+ WARNING [po/pt_PT.po] >> msgstr: Falha ao registar o submódulo '$sm_path'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5251] mismatched patterns: lazy_dir
+ WARNING [po/pt_PT.po] >> msgid: unable to create lazy_dir thread: %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível criar thread: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5256] mismatched patterns: lazy_name
+ WARNING [po/pt_PT.po] >> msgid: unable to create lazy_name thread: %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível criar thread: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5261] mismatched patterns: lazy_name
+ WARNING [po/pt_PT.po] >> msgid: unable to join lazy_name thread: %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível criar thread: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5375] mismatched patterns: --abbrev=0, --long
+ WARNING [po/pt_PT.po] >> msgid: %s is incompatible with %s
+ WARNING [po/pt_PT.po] >> msgstr: --long é incompatível com --abbrev=0
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5380] mismatched patterns: --dirty
+ WARNING [po/pt_PT.po] >> msgid: %s : incompatible with something else
+ WARNING [po/pt_PT.po] >> msgstr: --dirty é incompatível com commits ou semelhantes
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5425] mismatched patterns: --confirm
+ WARNING [po/pt_PT.po] >> msgid: unknown non-ascii option in string: `%s'
+ WARNING [po/pt_PT.po] >> msgstr: Definidição --confirm desconhecida: '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5800] mismatched patterns: load_cache_entries
+ WARNING [po/pt_PT.po] >> msgid: unable to create load_cache_entries thread: %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível criar thread: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5805] mismatched patterns: load_cache_entries
+ WARNING [po/pt_PT.po] >> msgid: unable to join load_cache_entries thread: %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível criar thread: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5830] mismatched patterns: load_index_extensions
+ WARNING [po/pt_PT.po] >> msgid: unable to create load_index_extensions thread: %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível criar thread: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5835] mismatched patterns: load_index_extensions
+ WARNING [po/pt_PT.po] >> msgid: unable to join load_index_extensions thread: %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível criar thread: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5880] mismatched patterns: --abort
+ WARNING [po/pt_PT.po] >> msgid: You can fix this with 'git rebase --edit-todo' and then run 'git rebase --continue'.
+ WARNING [po/pt_PT.po] Or you can abort the rebase with 'git rebase --abort'.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] >> msgstr: Pode corrí-lo com 'git rebase --edit-todo' e depois executar 'git rebase --continue'.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5890] mismatched patterns: $check_level
+ WARNING [po/pt_PT.po] >> msgid: unrecognized setting %s for option rebase.missingCommitsCheck. Ignoring.
+ WARNING [po/pt_PT.po] >> msgstr: Definição $check_level desconhecida da opção rebase.missingCommitsCheck. Ignorado.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5898] mismatched patterns: --continue
+ WARNING [po/pt_PT.po] >> msgid:
+ WARNING [po/pt_PT.po] Commands:
+ WARNING [po/pt_PT.po] p, pick <commit> = use commit
+ WARNING [po/pt_PT.po] r, reword <commit> = use commit, but edit the commit message
+ WARNING [po/pt_PT.po] e, edit <commit> = use commit, but stop for amending
+ WARNING [po/pt_PT.po] s, squash <commit> = use commit, but meld into previous commit
+ WARNING [po/pt_PT.po] f, fixup <commit> = like "squash", but discard this commit's log message
+ WARNING [po/pt_PT.po] x, exec <command> = run command (the rest of the line) using shell
+ WARNING [po/pt_PT.po] b, break = stop here (continue rebase later with 'git rebase --continue')
+ WARNING [po/pt_PT.po] d, drop <commit> = remove commit
+ WARNING [po/pt_PT.po] l, label <label> = label current HEAD with a name
+ WARNING [po/pt_PT.po] t, reset <label> = reset HEAD to a label
+ WARNING [po/pt_PT.po] m, merge [-C <commit> | -c <commit>] <label> [# <oneline>]
+ WARNING [po/pt_PT.po] . create a merge commit using the original merge commit's
+ WARNING [po/pt_PT.po] . message (or the oneline, if no original merge commit was
+ WARNING [po/pt_PT.po] . specified). Use -c <commit> to reword the commit message.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] These lines can be re-ordered; they are executed from top to bottom.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] >> msgstr:
+ WARNING [po/pt_PT.po] Comandos:
+ WARNING [po/pt_PT.po] p, pick = usar commit
+ WARNING [po/pt_PT.po] r, reword = usar commit, mas editar a mensagem de commit
+ WARNING [po/pt_PT.po] e, edit = usar commit, mas parar para emendar
+ WARNING [po/pt_PT.po] s, squash = usar commit, mas fundir com o commit anterior
+ WARNING [po/pt_PT.po] f, fixup = como "squash", mas descartar a mensagem deste commit
+ WARNING [po/pt_PT.po] x, exec = executar o comando (o resto da linha) usando a shell
+ WARNING [po/pt_PT.po] d, drop = remover commit
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] Estas linhas pode ser reordenadas; são executadas de cima para baixo.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5932] msgstr[0] mismatched patterns: $shortonto, $shortrevisions, $todocount
+ WARNING [po/pt_PT.po] >> msgid: Rebase %s onto %s (%d command)
+ WARNING [po/pt_PT.po] >> msgstr: Rebase $shortrevisions sobre $shortonto ($todocount comando)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:5932] msgstr[1] mismatched patterns: $shortonto, $shortrevisions, $todocount
+ WARNING [po/pt_PT.po] >> msgid: Rebase %s onto %s (%d commands)
+ WARNING [po/pt_PT.po] >> msgstr: Rebase $shortrevisions sobre $shortonto ($todocount comandos)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6068] mismatched patterns: %%(objecttype), %%(subject)
+ WARNING [po/pt_PT.po] >> msgid: %%(objecttype) does not take arguments
+ WARNING [po/pt_PT.po] >> msgstr: %%(subject) não leva argumentos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6073] mismatched patterns: %%(objectname), %%(objectsize)
+ WARNING [po/pt_PT.po] >> msgid: unrecognized %%(objectsize) argument: %s
+ WARNING [po/pt_PT.po] >> msgstr: argumento de %%(objectname) não reconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6078] mismatched patterns: %%(deltabase), %%(trailers)
+ WARNING [po/pt_PT.po] >> msgid: %%(deltabase) does not take arguments
+ WARNING [po/pt_PT.po] >> msgstr: %%(trailers) não leva argumentos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6088] mismatched patterns: %%(objectname), %%(subject)
+ WARNING [po/pt_PT.po] >> msgid: unrecognized %%(subject) argument: %s
+ WARNING [po/pt_PT.po] >> msgstr: argumento de %%(objectname) não reconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6093] mismatched patterns: %%(trailers)
+ WARNING [po/pt_PT.po] >> msgid: unknown %%(trailers) argument: %s
+ WARNING [po/pt_PT.po] >> msgstr: argumento de mirror desconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6108] mismatched patterns: %%(%s)
+ WARNING [po/pt_PT.po] >> msgid: positive value expected '%s' in %%(%s)
+ WARNING [po/pt_PT.po] >> msgstr: valor positivo esperado contents:lines=%s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6113] mismatched patterns: %%(%s)
+ WARNING [po/pt_PT.po] >> msgid: unrecognized argument '%s' in %%(%s)
+ WARNING [po/pt_PT.po] >> msgstr: argumento não reconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6143] mismatched patterns: %%(algn), %%(align)
+ WARNING [po/pt_PT.po] >> msgid: positive width expected with the %%(align) atom
+ WARNING [po/pt_PT.po] >> msgstr: largura positiva esperada com o átomo %%(algn)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6314] mismatched patterns: update_ref
+ WARNING [po/pt_PT.po] >> msgid: update_ref failed for ref '%s': %s
+ WARNING [po/pt_PT.po] >> msgstr: falha ao abrir '%s': %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:6736] mismatched patterns: --diff-merges
+ WARNING [po/pt_PT.po] >> msgid: unknown value for --diff-merges: %s
+ WARNING [po/pt_PT.po] >> msgstr: valor desconhecido '%s' da chave '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:7237] mismatched patterns: %%(body)
+ WARNING [po/pt_PT.po] >> msgid: %s does not accept arguments: '%s'
+ WARNING [po/pt_PT.po] >> msgstr: %%(body) não leva argumentos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:7316] git command: expected "revert", found "cherry-pick"
+ WARNING [po/pt_PT.po:7316] mismatched patterns: --abort, s--abort
+ WARNING [po/pt_PT.po] >> msgid: try "git revert (--continue | %s--abort | --quit)"
+ WARNING [po/pt_PT.po] >> msgstr: tente "git cherry-pick (--continue | --quit |--abort)"
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:7326] mismatched patterns: --abort, s--abort
+ WARNING [po/pt_PT.po] >> msgid: try "git cherry-pick (--continue | %s--abort | --quit)"
+ WARNING [po/pt_PT.po] >> msgstr: tente "git cherry-pick (--continue | --quit |--abort)"
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:7557] mismatched patterns: --hard
+ WARNING [po/pt_PT.po] >> msgid: could not reset --hard
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível ler orig-head
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8174] git command: expected "switch", found "checkout"
+ WARNING [po/pt_PT.po] >> msgid: Git normally never creates a ref that ends with 40 hex characters
+ WARNING [po/pt_PT.po] because it will be ignored when you just specify 40-hex. These refs
+ WARNING [po/pt_PT.po] may be created by mistake. For example,
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] git switch -c $br $(git rev-parse ...)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] where "$br" is somehow empty and a 40-hex ref is created. Please
+ WARNING [po/pt_PT.po] examine these refs and maybe delete them. Turn this message off by
+ WARNING [po/pt_PT.po] running "git config advice.objectNameWarning false"
+ WARNING [po/pt_PT.po] >> msgstr: Normalmente o Git nunca cria referências que terminem em 40 caracteres hexadecimais,
+ WARNING [po/pt_PT.po] pois uma referência destas seria ignorada se indicasse só 40 caracteres hexadecimais.
+ WARNING [po/pt_PT.po] Estas referências podem ser criadas por engano. Como no exemplo,
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] git checkout -b $br $(git rev-parse ...)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] onde "$br" está vazio e é criada uma referência de 40 caracteres hexadecimais.
+ WARNING [po/pt_PT.po] Analise estas referências e elimine-as se desejar. Desative esta
+ WARNING [po/pt_PT.po] mensagem executando "git config advice.objectNameWarning false"
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8331] mismatched patterns: submodule.fetchJobs, submodule.fetchjobs
+ WARNING [po/pt_PT.po] >> msgid: negative values not allowed for submodule.fetchjobs
+ WARNING [po/pt_PT.po] >> msgstr: não é permitido valores negativos em submodule.fetchJobs
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8381] mismatched patterns: --ignore-submodules, --submodule
+ WARNING [po/pt_PT.po] >> msgid: bad --ignore-submodules argument: %s
+ WARNING [po/pt_PT.po] >> msgstr: Falha ao analisar parâmetro da opção --submodule: '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8398] git command: expected "rev-list", found "status"
+ WARNING [po/pt_PT.po:8398] mismatched patterns: --not, --remotes
+ WARNING [po/pt_PT.po] >> msgid: Could not run 'git rev-list <commits> --not --remotes -n 1' command in submodule %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível executar 'git status' no submódulo '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8448] mismatched patterns: --porcelain=2
+ WARNING [po/pt_PT.po] >> msgid: Could not run 'git status --porcelain=2' in submodule %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível executar 'git status' no submódulo '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8453] mismatched patterns: --porcelain=2
+ WARNING [po/pt_PT.po] >> msgid: 'git status --porcelain=2' failed in submodule %s
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível executar 'git status' no submódulo '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8654] mismatched patterns: --recurse-submodules
+ WARNING [po/pt_PT.po] >> msgid: operation not supported by protocol
+ WARNING [po/pt_PT.po] >> msgstr: opção não suportada com --recurse-submodules.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8678] mismatched patterns: --deepen
+ WARNING [po/pt_PT.po] >> msgid: helper %s does not support dry-run
+ WARNING [po/pt_PT.po] >> msgstr: O servidor não suporta --deepen
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8683] mismatched patterns: --shallow-since, --signed
+ WARNING [po/pt_PT.po] >> msgid: helper %s does not support --signed
+ WARNING [po/pt_PT.po] >> msgstr: O servidor não suporta --shallow-since
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8688] mismatched patterns: --signed, --signed=if
+ WARNING [po/pt_PT.po] >> msgid: helper %s does not support --signed=if-asked
+ WARNING [po/pt_PT.po] >> msgstr: o recetor não suporta publicação com --signed
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8693] mismatched patterns: --atomic, --shallow-since
+ WARNING [po/pt_PT.po] >> msgid: helper %s does not support --atomic
+ WARNING [po/pt_PT.po] >> msgstr: O servidor não suporta --shallow-since
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8698] mismatched patterns: --shallow-since
+ WARNING [po/pt_PT.po] >> msgid: helper %s does not support --%s
+ WARNING [po/pt_PT.po] >> msgstr: O servidor não suporta --shallow-since
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8712] mismatched patterns: --deepen
+ WARNING [po/pt_PT.po] >> msgid: helper %s does not support 'force'
+ WARNING [po/pt_PT.po] >> msgstr: O servidor não suporta --deepen
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8806] mismatched patterns: transport.color
+ WARNING [po/pt_PT.po] >> msgid: could not parse transport.color.* config
+ WARNING [po/pt_PT.po] >> msgstr: não foi possível analisar o autor do script
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:8869] mismatched patterns: $sm_path
+ WARNING [po/pt_PT.po] >> msgid: failed to push all needed submodules
+ WARNING [po/pt_PT.po] >> msgstr: Falha ao adicionar o submódulo '$sm_path'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9279] git command: expected "restore", found "reset"
+ WARNING [po/pt_PT.po:9279] mismatched patterns: --staged
+ WARNING [po/pt_PT.po] >> msgid: (use "git restore --staged <file>..." to unstage)
+ WARNING [po/pt_PT.po] >> msgstr: (use "git reset %s <ficheiro>..." para despreparar)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9284] git command: expected "restore", found "reset"
+ WARNING [po/pt_PT.po:9284] mismatched patterns: --source, --staged
+ WARNING [po/pt_PT.po] >> msgid: (use "git restore --source=%s --staged <file>..." to unstage)
+ WARNING [po/pt_PT.po] >> msgstr: (use "git reset %s <ficheiro>..." para despreparar)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9324] git command: expected "restore", found "checkout"
+ WARNING [po/pt_PT.po] >> msgid: (use "git restore <file>..." to discard changes in working directory)
+ WARNING [po/pt_PT.po] >> msgstr: (use "git checkout -- <ficheiro>..." para descartar alterações no diretório de trabalho)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9454] git command: expected "merge", found "am"
+ WARNING [po/pt_PT.po] >> msgid: (use "git merge --abort" to abort the merge)
+ WARNING [po/pt_PT.po] >> msgstr: (use "git am --abort" para abortar a integração)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9613] git command: expected "cherry-pick", found "am"
+ WARNING [po/pt_PT.po] >> msgid: (use "git cherry-pick --skip" to skip this patch)
+ WARNING [po/pt_PT.po] >> msgstr: (use "git am --skip" para ignorar este patch)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9647] git command: expected "revert", found "rebase"
+ WARNING [po/pt_PT.po] >> msgid: (use "git revert --skip" to skip this patch)
+ WARNING [po/pt_PT.po] >> msgstr: (use "git rebase --skip" para ignorar este patch)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9651] git command: expected "revert", found "rever"
+ WARNING [po/pt_PT.po] >> msgid: (use "git revert --abort" to cancel the revert operation)
+ WARNING [po/pt_PT.po] >> msgstr: (use "git rever --abort" para cancelar a operação de reversão)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9962] mismatched patterns: --stdin
+ WARNING [po/pt_PT.po] >> msgid: adding embedded git repository: %s
+ WARNING [po/pt_PT.po] >> msgstr: --stdin requer um repositório git
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9978] mismatched patterns: --bisect, --first-parent, --interactive, --patch, --pathspec-from-file
+ WARNING [po/pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --interactive/--patch
+ WARNING [po/pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:9983] mismatched patterns: --bisect, --edit, --first-parent, --pathspec-from-file
+ WARNING [po/pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --edit
+ WARNING [po/pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10002] mismatched patterns: --patch, --pathspec-from-file
+ WARNING [po/pt_PT.po] >> msgid: --pathspec-from-file is incompatible with pathspec arguments
+ WARNING [po/pt_PT.po] >> msgstr: --patch é incompatível com --{hard,mixed,soft}
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10235] mismatched patterns: --patch-format, --show-current-patch
+ WARNING [po/pt_PT.po] >> msgid: Invalid value for --show-current-patch: %s
+ WARNING [po/pt_PT.po] >> msgstr: Valor inválido de --patch-format: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10240] mismatched patterns: --bisect, --first-parent, --show-current-patch
+ WARNING [po/pt_PT.po] >> msgid: --show-current-patch=%s is incompatible with --show-current-patch=%s
+ WARNING [po/pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10290] mismatched patterns: git-mailsplit
+ WARNING [po/pt_PT.po] >> msgid: pass --keep-cr flag to git-mailsplit for mbox format
+ WARNING [po/pt_PT.po] >> msgstr: passar a opção --keep-cr ao gitmailsplit para formato de mbox
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10451] mismatched patterns: --bisect-reset, --next-all
+ WARNING [po/pt_PT.po] >> msgid: git bisect--helper --bisect-reset [<commit>]
+ WARNING [po/pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10488] mismatched patterns: --bisect-next, --next-all
+ WARNING [po/pt_PT.po] >> msgid: git bisect--helper --bisect-next
+ WARNING [po/pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10493] mismatched patterns: --bisect-auto-next, --next-all
+ WARNING [po/pt_PT.po] >> msgid: git bisect--helper --bisect-auto-next
+ WARNING [po/pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10498] mismatched patterns: --bisect-state, --next-all
+ WARNING [po/pt_PT.po] >> msgid: git bisect--helper --bisect-state (bad|new) [<rev>]
+ WARNING [po/pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10503] mismatched patterns: --bisect-state, --next-all
+ WARNING [po/pt_PT.po] >> msgid: git bisect--helper --bisect-state (good|old) [<rev>...]
+ WARNING [po/pt_PT.po] >> msgstr: git bisect--helper --next-all [--no-checkout]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10523] mismatched patterns: $term
+ WARNING [po/pt_PT.po] >> msgid: can't use the builtin command '%s' as a term
+ WARNING [po/pt_PT.po] >> msgstr: não é possível usar o comando '$term' como um termo
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10528] mismatched patterns: $term
+ WARNING [po/pt_PT.po] >> msgid: can't change the meaning of the term '%s'
+ WARNING [po/pt_PT.po] >> msgstr: não é possível alterar o significado do termo '$term'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10554] mismatched patterns: $state
+ WARNING [po/pt_PT.po] >> msgid: Bad bisect_write argument: %s
+ WARNING [po/pt_PT.po] >> msgstr: Argumento de bisect_write incorreto: $state
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10569] mismatched patterns: $TERM_BAD, $TERM_GOOD
+ WARNING [po/pt_PT.po] >> msgid: Invalid command: you're currently in a %s/%s bisect
+ WARNING [po/pt_PT.po] >> msgstr: Comando inválido: está-se a bissetar usando os termos $TERM_BAD/$TERM_GOOD.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10575] mismatched patterns: $bad_syn, $good_syn
+ WARNING [po/pt_PT.po] >> msgid: You need to give me at least one %s and %s revision.
+ WARNING [po/pt_PT.po] You can use "git bisect %s" and "git bisect %s" for that.
+ WARNING [po/pt_PT.po] >> msgstr: Deve indicar pelo menos uma revisão $bad_syn e uma revisão $good_syn.
+ WARNING [po/pt_PT.po] (Pode usar "git bisect $bad_syn" e "git bisect $good_syn" para esse fim.)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10584] mismatched patterns: $bad_syn, $good_syn
+ WARNING [po/pt_PT.po] >> msgid: You need to start by "git bisect start".
+ WARNING [po/pt_PT.po] You then need to give me at least one %s and %s revision.
+ WARNING [po/pt_PT.po] You can use "git bisect %s" and "git bisect %s" for that.
+ WARNING [po/pt_PT.po] >> msgstr: Deve começar por executar "git bisect start".
+ WARNING [po/pt_PT.po] Indique pelo menos uma revisão $good_syn e uma revisão $bad_syn.
+ WARNING [po/pt_PT.po] (Pode usar "git bisect $bad_syn" e "git bisect $good_syn" para esse fim.)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10595] mismatched patterns: $TERM_BAD
+ WARNING [po/pt_PT.po] >> msgid: bisecting only with a %s commit
+ WARNING [po/pt_PT.po] >> msgstr: Aviso: a bissetar só com um commit $TERM_BAD.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10638] mismatched patterns: $term
+ WARNING [po/pt_PT.po] >> msgid: '' is not a valid term
+ WARNING [po/pt_PT.po] >> msgstr: '$term' não é um termo válido
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10648] mismatched patterns: $arg
+ WARNING [po/pt_PT.po] >> msgid: '%s' does not appear to be a valid revision
+ WARNING [po/pt_PT.po] >> msgstr: '$arg' não parecer ser uma revisão válida
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10658] git bisect action: expected "start", found "reset"
+ WARNING [po/pt_PT.po:10658] mismatched patterns: $start_head
+ WARNING [po/pt_PT.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
+ WARNING [po/pt_PT.po] >> msgstr: Falha ao extrair '$start_head'. Tente 'git bisect reset <ramo-válido>'.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10691] mismatched patterns: --bisect-state, bisect_state
+ WARNING [po/pt_PT.po] >> msgid: Please call `--bisect-state` with at least one argument
+ WARNING [po/pt_PT.po] >> msgstr: Invoque 'bisect_state' com pelo menos um argumento.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10696] mismatched patterns: $TERM_BAD
+ WARNING [po/pt_PT.po] >> msgid: 'git bisect %s' can take only one argument.
+ WARNING [po/pt_PT.po] >> msgstr: 'git bisect $TERM_BAD' só leva um argumento.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10701] mismatched patterns: $arg
+ WARNING [po/pt_PT.po] >> msgid: Bad rev input: %s
+ WARNING [po/pt_PT.po] >> msgstr: Revisão incorreta na entrada: $arg
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10753] mismatched patterns: --bisect-write
+ WARNING [po/pt_PT.po] >> msgid: --bisect-write requires either 4 or 5 arguments
+ WARNING [po/pt_PT.po] >> msgstr: :strip= requer um inteiro positivo como argumento
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10766] mismatched patterns: --bisect-terms
+ WARNING [po/pt_PT.po] >> msgid: --bisect-terms requires 0 or 1 argument
+ WARNING [po/pt_PT.po] >> msgstr: :strip= requer um inteiro positivo como argumento
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10771] mismatched patterns: --bisect-next, --continue
+ WARNING [po/pt_PT.po] >> msgid: --bisect-next requires 0 arguments
+ WARNING [po/pt_PT.po] >> msgstr: --continue não leva argumentos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10776] mismatched patterns: --bisect-auto-next, --continue
+ WARNING [po/pt_PT.po] >> msgid: --bisect-auto-next requires 0 arguments
+ WARNING [po/pt_PT.po] >> msgstr: --continue não leva argumentos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10798] mismatched patterns: color.blame.repeatedLines, log.graphColors
+ WARNING [po/pt_PT.po] >> msgid: invalid color '%s' in color.blame.repeatedLines
+ WARNING [po/pt_PT.po] >> msgstr: ignorar cor inválida '%.*s' em log.graphColors
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:10803] mismatched patterns: blame.coloring
+ WARNING [po/pt_PT.po] >> msgid: invalid value for blame.coloring
+ WARNING [po/pt_PT.po] >> msgstr: valor inválido de %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:11084] mismatched patterns: refs/heads, refs/heads/
+ WARNING [po/pt_PT.po] >> msgid: HEAD (%s) points outside of refs/heads/
+ WARNING [po/pt_PT.po] >> msgstr: HEAD não encontrada em refs/heads!
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:11475] git command: expected "bundle", found "remote"
+ WARNING [po/pt_PT.po] >> msgid: git bundle create [<options>] <file> <git-rev-list args>
+ WARNING [po/pt_PT.po] >> msgstr: git remote add [<opções>] <nome> <url>
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:11480] git command: expected "bundle", found "rm"
+ WARNING [po/pt_PT.po] >> msgid: git bundle verify [<options>] <file>
+ WARNING [po/pt_PT.po] >> msgstr: git rm [<opções>] [--] <ficheiro>...
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:11767] git command: expected "switch", found "checkout"
+ WARNING [po/pt_PT.po] >> msgid: git switch [<options>] [<branch>]
+ WARNING [po/pt_PT.po] >> msgstr: git checkout [<opções>] <ramo>
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:11772] git command: expected "restore", found "checkout"
+ WARNING [po/pt_PT.po] >> msgid: git restore [<options>] [--source=<branch>] <file>...
+ WARNING [po/pt_PT.po] >> msgstr: git checkout [<opções>] [<ramo>] -- <ficheiro>...
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12175] mismatched patterns: --orphan, --overlay
+ WARNING [po/pt_PT.po] >> msgid: -p and --overlay are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: -b, -B e --orphan são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12208] mismatched patterns: --bisect, --detach, --first-parent, --pathspec-from-file
+ WARNING [po/pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --detach
+ WARNING [po/pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12213] mismatched patterns: --bisect, --first-parent, --patch, --pathspec-from-file
+ WARNING [po/pt_PT.po] >> msgid: --pathspec-from-file is incompatible with --patch
+ WARNING [po/pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12270] git command: expected "switch", found "checkout"
+ WARNING [po/pt_PT.po] >> msgid: second guess 'git switch <no-such-branch>'
+ WARNING [po/pt_PT.po] >> msgstr: tentar adivinhar 'git checkout <ramo-inexistente>'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12685] git command: expected "restore", found "checkout"
+ WARNING [po/pt_PT.po:12685] mismatched patterns: --source=HEAD
+ WARNING [po/pt_PT.po] >> msgid: Clone succeeded, but checkout failed.
+ WARNING [po/pt_PT.po] You can inspect what was checked out with 'git status'
+ WARNING [po/pt_PT.po] and retry with 'git restore --source=HEAD :/'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] >> msgstr: Clonado com sucesso, mas a extração falhou.
+ WARNING [po/pt_PT.po] Pode inspecionar o que foi extraído com 'git status'
+ WARNING [po/pt_PT.po] e repetir a extração com 'git checkout -f HEAD'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12821] mismatched patterns: --depth, --filter
+ WARNING [po/pt_PT.po] >> msgid: --filter is ignored in local clones; use file:// instead.
+ WARNING [po/pt_PT.po] >> msgstr: --depth é ignorado em clones locais; use file:// .
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12911] mismatched patterns: --split
+ WARNING [po/pt_PT.po] >> msgid: unrecognized --split argument, %s
+ WARNING [po/pt_PT.po] >> msgstr: argumento não reconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12991] mismatched patterns: git commit-tree
+ WARNING [po/pt_PT.po] >> msgid: git commit-tree: failed to open '%s'
+ WARNING [po/pt_PT.po] >> msgstr: falha ao abrir '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:12996] mismatched patterns: git commit-tree, git write-tree
+ WARNING [po/pt_PT.po] >> msgid: git commit-tree: failed to read '%s'
+ WARNING [po/pt_PT.po] >> msgstr: git write-tree falhou ao escrever uma árvore
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13001] mismatched patterns: git commit-tree, git write-tree
+ WARNING [po/pt_PT.po] >> msgid: git commit-tree: failed to close '%s'
+ WARNING [po/pt_PT.po] >> msgstr: git write-tree falhou ao escrever uma árvore
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13041] mismatched patterns: git commit-tree, git write-tree
+ WARNING [po/pt_PT.po] >> msgid: git commit-tree: failed to read
+ WARNING [po/pt_PT.po] >> msgstr: git write-tree falhou ao escrever uma árvore
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13079] git command: expected "rebase", found "reset"
+ WARNING [po/pt_PT.po:13079] mismatched patterns: --skip
+ WARNING [po/pt_PT.po] >> msgid: Otherwise, please use 'git rebase --skip'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] >> msgstr: Caso contrário, use 'git reset'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13084] git command: expected "cherry-pick", found "reset"
+ WARNING [po/pt_PT.po:13084] mismatched patterns: --skip
+ WARNING [po/pt_PT.po] >> msgid: Otherwise, please use 'git cherry-pick --skip'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] >> msgstr: Caso contrário, use 'git reset'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13106] mismatched patterns: --pathspec-from-file
+ WARNING [po/pt_PT.po] >> msgid: --pathspec-from-file with -a does not make sense
+ WARNING [po/pt_PT.po] >> msgstr: Indicar caminhos com -a não faz sentido.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13338] mismatched patterns: --fixup
+ WARNING [po/pt_PT.po] >> msgid: Option -m cannot be combined with -c/-C/-F.
+ WARNING [po/pt_PT.po] >> msgstr: A opção -m não pode ser combinada com -c/C/-F/--fixup.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13590] git command: expected "restore", found "reset"
+ WARNING [po/pt_PT.po:13590] mismatched patterns: --staged
+ WARNING [po/pt_PT.po] >> msgid: repository has been updated, but unable to write
+ WARNING [po/pt_PT.po] new_index file. Check that disk is not full and quota is
+ WARNING [po/pt_PT.po] not exceeded, and then "git restore --staged :/" to recover.
+ WARNING [po/pt_PT.po] >> msgstr: O repositório foi atualizado, mas não foi possível escrever
+ WARNING [po/pt_PT.po] o ficheiro new_index. Verifique se o disco não está cheio
+ WARNING [po/pt_PT.po] e que a quota não foi excedida e execute "git reset HEAD" para recuperar.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13605] mismatched patterns: --type
+ WARNING [po/pt_PT.po] >> msgid: unrecognized --type argument, %s
+ WARNING [po/pt_PT.po] >> msgstr: argumento não reconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13739] mismatched patterns: --int
+ WARNING [po/pt_PT.po] >> msgid: value is --bool or string
+ WARNING [po/pt_PT.po] >> msgstr: o valor é --bool ou --int
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13821] mismatched patterns: --deepen
+ WARNING [po/pt_PT.po] >> msgid: writing to stdin is not supported
+ WARNING [po/pt_PT.po] >> msgstr: Não é suportada profundidade negativa em --deepen
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13850] mismatched patterns: --cached, --local
+ WARNING [po/pt_PT.po] >> msgid: --local can only be used inside a git repository
+ WARNING [po/pt_PT.po] >> msgstr: --cached fora de um repositório
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13855] mismatched patterns: --blob, --cached
+ WARNING [po/pt_PT.po] >> msgid: --blob can only be used inside a git repository
+ WARNING [po/pt_PT.po] >> msgstr: --cached fora de um repositório
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13860] mismatched patterns: --worktree
+ WARNING [po/pt_PT.po] >> msgid: --worktree can only be used inside a git repository
+ WARNING [po/pt_PT.po] >> msgstr: '%s' não é reconhecido como um repositório git
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13912] mismatched patterns: --deepen
+ WARNING [po/pt_PT.po] >> msgid: editing stdin is not supported
+ WARNING [po/pt_PT.po] >> msgstr: Não é suportada profundidade negativa em --deepen
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:13917] mismatched patterns: --deepen
+ WARNING [po/pt_PT.po] >> msgid: editing blobs is not supported
+ WARNING [po/pt_PT.po] >> msgstr: Não é suportada profundidade negativa em --deepen
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14148] mismatched patterns: --merge-base, --orphan, --stdin
+ WARNING [po/pt_PT.po] >> msgid: --stdin and --merge-base are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: -b, -B e --orphan são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14296] mismatched patterns: --dir-diff, --dirty, --no-index
+ WARNING [po/pt_PT.po] >> msgid: --dir-diff is incompatible with --no-index
+ WARNING [po/pt_PT.po] >> msgstr: --dirty é incompatível com commits ou semelhantes
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14301] mismatched patterns: --detach, --extcmd, --gui, --tool
+ WARNING [po/pt_PT.po] >> msgid: --gui, --tool and --extcmd are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: -b, -B e --detach são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14432] mismatched patterns: --anonymize, --anonymize-map, --name-only
+ WARNING [po/pt_PT.po] >> msgid: --anonymize-map without --anonymize does not make sense
+ WARNING [po/pt_PT.po] >> msgstr: --name-only não faz sentido
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14551] revision: expected "FETCH_HEAD", found ""
+ WARNING [po/pt_PT.po] >> msgid: write fetched references to the FETCH_HEAD file
+ WARNING [po/pt_PT.po] >> msgstr: escrever o arquivo para este ficheiro
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14603] mismatched patterns: --auto
+ WARNING [po/pt_PT.po] >> msgid: run 'maintenance --auto' after fetching
+ WARNING [po/pt_PT.po] >> msgstr: eliminar remotos depois de obter
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14626] mismatched patterns: fetch.ouput, fetch.output
+ WARNING [po/pt_PT.po] >> msgid: configuration fetch.output contains invalid value %s
+ WARNING [po/pt_PT.po] >> msgstr: a configuração fetch.ouput contém o valor inválido %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14846] mismatched patterns: --exec, --remote, --stdin
+ WARNING [po/pt_PT.po] >> msgid: --stdin can only be used when fetching from one remote
+ WARNING [po/pt_PT.po] >> msgstr: A opção --exec só pode ser usada em conjunto com --remote
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:14918] mismatched patterns: %%(color:<...>)
+ WARNING [po/pt_PT.po] >> msgid: respect format colors
+ WARNING [po/pt_PT.po] >> msgstr: formato esperado: %%(color:<cor>)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15270] mismatched patterns: gc.logexpiry
+ WARNING [po/pt_PT.po] >> msgid: failed to parse prune expiry value %s
+ WARNING [po/pt_PT.po] >> msgstr: falha ao analisar o valor %s de gc.logexpiry
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15315] mismatched patterns: --schedule
+ WARNING [po/pt_PT.po] >> msgid: unrecognized --schedule argument '%s'
+ WARNING [po/pt_PT.po] >> msgstr: argumento não reconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15330] mismatched patterns: git pack-objects
+ WARNING [po/pt_PT.po] >> msgid: failed to start 'git pack-objects' process
+ WARNING [po/pt_PT.po] >> msgstr: Não foi possível lançar pack-objects
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15335] mismatched patterns: git pack-objects
+ WARNING [po/pt_PT.po] >> msgid: failed to finish 'git pack-objects' process
+ WARNING [po/pt_PT.po] >> msgstr: Não foi possível lançar pack-objects
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15349] mismatched patterns: git multi-pack-index
+ WARNING [po/pt_PT.po] >> msgid: 'git multi-pack-index repack' failed
+ WARNING [po/pt_PT.po] >> msgstr: falha ao ler o ficheiro de comando '%s'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15439] git command: expected "maintenance", found "notes"
+ WARNING [po/pt_PT.po] >> msgid: git maintenance <subcommand> [<options>]
+ WARNING [po/pt_PT.po] >> msgstr: git notes prune [<opções>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15697] mismatched patterns: --untracked
+ WARNING [po/pt_PT.po] >> msgid: --untracked not supported with --recurse-submodules
+ WARNING [po/pt_PT.po] >> msgstr: opção não suportada com --recurse-submodules.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15706] mismatched patterns: --threads
+ WARNING [po/pt_PT.po] >> msgid: no threads support, ignoring --threads
+ WARNING [po/pt_PT.po] >> msgstr: sem suporte de threads, %s ignorado
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:15872] mismatched patterns: s.mergeoptions
+ WARNING [po/pt_PT.po] >> msgid: bad alias.%s string: %s
+ WARNING [po/pt_PT.po] >> msgstr: Valor de branch.%s.mergeoptions incorreto: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:16171] mismatched patterns: --fix-thin, --object-format
+ WARNING [po/pt_PT.po] >> msgid: --object-format cannot be used with --stdin
+ WARNING [po/pt_PT.po] >> msgstr: --fix-thin não pode ser usado sem --stdin
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:16304] mismatched patterns: --bare, --deepen, --depth, --separate-git-dir
+ WARNING [po/pt_PT.po] >> msgid: --separate-git-dir and --bare are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: --deepen e --depth são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:16333] mismatched patterns: --bisect, --first-parent, --separate-git-dir
+ WARNING [po/pt_PT.po] >> msgid: --separate-git-dir incompatible with bare repository
+ WARNING [po/pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:16398] mismatched patterns: --name-only, --only-input, --trailer
+ WARNING [po/pt_PT.po] >> msgid: --trailer with --only-input does not make sense
+ WARNING [po/pt_PT.po] >> msgstr: --name-only não faz sentido
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:16785] mismatched patterns: --detach, --output, --output-directory, --stdout
+ WARNING [po/pt_PT.po] >> msgid: --stdout, --output, and --output-directory are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: -b, -B e --detach são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:17261] mismatched patterns: --abort
+ WARNING [po/pt_PT.po] >> msgid: --abort but leave index and working tree alone
+ WARNING [po/pt_PT.po] >> msgstr: repor HEAD, índice e árvore de trabalho
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:17425] mismatched patterns: --abort, --quit
+ WARNING [po/pt_PT.po] >> msgid: --quit expects no arguments
+ WARNING [po/pt_PT.po] >> msgstr: --abort não leva argumentos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:17462] mismatched patterns: --commit, --no-ff
+ WARNING [po/pt_PT.po] >> msgid: You cannot combine --squash with --commit.
+ WARNING [po/pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:18293] mismatched patterns: --missing
+ WARNING [po/pt_PT.po] >> msgid: invalid value for --missing
+ WARNING [po/pt_PT.po] >> msgstr: valor inválido de %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:18517] mismatched patterns: --fix-thin, --stdin, --thin
+ WARNING [po/pt_PT.po] >> msgid: --thin cannot be used to build an indexable pack
+ WARNING [po/pt_PT.po] >> msgstr: --fix-thin não pode ser usado sem --stdin
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:18522] mismatched patterns: --unpack-unreachable
+ WARNING [po/pt_PT.po] >> msgid: --keep-unreachable and --unpack-unreachable are incompatible
+ WARNING [po/pt_PT.po] >> msgstr: --keep-unreachable e -A são incompatíveis
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:18527] mismatched patterns: --filter, --stdout
+ WARNING [po/pt_PT.po] >> msgid: cannot use --filter without --stdout
+ WARNING [po/pt_PT.po] >> msgstr: não é possível usar -a com -d
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:18560] usage option: expected "--progress", found ""
+ WARNING [po/pt_PT.po] >> msgid: git prune [-n] [-v] [--progress] [--expire <time>] [--] [<head>...]
+ WARNING [po/pt_PT.po] >> msgstr: git prune [-n] [-v] [--expire <tempo>] [--] [<head>...]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:18934] mismatched patterns: --help
+ WARNING [po/pt_PT.po] >> msgid: Updates were rejected because the tip of the remote-tracking
+ WARNING [po/pt_PT.po] branch has been updated since the last checkout. You may want
+ WARNING [po/pt_PT.po] to integrate those changes locally (e.g., 'git pull ...')
+ WARNING [po/pt_PT.po] before forcing an update.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po] >> msgstr: As atualizações foram rejeitadas porque a ponta do ramo atual está atrasada
+ WARNING [po/pt_PT.po] em relação ao homólogo remoto. Integre as alterações remotas (e.g.
+ WARNING [po/pt_PT.po] 'git pull ...') antes de publicar de novo.
+ WARNING [po/pt_PT.po] Consulte 'Note about fast-forwards' em 'git push --help' para obter detalhes.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19094] git command: expected "range-diff", found "merge"
+ WARNING [po/pt_PT.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ WARNING [po/pt_PT.po] >> msgstr: git merge [<opções>] [<commit>...]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19099] git command: expected "range-diff", found "mv"
+ WARNING [po/pt_PT.po] >> msgid: git range-diff [<options>] <base> <old-tip> <new-tip>
+ WARNING [po/pt_PT.po] >> msgstr: git mv [<opções>] <origem>... <destino>
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19234] git command: expected "rebase", found "am"
+ WARNING [po/pt_PT.po:19234] mismatched patterns: --edit-todo
+ WARNING [po/pt_PT.po] >> msgid: git rebase --continue | --abort | --skip | --edit-todo
+ WARNING [po/pt_PT.po] >> msgstr: git am [<opções>] (--continue | --skip | --abort)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19263] mismatched patterns: git rebase--helper, git rebase--interactive
+ WARNING [po/pt_PT.po] >> msgid: git rebase--interactive [<options>]
+ WARNING [po/pt_PT.po] >> msgstr: git rebase--helper [<opções>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19554] mismatched patterns: --files-with-matches, --reset-author-date
+ WARNING [po/pt_PT.po] >> msgid: synonym of --reset-author-date
+ WARNING [po/pt_PT.po] >> msgstr: sinónimo de --files-with-matches
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19559] mismatched patterns: git-apply
+ WARNING [po/pt_PT.po] >> msgid: passed to 'git apply'
+ WARNING [po/pt_PT.po] >> msgstr: transmitir ao git-apply
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19583] mismatched patterns: --abort
+ WARNING [po/pt_PT.po] >> msgid: abort and check out the original branch
+ WARNING [po/pt_PT.po] >> msgstr: (use "git rebase --abort" para restaurar o ramo original)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19592] mismatched patterns: --edit-todo
+ WARNING [po/pt_PT.po] >> msgid: edit the todo list during an interactive rebase
+ WARNING [po/pt_PT.po] >> msgstr: A ação --edit-todo só pode ser usada durante um rebase interativo.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19639] mismatched patterns: git merge-base
+ WARNING [po/pt_PT.po] >> msgid: use 'merge-base --fork-point' to refine upstream
+ WARNING [po/pt_PT.po] >> msgstr: git merge-base --fork-point <referência> [<commit>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19673] mismatched patterns: git-am
+ WARNING [po/pt_PT.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.
+ WARNING [po/pt_PT.po] >> msgstr: Parece que o git-am está em curso. Não é possível efetuar rebase.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19683] mismatched patterns: --keep-base, --no-ff, --onto, --squash
+ WARNING [po/pt_PT.po] >> msgid: cannot combine '--keep-base' with '--onto'
+ WARNING [po/pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19688] mismatched patterns: --keep-base, --no-ff, --root, --squash
+ WARNING [po/pt_PT.po] >> msgid: cannot combine '--keep-base' with '--root'
+ WARNING [po/pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19693] mismatched patterns: --fork-point, --no-ff, --root, --squash
+ WARNING [po/pt_PT.po] >> msgid: cannot combine '--root' with '--fork-point'
+ WARNING [po/pt_PT.po] >> msgstr: Não é possível combinar --squash e --no-ff.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19723] mismatched patterns: $head_name
+ WARNING [po/pt_PT.po] >> msgid: could not move back to %s
+ WARNING [po/pt_PT.po] >> msgstr: Não foi possível voltar para $head_name
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19754] mismatched patterns: --patch
+ WARNING [po/pt_PT.po] >> msgid: Unknown mode: %s
+ WARNING [po/pt_PT.po] >> msgstr: Mode de --patch desconhecido: %s
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19805] mismatched patterns: $onto_name
+ WARNING [po/pt_PT.po] >> msgid: Does not point to a valid commit '%s'
+ WARNING [po/pt_PT.po] >> msgstr: Não aponta para um commit válido: $onto_name
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:19845] mismatched patterns: $branch_name
+ WARNING [po/pt_PT.po] >> msgid: HEAD is up to date, rebase forced.
+ WARNING [po/pt_PT.po] >> msgstr: O ramo atual $branch_name está atualizado, rebase forçado.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:20514] mismatched patterns: --no-write-bitmap-index
+ WARNING [po/pt_PT.po] >> msgid: Incremental repacks are incompatible with bitmap indexes. Use
+ WARNING [po/pt_PT.po] --no-write-bitmap-index or disable the pack.writebitmaps configuration.
+ WARNING [po/pt_PT.po] >> msgstr: Repacks incrementais são incompatíveis com bitmap indexes. Usa
+ WARNING [po/pt_PT.po] --no-write-bitmap-índex ou desative a configuração pack.writebitmaps.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:20567] mismatched patterns: --delta-islands, --local
+ WARNING [po/pt_PT.po] >> msgid: pass --delta-islands to git-pack-objects
+ WARNING [po/pt_PT.po] >> msgstr: passar --local ao git-pack-objects
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:20654] mismatched patterns: --convert-graft-file, --edit
+ WARNING [po/pt_PT.po] >> msgid: git replace [-f] --convert-graft-file
+ WARNING [po/pt_PT.po] >> msgstr: git replace [-f] --edit <objeto>
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:20857] mismatched patterns: --fix-thin, --format, --stdin
+ WARNING [po/pt_PT.po] >> msgid: --format cannot be used when not listing
+ WARNING [po/pt_PT.po] >> msgstr: --fix-thin não pode ser usado sem --stdin
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:20862] mismatched patterns: --stdin
+ WARNING [po/pt_PT.po] >> msgid: -f only makes sense when writing a replacement
+ WARNING [po/pt_PT.po] >> msgstr: -z só faz sentido com --stdin
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:20867] mismatched patterns: --edit, --raw, --stdin
+ WARNING [po/pt_PT.po] >> msgid: --raw only makes sense with --edit
+ WARNING [po/pt_PT.po] >> msgstr: -z só faz sentido com --stdin
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:20889] mismatched patterns: --continue, --convert-graft-file
+ WARNING [po/pt_PT.po] >> msgid: --convert-graft-file takes no argument
+ WARNING [po/pt_PT.po] >> msgstr: --continue não leva argumentos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21073] mismatched patterns: --bisect, --first-parent, --objects
+ WARNING [po/pt_PT.po] >> msgid: marked counting is incompatible with --objects
+ WARNING [po/pt_PT.po] >> msgstr: --first-parent é incompatível com --bisect
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21316] mismatched patterns: --pretty=short
+ WARNING [po/pt_PT.po] >> msgid: git log --pretty=short | git shortlog [<options>]
+ WARNING [po/pt_PT.po] >> msgstr: git worktree list [<opções>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21565] mismatched patterns: --list, git sparse-checkout
+ WARNING [po/pt_PT.po] >> msgid: git sparse-checkout list
+ WARNING [po/pt_PT.po] >> msgstr: git archive --list
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21627] mismatched patterns: git sparse-checkout
+ WARNING [po/pt_PT.po] >> msgid: git sparse-checkout disable
+ WARNING [po/pt_PT.po] >> msgstr: ignorar a aplicação do filtro de extração esparsa
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21637] git command: expected "stash", found "worktree"
+ WARNING [po/pt_PT.po] >> msgid: git stash list [<options>]
+ WARNING [po/pt_PT.po] >> msgstr: git worktree list [<opções>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21642] git command: expected "stash", found "remote"
+ WARNING [po/pt_PT.po] >> msgid: git stash show [<options>] [<stash>]
+ WARNING [po/pt_PT.po] >> msgstr: git remote show [<opções>] <nome>
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21655] git command: expected "stash", found "branch"
+ WARNING [po/pt_PT.po] >> msgid: git stash branch <branchname> [<stash>]
+ WARNING [po/pt_PT.po] >> msgstr: git branch [<opções>] [-l] [-f] <nome-ramo> [<ponto-de-partida>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21697] mismatched patterns: $args
+ WARNING [po/pt_PT.po] >> msgid: '%s' is not a stash-like commit
+ WARNING [po/pt_PT.po] >> msgstr: '$args' não é um commit semelhante a pilha
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21702] mismatched patterns: $REV
+ WARNING [po/pt_PT.po] >> msgid: Too many revisions specified:%s
+ WARNING [po/pt_PT.po] >> msgstr: Demasiadas revisões especificadas: $REV
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21760] mismatched patterns: $REV, $s
+ WARNING [po/pt_PT.po] >> msgid: Dropped %s (%s)
+ WARNING [po/pt_PT.po] >> msgstr: A descartar ${REV} ($s)
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21765] mismatched patterns: $REV
+ WARNING [po/pt_PT.po] >> msgid: %s: Could not drop stash entry
+ WARNING [po/pt_PT.po] >> msgstr: ${REV}: Não foi possível descartar elemento da pilha
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21770] mismatched patterns: $args
+ WARNING [po/pt_PT.po] >> msgid: '%s' is not a stash reference
+ WARNING [po/pt_PT.po] >> msgstr: '$args' não é uma referência de pilha
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21784] mismatched patterns: $ref_stash, $w_commit
+ WARNING [po/pt_PT.po] >> msgid: Cannot update %s with %s
+ WARNING [po/pt_PT.po] >> msgstr: Não é possível atualizar $ref_stash com $w_commit
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:21844] mismatched patterns: $stash_msg
+ WARNING [po/pt_PT.po] >> msgid: Saved working directory and index state %s
+ WARNING [po/pt_PT.po] >> msgstr: Diretório de trabalho e estado do índice $stash_msg guardados
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22031] git command: expected "submodule", found "submodule--helper"
+ WARNING [po/pt_PT.po:22031] mismatched patterns: update_clone
+ WARNING [po/pt_PT.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
+ WARNING [po/pt_PT.po] >> msgstr: git submodule--helper update_clone [--prefix=<caminho>] [<caminho>...]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22093] mismatched patterns: --cached, --deepen, --depth, --files
+ WARNING [po/pt_PT.po] >> msgid: --cached and --files are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: --deepen e --depth são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22137] mismatched patterns: $displaypath
+ WARNING [po/pt_PT.po] >> msgid: Submodule work tree '%s' contains local modifications; use '-f' to discard them
+ WARNING [po/pt_PT.po] >> msgstr: A árvore de trabalho do submódulo '$displaypath' contém alterações locais; use '-f' para as descartar
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22156] mismatched patterns: $displaypath
+ WARNING [po/pt_PT.po] >> msgid: could not create empty submodule directory %s
+ WARNING [po/pt_PT.po] >> msgstr: Não foi possível criar o diretório vazio do submódulo '$displaypath'
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22332] mismatched patterns: update_clone
+ WARNING [po/pt_PT.po] >> msgid: git submodule--helper update-clone [--prefix=<path>] [<path>...]
+ WARNING [po/pt_PT.po] >> msgstr: git submodule--helper update_clone [--prefix=<caminho>] [<caminho>...]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22359] mismatched patterns: git-dir, git-dirs
+ WARNING [po/pt_PT.po] >> msgid: git submodule--helper absorb-git-dirs [<options>] [<path>...]
+ WARNING [po/pt_PT.po] >> msgstr: git submodule--helper embed-git-dir [<caminho>...]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22378] mismatched patterns: --unset
+ WARNING [po/pt_PT.po] >> msgid: git submodule--helper config --unset <name>
+ WARNING [po/pt_PT.po] >> msgstr: git submodule--helper init [<caminho>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22383] mismatched patterns: --check-writeable
+ WARNING [po/pt_PT.po] >> msgid: git submodule--helper config --check-writeable
+ WARNING [po/pt_PT.po] >> msgstr: git submodule--helper init [<caminho>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22414] mismatched patterns: --default
+ WARNING [po/pt_PT.po] >> msgid: git submodule--helper set-branch [-q|--quiet] (-d|--default) <path>
+ WARNING [po/pt_PT.po] >> msgstr: git submodule--helper list [--prefix=<caminho>] [<caminho>...]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22419] mismatched patterns: --branch
+ WARNING [po/pt_PT.po] >> msgid: git submodule--helper set-branch [-q|--quiet] (-b|--branch) <branch> <path>
+ WARNING [po/pt_PT.po] >> msgstr: git submodule--helper list [--prefix=<caminho>] [<caminho>...]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22425] mismatched patterns: --branch, --default
+ WARNING [po/pt_PT.po] >> msgid: --branch or --default required
+ WARNING [po/pt_PT.po] >> msgstr: nome do ramo é obrigatório
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22430] mismatched patterns: --branch, --deepen, --default, --depth
+ WARNING [po/pt_PT.po] >> msgid: --branch and --default are mutually exclusive
+ WARNING [po/pt_PT.po] >> msgstr: --deepen e --depth são mutuamente exclusivos
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22659] mismatched patterns: --contains, --no-contains
+ WARNING [po/pt_PT.po] >> msgid: --no-contains option is only allowed in list mode
+ WARNING [po/pt_PT.po] >> msgstr: a opção --contains só é permitida no modo lista
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22947] mismatched patterns: core.fsmonitor, core.splitIndex
+ WARNING [po/pt_PT.po] >> msgid: core.fsmonitor is unset; set it if you really want to enable fsmonitor
+ WARNING [po/pt_PT.po] >> msgstr: core.splitIndex está definida como false; remova ou altere-a se pretende mesmo ativar índice separado
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:22958] mismatched patterns: core.fsmonitor, core.splitIndex
+ WARNING [po/pt_PT.po] >> msgid: core.fsmonitor is set; remove it if you really want to disable fsmonitor
+ WARNING [po/pt_PT.po] >> msgstr: core.splitIndex está definida como true; remova ou altere-a se pretende mesmo desativar índice separado
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23074] git worktree action: expected "move", found "lock"
+ WARNING [po/pt_PT.po] >> msgid: git worktree move <worktree> <new-path>
+ WARNING [po/pt_PT.po] >> msgstr: git worktree lock [<opções>] <caminho>
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23083] git worktree action: expected "remove", found "lock"
+ WARNING [po/pt_PT.po] >> msgid: git worktree remove [<options>] <worktree>
+ WARNING [po/pt_PT.po] >> msgstr: git worktree lock [<opções>] <caminho>
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23213] literal.manpage: expected "git-branch(1)", found "git-pull(1)"
+ WARNING [po/pt_PT.po] >> msgid: set up tracking mode (see git-branch(1))
+ WARNING [po/pt_PT.po] >> msgstr: configurar modo de seguimento (consulte git-pull(1))
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23228] mismatched patterns: --edit-todo
+ WARNING [po/pt_PT.po] >> msgid: --[no-]track can only be used if a new branch is created
+ WARNING [po/pt_PT.po] >> msgstr: A ação --edit-todo só pode ser usada durante um rebase interativo.
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23396] mismatched patterns: git rebase--helper
+ WARNING [po/pt_PT.po] >> msgid: test-tool serve-v2 [<options>]
+ WARNING [po/pt_PT.po] >> msgstr: git rebase--helper [<opções>]
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23543] mismatched patterns: CURLSSLOPT_NO_REVOKE
+ WARNING [po/pt_PT.po] >> msgid: CURLSSLOPT_NO_REVOKE not supported with cURL < 7.44.0
+ WARNING [po/pt_PT.po] >> msgstr: Não é suportado afixar chaves públicas com cURL < 7.44.0
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23548] literal.version: expected "7.19.4", found "7.44.0"
+ WARNING [po/pt_PT.po] >> msgid: Protocol restrictions not supported with cURL < 7.19.4
+ WARNING [po/pt_PT.po] >> msgstr: Não é suportado afixar chaves públicas com cURL < 7.44.0
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23563] mismatched patterns: $head_name
+ WARNING [po/pt_PT.po] >> msgid: Could not set SSL backend to '%s': already set
+ WARNING [po/pt_PT.po] >> msgstr: Não foi possível voltar para $head_name
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23603] mismatched patterns: $rest
+ WARNING [po/pt_PT.po] >> msgid: Authentication failed for '%s'
+ WARNING [po/pt_PT.po] >> msgstr: Falha ao executar: $rest
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23693] mismatched patterns: git-http-push
+ WARNING [po/pt_PT.po] >> msgid: git-http-push failed
+ WARNING [po/pt_PT.po] >> msgstr: falha ao executar o comando stash
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:23763] mismatched patterns: --pathspec-from-file
+ WARNING [po/pt_PT.po] >> msgid: with --pathspec-from-file, pathspec elements are separated with NUL character
+ WARNING [po/pt_PT.po] >> msgstr: os caminhos estão separados por caracteres NUL
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:24238] mismatched patterns: --cached
+ WARNING [po/pt_PT.po] >> msgid: Pack unpacked objects in a repository
+ WARNING [po/pt_PT.po] >> msgstr: --cached fora de um repositório
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:24561] mismatched patterns: bisect_state
+ WARNING [po/pt_PT.po] >> msgid: bisect run failed:
+ WARNING [po/pt_PT.po] 'bisect-state $state' exited with error code $res
+ WARNING [po/pt_PT.po] >> msgstr: bisseção impossível:
+ WARNING [po/pt_PT.po] 'bisect_state $state' retornou código $res de erro
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:24639] mismatched patterns: $sm_path
+ WARNING [po/pt_PT.po] >> msgid: '$sm_path' does not have a commit checked out
+ WARNING [po/pt_PT.po] >> msgstr: o caminho '%s' não tem a versão deles
+ WARNING [po/pt_PT.po]
+ WARNING [po/pt_PT.po:24717] mismatched patterns: $sha1
+ WARNING [po/pt_PT.po] >> msgid: Unable to fetch in submodule path '$displaypath'; trying to directly fetch $sha1:
+ WARNING [po/pt_PT.po] >> msgstr: Não é possível obter no caminho de submódulo '$displaypath'
+ WARNING [po/pt_PT.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/pt_PT.po 2876 1320 842
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 1
+Warnings 245
+Pattern checks 245 warnings
+Translation checks 1 error
+
+Failures
+
+- po/pt_PT.po: 1 translation issue
+
+❌ Result: FAILED

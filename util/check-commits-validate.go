@@ -50,7 +50,7 @@ func (v *commitLog) checkCommitDate(role, date string, ts int64, oldDates *[]dia
 	prefix := fmt.Sprintf("commit %s: bad %s date: ", v.CommitID(), role)
 	// Timestamp of a commit is in UTC
 	if ts < 0 {
-		return diagnostic{prefix + "bad timestamp: " + date, []diagnosticDetail{
+		return diagnostic{Message: prefix + "bad timestamp: " + date, Details: []diagnosticDetail{
 			{"Fix", []string{"Inspect the raw timestamp with git cat-file commit " + v.CommitID()}},
 		}}
 	}
@@ -188,7 +188,7 @@ func (v *commitLog) checkSubject(workflowOnly bool) bool {
 		if len(example) > 0 {
 			details = append(details, diagnosticDetail{"Example", example})
 		}
-		errs = append(errs, diagnostic{"commit " + v.CommitID() + ": " + message, details})
+		errs = append(errs, diagnostic{Message: "commit " + v.CommitID() + ": " + message, Details: details})
 	}
 	if len(v.Msg) == 0 {
 		add("do not have any commit message", "Write a subject describing the change.")
@@ -267,7 +267,7 @@ func (v *commitLog) subjectLength(width int, preview string) (diagnostic, bool) 
 			"Long subjects make commit history harder to scan.",
 			fmt.Sprintf("About %d%% of commits have subjects shorter than %d characters.", band.percent, band.limit),
 		}}, diagnosticDetail{"Fix", []string{fix}})
-		return diagnostic{message, details}, true
+		return diagnostic{Message: message, Details: details}, true
 	}
 	return diagnostic{}, false
 }
@@ -395,7 +395,7 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 		}
 		if msg, blocking := advice.checkTrailer(v, i); blocking {
 			lines := strings.Split(msg, "\n")
-			errs = append(errs, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
+			errs = append(errs, diagnostic{Message: lines[0], Details: []diagnosticDetail{{Lines: lines[1:]}}})
 		} else if msg != "" {
 			warns = append(warns, msg)
 		} else if signed {

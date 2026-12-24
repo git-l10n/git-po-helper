@@ -1,15 +1,31 @@
-ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 2 translated messages, 5102 untranslated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:154] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ Incomplete translations found
- WARNING [zh_CN.po] 5102 untranslated string(s) in your PO file
+ WARNING [po/zh_CN.po] 5102 untranslated string(s) in your PO file
  Examples:
- > PO file:Huh (%s)?
- > PO file:could not read index
- > PO file:binary
+ > [po/zh_CN.po:17] Huh (%s)?
+ > [po/zh_CN.po:23] could not read index
+ > [po/zh_CN.po:28] binary
  > ...
  Fix: Translate the empty entries.
-ℹ️ Core PO vs git-core.pot
- INFO [zh_CN.po (core)] 2 translated messages, 479 untranslated messages.
+
+Translation statistics
+
+File Translated Fuzzy Untranslated Missing Extra
+po/zh_CN.po 2 0 5102 0 0
+
+Core translations
+
+File Core total Translated Fuzzy Untranslated Missing
+po/zh_CN.po 481 2 0 479 0
+
+Summary
+
+Check Result
+Files 1 checked, 1 passed
+Syntax 2 passed
+Warnings 1
+Translation checks 1 warning
+
+✅ Result: PASSED WITH WARNINGS

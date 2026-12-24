@@ -85,10 +85,10 @@ shellcheck test/install-prereq.sh
 sh -n test/install-prereq.sh
 zizmor --offline --persona pedantic .github/workflows
 git diff --check
-make lint
-make ut
 ```
 
+- Use the root [test tiers](../README.md#local-test-tiers) for
+  `make lint` and `make ut`. Both are included in L2 and L3.
 - Ensure ShellCheck is available to actionlint for inline Shell analysis.
   Check shared scripts separately when they are changed, including their
   platform-specific installation behavior where applicable.

@@ -29,7 +29,9 @@ msgstr ""
 	out := adviceOutput(t, report)
 	headers, syntax, ok := strings.Cut(out, "Syntax check with msgfmt")
 	if !ok || strings.Count(out, "PO header") != 1 || strings.Contains(out, "PO format compatibility") ||
-		strings.Count(out, "Language") != 1 || !strings.Contains(headers, "missing Language [msgfmt, Git]") ||
+		strings.Count(out, "Language") != 1 || !strings.Contains(headers, "[po/zh_CN.po:2]  header.language missing Language [msgfmt, Git]") ||
+		!strings.Contains(syntax, "[zh_CN.po:8]  column 3: warning: unrelated warning") ||
+		!strings.Contains(syntax, "[zh_CN.po:9]  syntax error") ||
 		!strings.Contains(headers, "Gitly\" [Git]") || strings.Count(headers, "ERROR") != 2 ||
 		!strings.Contains(headers, "WARNING [po/zh_CN.po:2]  header field 'Last-Translator' missing in header [msgfmt]") ||
 		strings.Count(syntax, "WARNING") != 1 || strings.Count(syntax, "ERROR") != 2 ||

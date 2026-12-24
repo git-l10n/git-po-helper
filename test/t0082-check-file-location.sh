@@ -46,29 +46,61 @@ test_expect_success "--no-check-filter skips the violation and missing-filter ad
 '
 
 cat >expect <<-\EOF
-ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 5282 translated messages.
 ❌ msgid/msgstr pattern check
 EOF
-expect_typo_rows ERROR zh_CN.po >>expect <<-\EOF
+expect_typo_rows ERROR po/zh_CN.po >>expect <<-\EOF
 pathspec: expected "prefix", found ""
 >> msgid: invalid parameter for pathspec magic 'prefix'
 >> msgstr: 路径规格包含无效的神奇前缀
 
-mismatched patterns: refs/remotes/
+msgstr[0] mismatched patterns: refs/remotes/
 >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
 to delete it, use:
 >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
 
-mismatched patterns: refs/remotes/
+msgstr[1] mismatched patterns: refs/remotes/
 >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
 to delete them, use:
 >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
 
 EOF
 cat >>expect <<-\EOF
-ERROR: check-po command failed
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/zh_CN.po 5282 0 0
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 3
+Pattern checks 3 errors
+
+Failures
+
+- po/zh_CN.po: 3 pattern issues
+
+❌ Result: FAILED
 EOF
+
+# msgcat changes wrapping and comment counts across gettext releases.
+compare_typo_locations () {
+	awk '
+		/^msgid / { entry = NR }
+		/invalid parameter for pathspec magic/ { pathspec = entry }
+		/A branch outside the refs\/remotes\/ hierarchy/ { branch = entry }
+		END {
+			if (!pathspec || !branch) exit 1
+			print "/] pathspec$/s/po]/po:" pathspec "]/"
+			print "/] msgstr\\[/s/po]/po:" branch "]/"
+		}
+	' workdir/po/zh_CN.po >locations.sed &&
+	sed -f locations.sed expect >located &&
+	test_cmp located actual
+}
 
 test_expect_success "zh_CN.po: remove locations" '
 	(
@@ -82,7 +114,7 @@ test_expect_success "zh_CN.po: remove locations" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	test_cmp expect actual
+	compare_typo_locations
 '
 
 test_expect_success "zh_CN.po: remove both files and locations" '
@@ -97,7 +129,7 @@ test_expect_success "zh_CN.po: remove both files and locations" '
 	test_must_fail git -C workdir $HELPER check-po --report-typos=error $POT_NO \
 		po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
-	test_cmp expect actual
+	compare_typo_locations
 '
 
 test_expect_success "missing filter fails for a PO without locations" '

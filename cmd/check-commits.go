@@ -34,6 +34,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			"Git header rules apply locally, on push and on PRs. Pass --policy=generic for other projects.\n" +
 			"PRs use a trusted comparison template. --pot-file=no still checks changed Git POT files.\n" +
 			"The full report goes to stdout. Usage and execution errors go to stderr.\n" +
+			"Pattern findings show the revision followed by the msgid line when known.\n" +
 			"The Markdown preview keeps whole sections and the result within the limit.\n" +
 			"Quiet modes omit the result and preview content.",
 		Example: `  git po-helper check-commits main..HEAD
@@ -50,7 +51,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		},
 	}
 	registerFormatCheck(v.cmd)
-	v.cmd.Flags().String("format", "text", "main report format: text or markdown")
+	registerReportFormat(v.cmd)
 	v.cmd.Flags().String("markdown-preview", "", "write a separate Markdown preview to a file")
 	v.cmd.Flags().Int("markdown-preview-limit", util.MaxPreviewLimit, "maximum Unicode characters in the preview (128 to 60000)")
 	v.cmd.Flags().String("policy", "auto",
@@ -136,12 +137,10 @@ func sameReportStream(dest os.FileInfo, stream *os.File, alias string) bool {
 
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
-	inv := checkInvocation(v.cmd)
-	format, _ := v.cmd.Flags().GetString("format")
-	if format != "text" && format != "markdown" {
-		return NewErrorWithUsage("--format must be text or markdown")
+	inv, err := reportInvocation(v.cmd)
+	if err != nil {
+		return err
 	}
-	inv.ReportFormat = format
 	path, _ := v.cmd.Flags().GetString("markdown-preview")
 	limit, _ := v.cmd.Flags().GetInt("markdown-preview-limit")
 	if v.cmd.Flags().Changed("markdown-preview-limit") && !v.cmd.Flags().Changed("markdown-preview") {

@@ -17,6 +17,21 @@ func checkInvocation(cmd *cobra.Command) *util.CheckInvocation {
 	return &util.CheckInvocation{NoGoFormatCheck: disabled}
 }
 
+func registerReportFormat(cmd *cobra.Command) {
+	cmd.Flags().String("format", "text", "main report format: text or markdown")
+}
+
+// Only CLI checks produce reports. Internal invocations keep an empty format.
+func reportInvocation(cmd *cobra.Command) (*util.CheckInvocation, error) {
+	format, _ := cmd.Flags().GetString("format")
+	if format != "text" && format != "markdown" {
+		return nil, NewErrorWithUsage("--format must be text or markdown")
+	}
+	inv := checkInvocation(cmd)
+	inv.ReportFormat = format
+	return inv, nil
+}
+
 // Clear retained flags even when Cobra exits before RunE.
 func executeCommand(root *cobra.Command) (*cobra.Command, error) {
 	cmd, err := root.ExecuteC()

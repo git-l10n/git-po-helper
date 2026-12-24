@@ -1,20 +1,37 @@
-ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 3 translated messages.
 ❌ PO filter (.gitattributes, index)
- ERROR [zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ ERROR [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:154] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ Incomplete translations found
- ERROR [zh_CN.po] 5102 new string(s) in POT file, but not in your PO file
+ ERROR [po/zh_CN.po] 5102 new string(s) in POT file, but not in your PO file
  Examples:
- > POT file: %-*s forces to %-*s (%s)
- > POT file: %-*s forces to %s
- > POT file: %-*s pushes to %-*s (%s)
+ > [po/git.pot:19116] %-*s forces to %-*s (%s)
+ > [po/git.pot:19126] %-*s forces to %s
+ > [po/git.pot:19121] %-*s pushes to %-*s (%s)
  > ...
  Fix: Update the working copy, translate the new entries and check again.
  git-po-helper update --pot-file='use_if_exist' 'po/zh_CN.po'
  git-po-helper check-po --pot-file='use_if_exist' 'po/zh_CN.po'
- ERROR [zh_CN.po] 1 obsolete string(s) in your PO file, which must be removed
+ ERROR [po/zh_CN.po] 1 obsolete string(s) in your PO file, which must be removed
  Examples:
- > PO file:po-helper test: not a real l10...
+ > [po/zh_CN.po:23] po-helper test: not a real l10...
  Fix: Confirm these entries are absent from the template before removing them.
-ERROR: check-po command failed
+
+Translation statistics
+
+File Translated Fuzzy Untranslated Missing Extra
+po/zh_CN.po 3 0 0 5102 1
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 3
+Filter checks 1 error
+Translation checks 2 errors
+
+Failures
+
+- po/zh_CN.po: 1 filter issue, 2 translation issues
+
+❌ Result: FAILED

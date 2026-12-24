@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,14 +15,37 @@ import (
 
 // checkPoMetaEscapeChars reads meta line by line and reports abnormal newline sequences.
 // Abnormal: literal "\\n" (backslash+n) in decoded meta, which may indicate double-escape or corruption.
-func checkPoMetaEscapeChars(po *GettextPO) ([]string, bool) {
-	var errs []string
-	for i, line := range po.Meta() {
-		if strings.Contains(line, `\n`) {
-			errs = append(errs, fmt.Sprintf("header meta line %d contains literal \\\\n (abnormal; use real newline or proper PO escape): %q", i+1, line))
+func checkPoMetaEscapeChars(po *GettextPO, entries []decodedPoEntry) []diagnostic {
+	var errs []diagnostic
+	meta := po.Meta()
+	offset := 0
+	var offsets []int
+	for _, line := range meta {
+		if i := strings.Index(line, `\n`); i >= 0 {
+			offsets = append(offsets, offset+i)
+			errs = append(errs, diagnostic{Message: fmt.Sprintf("header contains literal \\\\n (abnormal; use real newline or proper PO escape): %q", line)})
 		}
+		offset += len(line) + 1
 	}
-	return errs, len(errs) == 0
+	if len(errs) == 0 || len(projectHeaders(entries)) != 1 {
+		return errs
+	}
+	// One logical line may span several literals, even inside the escape.
+	for _, e := range entries {
+		if e.Header == nil || !slices.Equal(e.Header, meta) {
+			continue
+		}
+		e.eachTranslation(func(_ decodedPoField, group []rawPoLine) {
+			i := 0
+			traceTranslation(group, func(n int, first, _ poPosition, c byte) {
+				if i < len(offsets) && n == offsets[i] && c == '\\' {
+					errs[i].Line = first.line
+					i++
+				}
+			})
+		})
+	}
+	return errs
 }
 
 // GNU gettext encloses filenames containing whitespace in Unicode isolates.
@@ -30,7 +54,7 @@ var locationLineNumPattern = regexp.MustCompile(`:\d+(?:,\d+)?$`)
 
 // classifyPoLocations returns the filter required by a uniform PO or a
 // diagnostic describing the first example of each conflicting format.
-func classifyPoLocations(po *GettextPO) (string, string) {
+func classifyPoLocations(po *GettextPO, prompt string) (string, string) {
 	var absent, fileOnly, numbered, empty string
 	for i, entry := range po.Entries {
 		if entry.Obsolete {
@@ -40,14 +64,21 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		if len(msgid) > 30 {
 			msgid = msgid[:27] + "..."
 		}
-		description := entryDescWithLine(i+1, msgid, entry.EntryLocation)
+		describe := func(line int) string {
+			return fmt.Sprintf("%s entry %d (msgid %q)", promptAtLine(prompt, line), i+1, msgid)
+		}
 		hasLocation := false
-		for _, comment := range entry.Comments {
+		for j, comment := range entry.Comments {
 			comment = strings.TrimSpace(comment)
 			if !strings.HasPrefix(comment, "#:") {
 				continue
 			}
 			hasLocation = true
+			line := entry.EntryLocation
+			if j < len(entry.commentLines) && entry.commentLines[j] > 0 {
+				line = entry.commentLines[j]
+			}
+			description := describe(line)
 			refs := locationReferencePattern.FindAllString(comment[2:], -1)
 			if len(refs) == 0 && empty == "" {
 				empty = description
@@ -63,7 +94,7 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 			}
 		}
 		if !hasLocation && absent == "" {
-			absent = description
+			absent = describe(entry.EntryLocation)
 		}
 	}
 
@@ -90,15 +121,6 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		return "gettext-no-line-number", ""
 	}
 	return "gettext-no-location", ""
-}
-
-// entryDescWithLine returns a short description for an entry (index, msgid, optional line from parsing).
-// Format: "entry <N>@L<line> (msgid %q)" when line > 0, else "entry <N> (msgid %q)" so the line number is easy to spot and grep.
-func entryDescWithLine(entryIndex int, msgid string, startLineNo int) string {
-	if startLineNo > 0 {
-		return fmt.Sprintf("entry %d@L%d (msgid %q)", entryIndex, startLineNo, msgid)
-	}
-	return fmt.Sprintf("entry %d (msgid %q)", entryIndex, msgid)
 }
 
 // gettextVersionAtLeast returns true if minVersion >= required (e.g. "0.15" >= "0.15").
@@ -132,7 +154,7 @@ func parseGettextVersion(s string) (major, minor int) {
 // - 0.15+: msgctxt, previous-msgctxt (#| msgctxt / #| msgid), obsolete msgctxt (#~ msgctxt)
 // - 0.16+: obsolete-previous-msgid (#~| msgid), obsolete-previous-msgctxt (#~| msgctxt), obsolete-previous-plural (#~| msgid_plural)
 // If minGettextVersion is empty, returns no errors (caller skips the check).
-func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bool) {
+func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]diagnostic, bool) {
 	if minGettextVersion == "" {
 		return nil, true
 	}
@@ -140,41 +162,43 @@ func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bo
 		gettextVersionAtLeast(minGettextVersion, "0.16"))
 }
 
-func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]string, bool) {
-	var errs []string
+func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]diagnostic, bool) {
+	var errs []diagnostic
 	for i, e := range po.Entries {
 		msgid := e.MsgID
 		if len(msgid) > 30 {
 			msgid = msgid[:27] + "..."
 		}
-		entryDesc := entryDescWithLine(i+1, msgid, e.EntryLocation)
+		report := func(message string) {
+			errs = append(errs, diagnostic{Line: e.EntryLocation, Message: fmt.Sprintf("entry %d (msgid %q): %s", i+1, msgid, message)})
+		}
 
 		if !need015 {
 			if e.MsgCtxt != nil {
 				if e.Obsolete {
-					errs = append(errs, fmt.Sprintf("%s: #~ msgctxt (obsolete with context) not supported by gettext below 0.15", entryDesc))
+					report("#~ msgctxt (obsolete with context) not supported by gettext below 0.15")
 				} else {
-					errs = append(errs, fmt.Sprintf("%s: msgctxt not supported by gettext below 0.15", entryDesc))
+					report("msgctxt not supported by gettext below 0.15")
 				}
 				continue
 			}
 			if !e.IsObsolete() && e.HasPreviousMsgctxt() {
-				errs = append(errs, fmt.Sprintf("%s: previous msgctxt (#|) not supported by gettext below 0.15", entryDesc))
+				report("previous msgctxt (#|) not supported by gettext below 0.15")
 				continue
 			}
 		}
 
 		if !need016 {
 			if e.IsObsolete() && e.HasPreviousMsgid() {
-				errs = append(errs, fmt.Sprintf("%s: #~| msgid (obsolete previous) not supported by gettext below 0.16", entryDesc))
+				report("#~| msgid (obsolete previous) not supported by gettext below 0.16")
 				continue
 			}
 			if e.IsObsolete() && e.HasPreviousMsgctxt() {
-				errs = append(errs, fmt.Sprintf("%s: #~| msgctxt (obsolete previous) not supported by gettext below 0.16", entryDesc))
+				report("#~| msgctxt (obsolete previous) not supported by gettext below 0.16")
 				continue
 			}
 			if e.IsObsolete() && e.HasPreviousMsgidPlural() {
-				errs = append(errs, fmt.Sprintf("%s: #~| msgid_plural (obsolete previous) not supported by gettext below 0.16", entryDesc))
+				report("#~| msgid_plural (obsolete previous) not supported by gettext below 0.16")
 				continue
 			}
 		}
@@ -185,14 +209,14 @@ func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]string, bool) {
 	return nil, true
 }
 
-func obsoleteEntryCount(po *GettextPO) int {
-	var count int
+func obsoleteEntries(po *GettextPO) []GettextEntry {
+	var entries []GettextEntry
 	for _, e := range po.Entries {
 		if e.Obsolete {
-			count++
+			entries = append(entries, e)
 		}
 	}
-	return count
+	return entries
 }
 
 // CheckPoFile checks syntax of "po/xx.po".
@@ -229,20 +253,20 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	if prompt == "" {
 		prompt = fmt.Sprintf("[%s]", locale+".po")
-		if s.git != nil {
+		if fileRev.Revision == "" || s.git != nil {
 			prompt = diagnosticLine("[" + fileRev.File + "]")
 		}
 	}
 
 	poFile, err := fileRev.GetFile()
 	if err != nil {
-		executionLog().Errorf(`%s\tfail to materialize PO file: %v`, prompt, err)
-		return CheckError
+		executionLog().Errorf(`%s\tfail to materialize PO file: %s`, prompt, diagnosticLine(err.Error()))
+		return currentPOFile().executionError("input")
 	}
 
 	if !Exist(poFile) {
 		executionLog().Errorf(`%s\tfail to check "%s", does not exist`, prompt, poFile)
-		return CheckError
+		return currentPOFile().executionError("input")
 	}
 
 	native := collectPoSyntax(poFile)
@@ -271,7 +295,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	// Collect legacy metadata checks before emitting the single header section.
 	var po *GettextPO
 	var extractErr, parseErr error
-	var parseWarnings []string
+	var parseWarnings []diagnostic
 	var projectName string
 	if err == nil {
 		if s.git != nil {
@@ -281,38 +305,48 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		}
 		if po == nil && extractErr == nil {
 			// Keep parser warnings after syntax diagnostics as before.
-			po, parseErr = parseCatalogWithWarnings(poData, false, false, func(format string, args ...any) {
-				parseWarnings = append(parseWarnings, fmt.Sprintf(format, args...))
+			po, parseErr = parseCatalogWithWarnings(poData, false, false, func(line int, message string) {
+				parseWarnings = append(parseWarnings, diagnostic{Line: line, Message: "unrecognized PO line: " + message})
 			})
 		}
 		if extractErr == nil && parseErr == nil {
+			if file := currentPOFile(); file != nil {
+				file.stats = poEntryStats(po.Entries)
+				if file.core != nil {
+					s.invocation.poReport.coreSource = po
+				}
+			}
 			projectName = s.policy.effectiveProject(po.GetProject())
+			if assessment.entries == nil && (projectName == "" || strings.Contains(po.HeaderEntry.MsgStrSingle(), `\\n`)) {
+				assessment.entries, _ = decodePoCatalog(fileRev.File, fileRev.Revision, poData)
+			}
 			assessment.checkMetadata(po, projectName)
 		}
 	}
 	// Offline assessments already include the template evidence.
 	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
 	result := assessment.status
-	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {
-		ReportSection(title, ok, level, prompt, msgs...)
+	reportCheck := func(title, rule string, ok bool, msgs ...diagnostic) {
 		if !ok {
+			currentPOFile().count("format", rule, log.ErrorLevel, len(msgs))
 			result = result.Merge(CheckFailed)
 		}
+		reportDiagnostics(title, log.ErrorLevel, reportAlways, prompt, msgs)
 	}
 
 	// Callers already removed one .po suffix. Validate the entire remainder.
 	localeErrs := ValidateLocale(locale)
 	if len(localeErrs) > 0 && !checkHeader {
-		msgs := make([]string, 0, len(localeErrs))
+		msgs := make([]diagnostic, 0, len(localeErrs))
 		for _, e := range localeErrs {
-			msgs = append(msgs, e.Error())
+			msgs = append(msgs, diagnostic{Message: e.Error()})
 		}
-		reportCheck("Locale name", false, log.InfoLevel, msgs...)
+		reportCheck("Locale name", "locale", false, msgs...)
 	}
 
 	if err != nil {
-		executionLog().Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
-		return CheckError
+		executionLog().Errorf(`%s\tfail to read %q: %s`, prompt, poFile, diagnosticLine(err.Error()))
+		return currentPOFile().executionError("input")
 	}
 	var date *potCreationDate
 	if checkHeader && s.git != nil {
@@ -329,7 +363,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		if compareWithPot {
 			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil, date))
 		} else if err != nil && syntax == CheckPassed {
-			executionLog().Errorf("%s %v", prompt, err)
+			executionLog().Errorf("%s %s", prompt, diagnosticLine(err.Error()))
 			result = CheckError
 		}
 	}
@@ -350,18 +384,17 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			if cfg.GetActualPotFile() != "" {
 				if _, err := load(cfg, s.policy.effectiveProject(""), poFile); err != nil {
 					outputFor(CheckError).reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
-					result = result.Merge(CheckError)
+					result = result.Merge(currentPOFile().executionError("template"))
 				}
 			}
 		}
 		return result
 	}
-	for _, warning := range parseWarnings {
-		log.Warn(diagnosticLine(warning))
-	}
+	currentPOFile().count("syntax", "parser", log.WarnLevel, len(parseWarnings))
+	reportDiagnostics("", log.WarnLevel, reportFiltered, prompt, parseWarnings)
 	if parseErr != nil {
 		executionLog().Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, parseErr)
-		return CheckError
+		return currentPOFile().executionError("parser")
 	}
 
 	// Use the legacy two-component comparison only when format checks are disabled.
@@ -371,21 +404,23 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		if err == nil {
 			errs, ok := checkPoFeatures(po, target.Compare(measuredVersion("0.15")) >= 0,
 				target.Compare(measuredVersion("0.16")) >= 0)
-			reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
+			reportCheck("gettext compatibility", "gettext", ok, errs...)
 		} else if assessment.configErr == nil {
 			outputFor(CheckError).reportResultMessages("gettext compatibility", log.ErrorLevel, prompt, []string{err.Error()}, true)
-			result = CheckError
+			result = currentPOFile().executionError("configuration")
 		}
 	} else if cfg.MinGettextVersion != "" {
 		errs, ok := checkPoCompatibility(po, cfg.MinGettextVersion)
-		reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
+		reportCheck("gettext compatibility", "gettext", ok, errs...)
 	}
 
 	// No obsolete entries allowed unless configured.
 	if !flag.AllowObsoleteEntries() {
-		if count := obsoleteEntryCount(po); count > 0 {
+		if entries := obsoleteEntries(po); len(entries) > 0 {
+			currentPOFile().count("translation", "obsolete", log.ErrorLevel, 1)
 			reportDiagnostics("Obsolete #~ entries", log.ErrorLevel, reportAlways, prompt,
-				[]diagnostic{{Message: fmt.Sprintf("you have %d obsolete entries, please remove them", count)}},
+				[]diagnostic{{Message: fmt.Sprintf("you have %d obsolete entries, please remove them", len(entries)),
+					Details: []diagnosticDetail{translationExamples(entries, prompt)}}},
 				diagnosticDetail{"Fix", []string{"Review and remove the entries marked with #~."}})
 			result = result.Merge(CheckFailed)
 		}
@@ -433,6 +468,9 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, fil
 	if filterResult != CheckPassed {
 		level = log.ErrorLevel
 	}
+	if filterResult != CheckError {
+		currentPOFile().count("filter", "locations", level, len(errs))
+	}
 	outputFor(filterResult).reportDiagnostics(title, level, reportAlways, prompt, errs)
 	return filterResult
 }
@@ -451,6 +489,29 @@ func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
 }
 
 func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) CheckResult {
+	defer inv.beginCheck()()
+	if inv.ReportFormat != "" {
+		inv.startReport()
+		defer inv.stopReport()
+	}
+	result := inv.checkPo(policy, option, args...)
+	if inv.poReport != nil && inv.ReportFormat != "" && log.IsLevelEnabled(log.InfoLevel) {
+		inv.finishPOReport(result)
+	} else if inv.stdout != nil && result == CheckFailed {
+		log.Error("check-po command failed")
+	}
+	if inv.stdout != nil && inv.stdout.err != nil {
+		executionLog().Errorf("cannot write report to stdout: %v", inv.stdout.err)
+		return CheckError
+	}
+	return result
+}
+
+func (inv *CheckInvocation) checkPo(policy, option string, args ...string) CheckResult {
+	format := plainText
+	if inv.ReportFormat == "markdown" {
+		format = markdown
+	}
 	var s *checkSession
 	switch policy {
 	case "auto", "generic":
@@ -460,51 +521,58 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		}
 	case "git-l10n":
 		if flag.Core() {
-			log.Error("--core conflicts with --policy=git-l10n")
+			executionLog().Error("--core conflicts with --policy=git-l10n")
 			return CheckError
 		}
 		var err error
 		s, err = inv.gitSession(option, true)
 		if err != nil {
-			log.Error(err)
+			executionLog().Error(diagnosticLine(err.Error()))
+			if _, path, _ := ParsePotOption(option); path != "" && len(args) > 0 {
+				inv.poReport = &poReport{format: format}
+				return inv.poReport.callError(path, "template setup")
+			}
 			return CheckError
 		}
 	default:
-		log.Errorf("unknown check-po policy %q", policy)
+		executionLog().Errorf("unknown check-po policy %q", policy)
 		return CheckError
 	}
 	result := CheckPassed
 
 	if len(args) == 0 {
-		log.Errorf("no arguments given; specify .po/.pot files or directories containing them")
+		executionLog().Errorf("no arguments given; specify .po/.pot files or directories containing them")
 		return CheckError
 	}
 
-	type checkItem struct{ locale, poFile string }
-	var toCheck []checkItem
-	var potFilesToCheck []string
+	inv.poReport = &poReport{format: format}
+	type checkItem struct {
+		path  string
+		order int
+	}
+	var toCheck, potFilesToCheck []checkItem
+	item := func(path string) checkItem { return checkItem{path, len(toCheck) + len(potFilesToCheck)} }
 	seen := make(map[string]bool)
 	addPO := func(path string) {
 		if seen[path] {
 			return
 		}
 		seen[path] = true
-		locale := strings.TrimSuffix(filepath.Base(path), ".po")
-		toCheck = append(toCheck, checkItem{locale: locale, poFile: path})
+		toCheck = append(toCheck, item(path))
 	}
 
 	for _, arg := range args {
 		info, err := os.Stat(arg)
 		if err != nil {
-			log.Errorf("cannot access %q: %v", arg, err)
-			result = CheckError
+			executionLog().Errorf("cannot access %q: %s", arg, diagnosticLine(err.Error()))
+			result = inv.poReport.callError(arg, "input")
 			continue
 		}
 		if info.IsDir() {
 			entries, err := os.ReadDir(arg)
 			if err != nil {
-				log.Errorf("cannot read directory %q: %v", arg, err)
-				result = CheckError
+				executionLog().Errorf("cannot read directory %q: %s", arg, diagnosticLine(err.Error()))
+				result = inv.poReport.callError(arg, "directory")
 				continue
 			}
 			for _, e := range entries {
@@ -522,22 +590,26 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		ext := filepath.Ext(arg)
 		if ext == ".pot" {
 			if s.git != nil {
-				log.Error("--policy=git-l10n accepts POT files only via --pot-file=<path>")
+				executionLog().Error("--policy=git-l10n accepts POT files only via --pot-file=<path>")
+				inv.poReport = nil
 				return CheckError
 			}
-			potFilesToCheck = append(potFilesToCheck, arg)
+			potFilesToCheck = append(potFilesToCheck, item(arg))
 			continue
 		}
 		if ext != ".po" {
-			log.Errorf("not a .po or .pot file: %q", arg)
-			result = CheckError
+			executionLog().Errorf("not a .po or .pot file: %q", arg)
+			result = inv.poReport.callError(arg, "input")
 			continue
 		}
 		addPO(arg)
 	}
 
 	if len(toCheck) == 0 && len(potFilesToCheck) == 0 {
-		log.Errorf("no .po or .pot files to check (specify .po/.pot files or directories containing them)")
+		executionLog().Errorf("no .po or .pot files to check (specify .po/.pot files or directories containing them)")
+		if len(inv.poReport.callErrors) == 0 {
+			return inv.poReport.callError("", "no catalogs")
+		}
 		return CheckError
 	}
 
@@ -549,31 +621,53 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 			var err error
 			s, err = inv.gitSession(option, true)
 			if err != nil {
-				log.Error(err)
-				return CheckError
+				executionLog().Error(diagnosticLine(err.Error()))
+				return inv.poReport.callError(path, "template setup")
 			}
 		}
 	}
 
-	for _, item := range toCheck {
-		result = result.Merge(s.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
-		// A disabled or failed comparison still needs static Unicode review.
-		result = result.Merge(s.drainUnicode())
-		if flag.Core() {
-			result = result.Merge(s.checkCorePoFile(item.locale, item.poFile))
+	if inv.ReportFormat != "" && log.IsLevelEnabled(log.InfoLevel) {
+		defer inv.startPOFiles(len(toCheck)+len(potFilesToCheck) > 1)()
+	}
+	action, _, _ := ParsePotOption(option)
+	start := func(input checkItem, pot bool) {
+		inv.poReport.current = &poFileResult{path: input.path, order: input.order, pot: pot}
+		if !pot && action != DefaultPotActionNo {
+			inv.poReport.current.comparison = &poComparison{unknownStat, unknownStat}
+		}
+		if !pot && flag.Core() {
+			inv.poReport.current.core = &coreCoverage{total: unknownStat, missing: unknownStat}
 		}
 	}
+	record := func(status CheckResult) {
+		file := inv.poReport.current
+		file.result = status
+		inv.poReport.files = append(inv.poReport.files, *file)
+		inv.poReport.current = nil
+		result = result.Merge(status)
+	}
+	for _, input := range toCheck {
+		start(input, false)
+		locale := strings.TrimSuffix(filepath.Base(input.path), ".po")
+		record(s.checkDirectPO(locale, input.path))
+	}
 
-	for _, potFile := range potFilesToCheck {
+	for _, input := range potFilesToCheck {
+		start(input, true)
+		potFile := input.path
 		if s.policy != genericProject {
-			result = result.Merge(checkStandalonePot(potFile))
+			record(checkStandalonePot(potFile))
 			continue
 		}
 		potResult, err := CheckGitPotFile(potFile)
-		if err != nil {
-			log.Errorf("%v", err)
+		if potResult == CheckError {
+			currentPOFile().executionError("POT")
 		}
-		result = result.Merge(potResult)
+		if err != nil {
+			executionLog().Error(diagnosticLine(err.Error()))
+		}
+		record(potResult)
 	}
 	return result
 }

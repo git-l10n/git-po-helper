@@ -39,6 +39,145 @@ test_expect_success "missing final newline in a plural translation exits 1" '
 	test "$(grep -c "PO-Revision-Date" out)" = 1
 '
 
+test_expect_success "directory paths and core positions refer to the original PO" '
+	mkdir -p paths/po "paths/other locale" paths/tmp &&
+	cp workdir/en.po paths/po/en.po &&
+	cp workdir/en.po "paths/other locale/en.po" &&
+	(
+		cd paths &&
+		echo "po/git-core.pot:" >Makefile &&
+		cat >po/git-core.pot <<-\EOF &&
+		msgid "added"
+		msgstr ""
+
+		msgid "one\n"
+		msgid_plural "many\n"
+		msgstr[0] ""
+		msgstr[1] ""
+		EOF
+		TMPDIR="$PWD/tmp" &&
+		export TMPDIR &&
+		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po "other locale/en.po" >out 2>err &&
+		test_must_be_empty err &&
+		for path in "po/en.po" "other locale/en.po"
+		do
+			test_grep -F "[$path:9]  msgstr[1]" out &&
+			test_grep -F "[$path:12] (core)" out &&
+			test_cmp ../workdir/en.po "$path" || return 1
+		done &&
+		test_grep ! "tmp-core-po" out &&
+		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >out 2>err &&
+		test_must_be_empty err &&
+		test_grep -F "\`[po/en.po:12]\` (core)" out &&
+		mkdir bin &&
+		write_script bin/msgmerge <<-\EOF &&
+		# A new entry with the same broken translation has no original line.
+		sed "s/^msgid \"one/msgid \"new/" po/en.po >"$4"
+		EOF
+		PATH="$PWD/bin:$PATH" &&
+		export PATH &&
+		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po/en.po >out 2>err &&
+		test_must_be_empty err &&
+		test_grep -F "[po/en.po] (core)  msgstr[1]" out &&
+		test_grep ! -E "\[po/en.po:[0-9]+\] \(core\).*msgstr|tmp-core-po" out &&
+		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >out 2>err &&
+		test_must_be_empty err &&
+		test_grep -F "\`[po/en.po]\` (core) \`msgstr[1]\`" out &&
+		test_cmp ../workdir/en.po po/en.po &&
+		test_dir_is_empty tmp
+	)
+'
+
+test_expect_success "template differences and core coverage survive failed checks and retries" '
+	mkdir -p coverage/po coverage/tmp coverage/bin &&
+	(
+		cd coverage &&
+		TMPDIR="$PWD/tmp" &&
+		export TMPDIR &&
+		sed "/^msgid \"one/,\$d" ../workdir/en.po >original &&
+		cat >>original <<-\EOF &&
+		msgid "A"
+		msgstr "a"
+
+		#, fuzzy
+		msgid "B"
+		msgstr "b"
+
+		msgid "C"
+		msgstr ""
+
+		msgid "E"
+		msgstr "e"
+		EOF
+		cp original en.po &&
+		cat >po/git-core.pot <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "A"
+		msgstr ""
+
+		msgid "B"
+		msgstr ""
+
+		msgid "C"
+		msgstr ""
+
+		msgid "D"
+		msgstr ""
+		EOF
+		check="git $HELPER check-po --no-check-filter" &&
+		for policy in auto git-l10n generic
+		do
+			test_expect_code 1 $check --policy=$policy --pot-file=po/git-core.pot en.po >out 2>err &&
+			test_must_be_empty err &&
+			test_grep -F "[po/git-core.pot:15] D" out &&
+			test_grep -F "[en.po:13] B" out &&
+			test_grep -F "[en.po:16] C" out &&
+			test_grep -F "[en.po:19] E" out &&
+			test_grep "^en.po  *2  *1  *1  *1  *1$" out || return 1
+		done &&
+		check="$check --core --pot-file=no en.po" &&
+		printf ".PHONY: po/git-core.pot\npo/git-core.pot:\n\tfalse\n" >Makefile &&
+		test_expect_code 2 $check >out 2>err &&
+		test_grep "Result: INCOMPLETE" out &&
+		test_grep "fail to create" err &&
+		test_grep "^en.po  *?  *?  *?  *?  *?$" out &&
+		test_cmp original en.po &&
+		test_dir_is_empty tmp &&
+		echo "po/git-core.pot:" >Makefile &&
+		write_script bin/msgmerge <<-\EOF &&
+		exit 1
+		EOF
+		(
+			PATH="$PWD/bin:$PATH" &&
+			export PATH &&
+			test_expect_code 2 $check >out 2>err
+		) &&
+		test_grep "Result: INCOMPLETE" out &&
+		test_grep "fail to update core" err &&
+		test_grep "^en.po  *4  *1  *1  *1  *1$" out &&
+		test_cmp original en.po &&
+		test_dir_is_empty tmp &&
+		$check >out 2>err &&
+		test_must_be_empty err &&
+		test_grep "^Core translations$" out &&
+		test_grep ! "Extra" out &&
+		test_grep "^en.po  *2  *1  *1$" out &&
+		test_grep "^en.po  *4  *1  *1  *1  *1$" out &&
+		$check --format=markdown >out 2>err &&
+		test_must_be_empty err &&
+		test_grep -F "**Core translations**" out &&
+		test_grep ! "Extra" out &&
+		sed "s/  */ /g" out >actual &&
+		test_grep -F "| \`en.po\` | 4 | 1 | 1 | 1 | 1 |" actual &&
+		test_cmp original en.po &&
+		test_dir_is_empty tmp
+	)
+'
+
 test_expect_success "bad syntax of zh_CN.po" '
 	cat >workdir/po/zh_CN.po <<-\EOF &&
 	msgid ""
@@ -156,7 +295,8 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		sed "s/Language: fr/Language: es/;s/Version: git/Version: Other/" fr.po >es.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot es.po fr.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
-		test_grep "fr.po.*translated message" out &&
+		test_grep "^fr\.po$" out &&
+		test_grep "^Syntax .*2 passed$" out &&
 		test_expect_code 1 git-po-helper check-po --no-check-filter --pot-file=git.pot es.po fr.po >default 2>&1 &&
 		test_cmp out default &&
 		test_expect_code 2 git-po-helper $opts --pot-file=missing.pot es.po >out 2>&1 &&
@@ -334,7 +474,7 @@ test_expect_success "Git requires exact header names and merges native missing f
 			do
 				sed "s/$key:/$name:/" valid >fr.po &&
 				test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
-				test_grep "ERROR.*\[fr.po\].*header\.$rule missing $key.*\[msgfmt, Git\]" out &&
+				test_grep "ERROR.*\[fr.po:2\].*header\.$rule missing $key.*\[msgfmt, Git\]" out &&
 				test $(grep -Ec "$key([^A-Za-z-]|$)" out) -eq 1 || exit 1
 			done || exit 1
 		done &&
@@ -342,10 +482,13 @@ test_expect_success "Git requires exact header names and merges native missing f
 		test_expect_code 1 git-po-helper $opts --policy=generic fr.po >out 2>&1 &&
 		test_grep "project name is not defined in PO file" out &&
 		sed "/Language:/d;/Content-Transfer-Encoding:/d;s/bonjour//" valid >po/git.pot &&
-		git-po-helper $opts po/git.pot &&
+		git-po-helper $opts po/git.pot >out 2>err &&
+		test_must_be_empty err &&
+		test_grep ! "Translation statistics" out &&
+		test_grep "^✅ Result: PASSED" out &&
 		sed "s/Version:/Version :/" po/git.pot >po/bad.pot &&
 		test_expect_code 1 git-po-helper $opts po/bad.pot >out 2>&1 &&
-		test_grep "ERROR.*\[po/bad.pot\].*header\.project missing Project-Id-Version \[Git\]" out &&
+		test_grep "ERROR.*\[po/bad.pot:2\].*header\.project missing Project-Id-Version \[Git\]" out &&
 		test $(grep -c "header.project" out) -eq 1
 	)
 '
@@ -469,6 +612,30 @@ test_expect_success "retain distinct spellings, locales and access failures" '
 		cp expected_calls mismatches &&
 		check_po_inputs 1 po/de.po de.po ./de.po
 	)
+'
+
+test_expect_success "header escapes and obsolete entries use physical lines without a template" '
+	cat >fr.po <<-\EOF &&
+	# File header
+	msgid ""
+	msgstr ""
+	"Project-Id-Version: Git\n"
+	"X-Test: split"
+	"\\"
+	"n literal\n"
+	"Content-Type: text/plain; charset=UTF-8\n"
+
+	#~ msgid "old"
+	#~ msgstr "ancien"
+	EOF
+	for format in text markdown
+	do
+		test_expect_code 1 git $HELPER check-po -q --format=$format --no-check-filter --pot-file=no fr.po >out &&
+		test_grep "fr.po:6.*header.escape" out &&
+		test_grep "fr.po:3.*missing Language" out &&
+		test_grep "fr.po:3.*missing Content-Transfer-Encoding" out &&
+		test_grep "fr.po:10.*old" out || return 1
+	done
 '
 
 test_done

@@ -1,12 +1,14 @@
 package util
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -25,7 +27,7 @@ func TestTranslationStatusAdvice(t *testing.T) {
 	cfg := &ProjectPotConfig{effectiveAction: DefaultPotActionBuild}
 	po := &GettextJSON{Entries: []GettextEntry{{MsgID: "review", Fuzzy: true}, {MsgID: "empty"}}}
 	pot := &GettextJSON{Entries: []GettextEntry{{MsgID: "review"}, {MsgID: "empty"}}}
-	findings, ok := checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	findings, ok := checkUnfinishedPoFile(pot, po, cfg, "po/fr.po", "[po/fr.po]")
 	out := adviceOutput(t, func() {
 		reportDiagnostics("Incomplete translations found", log.WarnLevel, reportAlways, "[fr.po]", findings)
 	})
@@ -33,11 +35,11 @@ func TestTranslationStatusAdvice(t *testing.T) {
 		!strings.Contains(out, "Translate the empty entries") {
 		t.Fatal(out)
 	}
-	for _, id := range []string{"one", "two", "three", "zzz-hidden"} {
-		pot.Entries = append(pot.Entries, GettextEntry{MsgID: id})
+	for i, id := range []string{"one", "two", "three", "zzz-hidden"} {
+		pot.Entries = append(pot.Entries, GettextEntry{MsgID: id, EntryLocation: 10 + i})
 	}
 	po.Entries = append(po.Entries, GettextEntry{MsgID: "unused"}, GettextEntry{MsgID: "old", Obsolete: true})
-	findings, ok = checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	findings, ok = checkUnfinishedPoFile(pot, po, cfg, "po/fr.po", "[po/fr.po]")
 	out = adviceOutput(t, func() {
 		reportDiagnostics("Incomplete translations found", log.ErrorLevel, reportAlways, "[fr.po]", findings)
 	})
@@ -45,10 +47,15 @@ func TestTranslationStatusAdvice(t *testing.T) {
 		strings.Contains(out, "hidden") || strings.Contains(out, "upstream") {
 		t.Fatal(out)
 	}
-	for _, want := range []string{"4 new", "POT file:three", "> ...", "1 obsolete string", "PO file:unused"} {
+	for _, want := range []string{"4 new", "[POT:12] three", "> ...", "1 obsolete string", "[po/fr.po] unused"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in %s", want, out)
 		}
+	}
+	log.SetLevel(log.DebugLevel)
+	detail := translationExamples(pot.Entries, "[po/fr.po@abc1234]")
+	if got := detail.Lines[len(detail.Lines)-1]; got != "> [po/fr.po@abc1234:13] zzz-hidden" {
+		t.Fatal(detail)
 	}
 }
 
@@ -159,6 +166,31 @@ func TestTemplateBuildRedaction(t *testing.T) {
 	})
 	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "fetch https://host/a\nfailed https://host/b") {
 		t.Fatal("builder diagnostics leaked credentials or lost context")
+	}
+}
+
+func TestTemplateBuildMarkdown(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.ErrorLevel)
+	cfg := ProjectPotConfig{
+		buildDir: t.TempDir(),
+		BuildCmd: []string{"sh", "-c", "printf '### Fake\\n::warning:: https://SENTINEL@host/a\\n```' >&2; exit 7"},
+	}
+	var output bytes.Buffer
+	raw := adviceOutput(t, func() {
+		inv := &CheckInvocation{ReportFormat: "markdown"}
+		defer inv.beginCheck()()
+		inv.errorTarget.Writer = &output
+		if _, err := cfg.BuildPotFile(); err == nil {
+			t.Error("builder failure was lost")
+		}
+		output.WriteString("\n### Summary\n")
+	})
+	want := "- **Builder:** `### Fake`\n" +
+		"- **Builder:** `\\x3a:warning:: https://host/a`\n" +
+		"- **Builder:** ```` ``` ````\n\n### Summary\n"
+	if strings.Contains(raw, "Fake") || strings.Contains(raw, "```") || output.String() != want {
+		t.Fatalf("unexpected builder stderr %q, report %q", raw, output.String())
 	}
 }
 
@@ -664,6 +696,59 @@ func TestEntryOrderFix(t *testing.T) {
 	}
 }
 
+func TestEntryOrderReportMinimumMoves(t *testing.T) {
+	catalog := func(ids string) *GettextJSON {
+		c := &GettextJSON{}
+		for _, id := range ids {
+			c.Entries = append(c.Entries, GettextEntry{MsgID: string(id)})
+		}
+		return c
+	}
+	pot := catalog("ABCDE")
+	template, err := indexMessages(pot.Entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ po, moves string }{
+		{"ABXDE", ""},     // Missing C and extra X do not affect order.
+		{"EABCD", "E"},    // One early entry must not implicate the rest.
+		{"EXABD", "E"},    // Ignore gaps on both sides.
+		{"CDEAB", "AB"},   // Keep the longer block.
+		{"DAEBC", "DE"},   // Reconstruct a consistent subsequence.
+		{"EDCBA", "EDCB"}, // Pick a deterministic solution among ties.
+	} {
+		po := catalog(tc.po)
+		for i := range po.Entries {
+			po.Entries[i].EntryLocation = 10 + i
+		}
+		idx, err := indexMessages(po.Entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var moved string
+		for _, e := range template.compare(idx).order {
+			moved += e.MsgID
+		}
+		if moved != tc.moves {
+			t.Errorf("%s: moved %q, want %q", tc.po, moved, tc.moves)
+		}
+		got, ok := checkPoEntryOrder(pot, po, "Demo", "fr.po", "[fr.po]")
+		if ok != (tc.moves == "") {
+			t.Fatalf("%s: unexpected order status %v", tc.po, ok)
+		}
+		if !ok {
+			expected := catalog(tc.moves)
+			for i, e := range expected.Entries {
+				expected.Entries[i].EntryLocation = 10 + strings.Index(tc.po, e.MsgID)
+			}
+			want, _ := orderFindings(expected.Entries, "Demo", "fr.po", "[fr.po]")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: generic report %v, want %v", tc.po, got, want)
+			}
+		}
+	}
+}
+
 func TestCheckPoEntryOrder(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -838,7 +923,7 @@ msgstr "d"
 		t.Run(tt.name, func(t *testing.T) {
 			potJ := mustParsePOJSON(t, tt.pot)
 			poJ := mustParsePOJSON(t, tt.po)
-			msgs, ok := checkPoEntryOrder(potJ, poJ, "Demo", "po/fr.po")
+			msgs, ok := checkPoEntryOrder(potJ, poJ, "Demo", "po/fr.po", "[po/fr.po]")
 			if ok != tt.wantOK {
 				t.Errorf("checkPoEntryOrder() ok = %v, want %v; msgs=%v", ok, tt.wantOK, msgs)
 			}

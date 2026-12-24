@@ -23,11 +23,19 @@ func (f FormatFinding) location(prompt string) string {
 	if prompt == "" && f.Path != "" {
 		prompt = "[" + f.Path + "]"
 	}
-	if f.FirstLine > 0 {
-		base, bracket := strings.CutSuffix(prompt, "]")
-		prompt = base + ":" + strconv.Itoa(f.FirstLine)
+	return promptAtLine(prompt, f.FirstLine)
+}
+
+func promptAtLine(prompt string, line int) string {
+	if line > 0 {
+		basePrompt, core := strings.CutSuffix(prompt, coreSuffix)
+		base, bracket := strings.CutSuffix(basePrompt, "]")
+		prompt = base + ":" + strconv.Itoa(line)
 		if bracket {
 			prompt += "]"
+		}
+		if core {
+			prompt += coreSuffix
 		}
 	}
 	return diagnosticLine(prompt)
@@ -180,6 +188,10 @@ func (s *FormatFindings) report(prompt string) {
 }
 
 func (a poAssessment) reportCompatibility(prompt string) {
+	currentPOFile().countFindings("format", a.findings)
+	if a.warning != "" {
+		currentPOFile().count("format", "coverage", log.WarnLevel, 1)
+	}
 	a.reportFindings(prompt, "PO format compatibility")
 }
 

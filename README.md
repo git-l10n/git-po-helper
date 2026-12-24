@@ -304,14 +304,13 @@ Compile `git-po-helper` using the following commands:
 $ git clone https://github.com/git-l10n/git-po-helper.git
 $ cd git-po-helper
 $ make build
-$ make test
 ```
 
 Run `make` to list the available targets.
 
 ### Local test tiers
 
-Run one tier at a time from the repository root. Install the Go and
+Choose one tier from the repository root. Install the Go and
 gettext tools used by CI and the pinned Ruff in
 `scripts/requirements-dev.txt`. The integration suite prepares a shared
 Git fixture on its first run.
@@ -322,15 +321,35 @@ Git fixture on its first run.
 | `make test-l2` | Static analysis, all Go unit tests, Python checks and selected Actions integration scripts | 60 s |
 | `make test-l3` | All push and pull request checks from [main.yml](.github/workflows/main.yml) with the installed toolchain | 120 s |
 
-For a tighter loop, run `make test-report`, `make test-check-po`,
-`make test-check-commits` or `make test-typo-eval` separately.
-L2 covers PO checks, replay, commit typos and report visibility by
-default. To focus on a different change, select scripts relative to
-`test/`, for example
+Use L1 while editing, L2 before a regular commit and L3 for final
+delivery or test infrastructure changes. A passing L3 covers L2 on the
+same tree. Committing unchanged content does not require another run.
+After a fix, rerun the affected checks. Make rejects combining tiers
+or adding individual checks to a tier in the same invocation.
+
+L2 and L3 share a build and run `lint`, `ut`, `py-test` and `gh-it`.
+L2 selects PO, replay, commit typo and report visibility scripts.
+Override that list with paths relative to `test/`, for example
 `make test-l2 COMMIT_TESTS="t0053-commit-identity.sh t0055-commit-paths.sh"`.
-L3 runs the full integration suite with GitHub Actions defaults,
-alongside `build`, `ut`, `golint` and `py-test`. CI also tests the Linux
-Go version matrix. Use `make it` separately for local policy defaults.
+The default set and L3 include the offline replay tests through t0039.
+L3 always runs the full integration suite with Actions defaults. CI
+also exercises the Linux Go version matrix.
+
+For a specific failure, run an individual check. Quote Go regular
+expressions and use script names relative to `test/`.
+
+```sh
+make ut RUN=Report
+make ut RUN='CheckPo|Typo'
+make ut RUN=Commit
+make it T=t0045-report-visibility.sh
+```
+
+`make test` remains the release workflow's local regression entry point
+for lint, Go unit tests and local integration tests. For targeted
+comparisons, `make gh-ut` and `make gh-it` use Actions defaults.
+Run integration suites separately because they share working
+directories. Use `make test-typo-eval` for offline replay alone.
 
 Use `make test-bench` to time the three tiers in sequence with Go test
 result caching disabled. Compare the `real` times on the same machine

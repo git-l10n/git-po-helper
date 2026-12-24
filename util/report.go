@@ -49,23 +49,55 @@ type diagnosticOutput struct {
 	terminal *os.File
 }
 
+// beginCheck scopes both CLI checks, including setup failures. A resolved
+// commit range can subsequently redirect findings with startReport.
+func (inv *CheckInvocation) beginCheck() func() {
+	logger := log.StandardLogger()
+	out, formatter := logger.Out, logger.Formatter
+	errors := executionLog().Out
+	reset, info, warn := colorReset, colorInfo, colorWarn
+	failure, prompt, bold := colorError, colorPrompt, colorBold
+	inv.SummaryShown = false
+	inv.poReport = nil
+	inv.errorTarget = diagnosticOutput{os.Stderr, os.Stderr}
+	inv.reportTarget = inv.errorTarget
+	restore := inv.trackWarnings()
+	log.SetOutput(errors)
+	refreshReportColors()
+	return func() {
+		restore()
+		log.SetOutput(out)
+		log.SetFormatter(formatter)
+		colorReset, colorInfo, colorWarn = reset, info, warn
+		colorError, colorPrompt, colorBold = failure, prompt, bold
+		inv.reportTarget, inv.errorTarget = diagnosticOutput{}, diagnosticOutput{}
+	}
+}
+
 func reportOutput() diagnosticOutput {
-	if inv := reportingCheck.Load(); inv != nil && inv.stdout != nil {
-		return diagnosticOutput{inv.stdout, os.Stdout}
+	return outputFor(CheckPassed)
+}
+
+func outputFor(result CheckResult) diagnosticOutput {
+	if inv := reportingCheck.Load(); inv != nil {
+		target := inv.reportTarget
+		if result == CheckError {
+			target = inv.errorTarget
+		}
+		if target.Writer != nil {
+			return target
+		}
 	}
 	return diagnosticOutput{os.Stderr, os.Stderr}
 }
 
-func outputFor(result CheckResult) diagnosticOutput {
-	if result == CheckError {
-		return diagnosticOutput{os.Stderr, os.Stderr}
-	}
-	return reportOutput()
-}
-
 func refreshReportColors() { reportOutput().refreshReportColors() }
 func (out diagnosticOutput) refreshReportColors() {
-	if isatty.IsTerminal(out.terminal.Fd()) {
+	setReportColors(isatty.IsTerminal(out.terminal.Fd()))
+}
+
+func setReportColors(terminal bool) {
+	if terminal && !markdownPrimary() {
 		colorReset = "\033[0m"
 		colorInfo = "\033[36m"
 		colorWarn = "\033[33m"
@@ -195,9 +227,19 @@ func (out diagnosticOutput) writeReportLine(level log.Level, prompt, line string
 			fmt.Fprintf(out.markdownOutput(), "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
 		} else {
 			fmt.Fprint(out.markdownOutput(), "- ")
+			// Direct checks can mix levels under a single syntax or
+			// compatibility banner. Preserve the level of each finding.
+			if inv := reportingCheck.Load(); inv != nil && inv.poReport != nil {
+				fmt.Fprintf(out.markdownOutput(), "**%s** ", strings.TrimSpace(levelLabelPadded(level)))
+			}
 		}
 		if prompt != "" {
-			fmt.Fprint(out.markdownOutput(), mdCode(strings.TrimSpace(prompt))+" ")
+			location, core := strings.CutSuffix(strings.TrimSpace(prompt), coreSuffix)
+			label := mdCode(location)
+			if core {
+				label += coreSuffix
+			}
+			fmt.Fprint(out.markdownOutput(), label+" ")
 		}
 		fmt.Fprintln(out.markdownOutput(), mdText(line))
 		if markdownPrimary() {
@@ -298,6 +340,7 @@ func ReportDiagnostic(title string, level log.Level, prompt string, messages ...
 type diagnostic struct {
 	Message string
 	Details []diagnosticDetail
+	Line    int // Optional one-based catalog line for this finding.
 }
 
 // The first line follows Label. Use an empty first line for a block.
@@ -415,10 +458,7 @@ func (out diagnosticOutput) reportDiagnostics(title string, level log.Level, vis
 	reportMu.Lock()
 	defer reportMu.Unlock()
 	shown := false
-	prompt = diagnosticLine(prompt)
-	if width := commitMsgDisplayWidth(prompt); prompt != "" && width < reportPromptWidth {
-		prompt += strings.Repeat(" ", reportPromptWidth-width)
-	}
+	var location string
 	for _, finding := range findings {
 		if finding.Message == "" {
 			continue
@@ -431,11 +471,15 @@ func (out diagnosticOutput) reportDiagnostics(title string, level log.Level, vis
 			}
 			shown = true
 		}
-		out.writeReportLine(level, prompt, diagnosticLine(finding.Message), findingStyle(title != ""))
-		out.writeDetails(level, prompt, finding.Details)
+		location = promptAtLine(prompt, finding.Line)
+		if width := commitMsgDisplayWidth(location); location != "" && width < reportPromptWidth {
+			location += strings.Repeat(" ", reportPromptWidth-width)
+		}
+		out.writeReportLine(level, location, diagnosticLine(finding.Message), findingStyle(title != ""))
+		out.writeDetails(level, location, finding.Details)
 	}
 	if shown {
-		out.writeDetails(level, prompt, advice)
+		out.writeDetails(level, location, advice)
 	}
 	return shown
 }
@@ -445,7 +489,7 @@ func reportFindings(title string, level log.Level, findings []string, advice ...
 	var items []diagnostic
 	for _, finding := range findings {
 		lines := strings.Split(finding, "\n")
-		items = append(items, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
+		items = append(items, diagnostic{Message: lines[0], Details: []diagnosticDetail{{Lines: lines[1:]}}})
 	}
 	reportDiagnostics(title, level, reportFiltered, "", items, diagnosticDetail{Lines: advice})
 }

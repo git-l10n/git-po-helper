@@ -45,8 +45,7 @@ func (w *reportWriter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// Only a CLI check with a resolved range produces a report. Leave setup
-// errors on stderr, then separate tool failures from check findings even
+// CLI reports go to stdout. Separate execution errors from findings even
 // when both use log.ErrorLevel. Both loggers retain preview formatting.
 func (inv *CheckInvocation) startReport() {
 	logger := log.StandardLogger()
@@ -55,7 +54,9 @@ func (inv *CheckInvocation) startReport() {
 	inv.executionLog.SetLevel(logger.GetLevel())
 	inv.executionLog.SetOutput(logger.Out)
 	inv.stdout = &reportWriter{out: os.Stdout}
+	inv.reportTarget = diagnosticOutput{inv.stdout, os.Stdout}
 	log.SetOutput(inv.stdout)
+	refreshReportColors()
 }
 
 func (inv *CheckInvocation) stopReport() {
@@ -63,6 +64,7 @@ func (inv *CheckInvocation) stopReport() {
 		log.SetOutput(inv.executionLog.Out)
 		inv.executionLog = nil
 		inv.stdout = nil
+		inv.reportTarget = inv.errorTarget
 	}
 }
 
@@ -132,7 +134,7 @@ func sharedPatternFix(items []diagnostic) []diagnosticDetail {
 			continue
 		}
 		last := details[len(details)-1]
-		if count > 0 && !slices.Equal(last.Lines, fix.Lines) {
+		if count > 0 && !samePatternFix(last.Lines, fix.Lines) {
 			return nil
 		}
 		fix = last

@@ -4,11 +4,53 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 
 	log "github.com/sirupsen/logrus"
 )
+
+func TestTypoAdviceByRule(t *testing.T) {
+	x, y := []string{"X", "one"}, []string{"X", "two"}
+	for _, verbose := range []bool{false, true} {
+		items := make([]diagnostic, 4)
+		fixes := []patternFix{{0, "A", x}, {1, "B", x}, {2, "A", x}, {3, "A", y}}
+		attachPatternFixes(items, fixes, verbose)
+		for i, item := range items {
+			want := []diagnosticDetail{{"Fix", x}}
+			if i == 0 && !verbose {
+				want = nil
+			} else if i == 3 {
+				want[0].Lines = y
+			}
+			if !reflect.DeepEqual(item.Details, want) {
+				t.Errorf("verbose=%v, issue %d: got %v, want %v", verbose, i, item.Details, want)
+			}
+		}
+	}
+	items := make([]diagnostic, 1)
+	attachPatternFixes(items, []patternFix{{0, "", x}, {0, "", x}}, false)
+	if len(items[0].Details) != 2 {
+		t.Fatal("merged suggestions with no known rule")
+	}
+}
+
+func TestTypoReportLocation(t *testing.T) {
+	entry := &GettextEntry{MsgID: "a", MsgIDPlural: "b", MsgStr: []string{"a", "a"}}
+	for i, prefix := range []string{"msgstr[0] ", "msgstr[1] "} {
+		entry.EntryLocation = i * 123
+		group := typoGroup{form: newTypoForm("fr", entry, i), issues: []typoIssue{
+			{message: "one"}, {message: "two"},
+		}}
+		for j, item := range group.diagnostics() {
+			want := []string{"[fr.po]", "[fr.po:123]"}[i]
+			if promptAtLine("[fr.po]", item.Line) != want || item.Message != prefix+group.issues[j].message {
+				t.Errorf("unexpected location or form: %+v", item)
+			}
+		}
+	}
+}
 
 func TestDiagnosticLayout(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
@@ -24,7 +66,7 @@ func TestDiagnosticLayout(t *testing.T) {
 	prompt := "[翻译.po@abcdef0]"
 	items := []diagnostic{
 		{},
-		{"one\nERROR\x1b[31m", []diagnosticDetail{
+		{Message: "one\nERROR\x1b[31m", Details: []diagnosticDetail{
 			{"Source", []string{"", "first", "", "  Fix: fake"}},
 			{"Empty", nil},
 		}},
