@@ -21,7 +21,7 @@ func checkInvocation(cmd *cobra.Command) *util.CheckInvocation {
 func executeCommand(root *cobra.Command) (*cobra.Command, error) {
 	cmd, err := root.ExecuteC()
 	if cmd.Flags().Lookup(noGoFormatCheck) != nil {
-		for _, name := range []string{noGoFormatCheck, "help", "policy"} {
+		for _, name := range []string{noGoFormatCheck, "help", "policy", "markdown-preview"} {
 			if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
 				_ = f.Value.Set(f.DefValue)
 				f.Changed = false

@@ -31,6 +31,7 @@ func NoteReportLevel(level log.Level) {
 
 // Keep presentation state separate from the check results and coverage.
 type rangeReport struct {
+	preview            *MarkdownPreview
 	sectionNumber      int
 	pass, fail, syntax int
 	reviews            map[string]*pathReview
@@ -105,6 +106,9 @@ func (r *rangeReport) section(title, body string) bool {
 	reportMu.Lock()
 	defer reportMu.Unlock()
 	refreshReportColors()
+	if r.preview != nil && title != "Summary" {
+		r.preview.begin()
+	}
 	if r.sectionNumber > 0 {
 		fmt.Fprintln(out)
 	}
@@ -167,6 +171,9 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 		}
 	}
 	body.WriteString("\n" + status)
+	if r.preview != nil && log.IsLevelEnabled(log.InfoLevel) {
+		r.preview.finish(r.sectionNumber+1, body.String(), status)
+	}
 	shown := r.section("Summary", body.String())
 	if inv := p.session.invocation; inv != nil {
 		inv.SummaryShown = shown

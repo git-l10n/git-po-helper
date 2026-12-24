@@ -305,6 +305,9 @@ func (inv *CheckInvocation) CheckCommits(revisions, paths []string, option strin
 func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, paths []string, option string) (result CheckResult) {
 	inv.SummaryShown = false
 	defer inv.trackWarnings()()
+	if inv.MarkdownPreview != nil {
+		defer inv.MarkdownPreview.capture()()
+	}
 	if ReportSeverityIcons {
 		previous := markdownRange
 		defer func() { markdownRange = previous }()
@@ -545,6 +548,9 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 			s.report = newRangeReport()
 			if ReportSeverityIcons {
 				markdownRange = true
+				if s.invocation != nil {
+					s.report.preview = s.invocation.MarkdownPreview
+				}
 			}
 			s.report.section("Commit checks", "")
 		}

@@ -171,14 +171,14 @@ func writeReportLine(level log.Level, prompt, line string, style reportLineStyle
 	line = diagnosticLine(line)
 	if markdownRange {
 		if style == reportStandalone {
-			fmt.Fprintf(os.Stderr, "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
+			fmt.Fprintf(markdownOutput(), "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
 		} else {
-			fmt.Fprint(os.Stderr, "- ")
+			fmt.Fprint(markdownOutput(), "- ")
 		}
 		if prompt != "" {
-			fmt.Fprint(os.Stderr, mdCode(strings.TrimSpace(prompt))+" ")
+			fmt.Fprint(markdownOutput(), mdCode(strings.TrimSpace(prompt))+" ")
 		}
-		fmt.Fprintln(os.Stderr, mdText(line))
+		fmt.Fprintln(markdownOutput(), mdText(line))
 		return
 	}
 	if ReportSeverityIcons {

@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -138,16 +139,24 @@ func ReportLogMessage(message string) string {
 // Other commands share the diagnostic writers but retain their own layout.
 var markdownRange bool
 
+// With a preview, diagnostics and log entries share the same tee.
+func markdownOutput() io.Writer {
+	if inv := reportingCheck.Load(); inv != nil && inv.MarkdownPreview != nil {
+		return log.StandardLogger().Out
+	}
+	return os.Stderr
+}
+
 func mdBanner(level log.Level, title string) {
 	label := strings.TrimSpace(levelLabelPadded(level))
-	fmt.Fprintf(os.Stderr, "\n%s%s **%s — %s**%s\n\n", levelColor(level), sectionIcon(level), label, mdText(title), colorReset)
+	fmt.Fprintf(markdownOutput(), "\n%s%s **%s — %s**%s\n\n", levelColor(level), sectionIcon(level), label, mdText(title), colorReset)
 }
 
 func mdDetails(details []diagnosticDetail) {
 	var block []string
 	flush := func() {
 		if len(block) > 0 {
-			fmt.Fprintf(os.Stderr, "\n%s\n\n", mdBlock(block))
+			fmt.Fprintf(markdownOutput(), "\n%s\n\n", mdBlock(block))
 			block = nil
 		}
 	}
@@ -178,11 +187,11 @@ func mdDetails(details []diagnosticDetail) {
 				continue
 			}
 			if label == "Translation" {
-				fmt.Fprintf(os.Stderr, "- **Translation:** %s\n", mdCode(line))
+				fmt.Fprintf(markdownOutput(), "- **Translation:** %s\n", mdCode(line))
 			} else if label != "" {
-				fmt.Fprintf(os.Stderr, "- **%s:** %s\n", label, mdText(line))
+				fmt.Fprintf(markdownOutput(), "- **%s:** %s\n", label, mdText(line))
 			} else {
-				fmt.Fprintln(os.Stderr, "- "+mdText(line))
+				fmt.Fprintln(markdownOutput(), "- "+mdText(line))
 			}
 		}
 	}

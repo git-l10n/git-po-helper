@@ -11,21 +11,11 @@ save_changes () {
 
 report () {
 	head=$(git rev-parse HEAD) &&
-	test_expect_code "$1" git-po-helper check-commits \
+	test_expect_code "$1" git-po-helper check-commits --markdown-preview=preview.md \
 		--github-action-event=pull_request_target --pot-file="$PWD/git.pot" \
 		-- "$base..$head" >out 2>&1 &&
 	test "$(head -n 1 out)" = "### 1. Commit checks" &&
 	test "$(tail -n 1 out)" = "$2"
-}
-
-# Mirror the workflow parser. A matching excerpt is not a diagnostic.
-has_warning () {
-	awk '
-		fence != "" { if ($0 == fence) fence = ""; next }
-		/^`+text$/ { fence = substr($0, 1, length($0)-4); next }
-		/^⚠️ (\*\*WARNING|WARNING:)/ { found = 1 }
-		END { exit !found }
-	' "$1"
 }
 
 test_expect_success 'clean range passes even when the subject contains WARNING' '
@@ -54,27 +44,17 @@ test_expect_success 'clean range passes even when the subject contains WARNING' 
 	mv tmp po/fr.po &&
 	save_changes "l10n: explain WARNING" &&
 	report 0 "✅ Result: PASSED" &&
-	! has_warning out &&
-	{
-		head -n 1 out &&
-		cat <<-\EOF &&
-		````text
-		```
-		⚠️ **WARNING — fake**
-		✅ Result: PASSED WITH WARNINGS
-		````
-		EOF
-		sed 1d out
-	} >example &&
-	! has_warning example &&
-	test "$(tail -n 1 example)" = "✅ Result: PASSED"
+	test_cmp out preview.md &&
+	git-po-helper check-commits --github-action-event=pull_request_target \
+		--pot-file="$PWD/git.pot" -- "$base..$head" >plain 2>&1 &&
+	test_cmp plain out
 '
 
 test_expect_success 'file review produces a real warning and neutralizes legacy commands' '
 	echo sample >"po/##[warning]@team|<details>.txt" &&
 	save_changes "l10n: review file" &&
 	report 0 "✅ Result: PASSED WITH WARNINGS" &&
-	has_warning out &&
+	test_cmp out preview.md &&
 	test_grep "Files requiring review" out &&
 	grep -F "##\\x5bwarning]@team\\|\\x3cdetails>" out &&
 	! grep -Ei "##\\[|^[[:space:]]*::|</?(details|summary)" out &&
@@ -82,26 +62,21 @@ test_expect_success 'file review produces a real warning and neutralizes legacy 
 	test_cmp out filtered
 '
 
-# Exercise the complete report before the workflow adds its wrapper and
-# selects whole sections for a short preview.
+# The preview must omit the entire oversized table, including its heading.
 test_expect_success 'a long report retains the final summary and a safe review table' '
 	perl -e "for (1..350) { open my \$fh, q(>), q(po/) . (q(x) x 180) . \$_ or die; }" &&
 	save_changes "l10n: review long report" &&
 	report 0 "✅ Result: PASSED WITH WARNINGS" &&
 	test "$(wc -c <out)" -gt 65536 &&
-	has_warning out &&
+	test_grep "Diagnostics truncated" preview.md &&
+	test_grep "^### 2. File checks" out &&
+	test_grep ! "^### 2. File checks" preview.md &&
+	test "$(wc -m <preview.md)" -le 60000 &&
 	sed -n "/^### [0-9][0-9]*\\. Summary$/,\$p" out >summary &&
 	test_file_not_empty summary &&
-	test "$(wc -c <summary)" -lt 65536 &&
-	test "$(tail -n 1 summary)" = "✅ Result: PASSED WITH WARNINGS" &&
-	test_grep ! "::stop-commands::" out &&
-	{
-		printf "<details>\n<summary>View warnings</summary>\n\n" &&
-		cat summary &&
-		printf "\n</details>\n"
-	} >preview &&
-	test "$(wc -c <preview)" -lt 65536 &&
-	test_grep "✅ Result: PASSED WITH WARNINGS" preview
+	sed -n "/^### [0-9][0-9]*\\. Summary$/,\$p" preview.md >actual &&
+	test_cmp summary actual &&
+	test_grep ! "::stop-commands::" out
 '
 
 test_expect_success 'a failed check takes priority over a warning' '
@@ -109,16 +84,28 @@ test_expect_success 'a failed check takes priority over a warning' '
 	echo invalid >po/fr.po &&
 	save_changes "l10n: invalid catalog" &&
 	report 1 "❌ Result: FAILED" &&
-	has_warning out
+	test_cmp out preview.md
 '
 
 test_expect_success 'early failures keep the unnumbered fallback safe' '
-	test_expect_code 2 git-po-helper check-commits --pot-file=no \
+	echo stale >preview.md &&
+	test_expect_code 2 git-po-helper check-commits --markdown-preview=preview.md --pot-file=no \
 		-- "unknown##[warning]rev" -- po >out 2>&1 &&
+	test_must_be_empty preview.md &&
 	test_grep ! "^### 1. Commit checks" out &&
 	test_grep ! "Result: PASSED" out &&
 	grep -F "unknown##\\x5bwarning]rev" out &&
 	! grep -F "##[" out
+'
+
+test_expect_success 'preview write failures are execution errors' '
+	test_expect_code 2 git-po-helper check-commits --markdown-preview=missing/preview.md \
+		--pot-file=no HEAD..HEAD >out 2>&1 &&
+	test_grep "cannot write Markdown preview" out &&
+	test_expect_code 2 git-po-helper check-commits --markdown-preview= HEAD..HEAD >out 2>&1 &&
+	test_grep "requires a file name" out &&
+	test_expect_code 2 git-po-helper check-commits --markdown-preview=out HEAD..HEAD >out 2>&1 &&
+	test_grep "separate from stderr" out
 '
 
 test_done

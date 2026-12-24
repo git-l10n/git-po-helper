@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/git-l10n/git-po-helper/util"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -40,6 +41,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		},
 	}
 	registerFormatCheck(v.cmd)
+	v.cmd.Flags().String("markdown-preview", "", "write a preview of the numbered report (up to 60000 characters) to a file")
 	v.cmd.Flags().String("policy", "auto",
 		"project rules: auto (Git with trusted POT on pull requests) or generic (use each PO's project)")
 	v.cmd.Flags().Bool("no-gpg",
@@ -114,7 +116,24 @@ func isCommitPath(arg string) bool {
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
 	inv := checkInvocation(v.cmd)
+	path, _ := v.cmd.Flags().GetString("markdown-preview")
+	if v.cmd.Flags().Changed("markdown-preview") {
+		if path == "" {
+			return NewErrorWithUsage("--markdown-preview requires a file name")
+		}
+		if dest, err := os.Stat(path); err == nil {
+			if stderr, err := os.Stderr.Stat(); err == nil && os.SameFile(dest, stderr) {
+				return NewStandardError("--markdown-preview must be separate from stderr")
+			}
+		}
+		inv.MarkdownPreview = new(util.MarkdownPreview)
+	}
 	result := inv.CheckCommitsWithPolicy(policy, revisions, paths, explicitPotOption(v.cmd))
+	if inv.MarkdownPreview != nil {
+		if err := os.WriteFile(path, []byte(inv.MarkdownPreview.String()), 0600); err != nil {
+			return NewStandardErrorF("cannot write Markdown preview: %v", err)
+		}
+	}
 	if inv.SummaryShown {
 		return checkResultError(result, nil)
 	}

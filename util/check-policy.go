@@ -28,6 +28,7 @@ type catalogRevision struct{ revision, path string }
 // CheckInvocation shares only command-wide settings and warning state.
 // Each session selects its own project configuration.
 type CheckInvocation struct {
+	MarkdownPreview *MarkdownPreview
 	NoGoFormatCheck bool
 	SummaryShown    bool // The last check-commits run printed its final status.
 	hasWarnings     atomic.Bool
