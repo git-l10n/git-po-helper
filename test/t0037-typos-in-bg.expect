@@ -237,6 +237,10 @@
  WARNING [bg.po] >> msgid: git verify-commit [-v | --verbose] <commit>...
  WARNING [bg.po] >> msgstr: git verify-tag [-v | --verbose] ПОДАВАНЕ…
  WARNING [bg.po]
+ WARNING [bg.po] literal.version: expected "7.19.4", found "7.44.0"
+ WARNING [bg.po] >> msgid: Protocol restrictions not supported with cURL < 7.19.4
+ WARNING [bg.po] >> msgstr: Ограничаването на протоколите не се поддържа от cURL < 7.44.0
+ WARNING [bg.po]
  WARNING [bg.po] mismatched patterns: --patch
  WARNING [bg.po] >> msgid: unknown --patch mode: %s
  WARNING [bg.po] >> msgstr: неизвестна стратегия за прилагане на кръпка: „%s“

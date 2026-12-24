@@ -32,6 +32,10 @@
  ERROR [ko.po] >> msgid: delete refs/remotes/<name>/HEAD
  ERROR [ko.po] >> msgstr: 레퍼런스/리모트/<이름>/HEAD 값을 삭제합니다
  ERROR [ko.po]
+ ERROR [ko.po] literal.version: expected "7.22.0", found "7.44.0"
+ ERROR [ko.po] >> msgid: Delegation control is not supported with cURL < 7.22.0
+ ERROR [ko.po] >> msgstr: 딜리게이션 컨트롤은 cURL 7.44.0 앞 버전에서는 지원하지 않습니다
+ ERROR [ko.po]
 ❌ Incomplete translations found
  ERROR [ko.po] 2244 new string(s) in POT file, but not in your PO file
  Examples:

@@ -992,6 +992,10 @@
  WARNING [pt_PT.po] >> msgid: CURLSSLOPT_NO_REVOKE not supported with cURL < 7.44.0
  WARNING [pt_PT.po] >> msgstr: Não é suportado afixar chaves públicas com cURL < 7.44.0
  WARNING [pt_PT.po]
+ WARNING [pt_PT.po] literal.version: expected "7.19.4", found "7.44.0"
+ WARNING [pt_PT.po] >> msgid: Protocol restrictions not supported with cURL < 7.19.4
+ WARNING [pt_PT.po] >> msgstr: Não é suportado afixar chaves públicas com cURL < 7.44.0
+ WARNING [pt_PT.po]
  WARNING [pt_PT.po] mismatched patterns: $head_name
  WARNING [pt_PT.po] >> msgid: Could not set SSL backend to '%s': already set
  WARNING [pt_PT.po] >> msgstr: Não foi possível voltar para $head_name
