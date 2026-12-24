@@ -1,30 +1,30 @@
 ℹ️ Syntax check with msgfmt
- INFO [fr.po] 5282 translated messages.
+ INFO [po/fr.po] 5282 translated messages.
 ❌ Obsolete #~ entries
- ERROR [fr.po] you have 178 obsolete entries, please remove them
+ ERROR [po/fr.po] you have 178 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [fr.po] location comment contains line number: entry 1@L94 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/fr.po] location comment contains line number: entry 1@L94 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [fr.po] mismatched patterns: refs/
- ERROR [fr.po] >> msgid: The destination you provided is not a full refname (i.e.,
- ERROR [fr.po] starting with "refs/"). We tried to guess what you meant by:
- ERROR [fr.po]
- ERROR [fr.po] - Looking for a ref that matches '%s' on the remote side.
- ERROR [fr.po] - Checking if the <src> being pushed ('%s')
- ERROR [fr.po] is a ref in "refs/{heads,tags}/". If so we add a corresponding
- ERROR [fr.po] refs/{heads,tags}/ prefix on the remote side.
- ERROR [fr.po]
- ERROR [fr.po] Neither worked, so we gave up. You must fully qualify the ref.
- ERROR [fr.po] >> msgstr: La destination que vous avez fournie n'est pas un nom de référence complète
- ERROR [fr.po] (c'est-à-dire commençant par "ref/"). Essai d'approximation par\u00a0:
- ERROR [fr.po]
- ERROR [fr.po] - Recherche d'une référence qui correspond à '%s' sur le serveur distant.
- ERROR [fr.po] - Vérification si la <source> en cours de poussée ('%s')
- ERROR [fr.po] est une référence dans "refs/{heads,tags}/". Si oui, ajout du préfixe
- ERROR [fr.po] refs/{heads,tags}/ correspondant du côté distant.
- ERROR [fr.po]
- ERROR [fr.po] Aucune n'a fonctionné, donc abandon. Veuillez spécifier une référence totalement qualifiée.
- ERROR [fr.po]
+ ERROR [po/fr.po] mismatched patterns: refs/
+ ERROR [po/fr.po] >> msgid: The destination you provided is not a full refname (i.e.,
+ ERROR [po/fr.po] starting with "refs/"). We tried to guess what you meant by:
+ ERROR [po/fr.po]
+ ERROR [po/fr.po] - Looking for a ref that matches '%s' on the remote side.
+ ERROR [po/fr.po] - Checking if the <src> being pushed ('%s')
+ ERROR [po/fr.po] is a ref in "refs/{heads,tags}/". If so we add a corresponding
+ ERROR [po/fr.po] refs/{heads,tags}/ prefix on the remote side.
+ ERROR [po/fr.po]
+ ERROR [po/fr.po] Neither worked, so we gave up. You must fully qualify the ref.
+ ERROR [po/fr.po] >> msgstr: La destination que vous avez fournie n'est pas un nom de référence complète
+ ERROR [po/fr.po] (c'est-à-dire commençant par "ref/"). Essai d'approximation par\u00a0:
+ ERROR [po/fr.po]
+ ERROR [po/fr.po] - Recherche d'une référence qui correspond à '%s' sur le serveur distant.
+ ERROR [po/fr.po] - Vérification si la <source> en cours de poussée ('%s')
+ ERROR [po/fr.po] est une référence dans "refs/{heads,tags}/". Si oui, ajout du préfixe
+ ERROR [po/fr.po] refs/{heads,tags}/ correspondant du côté distant.
+ ERROR [po/fr.po]
+ ERROR [po/fr.po] Aucune n'a fonctionné, donc abandon. Veuillez spécifier une référence totalement qualifiée.
+ ERROR [po/fr.po]
 ERROR: check-po command failed

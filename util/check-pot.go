@@ -275,7 +275,7 @@ func (a potAssessment) report(prompt string) CheckResult {
 
 // checkMissMatchedConfigVariableInPotFile checks CamelCase config variables using the parsed POT (po).
 func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) (CheckResult, error) {
-	prompt := "[" + filepath.Base(potFile) + "]"
+	prompt := diagnosticLine(catalogPrompt(potFile, ""))
 	if !filepath.IsAbs(potFile) {
 		absPotFile, err := filepath.Abs(potFile)
 		if err != nil {

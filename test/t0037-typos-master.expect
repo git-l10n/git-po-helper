@@ -1,35 +1,35 @@
 ℹ️ Syntax check with msgfmt
- INFO [bg.po] 5195 translated messages.
+ INFO [po/bg.po] 5195 translated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [bg.po] location comment contains line number: entry 1@L202 (msgid "Huh (%s)?"): "add-interactive.c:380"
+ INFO [po/bg.po] location comment contains line number: entry 1@L202 (msgid "Huh (%s)?"): "add-interactive.c:380"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [bg.po] mismatched patterns: --dirstat=<...>,, --dirstat=files,param1,param2...
- ERROR [bg.po] >> msgid: synonym for --dirstat=files,param1,param2...
- ERROR [bg.po] >> msgstr: псевдоним на „--dirstat=ФАЙЛ…,ПАРАМЕТЪР_1,ПАРАМЕТЪР_2,…“
- ERROR [bg.po]
- ERROR [bg.po] mismatched patterns: --force
- ERROR [bg.po] >> msgid: helper %s does not support 'force'
- ERROR [bg.po] >> msgstr: насрещната помощна програма „%s“ не поддържа опцията „--force“
- ERROR [bg.po]
- ERROR [bg.po] mismatched patterns: refs/heads, refs/heads/
- ERROR [bg.po] >> msgid: HEAD (%s) points outside of refs/heads/
- ERROR [bg.po] >> msgstr: „HEAD“ (%s) сочи извън директорията „refs/heads“
- ERROR [bg.po]
- ERROR [bg.po] mismatched patterns: _git_rev
- ERROR [bg.po] >> msgid: git bundle create [<options>] <file> <git-rev-list args>
- ERROR [bg.po] >> msgstr: git bundle create [ОПЦИЯ…] ФАЙЛ АРГУМЕНТ_ЗА_git_rev-list…
- ERROR [bg.po]
- ERROR [bg.po] mismatched patterns: --bare
- ERROR [bg.po] >> msgid: create a mirror repository (implies bare)
- ERROR [bg.po] >> msgstr: създаване на хранилище-огледало (включва опцията „--bare“ за голо хранилище)
- ERROR [bg.po]
- ERROR [bg.po] git command: expected "pull", found "push"
- ERROR [bg.po] >> msgid: git pull [<options>] [<repository> [<refspec>...]]
- ERROR [bg.po] >> msgstr: git push [ОПЦИЯ…] [ХРАНИЛИЩЕ [УКАЗАТЕЛ_НА_ВЕРСИЯ…]]
- ERROR [bg.po]
- ERROR [bg.po] mismatched patterns: --mirror
- ERROR [bg.po] >> msgid: unknown mirror argument: %s
- ERROR [bg.po] >> msgstr: неправилна стойност за „--mirror“: %s
- ERROR [bg.po]
+ ERROR [po/bg.po] mismatched patterns: --dirstat=<...>,, --dirstat=files,param1,param2...
+ ERROR [po/bg.po] >> msgid: synonym for --dirstat=files,param1,param2...
+ ERROR [po/bg.po] >> msgstr: псевдоним на „--dirstat=ФАЙЛ…,ПАРАМЕТЪР_1,ПАРАМЕТЪР_2,…“
+ ERROR [po/bg.po]
+ ERROR [po/bg.po] mismatched patterns: --force
+ ERROR [po/bg.po] >> msgid: helper %s does not support 'force'
+ ERROR [po/bg.po] >> msgstr: насрещната помощна програма „%s“ не поддържа опцията „--force“
+ ERROR [po/bg.po]
+ ERROR [po/bg.po] mismatched patterns: refs/heads, refs/heads/
+ ERROR [po/bg.po] >> msgid: HEAD (%s) points outside of refs/heads/
+ ERROR [po/bg.po] >> msgstr: „HEAD“ (%s) сочи извън директорията „refs/heads“
+ ERROR [po/bg.po]
+ ERROR [po/bg.po] mismatched patterns: _git_rev
+ ERROR [po/bg.po] >> msgid: git bundle create [<options>] <file> <git-rev-list args>
+ ERROR [po/bg.po] >> msgstr: git bundle create [ОПЦИЯ…] ФАЙЛ АРГУМЕНТ_ЗА_git_rev-list…
+ ERROR [po/bg.po]
+ ERROR [po/bg.po] mismatched patterns: --bare
+ ERROR [po/bg.po] >> msgid: create a mirror repository (implies bare)
+ ERROR [po/bg.po] >> msgstr: създаване на хранилище-огледало (включва опцията „--bare“ за голо хранилище)
+ ERROR [po/bg.po]
+ ERROR [po/bg.po] git command: expected "pull", found "push"
+ ERROR [po/bg.po] >> msgid: git pull [<options>] [<repository> [<refspec>...]]
+ ERROR [po/bg.po] >> msgstr: git push [ОПЦИЯ…] [ХРАНИЛИЩЕ [УКАЗАТЕЛ_НА_ВЕРСИЯ…]]
+ ERROR [po/bg.po]
+ ERROR [po/bg.po] mismatched patterns: --mirror
+ ERROR [po/bg.po] >> msgid: unknown mirror argument: %s
+ ERROR [po/bg.po] >> msgstr: неправилна стойност за „--mirror“: %s
+ ERROR [po/bg.po]
 ERROR: check-po command failed

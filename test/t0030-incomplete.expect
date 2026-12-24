@@ -1,10 +1,10 @@
 ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 3 translated messages.
+ INFO [po/zh_CN.po] 3 translated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ Incomplete translations found
- ERROR [zh_CN.po] 5102 new string(s) in POT file, but not in your PO file
+ ERROR [po/zh_CN.po] 5102 new string(s) in POT file, but not in your PO file
  Examples:
  > POT file: %-*s forces to %-*s (%s)
  > POT file: %-*s forces to %s
@@ -13,7 +13,7 @@
  Fix: Update the working copy, translate the new entries and check again.
  git-po-helper update --pot-file='use_if_exist' 'po/zh_CN.po'
  git-po-helper check-po --pot-file='use_if_exist' 'po/zh_CN.po'
- ERROR [zh_CN.po] 1 obsolete string(s) in your PO file, which must be removed
+ ERROR [po/zh_CN.po] 1 obsolete string(s) in your PO file, which must be removed
  Examples:
  > PO file:po-helper test: not a real l10...
  Fix: Confirm these entries are absent from the template before removing them.

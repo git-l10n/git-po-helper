@@ -1,60 +1,60 @@
 ℹ️ Syntax check with msgfmt
- INFO [sv.po] 5282 translated messages.
+ INFO [po/sv.po] 5282 translated messages.
 ❌ Obsolete #~ entries
- ERROR [sv.po] you have 768 obsolete entries, please remove them
+ ERROR [po/sv.po] you have 768 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [sv.po] location comment contains line number: entry 1@L22 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/sv.po] location comment contains line number: entry 1@L22 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [sv.po] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
- ERROR [sv.po] >> msgid: synonym for --dirstat=files,param1,param2...
- ERROR [sv.po] >> msgstr: synonym för --dirstat=filer,param1,param2...
- ERROR [sv.po]
- ERROR [sv.po] mismatched patterns: refs/{heads,tags}/-prefix
- ERROR [sv.po] >> msgid: The destination you provided is not a full refname (i.e.,
- ERROR [sv.po] starting with "refs/"). We tried to guess what you meant by:
- ERROR [sv.po]
- ERROR [sv.po] - Looking for a ref that matches '%s' on the remote side.
- ERROR [sv.po] - Checking if the <src> being pushed ('%s')
- ERROR [sv.po] is a ref in "refs/{heads,tags}/". If so we add a corresponding
- ERROR [sv.po] refs/{heads,tags}/ prefix on the remote side.
- ERROR [sv.po]
- ERROR [sv.po] Neither worked, so we gave up. You must fully qualify the ref.
- ERROR [sv.po] >> msgstr: Målet du angav är inte ett komplett referensamn (dvs.,
- ERROR [sv.po] startar med "refs/"). Vi försökte gissa vad du menade genom att:
- ERROR [sv.po]
- ERROR [sv.po] - Se efter en referens som motsvarar "%s" på fjärrsidan.
- ERROR [sv.po] - Se om <källan> som sänds ("%s")
- ERROR [sv.po] är en referens i "refs/{heads,tags}/". Om så lägger vi till
- ERROR [sv.po] motsvarande refs/{heads,tags}/-prefix på fjärrsidan.
- ERROR [sv.po]
- ERROR [sv.po] Inget av dem fungerade, så vi gav upp. Ange fullständig referens.
- ERROR [sv.po]
- ERROR [sv.po] git bisect action: expected "start", found "reset"
- ERROR [sv.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
- ERROR [sv.po] >> msgstr: misslyckades checka ut "%s". Försök "git bisect reset <giltig_gren>".
- ERROR [sv.po]
- ERROR [sv.po] git command: expected "switch", found "checkout"
- ERROR [sv.po] >> msgid: second guess 'git switch <no-such-branch>'
- ERROR [sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
- ERROR [sv.po]
- ERROR [sv.po] revision range separator: expected "...", found ".."
- ERROR [sv.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
- ERROR [sv.po] >> msgstr: git range-diff [<flaggor>] <gammal-bas>..<ny-ända>
- ERROR [sv.po]
- ERROR [sv.po] git short option or separator: expected "-S", found ""
- ERROR [sv.po] >> msgid: git stash [push [-p|--patch] [-S|--staged] [-k|--[no-]keep-index] [-q|--quiet]
- ERROR [sv.po] [-u|--include-untracked] [-a|--all] [-m|--message <message>]
- ERROR [sv.po] [--pathspec-from-file=<file> [--pathspec-file-nul]]
- ERROR [sv.po] [--] [<pathspec>...]]
- ERROR [sv.po] >> msgstr: git stash [push [-p|--patch] [S|--staged] [-k|--[no-]keep-index] [-q|--quiet]
- ERROR [sv.po] [-u|--include-untracked] [-a|--all] [-m|--message <meddelande>]
- ERROR [sv.po] [--pathspec-from-file=<fil> [--pathspec-file-nul]]
- ERROR [sv.po] [--] [<sökväg>...]]
- ERROR [sv.po]
- ERROR [sv.po] usage option: expected "--quiet", found ""
- ERROR [sv.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
- ERROR [sv.po] >> msgstr: git submodule status [--quitet] [--cached] [--recursive] [<sökväg>...]
- ERROR [sv.po]
+ ERROR [po/sv.po] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
+ ERROR [po/sv.po] >> msgid: synonym for --dirstat=files,param1,param2...
+ ERROR [po/sv.po] >> msgstr: synonym för --dirstat=filer,param1,param2...
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] mismatched patterns: refs/{heads,tags}/-prefix
+ ERROR [po/sv.po] >> msgid: The destination you provided is not a full refname (i.e.,
+ ERROR [po/sv.po] starting with "refs/"). We tried to guess what you meant by:
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] - Looking for a ref that matches '%s' on the remote side.
+ ERROR [po/sv.po] - Checking if the <src> being pushed ('%s')
+ ERROR [po/sv.po] is a ref in "refs/{heads,tags}/". If so we add a corresponding
+ ERROR [po/sv.po] refs/{heads,tags}/ prefix on the remote side.
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] Neither worked, so we gave up. You must fully qualify the ref.
+ ERROR [po/sv.po] >> msgstr: Målet du angav är inte ett komplett referensamn (dvs.,
+ ERROR [po/sv.po] startar med "refs/"). Vi försökte gissa vad du menade genom att:
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] - Se efter en referens som motsvarar "%s" på fjärrsidan.
+ ERROR [po/sv.po] - Se om <källan> som sänds ("%s")
+ ERROR [po/sv.po] är en referens i "refs/{heads,tags}/". Om så lägger vi till
+ ERROR [po/sv.po] motsvarande refs/{heads,tags}/-prefix på fjärrsidan.
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] Inget av dem fungerade, så vi gav upp. Ange fullständig referens.
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] git bisect action: expected "start", found "reset"
+ ERROR [po/sv.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
+ ERROR [po/sv.po] >> msgstr: misslyckades checka ut "%s". Försök "git bisect reset <giltig_gren>".
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] git command: expected "switch", found "checkout"
+ ERROR [po/sv.po] >> msgid: second guess 'git switch <no-such-branch>'
+ ERROR [po/sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] revision range separator: expected "...", found ".."
+ ERROR [po/sv.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ ERROR [po/sv.po] >> msgstr: git range-diff [<flaggor>] <gammal-bas>..<ny-ända>
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] git short option or separator: expected "-S", found ""
+ ERROR [po/sv.po] >> msgid: git stash [push [-p|--patch] [-S|--staged] [-k|--[no-]keep-index] [-q|--quiet]
+ ERROR [po/sv.po] [-u|--include-untracked] [-a|--all] [-m|--message <message>]
+ ERROR [po/sv.po] [--pathspec-from-file=<file> [--pathspec-file-nul]]
+ ERROR [po/sv.po] [--] [<pathspec>...]]
+ ERROR [po/sv.po] >> msgstr: git stash [push [-p|--patch] [S|--staged] [-k|--[no-]keep-index] [-q|--quiet]
+ ERROR [po/sv.po] [-u|--include-untracked] [-a|--all] [-m|--message <meddelande>]
+ ERROR [po/sv.po] [--pathspec-from-file=<fil> [--pathspec-file-nul]]
+ ERROR [po/sv.po] [--] [<sökväg>...]]
+ ERROR [po/sv.po]
+ ERROR [po/sv.po] usage option: expected "--quiet", found ""
+ ERROR [po/sv.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
+ ERROR [po/sv.po] >> msgstr: git submodule status [--quitet] [--cached] [--recursive] [<sökväg>...]
+ ERROR [po/sv.po]
 ERROR: check-po command failed

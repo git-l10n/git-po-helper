@@ -1,36 +1,36 @@
 ℹ️ Syntax check with msgfmt
- INFO [vi.po] 5282 translated messages.
+ INFO [po/vi.po] 5282 translated messages.
 ❌ Obsolete #~ entries
- ERROR [vi.po] you have 73 obsolete entries, please remove them
+ ERROR [po/vi.po] you have 73 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [vi.po] location comment contains line number: entry 1@L26 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/vi.po] location comment contains line number: entry 1@L26 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [vi.po] git command: expected "revert", found "rebase"
- ERROR [vi.po] >> msgid: After resolving the conflicts, mark them with
- ERROR [vi.po] "git add/rm <pathspec>", then run
- ERROR [vi.po] "git revert --continue".
- ERROR [vi.po] You can instead skip this commit with "git revert --skip".
- ERROR [vi.po] To abort and get back to the state before "git revert",
- ERROR [vi.po] run "git revert --abort".
- ERROR [vi.po] >> msgstr: Sau khi giải quyết vấn đề này, hãy đánh dấu chúng bằng
- ERROR [vi.po] "git add/rm <đặc_tả_đường_dẫn_xung_đột>", sau đó chạy
- ERROR [vi.po] "git revert --continue".
- ERROR [vi.po] Bạn có thể bỏ qua lần chuyển giao này với "git rebase --skip".
- ERROR [vi.po] Để bãi bỏ và quay trở lại trạng thái trước "git revert",
- ERROR [vi.po] chạy "git revert --abort".
- ERROR [vi.po]
- ERROR [vi.po] git bisect action: expected "start", found "reset"
- ERROR [vi.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
- ERROR [vi.po] >> msgstr: lấy ra “%s” ra gặp lỗi. Hãy thử "git bisect reset <nhánh_hợp_lệ>".
- ERROR [vi.po]
- ERROR [vi.po] revision range separator: expected "...", found "…"
- ERROR [vi.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
- ERROR [vi.po] >> msgstr: git range-diff [<các tùy chọn>] <old-tip>…<new-tip>
- ERROR [vi.po]
- ERROR [vi.po] dynamic config section: expected "branch", found "lý"
- ERROR [vi.po] >> msgid: unhandled branch.%s.rebase=%s; assuming 'true'
- ERROR [vi.po] >> msgstr: nhánh chưa được quản lý.%s.rebase=%s; giả định là “true”
- ERROR [vi.po]
+ ERROR [po/vi.po] git command: expected "revert", found "rebase"
+ ERROR [po/vi.po] >> msgid: After resolving the conflicts, mark them with
+ ERROR [po/vi.po] "git add/rm <pathspec>", then run
+ ERROR [po/vi.po] "git revert --continue".
+ ERROR [po/vi.po] You can instead skip this commit with "git revert --skip".
+ ERROR [po/vi.po] To abort and get back to the state before "git revert",
+ ERROR [po/vi.po] run "git revert --abort".
+ ERROR [po/vi.po] >> msgstr: Sau khi giải quyết vấn đề này, hãy đánh dấu chúng bằng
+ ERROR [po/vi.po] "git add/rm <đặc_tả_đường_dẫn_xung_đột>", sau đó chạy
+ ERROR [po/vi.po] "git revert --continue".
+ ERROR [po/vi.po] Bạn có thể bỏ qua lần chuyển giao này với "git rebase --skip".
+ ERROR [po/vi.po] Để bãi bỏ và quay trở lại trạng thái trước "git revert",
+ ERROR [po/vi.po] chạy "git revert --abort".
+ ERROR [po/vi.po]
+ ERROR [po/vi.po] git bisect action: expected "start", found "reset"
+ ERROR [po/vi.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
+ ERROR [po/vi.po] >> msgstr: lấy ra “%s” ra gặp lỗi. Hãy thử "git bisect reset <nhánh_hợp_lệ>".
+ ERROR [po/vi.po]
+ ERROR [po/vi.po] revision range separator: expected "...", found "…"
+ ERROR [po/vi.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
+ ERROR [po/vi.po] >> msgstr: git range-diff [<các tùy chọn>] <old-tip>…<new-tip>
+ ERROR [po/vi.po]
+ ERROR [po/vi.po] dynamic config section: expected "branch", found "lý"
+ ERROR [po/vi.po] >> msgid: unhandled branch.%s.rebase=%s; assuming 'true'
+ ERROR [po/vi.po] >> msgstr: nhánh chưa được quản lý.%s.rebase=%s; giả định là “true”
+ ERROR [po/vi.po]
 ERROR: check-po command failed

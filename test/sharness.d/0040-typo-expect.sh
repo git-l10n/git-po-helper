@@ -42,7 +42,7 @@ expect_typo_report () {
 }
 
 expect_typo_rows () {
-	sed -e "s/^/ $1 [$2] /" -e "s/ $//" | expect_typo_report
+	sed -e "s|^| $1 [$2] |" -e "s/ $//" | expect_typo_report
 }
 
 # The same two shell variable mismatches occur in worktree and commit checks.

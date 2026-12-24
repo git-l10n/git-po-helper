@@ -1,10 +1,10 @@
 ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 2 translated messages, 5102 untranslated messages.
+ INFO [po/zh_CN.po] 2 translated messages, 5102 untranslated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ Incomplete translations found
- WARNING [zh_CN.po] 5102 untranslated string(s) in your PO file
+ WARNING [po/zh_CN.po] 5102 untranslated string(s) in your PO file
  Examples:
  > PO file:Huh (%s)?
  > PO file:could not read index
@@ -12,4 +12,4 @@
  > ...
  Fix: Translate the empty entries.
 ℹ️ Core PO vs git-core.pot
- INFO [zh_CN.po (core)] 2 translated messages, 479 untranslated messages.
+ INFO [po/zh_CN.po] (core) 2 translated messages, 479 untranslated messages.

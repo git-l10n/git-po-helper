@@ -44,13 +44,13 @@ test_expect_success "mismatched shell variables" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ Syntax check with msgfmt
-	 INFO [zh_CN.po] 2 translated messages.
+	 INFO [po/zh_CN.po] 2 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	EOF
-	expect_shell_typos WARNING zh_CN.po >>expect &&
+	expect_shell_typos WARNING po/zh_CN.po >>expect &&
 
 	test_cmp expect actual
 '
@@ -82,13 +82,13 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ Syntax check with msgfmt
-	 INFO [zh_CN.po] 1 translated message.
+	 INFO [po/zh_CN.po] 1 translated message.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	❌ msgid/msgstr pattern check
 	EOF
-	expect_typo_rows ERROR zh_CN.po >>expect <<-\EOF &&
+	expect_typo_rows ERROR po/zh_CN.po >>expect <<-\EOF &&
 	mismatched patterns: $command, $res
 	>> msgid: exit code %d from %s is < 0 or >= 128
 	>> msgstr: 命令 $command 的退出码 $res 应该 < 0 或 >= 128
@@ -152,13 +152,13 @@ test_expect_success "check typos of mismatched constant strings" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ Syntax check with msgfmt
-	 INFO [zh_CN.po] 9 translated messages.
+	 INFO [po/zh_CN.po] 9 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	EOF
-	expect_typo_rows WARNING zh_CN.po >>expect <<-\EOF &&
+	expect_typo_rows WARNING po/zh_CN.po >>expect <<-\EOF &&
 	mismatched patterns: log.graphColors, log.graphColorss
 	>> msgid: ignore invalid color %.*s in log.graphColors
 	>> msgstr: 忽略 log.graphColorss 中无效的颜色 %.*s
@@ -226,13 +226,13 @@ test_expect_success "check typos of mismatched options" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ Syntax check with msgfmt
-	 INFO [zh_CN.po] 3 translated messages.
+	 INFO [po/zh_CN.po] 3 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	EOF
-	expect_typo_rows WARNING zh_CN.po >>expect <<-\EOF &&
+	expect_typo_rows WARNING po/zh_CN.po >>expect <<-\EOF &&
 	mismatched patterns: --3way
 	>> msgid: --reject and --3way cannot be used together.
 	>> msgstr: --reject 和 -3way 不能同时使用。
@@ -277,7 +277,7 @@ test_expect_success "report initial letter case mismatches by severity" '
 	git -C workdir $HELPER check-po $POT_NO --no-check-filter --check-initial-letter-case --report-typos=none po/sv.po >out 2>&1 &&
 	! grep "msgid/msgstr pattern check" out &&
 
-	expect_typo_rows WARNING sv.po >expect <<-\EOF &&
+	expect_typo_rows WARNING po/sv.po >expect <<-\EOF &&
 	initial letter case mismatch
 	>> msgid: unable to add additional attribute
 	>> msgstr: Kunde inte lägga till ytterligare attribut

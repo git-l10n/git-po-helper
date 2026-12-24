@@ -39,6 +39,36 @@ test_expect_success "missing final newline in a plural translation exits 1" '
 	test "$(grep -c "PO-Revision-Date" out)" = 1
 '
 
+test_expect_success "directory paths and core positions refer to the original PO" '
+	mkdir -p paths/po "paths/other locale" paths/tmp &&
+	cp workdir/en.po paths/po/en.po &&
+	cp workdir/en.po "paths/other locale/en.po" &&
+	(
+		cd paths &&
+		echo "po/git-core.pot:" >Makefile &&
+		cat >po/git-core.pot <<-\EOF &&
+		msgid "added"
+		msgstr ""
+
+		msgid "one\n"
+		msgid_plural "many\n"
+		msgstr[0] ""
+		msgstr[1] ""
+		EOF
+		TMPDIR="$PWD/tmp" &&
+		export TMPDIR &&
+		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po "other locale/en.po" >out 2>&1 &&
+		for path in "po/en.po" "other locale/en.po"
+		do
+			test_grep -F "[$path:9]  msgstr[1]" out &&
+			test_grep -F "[$path:12] (core)" out &&
+			test_cmp ../workdir/en.po "$path" || return 1
+		done &&
+		test_grep ! "tmp-core-po" out &&
+		test_dir_is_empty tmp
+	)
+'
+
 test_expect_success "bad syntax of zh_CN.po" '
 	cat >workdir/po/zh_CN.po <<-\EOF &&
 	msgid ""

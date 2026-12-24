@@ -20,6 +20,7 @@ func (r msgfmtResult) extractionStatus(err error) CheckResult {
 }
 
 type poAssessment struct {
+	core          *coreLocations
 	entries       []decodedPoEntry
 	plurals       pluralDistribution
 	native        msgfmtResult

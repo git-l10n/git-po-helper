@@ -155,7 +155,7 @@ func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string)
 		fileToCheck = path
 		prompt = fmt.Sprintf("[%s@%s]", locale+".po", AbbrevCommit(commit))
 	} else {
-		prompt = fmt.Sprintf("[%s]", filepath.Base(poFile))
+		prompt = diagnosticLine(catalogPrompt(poFile, ""))
 	}
 
 	poData, err := os.ReadFile(fileToCheck)

@@ -1,21 +1,21 @@
 ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 5282 translated messages.
+ INFO [po/zh_CN.po] 5282 translated messages.
 ℹ️ PO filter (.gitattributes, index)
- INFO [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [zh_CN.po] pathspec: expected "prefix", found ""
- ERROR [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
- ERROR [zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
- ERROR [zh_CN.po]
- ERROR [zh_CN.po] mismatched patterns: refs/remotes/
- ERROR [zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
- ERROR [zh_CN.po] to delete it, use:
- ERROR [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
- ERROR [zh_CN.po]
- ERROR [zh_CN.po] mismatched patterns: refs/remotes/
- ERROR [zh_CN.po] >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
- ERROR [zh_CN.po] to delete them, use:
- ERROR [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
- ERROR [zh_CN.po]
+ ERROR [po/zh_CN.po] pathspec: expected "prefix", found ""
+ ERROR [po/zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
+ ERROR [po/zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
+ ERROR [po/zh_CN.po]
+ ERROR [po/zh_CN.po] mismatched patterns: refs/remotes/
+ ERROR [po/zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
+ ERROR [po/zh_CN.po] to delete it, use:
+ ERROR [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
+ ERROR [po/zh_CN.po]
+ ERROR [po/zh_CN.po] mismatched patterns: refs/remotes/
+ ERROR [po/zh_CN.po] >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
+ ERROR [po/zh_CN.po] to delete them, use:
+ ERROR [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
+ ERROR [po/zh_CN.po]
 ERROR: check-po command failed

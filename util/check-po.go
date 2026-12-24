@@ -229,7 +229,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	if prompt == "" {
 		prompt = fmt.Sprintf("[%s]", locale+".po")
-		if s.git != nil {
+		if fileRev.Revision == "" || s.git != nil {
 			prompt = diagnosticLine("[" + fileRev.File + "]")
 		}
 	}

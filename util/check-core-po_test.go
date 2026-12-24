@@ -141,11 +141,11 @@ exit "$rc"
 		if tc.disabled {
 			wantCalls = 0
 		}
-		if err != nil || string(native) != tc.native || calls != wantCalls || got != tc.want || strings.Contains(output, "format.copy") != (tc.badCopy && !tc.disabled) || !strings.Contains(output, "[en.po (core)]") {
+		if err != nil || string(native) != tc.native || calls != wantCalls || got != tc.want || strings.Contains(output, "format.copy") != (tc.badCopy && !tc.disabled) || !strings.Contains(output, "[en.po] (core)") {
 			t.Fatalf("%+v: native %q (%v), Go %d, result %d\n%s", tc, native, err, calls, got, output)
 		}
 		for line := range strings.Lines(output) {
-			if strings.Contains(line, "format.copy") && !strings.Contains(line, "[en.po (core):") {
+			if strings.Contains(line, "format.copy") && (!strings.Contains(line, "[en.po:") || !strings.Contains(line, "] (core)")) {
 				t.Fatalf("missing core prompt on Go finding: %s", line)
 			}
 		}

@@ -1,20 +1,20 @@
 ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 5282 translated messages.
+ INFO [po/zh_CN.po] 5282 translated messages.
 ⚠️ PO filter (.gitattributes, index)
- WARNING [zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ WARNING [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
- WARNING [zh_CN.po] pathspec: expected "prefix", found ""
- WARNING [zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
- WARNING [zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: refs/remotes/
- WARNING [zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
- WARNING [zh_CN.po] to delete it, use:
- WARNING [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
- WARNING [zh_CN.po]
- WARNING [zh_CN.po] mismatched patterns: refs/remotes/
- WARNING [zh_CN.po] >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
- WARNING [zh_CN.po] to delete them, use:
- WARNING [zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
- WARNING [zh_CN.po]
+ WARNING [po/zh_CN.po] pathspec: expected "prefix", found ""
+ WARNING [po/zh_CN.po] >> msgid: invalid parameter for pathspec magic 'prefix'
+ WARNING [po/zh_CN.po] >> msgstr: 路径规格包含无效的神奇前缀
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po] mismatched patterns: refs/remotes/
+ WARNING [po/zh_CN.po] >> msgid: Note: A branch outside the refs/remotes/ hierarchy was not removed;
+ WARNING [po/zh_CN.po] to delete it, use:
+ WARNING [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一个分支未被移除。要删除它，使用：
+ WARNING [po/zh_CN.po]
+ WARNING [po/zh_CN.po] mismatched patterns: refs/remotes/
+ WARNING [po/zh_CN.po] >> msgid: Note: Some branches outside the refs/remotes/ hierarchy were not removed;
+ WARNING [po/zh_CN.po] to delete them, use:
+ WARNING [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
+ WARNING [po/zh_CN.po]

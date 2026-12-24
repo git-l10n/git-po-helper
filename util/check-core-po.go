@@ -1,15 +1,27 @@
 package util
 
 import (
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
 )
+
+// Drop temporary names from filesystem errors and copy-only parser offsets.
+func coreIOError(err error) error {
+	if e, ok := errors.AsType[*os.PathError](err); ok {
+		return e.Err
+	}
+	return err
+}
+
+// During msgcat recovery even the "original" input is the msgmerge copy.
+var coreParseOffset = regexp.MustCompile(` at (copy |original )?line [0-9]+`)
 
 // CheckCorePoFile checks syntax of "po/xx.po" against "po/git-core.pot"
 func CheckCorePoFile(locale, poFile string) CheckResult {
@@ -20,7 +32,7 @@ func CheckCorePoFile(locale, poFile string) CheckResult {
 func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 	var (
 		assessment poAssessment
-		prompt     = fmt.Sprintf("[%s.po (core)]", locale)
+		prompt     = diagnosticLine(catalogPrompt(poFile, "")) + coreSuffix
 		errs       []string
 		infos      []string
 	)
@@ -53,27 +65,26 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 		infos = append(infos, msgs...)
 	}
 
-	fin, err := os.Open(poFile)
+	original, err := os.ReadFile(poFile)
 	if err != nil {
 		errs = append(errs, err.Error())
 		return CheckError
 	}
-	defer fin.Close()
 
 	fout, err := os.CreateTemp("", "tmp-core-po")
 	if err != nil {
 		errs = append(errs,
-			fmt.Sprintf("fail to create tmpfile: %s", err))
+			fmt.Sprintf("fail to create tmpfile: %s", coreIOError(err)))
 		return CheckError
 	}
 	defer os.Remove(fout.Name())
-	_, err = io.Copy(fout, fin)
+	_, err = fout.Write(original)
 	if closeErr := fout.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
 		errs = append(errs,
-			fmt.Sprintf("fail to copy %s to tmpfile: %s", poFile, err))
+			fmt.Sprintf("fail to copy %s to tmpfile: %s", poFile, coreIOError(err)))
 		return CheckError
 	}
 
@@ -91,16 +102,20 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 
 	native := collectPoSyntax(fout.Name())
 	assessment.native = native
+	data, err := os.ReadFile(fout.Name())
 	if s.formatsEnabled() {
-		data, err := os.ReadFile(fout.Name())
 		if err != nil {
-			assessment.extractionErr = err
+			assessment.extractionErr = fmt.Errorf("fail to read core PO: %s", coreIOError(err))
 			assessment.status = CheckError
 		} else {
 			// Keep the original project path, but report the copy independently.
 			assessment = s.assessFormats(native, &FileRevision{File: poFile}, locale, data)
+			if assessment.extractionErr != nil {
+				assessment.extractionErr = errors.New(coreParseOffset.ReplaceAllString(assessment.extractionErr.Error(), ""))
+			}
 		}
 	}
+	assessment.core = newCoreLocations(original, data, fout.Name())
 	return native.status.Merge(assessment.status)
 }
 

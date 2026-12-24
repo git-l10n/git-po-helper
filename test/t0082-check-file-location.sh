@@ -47,10 +47,10 @@ test_expect_success "--no-check-filter skips the violation and missing-filter ad
 
 cat >expect <<-\EOF
 ℹ️ Syntax check with msgfmt
- INFO [zh_CN.po] 5282 translated messages.
+ INFO [po/zh_CN.po] 5282 translated messages.
 ❌ msgid/msgstr pattern check
 EOF
-expect_typo_rows ERROR zh_CN.po >>expect <<-\EOF
+expect_typo_rows ERROR po/zh_CN.po >>expect <<-\EOF
 pathspec: expected "prefix", found ""
 >> msgid: invalid parameter for pathspec magic 'prefix'
 >> msgstr: 路径规格包含无效的神奇前缀

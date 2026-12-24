@@ -21,6 +21,15 @@ func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
 		}
 	}
 	syntax := a.partition(&headers)
+	if a.core != nil {
+		a.core.remap(&headers, a.entries)
+		a.core.remap(&body, a.entries)
+		for i, m := range syntax {
+			line, _, _ := a.native.diagnostic(m.text)
+			syntax[i].line = a.core.lines[line]
+			syntax[i].text = a.core.clean(m.text)
+		}
+	}
 	poAssessment{findings: headers}.reportFindings(headerPrompt, "PO header")
 	outputFor(a.native.status).reportSyntax(title, prompt, syntax)
 	a.findings = body
@@ -47,6 +56,7 @@ func (a poAssessment) headerFinding(f FormatFinding) bool {
 }
 
 type syntaxMessage struct {
+	line  int
 	level log.Level
 	text  string
 }
@@ -194,11 +204,11 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 		if header {
 			addNativeHeader(headers, line, headerLine, uniquePlural, body, r.lines[start:i+1], level)
 		} else {
-			syntax = append(syntax, syntaxMessage{level, raw.text})
+			syntax = append(syntax, syntaxMessage{level: level, text: raw.text})
 		}
 	}
 	if r.err != nil {
-		syntax = append(syntax, syntaxMessage{log.ErrorLevel, r.err.Error()})
+		syntax = append(syntax, syntaxMessage{level: log.ErrorLevel, text: r.err.Error()})
 	}
 	return syntax
 }
@@ -219,7 +229,7 @@ func (out diagnosticOutput) reportSyntax(title, prompt string, messages []syntax
 	for _, m := range messages {
 		if log.IsLevelEnabled(m.level) {
 			for _, line := range strings.Split(m.text, "\n") {
-				out.writeReportLine(m.level, prompt, diagnosticLine(line), reportNested)
+				out.writeReportLine(m.level, promptAtLine(prompt, m.line), diagnosticLine(line), reportNested)
 			}
 		}
 	}
