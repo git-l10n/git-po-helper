@@ -589,13 +589,9 @@ func commitEncodingValidator(name string) func(string) bool {
 		}
 	}
 
-	enc, err := ianaindex.IANA.Encoding(name)
-	if err != nil || enc == nil {
-		// Also recognize common aliases such as CP1252 and GB2312.
-		enc, err = htmlindex.Get(name)
-		if err != nil || enc == encoding.Replacement {
-			return nil
-		}
+	enc := commitTextEncoding(name)
+	if enc == nil {
+		return nil
 	}
 	decoder := enc.NewDecoder()
 	return func(line string) bool {
@@ -611,6 +607,18 @@ func commitEncodingValidator(name string) func(string) bool {
 		}
 		return true
 	}
+}
+
+func commitTextEncoding(name string) encoding.Encoding {
+	enc, err := ianaindex.IANA.Encoding(name)
+	if err != nil || enc == nil {
+		// Also recognize common aliases such as CP1252 and GB2312.
+		enc, err = htmlindex.Get(name)
+		if err != nil || enc == encoding.Replacement {
+			return nil
+		}
+	}
+	return enc
 }
 
 func (v *commitLog) checkEncoding() bool {

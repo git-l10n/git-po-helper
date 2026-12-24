@@ -113,8 +113,8 @@ test_expect_success "new commits with datetime in the future" '
 		git commit -F .git/commit-message &&
 		git cat-file commit HEAD >.git/commit-meta &&
 		future=$(($(date -u +"%s")+3600)) &&
-		sed -e "s/^author .*/author Jiang Xin <worldhello.net@gmail.com> $future +0000/" \
-		    -e "s/^committer .*/committer Jiang Xin <worldhello.net@gmail.com> $future +0000/" \
+		sed -e "s/^author .*/author Author <author@example.com> $future +0000/" \
+		    -e "s/^committer .*/committer Author <author@example.com> $future +0000/" \
 			<.git/commit-meta >.git/commit-hacked-meta &&
 
 		cid=$(git hash-object -w -t commit .git/commit-hacked-meta) &&
@@ -133,8 +133,8 @@ test_expect_success "new commits with datetime in the future" '
 		git commit -F .git/commit-message &&
 		git cat-file commit HEAD >.git/commit-meta &&
 		future=$(($(date -u +"%s")+300)) &&
-		sed -e "s/^author .*/author Jiang Xin <worldhello.net@gmail.com> $future +0000/" \
-		    -e "s/^committer .*/committer Jiang Xin <worldhello.net@gmail.com> $future +0000/" \
+		sed -e "s/^author .*/author Author <author@example.com> $future +0000/" \
+		    -e "s/^committer .*/committer Author <author@example.com> $future +0000/" \
 			<.git/commit-meta >.git/commit-hacked-meta &&
 
 		cid=$(git hash-object -w -t commit .git/commit-hacked-meta) &&

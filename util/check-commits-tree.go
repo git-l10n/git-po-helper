@@ -138,7 +138,7 @@ func (s *treeSnapshot) listTree(prefix, tree string) error {
 			s.conflicts[other] = true
 		}
 		seen[key] = name
-		if prefix == "po/" || prefix == "Documentation/config/" || name == ".gitattributes" || fields[0] == "040000" {
+		if prefix == "po/" || prefix == "Documentation/config/" || name == ".gitattributes" || name == ".mailmap" || fields[0] == "040000" {
 			s.entries[name] = treeChange{path: name, newMode: fields[0], newOID: fields[2]}
 		}
 	}

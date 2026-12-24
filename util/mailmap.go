@@ -102,12 +102,7 @@ func mapTeamContacts(contacts []string) ([]string, error) {
 			return nil, err
 		}
 		defer os.RemoveAll(dir)
-		initRepo := exec.Command("git", "init", "--bare", "--template=", dir)
-		initRepo.Env = []string{
-			"PATH=" + os.Getenv("PATH"),
-			"GIT_CONFIG_NOSYSTEM=1",
-			"GIT_CONFIG_GLOBAL=" + os.DevNull,
-		}
+		initRepo := isolatedMailmapGit(dir, "init", "--bare", "--template=")
 		if _, err := initRepo.Output(); err != nil {
 			return nil, mailmapGitError("init", err)
 		}
@@ -115,6 +110,32 @@ func mapTeamContacts(contacts []string) ([]string, error) {
 	}
 	cmd := exec.Command("git", append(args, "check-mailmap", "--stdin")...)
 	return readTeamContacts(cmd, contacts)
+}
+
+func isolatedMailmapGit(dir string, args ...string) *exec.Cmd {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL=" + os.DevNull,
+	}
+	return cmd
+}
+
+func mapBaseContacts(data []byte, contacts []string) ([]string, error) {
+	dir, err := os.MkdirTemp("", "git-po-helper-mailmap-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	if err := isolatedMailmapGit(dir, "init", "--template=").Run(); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".mailmap"), data, 0600); err != nil {
+		return nil, err
+	}
+	return readTeamContacts(isolatedMailmapGit(dir, "check-mailmap", "--stdin"), contacts)
 }
 
 func readTeamContacts(cmd *exec.Cmd, contacts []string) ([]string, error) {
@@ -147,7 +168,10 @@ func validMappedContact(contact string) bool {
 func runMailmapGit(name string, cmd *exec.Cmd, input []string, consume func(string) error) error {
 	// Keep Git's diagnostic prefixes predictable. Trace and Trace2 also
 	// write to stderr, but their output must not become mailmap warnings.
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	cmd.Env = append(cmd.Env, "LC_ALL=C")
 	cmd.Stdin = strings.NewReader(strings.Join(input, "\n") + "\n")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

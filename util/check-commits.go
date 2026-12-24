@@ -569,7 +569,31 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 	s.unicodeHead = tipCommit
 	s.beginFormats(tipCommit)
 	defer s.drainFormats()
-	if !flag.NoUseMailmap() {
+	var records []*prCommit
+	var uncertain bool
+	if pr != nil && s.policy == trustedGitProject {
+		records = make([]*prCommit, len(commits))
+		for i, oid := range commits {
+			entry, parsed := readCommitLog(oid)
+			records[i] = &prCommit{entry: entry, parsed: parsed}
+			if entry != nil {
+				records[i].collectContacts()
+			}
+		}
+		if !flag.NoUseMailmap() {
+			data, err := pr.baseMailmap()
+			if err != nil {
+				pr.incomplete = append(pr.incomplete, fmt.Sprintf("cannot read base .mailmap: %v", err))
+				result = CheckError
+				uncertain = true
+			} else if len(data) > 0 {
+				if err := mapPRContacts(data, records); err != nil {
+					log.Warnf("cannot map PR contacts: %v; using original identities for the entire range", err)
+					uncertain = true
+				}
+			}
+		}
+	} else if !flag.NoUseMailmap() {
 		var err error
 		mappedByCommit, err = mapCommitRange(commits)
 		if err != nil {
@@ -582,7 +606,13 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		if pr != nil {
 			pr.history[commit] = record
 		}
-		entry, parsed := readCommitLog(commit)
+		var entry *commitLog
+		var parsed bool
+		if records != nil {
+			entry, parsed = records[i].entry, records[i].parsed
+		} else {
+			entry, parsed = readCommitLog(commit)
+		}
 		if entry == nil {
 			result = CheckError
 			fail++
@@ -628,8 +658,14 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		if !stop {
 			workflowOnly := len(changes) == 1 && changes[0].path == l10nWorkflow
 			mapped := mappedByCommit[commit]
+			if records != nil && records[i].mapped.author != "" {
+				mapped = &records[i].mapped
+			}
 			info, logResult := entry.check(workflowOnly, &advice, mapped)
 			current = current.Merge(logResult)
+			if records != nil {
+				current = current.Merge(records[i].checkSigners(info, uncertain))
+			}
 			if !parsed {
 				current = current.Merge(CheckFailed)
 			}

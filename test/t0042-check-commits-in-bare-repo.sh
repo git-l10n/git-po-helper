@@ -149,4 +149,38 @@ test_expect_success "pathspec skips the unrelated TEAMS commit in a bare reposit
 	test_grep ! "Team configuration" report
 '
 
+test_expect_success "PR signers use only the base mailmap in a bare repository" '
+	git init signers &&
+	(
+		cd signers &&
+		echo "Alice <alice@example.org> <alias@example.org>" >.mailmap &&
+		git add .mailmap &&
+		git commit -m base &&
+		git tag base &&
+		git commit --allow-empty --author="Alice <alice@example.org>" -m "l10n: alias" \
+			-m "Signed-off-by: Alias <alias@example.org>" &&
+		git tag alias &&
+		git commit --allow-empty --author="Alice <alice@example.org>" -m "l10n: unrelated" \
+			-m "Signed-off-by: Other <other@example.org>" &&
+		git tag other &&
+		echo "Alice <alice@example.org> <other@example.org>" >.mailmap &&
+		git commit -am "change mapping"
+	) &&
+	git clone --bare signers signs.git &&
+	(
+		cd signs.git &&
+		pr=--github-action-event=pull_request &&
+		git $HELPER check-commits $POT_NO $pr base..alias >out &&
+		test_grep ! "signoff.review" out &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO $pr --no-use-mailmap base..alias >out &&
+		test_grep "signoff.review" out &&
+		test_expect_code 1 git -c mailmap.file=../signers/.mailmap $HELPER check-commits $POT_NO \
+			--github-action-event=pull_request_target alias..other >out &&
+		test_grep "signoff.review" out &&
+		test_grep ! "other@example.org" out &&
+		git $HELPER check-commits $POT_NO --github-action-event=push alias..other >out &&
+		test_grep ! "signoff.review" out
+	)
+'
+
 test_done
