@@ -480,6 +480,25 @@ The helper protects external text in Markdown and escapes runner
 command markers in diagnostics. Keep the workflow's `stop-commands`
 guard when printing untrusted reports to GitHub Actions logs.
 
+Use `--markdown-preview=<file>` to save a second copy for a PR comment.
+The regular report remains complete. For example, to check a local
+range and keep both files, run
+
+```sh
+git po-helper check-commits --markdown-preview=preview.md main..HEAD >full.log 2>&1
+```
+
+The preview holds at most 60,000 Unicode characters, leaving room for
+the workflow to add its own header and footer. It keeps whole sections
+in order and reserves space for the original Summary. If the Summary
+itself is too long, only its heading and final result are kept. A
+truncation notice does not change the result or exit code.
+
+Use a separate output path. The command overwrites the preview with
+an empty file if no numbered summary is shown. A write error exits
+with status 2. Workflows supporting older versions can check for
+`--markdown-preview` in `check-commits --help` before passing the option.
+
 ### Other checks and options
 
 Email errors do not stop the remaining checks. Each failed commit counts
