@@ -50,7 +50,9 @@ following conventions.
 
     Add a "Signed-off-by:" signature automatically by running `git commit -s`.
 
-    Every `Signed-off-by` needs a contact address such as `Alice <alice@example.com>`.
+    Every `Signed-off-by` needs a nonempty name and one address such as
+    `Alice <alice@example.com>`. Only whitespace may follow the address.
+    Each group of identical sign-off lines triggers one warning.
     Missing, malformed or no-reply addresses cause an ERROR here and in the
     author and committer fields. Other `*-by` trailers such as `Reviewed-by`
     and `Co-authored-by` get a WARNING for the same problem. Checks ignore
@@ -114,14 +116,29 @@ following conventions.
 
   `check-commits` also uses Git's mailmap to compare the author and
   committer. If they still differ, the warning shows both original
-  identities. Git uses the current repository's mapping sources,
-  including `mailmap.file` and `mailmap.blob`, for the entire range.
+  identities. Outside the PR checks below, Git uses the current
+  repository's mapping sources, including `mailmap.file` and
+  `mailmap.blob`, for the entire range.
   A single `git log` call resolves identities with `%aN`, `%aE`, `%cN` and
   `%cE`. If a malformed message prevents Git from converting a commit to
   UTF-8, its names may fail to match the mailmap. If the lookup fails or
   returns incomplete results, the entire range uses the original identities.
   Use `--no-use-mailmap` to compare and group by the original identities.
-  Email, trailer and signature checks always use the original commit.
+  Email, trailer syntax and signature checks always use the original commit.
+
+  For complete two-dot ranges on `pull_request` and `pull_request_target`,
+  the default Git policy compares all valid signers of each non-merge
+  commit with its author and committer. One signer matching the author's
+  name and email is enough. A match only with the committer warns about
+  possible forwarding. If only the email matches, the checker suggests
+  checking for an alias. If no name and email pair matches and all
+  emails differ, `signoff.review` requires manual review (exit 1).
+  These comparisons cannot authenticate a signer.
+
+  These PR checks use only the base commit's `.mailmap` for signers,
+  authors, committers and author grouping. Without that file or with
+  `--no-use-mailmap`, comparisons use original identities. A failed
+  mapping warns once and leaves unmatched signers unclassified.
 
 * Check the "XX.po" file using the `msgfmt` command to make sure it has correct
   syntax.
