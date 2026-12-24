@@ -32,28 +32,50 @@ type emailAdvice struct {
 	github, trailer bool
 }
 
+func trailerContact(value string, signoff bool) (contact, email, problem string) {
+	value = strings.TrimSpace(value)
+	start, end := strings.IndexAny(value, "<>"), strings.LastIndexAny(value, "<>")
+	if start >= 0 && end > start && value[start] == '<' && value[end] == '>' {
+		email = value[start+1 : end]
+	}
+	if problem = emailProblem(email); problem != "" {
+		return "", email, problem
+	}
+	name := strings.TrimSpace(value[:start])
+	if signoff {
+		switch {
+		case name == "":
+			return "", email, "has no signer name"
+		case end != len(value)-1:
+			return "", email, "has extra text after the email address"
+		case strings.ContainsAny(value, "\x00\r\n"):
+			return "", email, "contains an invalid control character"
+		}
+	}
+	return name + " <" + email + ">", email, ""
+}
+
 func (a *emailAdvice) checkTrailer(v *commitLog, i int) (message string, blocking bool) {
 	line := v.Msg[i]
 	colon := strings.IndexByte(line, ':')
 	if colon <= 3 || !strings.EqualFold(line[colon-3:colon], "-by") || strings.ContainsAny(line[:colon], " \t") {
 		return "", false
 	}
+	blocking = strings.EqualFold(line[:colon+1], sobPrefix)
 	value := strings.TrimSpace(line[colon+1:])
-	start, end := strings.IndexAny(value, "<>"), strings.LastIndexAny(value, "<>")
-	email := ""
-	if start >= 0 && end > start && value[start] == '<' && value[end] == '>' {
-		email = value[start+1 : end]
-	}
-	problem := emailProblem(email)
+	_, email, problem := trailerContact(value, blocking)
 	if problem == "" {
 		return "", false
+	}
+	if blocking && emailProblem(email) == "" {
+		return fmt.Sprintf("commit %s: line #%d: %s %s\nFix: Use Signed-off-by: Your Name <you@example.com> with no trailing text.",
+			v.CommitID(), i+1, line[:colon], problem), true
 	}
 	if email != "" {
 		problem += " <" + email + ">"
 	} else if strings.Contains(value, "@") {
 		problem += " in " + value
 	}
-	blocking = strings.EqualFold(line[:colon+1], sobPrefix)
 	tag := line[:colon]
 	message = fmt.Sprintf("commit %s: line #%d: %s %s", v.CommitID(), i+1, tag, problem)
 	level := log.WarnLevel

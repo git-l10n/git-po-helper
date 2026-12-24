@@ -382,17 +382,15 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 	}
 
 	// Signature is at the last part of the body, and has an empty line before it.
-	sigStart = bodyStart
-	for i := bodyStart; i < nr; i++ {
-		if len(v.Msg[i]) == 0 {
-			sigStart = i + 1
-		}
-	}
+	sigStart = v.trailerStart()
 
 	// Check if has a s-o-b signature
 	hasSobPrefix := false
+	seen := make(map[string]int)
 	for i := sigStart; i < nr; i++ {
-		if strings.HasPrefix(v.Msg[i], sobPrefix+" ") {
+		line := v.Msg[i]
+		signed := strings.HasPrefix(line, sobPrefix+" ")
+		if signed {
 			hasSobPrefix = true
 		}
 		if msg, blocking := advice.checkTrailer(v, i); blocking {
@@ -400,6 +398,13 @@ func (v *commitLog) checkBody(advice *emailAdvice) bool {
 			errs = append(errs, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
 		} else if msg != "" {
 			warns = append(warns, msg)
+		} else if signed {
+			if first, exists := seen[line]; !exists {
+				seen[line] = i + 1
+			} else if first != 0 {
+				warns = append(warns, fmt.Sprintf("commit %s: signoff.duplicate: identical Signed-off-by lines #%d and #%d", v.CommitID(), first, i+1))
+				seen[line] = 0
+			}
 		}
 	}
 	if hasSobPrefix {

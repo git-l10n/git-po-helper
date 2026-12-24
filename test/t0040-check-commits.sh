@@ -1453,12 +1453,16 @@ check_trailers () {
 test_expect_success "each trailer is checked independently of the required sign-off" '
 	(
 		cd workdir &&
-		ok="Signed-off-by: Alice <alice@example.com> (translator)" &&
+		ok="Signed-off-by: Alice <alice@example.com>" &&
 		bad="Signed-off-by: Bob <noreply@example.com> (translator)" &&
 		review="Reviewed-by: Bob <noreply@example.com>" &&
 		private="Co-authored-by: A <a@users.noreply.github.com>" &&
 		for mode in "" -q -qq
 		do
+			check_trailers 1 "$ok (translator)" &&
+			test_grep "line #3: Signed-off-by has extra text" report &&
+			check_trailers 1 "Signed-off-by: <alice@example.com>" &&
+			test_grep "line #3: Signed-off-by has no signer name" report &&
 			check_trailers 1 "$ok" "$bad" &&
 			test_grep "❌ Commit message body" report &&
 			test_grep "ERROR .*line #4: Signed-off-by uses .*<noreply@example.com>" report &&
