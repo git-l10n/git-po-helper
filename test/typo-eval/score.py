@@ -231,7 +231,7 @@ def evaluate(cases, snapshot, output, runs, env, checked_sections, legacy_runner
         results[name] = {"annotation": case, "runs": {}}
         for label, program in runs:
             run = subprocess.run([program, "check-po", "--pot-file=no", "--no-check-filter",
-                                  "--report-typos=error", po], env=env, cwd=directory,
+                                  "--report-typos=error", po.name], env=env, cwd=directory,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             (directory / (label + ".log")).write_bytes(run.stdout)
             legacy = label in legacy_runners

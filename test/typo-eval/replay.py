@@ -176,13 +176,16 @@ def current_evidence(lines, name, failed):
         if title in seen or not body or title not in {
                 "❌ msgid/msgstr pattern check", "❌ Locale name", "❌ Project name",
                 "❌ Syntax of PO header meta lines", "❌ gettext compatibility",
+                "❌ PO format compatibility", "❌ Plural mismatch", "⚠️ PO Unicode controls",
                 "❌ Obsolete #~ entries", "❌ Incomplete translations found",
                 "⚠️ Incomplete translations found", "❌ Entry order mismatch"}:
             return False
         seen.add(title)
         level = "ERROR" if title.startswith("❌ ") else "WARNING"
         error |= level == "ERROR"
-        row = re.compile(rf" +{level} +\[{name}\] +(.*)")
+        location = r"(?::[1-9]\d*)?" if title in {
+            "❌ PO format compatibility", "⚠️ PO Unicode controls"} else ""
+        row = re.compile(rf" +{level} +\[{name}{location}\] +(.*)")
         first = row.fullmatch(body[0])
         if not first:
             return False
@@ -209,6 +212,12 @@ def checked_sections(run, runner, catalog, *, legacy=False):
     failed = bool(lines and lines[-1] == "ERROR: check-po command failed")
     failure_code = 255 if legacy else 1
     evidence = legacy_evidence if legacy else current_evidence
+    # Unicode warnings precede msgfmt. Validate the section with the other
+    # diagnostics while retaining the original order in the recorded log.
+    if not legacy and lines[:1] == ["⚠️ PO Unicode controls"]:
+        first = next((i for i, line in enumerate(lines[1:], 1)
+                      if line and not line[0].isspace()), len(lines))
+        lines = lines[first:first + 2] + lines[:first] + lines[first + 2:]
     if (not catalog_header(lines, name) or run.returncode != (failure_code if failed else 0)
             or not evidence(lines, name, failed)):
         raise ValueError(f"{runner} did not complete check-po on {catalog} "
@@ -249,7 +258,7 @@ def replay(snapshot, output, baseline, candidate, revision, family_programs, cas
             report["catalogs"][name] = catalog
             for label, program in runs:
                 command = [program, "check-po", f"--pot-file={pot}", "--no-check-filter",
-                           "--report-typos=error", path]
+                           "--report-typos=error", path.name]
                 start = time.monotonic()
                 run = subprocess.run(command, cwd=path.parent, env=env, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT)

@@ -19,6 +19,7 @@ class ReplayTests(unittest.TestCase):
                 program.write_text("""#!/bin/sh
 case "$*" in *--legacy-exit-code*) exit 2 ;; esac
 if test "$1" = msg-select; then echo '{}'; exit 0; fi
+case "$*" in *" bg.po") ;; *) exit 2 ;; esac
 echo 'ℹ️ Syntax check with msgfmt'
 echo '    INFO [bg.po] 1 translated message.'
 echo '❌ msgid/msgstr pattern check'
@@ -150,6 +151,20 @@ echo 'ERROR: check-po command failed'
                          replay.classify(stats))
         self.assertEqual(replay.checked_sections(completed(1, failed), "candidate", "bg.po"),
                          replay.classify(failed))
+
+    def test_current_catalog_locations(self):
+        stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
+        body = ("⚠️ PO Unicode controls\n    WARNING [bg.po:23] extra space\n"
+                "❌ PO format compatibility\n    ERROR [bg.po:42] flag mismatch\n"
+                "❌ Plural mismatch\n    ERROR [bg.po] changed declaration\n")
+        output = body.replace("❌ PO format", stats + "❌ PO format") + "ERROR: check-po command failed\n"
+        def check(log):
+            run = subprocess.CompletedProcess([], 1, log.encode())
+            return replay.checked_sections(run, "candidate", "fixed/po/bg.po")
+        self.assertEqual(check(output), replay.classify(output))
+        for wrong in ("fr.po:42", "bg.po:abc", "bg.po:0"):
+            with self.assertRaises(ValueError):
+                check(output.replace("bg.po:42", wrong))
 
     def test_pattern_layouts_and_exit_contracts(self):
         stats = ["ℹ️ Syntax check with msgfmt", "    INFO [bg.po] 1 translated message."]
