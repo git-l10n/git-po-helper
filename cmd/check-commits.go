@@ -3,7 +3,9 @@ package cmd
 import (
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/git-l10n/git-po-helper/util"
 	log "github.com/sirupsen/logrus"
@@ -152,6 +154,10 @@ func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 		}
 		inv.MarkdownPreview = &util.MarkdownPreview{Path: path, Limit: limit}
 	}
+	// Let a closed consumer return EPIPE so we can finish the preview.
+	pipes := make(chan os.Signal, 1)
+	signal.Notify(pipes, syscall.SIGPIPE)
+	defer signal.Stop(pipes)
 	inv.PreflightError = checkPrerequisites(v.cmd)
 	result := inv.CheckCommitsWithPolicy(policy, revisions, paths, explicitPotOption(v.cmd))
 	if inv.PreflightError != nil || result == util.CheckFailed || log.IsLevelEnabled(log.InfoLevel) {

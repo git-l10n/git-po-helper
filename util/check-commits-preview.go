@@ -26,6 +26,8 @@ type MarkdownPreview struct {
 	current           strings.Builder
 	size              int
 	started, overflow bool
+	summaryNumber     int
+	summaryBody       string
 	text              string
 }
 
@@ -86,12 +88,24 @@ func (p *MarkdownPreview) saveSection() {
 
 // The summary is already available as a whole, even if we stopped
 // buffering a large diagnostic earlier. Never split its failure list.
-func (p *MarkdownPreview) finish(number int, body, status string) {
+func (p *MarkdownPreview) setSummary(number int, body string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.saveSection()
 	p.started = false
-	heading := fmt.Sprintf("### %d. Summary\n\n", number)
+	p.summaryNumber, p.summaryBody = number, body
+}
+
+func (p *MarkdownPreview) finish(status string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.started = false
+	if p.summaryNumber == 0 {
+		p.finishUnnumbered(status)
+		return
+	}
+	body := p.summaryBody + status
+	heading := fmt.Sprintf("### %d. Summary\n\n", p.summaryNumber)
 	summarySize := utf8.RuneCountInString(heading) + utf8.RuneCountInString(body) + 1
 	if !p.overflow && p.size+1+summarySize <= p.limit() {
 		p.text = strings.Join(p.sections, "") + "\n" + heading + body + "\n"
@@ -121,9 +135,6 @@ func (p *MarkdownPreview) finish(number int, body, status string) {
 
 // Unnumbered diagnostics form one indivisible section.
 func (p *MarkdownPreview) finishUnnumbered(status string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.started = false
 	suffix := status + "\n"
 	if p.overflow || p.size+utf8.RuneCountInString(suffix) > p.limit() {
 		p.text = previewNotice + suffix

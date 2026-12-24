@@ -3,6 +3,7 @@ package util
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strconv"
@@ -43,25 +44,28 @@ var (
 	colorBold   = ""
 )
 
-type diagnosticOutput struct{ *os.File }
+type diagnosticOutput struct {
+	io.Writer
+	terminal *os.File
+}
 
 func reportOutput() diagnosticOutput {
-	if inv := reportingCheck.Load(); inv != nil && inv.executionLog != nil {
-		return diagnosticOutput{os.Stdout}
+	if inv := reportingCheck.Load(); inv != nil && inv.stdout != nil {
+		return diagnosticOutput{inv.stdout, os.Stdout}
 	}
-	return diagnosticOutput{os.Stderr}
+	return diagnosticOutput{os.Stderr, os.Stderr}
 }
 
 func outputFor(result CheckResult) diagnosticOutput {
 	if result == CheckError {
-		return diagnosticOutput{os.Stderr}
+		return diagnosticOutput{os.Stderr, os.Stderr}
 	}
 	return reportOutput()
 }
 
 func refreshReportColors() { reportOutput().refreshReportColors() }
 func (out diagnosticOutput) refreshReportColors() {
-	if isatty.IsTerminal(out.Fd()) {
+	if isatty.IsTerminal(out.terminal.Fd()) {
 		colorReset = "\033[0m"
 		colorInfo = "\033[36m"
 		colorWarn = "\033[33m"

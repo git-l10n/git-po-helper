@@ -19,7 +19,8 @@ func TestPreviewLimit(t *testing.T) {
 			body := strings.Repeat("🌐", limit-utf8.RuneCountInString(first+summary)+extra)
 			io.WriteString(&p, "\033[1m"+first+"\033[0m")
 			io.WriteString(&p, body)
-			p.finish(2, status, status)
+			p.setSummary(2, "")
+			p.finish(status)
 			want := first + body + summary
 			if extra > 0 {
 				want = previewNotice + summary[1:]
@@ -42,7 +43,8 @@ func TestPreviewOnlyWholeSections(t *testing.T) {
 	io.WriteString(&p, strings.Repeat("x", MaxPreviewLimit))
 	p.begin()
 	io.WriteString(&p, "\n### 3. Translation statistics\n\n")
-	p.finish(4, strings.Repeat("failure\n", MaxPreviewLimit)+status, status)
+	p.setSummary(4, strings.Repeat("failure\n", MaxPreviewLimit))
+	p.finish(status)
 	if got, want := p.String(), first+"\n"+previewNotice+"### 4. Summary\n\n"+status+"\n"; got != want {
 		t.Fatalf("preview: %.300q", got)
 	}
@@ -55,7 +57,7 @@ func TestPreviewUnnumberedLimit(t *testing.T) {
 		p.reset()
 		line := strings.Repeat("译", MinPreviewLimit-utf8.RuneCountInString(status)-2+extra) + "\n"
 		io.WriteString(&p, line)
-		p.finishUnnumbered(status)
+		p.finish(status)
 		if extra > 0 {
 			line = previewNotice
 		}

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -121,7 +123,12 @@ func TestRangeWarningStatus(t *testing.T) {
 			adviceOutput(t, func() {
 				reportDiagnostics("Group", tc.level, reportAlways, "", []diagnostic{{Message: "WARNING\n✅ Result: PASSED WITH WARNINGS"}})
 			})
-			newRangeReport().finish(p, 0, "unknown", tc.result)
+			r := newRangeReport()
+			r.preview = new(MarkdownPreview)
+			r.finish(p, 0, "unknown", tc.result)
+			if !strings.HasSuffix(r.preview.String(), "\n"+tc.status+"\n") || strings.Count(r.preview.String(), "Result:") != 1 {
+				t.Fatal(r.preview.String())
+			}
 			if !strings.HasSuffix(out.String(), "\n"+tc.status+"\n") {
 				t.Fatal(out.String())
 			}
@@ -139,7 +146,8 @@ func TestPreviewRenderDestinations(t *testing.T) {
 	p.begin()
 	renderRange(func(out io.Writer, _ reportFormat) { io.WriteString(out, "section\n") })
 	log.StandardLogger().Out.Write([]byte(ReportLogMessage("INFO: ", "@team") + "\n"))
-	p.finish(2, "result", "result")
+	p.setSummary(2, "")
+	p.finish("result")
 	if !strings.HasPrefix(p.String(), "section\nINFO: `@team`\n") || strings.Count(main.String(), "section") != 1 {
 		t.Fatalf("main=%q preview=%q", main.String(), p.String())
 	}
@@ -153,15 +161,59 @@ func TestCommitReportRestoresOutput(t *testing.T) {
 	defer inv.trackWarnings()()
 	for range 2 {
 		inv.startReport()
-		if reportOutput().File != os.Stdout || log.StandardLogger().Out != os.Stdout {
+		if reportOutput().Writer != inv.stdout || log.StandardLogger().Out != inv.stdout || inv.stdout.out != os.Stdout {
 			t.Error("check findings must use stdout")
 		}
-		if outputFor(CheckError).File != os.Stderr || executionLog().Out != &original {
+		if outputFor(CheckError).Writer != os.Stderr || executionLog().Out != &original {
 			t.Error("execution failures must retain the diagnostic stream")
 		}
 		inv.stopReport()
-		if reportOutput().File != os.Stderr || log.StandardLogger().Out != &original || executionLog() != log.StandardLogger() {
+		if reportOutput().Writer != os.Stderr || log.StandardLogger().Out != &original || executionLog() != log.StandardLogger() {
 			t.Fatal("output leaked after check-commits")
 		}
+	}
+}
+
+// Simulate a destination that accepts every write except the result line.
+type shortResultWriter struct{}
+
+func (shortResultWriter) Write(b []byte) (int, error) {
+	if bytes.Contains(b, []byte("Result:")) {
+		return len(b) - 1, nil
+	}
+	return len(b), nil
+}
+
+func TestReportFinalWriteFailure(t *testing.T) {
+	defer log.SetOutput(log.StandardLogger().Out)
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	var diagnostics bytes.Buffer
+	log.SetOutput(&diagnostics)
+	p := &MarkdownPreview{Path: filepath.Join(t.TempDir(), "preview.md"), Limit: MinPreviewLimit}
+	inv := &CheckInvocation{ReportFormat: "text", MarkdownPreview: p, SummaryShown: true}
+	defer inv.trackWarnings()()
+	inv.startReport()
+	defer inv.stopReport()
+	inv.stdout.out = shortResultWriter{}
+
+	// PASSED fits exactly. INCOMPLETE must trigger whole-section truncation.
+	const heading = "### 2. Summary\n\n"
+	padding := MinPreviewLimit - utf8.RuneCountInString("\n"+heading+inv.resultLine(CheckPassed)+"\n")
+	p.reset()
+	io.WriteString(p, strings.Repeat("译", padding))
+	p.setSummary(2, "")
+	if got := inv.finishReport(CheckPassed); got != CheckError {
+		t.Fatalf("result = %v, want CheckError", got)
+	}
+	if !strings.Contains(diagnostics.String(), "cannot write report to stdout: short write") {
+		t.Fatal(diagnostics.String())
+	}
+	got, err := os.ReadFile(p.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := previewNotice + heading + "❌ Result: INCOMPLETE\n"; string(got) != want {
+		t.Fatalf("preview = %q, want %q", got, want)
 	}
 }

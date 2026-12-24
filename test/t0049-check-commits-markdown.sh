@@ -97,6 +97,26 @@ test_expect_success 'preview limits include the notice and result but leave the 
 	done
 '
 
+test_expect_success 'stdout write failures leave an independent incomplete preview' '
+	for format in text markdown
+	do
+		test_expect_code 2 git-po-helper check-commits --format="$format" \
+			--github-action-event=pull_request_target --pot-file="$PWD/git.pot" \
+			--markdown-preview=broken.md -- "$base..$head" 1</dev/null 2>err &&
+		test_grep "cannot write report to stdout" err &&
+		test_grep ! "Failed to write to log" err &&
+		sed "\$d" preview.md >expected &&
+		echo "❌ Result: INCOMPLETE" >>expected &&
+		test_cmp expected broken.md &&
+		test_expect_code 2 git-po-helper check-commits --format="$format" \
+			--pot-file=no --markdown-preview=broken.md HEAD..HEAD 1</dev/null 2>err &&
+		test_grep "cannot write report to stdout" err &&
+		test "$(tail -n 1 broken.md)" = "❌ Result: INCOMPLETE" || return 1
+	done &&
+	test_expect_code 2 git-po-helper check-commits --pot-file=no HEAD..HEAD 1</dev/null 2>err &&
+	test_grep "cannot write report to stdout" err
+'
+
 test_expect_success 'file review produces a real warning and neutralizes legacy commands' '
 	echo sample >"po/##[warning]@team|<details>.txt" &&
 	save_changes "l10n: review file" &&

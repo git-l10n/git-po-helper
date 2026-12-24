@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	log "github.com/sirupsen/logrus"
@@ -22,6 +23,28 @@ func (inv *CheckInvocation) trackWarnings() func() {
 	return func() { reportingCheck.Store(previous) }
 }
 
+// Keep the first stdout failure, but let logrus and MultiWriter continue
+// rendering the independent preview. finishReport checks the error once
+// all report producers have returned.
+type reportWriter struct {
+	mu  sync.Mutex
+	out io.Writer
+	err error
+}
+
+func (w *reportWriter) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.err == nil {
+		n, err := w.out.Write(b)
+		if err == nil && n != len(b) {
+			err = io.ErrShortWrite
+		}
+		w.err = err
+	}
+	return len(b), nil
+}
+
 // Only a CLI check with a resolved range produces a report. Leave setup
 // errors on stderr, then separate tool failures from check findings even
 // when both use log.ErrorLevel. Both loggers retain preview formatting.
@@ -31,13 +54,15 @@ func (inv *CheckInvocation) startReport() {
 	inv.executionLog.SetFormatter(logger.Formatter)
 	inv.executionLog.SetLevel(logger.GetLevel())
 	inv.executionLog.SetOutput(logger.Out)
-	log.SetOutput(os.Stdout)
+	inv.stdout = &reportWriter{out: os.Stdout}
+	log.SetOutput(inv.stdout)
 }
 
 func (inv *CheckInvocation) stopReport() {
 	if inv.executionLog != nil {
 		log.SetOutput(inv.executionLog.Out)
 		inv.executionLog = nil
+		inv.stdout = nil
 	}
 }
 
@@ -202,7 +227,8 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 	}
 	inv := p.session.invocation
 	status := inv.resultLine(result)
-	summaryBody := func(f reportFormat) string {
+	internal := inv == nil || inv.ReportFormat == ""
+	summaryBody := func(f reportFormat, includeResult bool) string {
 		summary := f.table("ll", "Check", "Result")
 		summary.add("Range coverage", fmt.Sprintf("%d of %s checked, %s", checked, reportCount(p.total, "commit"), paths))
 		summary.add("Commits", fmt.Sprintf("%d passed, %d failed", r.pass, r.fail))
@@ -224,19 +250,19 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 				fmt.Fprintf(&body, "- %s\n", f.code(failure))
 			}
 		}
-		if inv == nil || inv.ReportFormat == "" {
+		if includeResult {
 			body.WriteString("\n" + status)
 		}
 		return body.String()
 	}
 	if r.preview != nil && log.IsLevelEnabled(log.InfoLevel) {
-		body := summaryBody(markdown)
-		if inv != nil && inv.ReportFormat != "" {
-			body += "\n" + status
+		r.preview.setSummary(r.sectionNumber+1, summaryBody(markdown, false)+"\n")
+		// Internal callers have no CLI finishReport step.
+		if internal {
+			r.preview.finish(status)
 		}
-		r.preview.finish(r.sectionNumber+1, body, status)
 	}
-	shown := r.section("Summary", summaryBody)
+	shown := r.section("Summary", func(f reportFormat) string { return summaryBody(f, internal) })
 	if inv != nil {
 		inv.SummaryShown = shown
 	}
@@ -254,21 +280,31 @@ func (inv *CheckInvocation) resultLine(result CheckResult) string {
 	return status
 }
 
-// Publish the result after the preview write, which can itself fail.
-func (inv *CheckInvocation) finishReport(result CheckResult) CheckResult {
-	visible := log.IsLevelEnabled(log.InfoLevel)
+func (inv *CheckInvocation) savePreview(result CheckResult) CheckResult {
 	if p := inv.MarkdownPreview; p != nil {
-		if visible && !inv.SummaryShown {
-			p.finishUnnumbered(inv.resultLine(result))
+		if log.IsLevelEnabled(log.InfoLevel) {
+			p.finish(inv.resultLine(result))
 		}
 		if p.Path != "" {
 			if err := os.WriteFile(p.Path, []byte(p.String()), 0600); err != nil {
 				executionLog().Errorf("cannot write Markdown preview: %v", err)
-				result = CheckError
+				return CheckError
 			}
 		}
 	}
-	if visible {
+	return result
+}
+
+// Publish the result after the preview write, which can itself fail.
+// If only the final stdout write fails, rebuild the preview with the
+// longer INCOMPLETE result and reapply the character limit.
+func (inv *CheckInvocation) finishReport(result CheckResult) CheckResult {
+	if inv.stdout != nil && inv.stdout.err != nil {
+		executionLog().Errorf("cannot write report to stdout: %v", inv.stdout.err)
+		return inv.savePreview(CheckError)
+	}
+	result = inv.savePreview(result)
+	if log.IsLevelEnabled(log.InfoLevel) {
 		out := log.StandardLogger().Out
 		if inv.SummaryShown {
 			fmt.Fprintln(out)
@@ -277,6 +313,12 @@ func (inv *CheckInvocation) finishReport(result CheckResult) CheckResult {
 	} else if result == CheckFailed {
 		// Keep the quiet-mode failure marker with the findings.
 		log.Error("check-commits command failed")
+	}
+	if inv.stdout != nil && inv.stdout.err != nil {
+		executionLog().Errorf("cannot write report to stdout: %v", inv.stdout.err)
+		if result != CheckError {
+			return inv.savePreview(CheckError)
+		}
 	}
 	return result
 }
