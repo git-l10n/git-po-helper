@@ -61,12 +61,24 @@ msgstr ""
 		a.native.lines = append(a.native.lines, msgfmtLine{msgfmtDiagnostic, fmt.Sprintf("%s:%d: native %s", path, line, id)})
 		a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Rule: "format.compatibility", Reason: "Go " + id, FirstLine: line}, Level: log.ErrorLevel})
 	}
-	const prompt = "[en.po] (core)"
-	out := adviceOutput(t, func() { a.reportCatalog(prompt, prompt, "Core") })
-	for _, kind := range []string{"native ", "Go "} {
-		for _, want := range []string{"[en.po:10] (core)  " + kind + "unchanged", prompt + "  " + kind + "brand new", prompt + "  " + kind + "Reword"} {
-			if !strings.Contains(out, want) {
-				t.Errorf("missing %q in %s", want, out)
+	const prompt = "[a|`b\n/en.po] (core)"
+	for _, tc := range []struct{ format, mapped, unknown string }{
+		{"text", "[a|`b\\n/en.po:10] (core)  ", "[a|`b\\n/en.po] (core)  "},
+		{"markdown", "``[a|`b\\n/en.po:10]`` (core) ", "``[a|`b\\n/en.po]`` (core) "},
+	} {
+		out := adviceOutput(t, func() {
+			inv := &CheckInvocation{ReportFormat: tc.format}
+			defer inv.beginCheck()()
+			a.reportCatalog(prompt, prompt, "Core")
+		})
+		if strings.Contains(out, path) || strings.Count(out, "(core)") != 6 {
+			t.Errorf("%s: unexpected core locations in %s", tc.format, out)
+		}
+		for _, kind := range []string{"native ", "Go "} {
+			for _, want := range []string{tc.mapped + kind + "unchanged", tc.unknown + kind + "brand new", tc.unknown + kind + "Reword"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in %s", want, out)
+				}
 			}
 		}
 	}

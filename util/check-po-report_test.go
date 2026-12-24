@@ -134,14 +134,21 @@ msgstr "inconnu"
 	}
 }
 
-func TestPoReportMarkdownDiagnostics(t *testing.T) {
-	t.Chdir(t.TempDir())
+func configureDirectReport(t *testing.T) {
+	t.Helper()
 	for key, value := range map[string]any{"pot-file": "no", "check--no-check-filter": true, "check--report-typos": "error"} {
-		defer viper.Set(key, viper.Get(key))
+		old := viper.Get(key)
+		t.Cleanup(func() { viper.Set(key, old) })
 		viper.Set(key, value)
 	}
-	defer log.SetLevel(log.GetLevel())
+	old := log.GetLevel()
+	t.Cleanup(func() { log.SetLevel(old) })
 	log.SetLevel(log.InfoLevel)
+}
+
+func TestPoReportMarkdownDiagnostics(t *testing.T) {
+	t.Chdir(t.TempDir())
+	configureDirectReport(t)
 	stdout, err := os.Create("stdout")
 	if err != nil {
 		t.Fatal(err)
@@ -167,6 +174,130 @@ msgstr "absent\ndeuxième ligne"
 	}
 	if info, err := stdout.Stat(); err != nil || info.Size() != 0 || strings.Contains(output, "\x1b") {
 		t.Fatalf("expected colorless stderr only: %v, %v, %q", info, err, output)
+	}
+}
+
+func TestPoReportMarkdownLiterals(t *testing.T) {
+	t.Chdir(t.TempDir())
+	configureDirectReport(t)
+	const dir = "a|`<details>\n::error::\x1b[31m##[warning]"
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	const path = dir + "/fr.po"
+	// Exceed the historical preview limit while keeping each PO line short.
+	long := strings.Repeat("abcdefghij", 100)
+	body := "msgid \"missing $command\"\nmsgstr \"\"\n" +
+		"\"a|b\\n````\\n<summary>\\n ::error::fake\\n##[warning]fake\\n\"\n" +
+		strings.Repeat("\""+long+"\\n\"\n", 65) + "\"last line\"\n"
+	writeReviewCheckFile(t, path, gitCatalogFixture(path, body))
+	inv := &CheckInvocation{ReportFormat: "markdown"}
+	out := adviceOutput(t, func() {
+		if got := inv.CheckPo("auto", "no", path); got != CheckFailed {
+			t.Errorf("unexpected status %v", got)
+		}
+	})
+	const label = "a|`\\x3cdetails>\\n::error::\\x1b[31m##\\x5bwarning]/fr.po"
+	for _, want := range []string{
+		"``[" + label + ":8]``",
+		"| ``" + strings.ReplaceAll(label, "|", "\\|") + "`` ",
+		"\n`````text\nSource:\nmissing $command\nTranslation:\na|b\n````\n\\x3csummary>\n \\x3a:error::fake\n##\\x5bwarning]fake\n" +
+			strings.Repeat(long+"\n", 65) + "last line\n`````\n",
+		"- ``" + label + "``: 1 pattern issue",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %q", want[:min(150, len(want))], out[:min(1000, len(out))])
+		}
+	}
+	for _, unsafe := range []string{"\x1b", "<details>", "<summary>", "##[", "\n::", "\n ::", previewNotice} {
+		if strings.Contains(out, unsafe) {
+			t.Errorf("unexpected %q in Markdown", unsafe)
+		}
+	}
+	if strings.Count(out, "\n### ") != 2 || !strings.HasSuffix(out, "❌ Result: FAILED\n") {
+		t.Error("missing statistics, summary or final result")
+	}
+}
+
+func TestPoReportBetweenCommitChecks(t *testing.T) {
+	t.Setenv("GITHUB_EVENT_NAME", "")
+	preparePoFilterTestRepo(t, gitCatalogFixture("test.po", "msgid \"a\"\nmsgstr \"b\"\n"))
+	configureDirectReport(t)
+	writeReviewCheckFile(t, "fr.po", gitCatalogFixture("fr.po", "msgid \"a\"\nmsgstr \"b\"\n"))
+	writeReviewCheckFile(t, "de.po", `msgid ""
+msgstr ""
+"Project-Id-Version: Git\n"
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"PO-Revision-Date: 2021-03-04 22:41+0800\n"
+"Last-Translator: A U Thor <author@example.com>\n"
+"Language-Team: none\n"
+"MIME-Version: 1.0\n"
+
+msgid "a"
+msgstr "b"
+`)
+	logger := log.StandardLogger()
+	defer log.SetOutput(logger.Out)
+	history := &CheckInvocation{ReportFormat: "text", MarkdownPreview: &MarkdownPreview{Limit: MinPreviewLimit}}
+	direct := &CheckInvocation{ReportFormat: "markdown"}
+	run := func(inv *CheckInvocation, want CheckResult, runCheck func() CheckResult) string {
+		t.Helper()
+		out, err := os.Create("stdout")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer out.Close()
+		defer func(old *os.File) { os.Stdout = old }(os.Stdout)
+		os.Stdout = out
+		diagnostics := adviceOutput(t, func() {
+			log.SetOutput(os.Stderr)
+			format, reset := logger.Formatter, colorReset
+			if got := runCheck(); got != want {
+				t.Errorf("got %v, want %v", got, want)
+			}
+			if logger.Out != os.Stderr || logger.Formatter != format || colorReset != reset || activePreview() != nil || reportingCheck.Load() != nil {
+				t.Fatal("report state leaked")
+			}
+		})
+		main, err := os.ReadFile("stdout")
+		if err != nil {
+			t.Fatal(err)
+		}
+		report, unused := diagnostics, string(main)
+		if inv == history {
+			report, unused = unused, report
+		}
+		if unused != "" || strings.Contains(report, "\x1b") || strings.Count(report, "Result:") != 1 {
+			t.Fatalf("unexpected streams: %q, %q", main, diagnostics)
+		}
+		return report
+	}
+	checkRange := func() CheckResult { return history.CheckCommits([]string{"HEAD"}, nil, "no") }
+	first := run(history, CheckFailed, checkRange)
+	preview := history.MarkdownPreview.String()
+	if strings.Contains(first, "**ERROR —") || !strings.Contains(preview, previewNotice) || !strings.HasSuffix(preview, "❌ Result: FAILED\n") {
+		t.Fatalf("initial report %q preview %q", first, preview)
+	}
+	md := run(direct, CheckPassed, func() CheckResult { return direct.CheckPo("auto", "no", "fr.po") })
+	if !strings.Contains(md, "### Translation statistics") || !direct.hasWarnings.Load() {
+		t.Fatal(md)
+	}
+	failed := run(direct, CheckError, func() CheckResult { return direct.CheckPo("auto", "missing.pot", "de.po") })
+	if !strings.Contains(failed, "missing.pot") || !strings.HasSuffix(failed, "❌ Result: INCOMPLETE\n") {
+		t.Fatal(failed)
+	}
+	direct.ReportFormat = "text"
+	plain := run(direct, CheckPassed, func() CheckResult { return direct.CheckPo("auto", "no", "de.po") })
+	if strings.Contains(plain, "### ") || strings.Contains(plain, "fr.po") || direct.hasWarnings.Load() ||
+		!strings.HasSuffix(plain, "✅ Result: PASSED\n") || history.MarkdownPreview.String() != preview {
+		t.Fatal(plain)
+	}
+	history.ReportFormat = "markdown"
+	last := run(history, CheckFailed, checkRange)
+	if !strings.Contains(last, "**ERROR —") || history.MarkdownPreview.String() != preview {
+		t.Fatalf("final report %q preview %q", last, history.MarkdownPreview.String())
 	}
 }
 

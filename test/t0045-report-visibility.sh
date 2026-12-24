@@ -187,20 +187,23 @@ test_expect_success "clean single file, quiet checks and verbose failure" '
 	expect_result "❌ Result: FAILED" &&
 	test_grep "^Files  *1 checked, 1 failed$" err &&
 	test_grep "^- po/fr.po: 1 filter issue, 1 pattern issue$" err &&
-	for mode in -q -qq
+	for format in text markdown
 	do
-		run_check 1 "$mode" --report-typos=error --no-check-filter &&
-		test_grep "mismatched patterns" err &&
-		if test "$mode" = -q
-		then
-			test_grep "WARNING .*PO-Revision-Date" err
-		else
-			test_grep ! "WARNING .*PO-Revision-Date" err
-		fi &&
-		test_grep ! -E "^Summary|Result:|^Failures|Translation statistics" err &&
-		run_check 2 "$mode" --no-check-filter missing.po &&
-		test_grep "cannot access" err &&
-		test_grep ! -E "^Summary|Result:" err || return 1
+		for mode in -q -qq
+		do
+			run_check 1 --format="$format" "$mode" --report-typos=error --no-check-filter &&
+			test_grep "mismatched patterns" err &&
+			if test "$mode" = -q
+			then
+				test_grep "WARNING.*PO-Revision-Date" err
+			else
+				test_grep ! "PO-Revision-Date" err
+			fi &&
+			test_grep ! -E "Summary|Result:|Failures|Translation statistics" err &&
+			run_check 2 --format="$format" "$mode" --no-check-filter missing.po &&
+			test_grep "cannot access" err &&
+			test_grep ! -E "Summary|Result:" err || return 1
+		done
 	done
 '
 
@@ -237,21 +240,22 @@ test_expect_success "missing path cannot inject report lines or terminal control
 	test "$(tail -1 err)" = "❌ Result: INCOMPLETE"
 '
 
-check_text_visibility () {
-	run_check "$1" $mode --report-file-locations=none $3 &&
-	test_grep "INFO .*location comment contains line number" err &&
+check_direct_visibility () {
+	run_check "$1" --format="$format" $mode --report-file-locations=none $3 &&
+	test_grep ! "$(printf "\033")" err &&
+	test_grep "INFO.*location comment contains line number" err &&
 	if test "$2" = none
 	then
 		test_grep ! "pattern check" err
 	else
-		test_grep "$2 .*mismatched patterns" err
+		test_grep "$2.*mismatched patterns" err
 	fi &&
 	case "$mode" in
 	-q|-qq)
-		test_grep ! -E "^Summary|Result:|^Failures|Translation statistics" err
+		test_grep ! -E "Summary|Result:|Failures|Translation statistics" err
 		;;
 	*)
-		test_grep "^Translation statistics$" err &&
+		test_grep -E "^(### )?Translation statistics$" err &&
 		case "$2" in
 		ERROR) expect_result "❌ Result: FAILED" ;;
 		WARNING) expect_result "✅ Result: PASSED WITH WARNINGS" ;;
@@ -261,7 +265,7 @@ check_text_visibility () {
 	esac
 }
 
-test_expect_success "text visibility does not change local or Actions policy" '
+test_expect_success "text and Markdown visibility do not change local or Actions policy" '
 	(
 		command=check-po input=po/fr.po &&
 		sed "2r headers" repo/po/fr.po >complete &&
@@ -270,17 +274,20 @@ test_expect_success "text visibility does not change local or Actions policy" '
 		export GITHUB_ACTIONS &&
 		for GITHUB_ACTIONS in false true
 		do
-			for mode in "" -q -qq -v
+			for format in text markdown
 			do
-				if test "$GITHUB_ACTIONS" = true
-				then
-					check_text_visibility 0 WARNING "" &&
-					check_text_visibility 1 ERROR --report-typos=error
-				else
-					check_text_visibility 1 ERROR "" &&
-					check_text_visibility 0 WARNING --report-typos=warn
-				fi &&
-				check_text_visibility 0 none --report-typos=none || exit 1
+				for mode in "" -q -qq -v
+				do
+					if test "$GITHUB_ACTIONS" = true
+					then
+						check_direct_visibility 0 WARNING "" &&
+						check_direct_visibility 1 ERROR --report-typos=error
+					else
+						check_direct_visibility 1 ERROR "" &&
+						check_direct_visibility 0 WARNING --report-typos=warn
+					fi &&
+					check_direct_visibility 0 none --report-typos=none || exit 1
+				done
 			done
 		done
 	)
