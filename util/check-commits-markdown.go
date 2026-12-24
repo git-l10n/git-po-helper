@@ -17,7 +17,7 @@ type reportTable struct {
 	right  []bool
 }
 
-var cellEscapes = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ", "|", "\\|")
+var cellEscapes = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ", "\\|", "\\\\x7c", "|", "\\|")
 var reportSGR = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
 func tableWidth(s string) int {
@@ -96,8 +96,16 @@ func backticks(s string, minimum int) string {
 	return strings.Repeat("`", minimum)
 }
 
+// The workflow filters folding tags even inside literal code. Escape
+// those openers here so its filter cannot rewrite the excerpt again.
+var foldTag = regexp.MustCompile(`(?i)<(/?(?:details|summary)\b)`)
+
+func mdLiteral(s string) string {
+	return foldTag.ReplaceAllString(runnerText(diagnosticLine(s)), "\\x3c$1")
+}
+
 func mdCode(s string) string {
-	s = diagnosticLine(s)
+	s = mdLiteral(s)
 	delim := backticks(s, 1)
 	if strings.HasPrefix(s, "`") || strings.HasSuffix(s, "`") || strings.HasPrefix(s, " ") || strings.HasSuffix(s, " ") {
 		s = " " + s + " "
@@ -108,7 +116,7 @@ func mdCode(s string) string {
 func mdBlock(lines []string) string {
 	clean := make([]string, len(lines))
 	for i, line := range lines {
-		clean[i] = diagnosticLine(line)
+		clean[i] = mdLiteral(line)
 	}
 	body := strings.Join(clean, "\n")
 	fence := backticks(body, 3)

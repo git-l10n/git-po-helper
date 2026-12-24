@@ -70,3 +70,32 @@ func TestMarkdownMixedProse(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestMarkdownLiteralSafety(t *testing.T) {
+	got := mdBlock([]string{"   ::add-mask::FAILED", "x ##[warning]fake", "</DeTaIlS>", "<SUMMARY id=x>", "```"})
+	want := "````text\n   \\x3a:add-mask::FAILED\nx ##\\x5bwarning]fake\n\\x3c/DeTaIlS>\n\\x3cSUMMARY id=x>\n```\n````"
+	if got != want {
+		t.Fatalf("%q, want %q", got, want)
+	}
+	if got := mdCode("`##[error]`"); got != "`` `##\\x5berror]` ``" {
+		t.Error(got)
+	}
+}
+
+func TestMarkdownLanguage(t *testing.T) {
+	for name, want := range map[string]string{
+		"po/zh_CN.po":     "zh_CN",
+		"po/@org.po":      "`@org`",
+		"po/<details>.po": "`\\x3cdetails>`",
+		"po/a\n###.po":    "`a\\n###`",
+	} {
+		if got := reportLanguage(name); got != want {
+			t.Errorf("%q: %q", name, got)
+		}
+	}
+	table := newReportTable("ll", "File", "Count")
+	table.add(mdCode("a\\|b|c"), 1)
+	if !strings.Contains(table.String(), "`a\\\\x7cb\\|c`") {
+		t.Fatal(table.String())
+	}
+}

@@ -105,7 +105,7 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 			if v.final {
 				final = "Yes"
 			}
-			files.add(mdCode(name), len(v.commits), final, strings.TrimSuffix(v.reason, " requires review"))
+			files.add(mdCode(name), len(v.commits), final, mdText(strings.TrimSuffix(v.reason, " requires review")))
 		}
 		fmt.Fprintln(log.StandardLogger().Out, "\n⚠️ **WARNING — Files requiring review** (`tree.review-required`)\n\n"+files.String())
 	}

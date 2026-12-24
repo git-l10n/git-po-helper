@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -55,6 +56,17 @@ func (c translationCoverage) incomplete() string {
 	return strings.Join(fields, " ")
 }
 
+// Keep ordinary locale names readable in both tables and lists.
+var plainLanguage = regexp.MustCompile(`^[a-zA-Z]+(?:[_-][a-zA-Z0-9]+)*$`)
+
+func reportLanguage(name string) string {
+	lang := strings.TrimSuffix(path.Base(name), ".po")
+	if !plainLanguage.MatchString(lang) {
+		return mdCode(lang)
+	}
+	return lang
+}
+
 func (r *rangeReport) translations(tasks map[string]*regressionTask) translationTotals {
 	var t translationTotals
 	if len(tasks) == 0 {
@@ -68,7 +80,7 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 	for _, name := range names {
 		task := tasks[name]
 		d := task.delta
-		language := diagnosticLine(strings.TrimSuffix(path.Base(name), ".po"))
+		language := reportLanguage(name)
 		t.edits += task.edits
 		if d == nil {
 			table.add(language, task.edits, "-", "-", "-", "-", "-", "-")
