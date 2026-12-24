@@ -5,9 +5,29 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	log "github.com/sirupsen/logrus"
 )
+
+// The CLI formatter and diagnostic writers share the active command.
+// Start tracking before range setup, which can itself emit warnings.
+var reportingCheck atomic.Pointer[CheckInvocation]
+
+func (inv *CheckInvocation) trackWarnings() func() {
+	inv.hasWarnings.Store(false)
+	previous := reportingCheck.Swap(inv)
+	return func() { reportingCheck.Store(previous) }
+}
+
+// NoteReportLevel records a displayed diagnostic after level filtering.
+func NoteReportLevel(level log.Level) {
+	if level == log.WarnLevel {
+		if inv := reportingCheck.Load(); inv != nil {
+			inv.hasWarnings.Store(true)
+		}
+	}
+}
 
 // Keep presentation state separate from the check results and coverage.
 type rangeReport struct {
@@ -98,6 +118,7 @@ func (r *rangeReport) section(title, body string) bool {
 
 func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result CheckResult) {
 	if len(r.reviews) > 0 && !log.IsLevelEnabled(log.DebugLevel) && log.IsLevelEnabled(log.WarnLevel) {
+		NoteReportLevel(log.WarnLevel)
 		files := newReportTable("lrll", "File", "Commits", "In final changes", "Reason")
 		for _, name := range slices.Sorted(maps.Keys(r.reviews)) {
 			v := r.reviews[name]
@@ -134,6 +155,8 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 		status = "❌ Result: FAILED"
 	} else if result == CheckError {
 		status = "❌ Result: INCOMPLETE"
+	} else if inv := p.session.invocation; inv != nil && inv.hasWarnings.Load() {
+		status = "✅ Result: PASSED WITH WARNINGS"
 	}
 	var body strings.Builder
 	body.WriteString(summary.String())

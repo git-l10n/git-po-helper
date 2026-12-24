@@ -166,6 +166,7 @@ func findingStyle(withBanner bool) reportLineStyle {
 }
 
 func writeReportLine(level log.Level, prompt, line string, style reportLineStyle) {
+	NoteReportLevel(level)
 	prompt = diagnosticLine(prompt)
 	line = diagnosticLine(line)
 	if markdownRange {

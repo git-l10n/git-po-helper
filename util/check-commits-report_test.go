@@ -94,3 +94,35 @@ func TestSharedPatternFix(t *testing.T) {
 		t.Fatal("only the repeated fix should move")
 	}
 }
+
+func TestRangeWarningStatus(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	defer log.SetOutput(log.StandardLogger().Out)
+	log.SetLevel(log.InfoLevel)
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	inv := &CheckInvocation{}
+	p := &prCoverage{session: &checkSession{invocation: inv}}
+	for _, tc := range []struct {
+		level  log.Level
+		result CheckResult
+		status string
+	}{
+		{log.WarnLevel, CheckPassed, "✅ Result: PASSED WITH WARNINGS"},
+		{log.InfoLevel, CheckPassed, "✅ Result: PASSED"},
+		{log.WarnLevel, CheckFailed, "❌ Result: FAILED"},
+		{log.WarnLevel, CheckError, "❌ Result: INCOMPLETE"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			defer inv.trackWarnings()()
+			out.Reset()
+			adviceOutput(t, func() {
+				reportDiagnostics("Group", tc.level, reportAlways, "", []diagnostic{{Message: "WARNING\n✅ Result: PASSED WITH WARNINGS"}})
+			})
+			newRangeReport().finish(p, 0, "unknown", tc.result)
+			if !strings.HasSuffix(out.String(), "\n"+tc.status+"\n") {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}

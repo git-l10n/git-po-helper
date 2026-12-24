@@ -163,6 +163,7 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 		if group.total == 0 || !log.IsLevelEnabled(group.level) {
 			continue
 		}
+		NoteReportLevel(group.level)
 		out := log.StandardLogger().Out
 		fmt.Fprintf(out, "\n%s **%s — %s** (`%s`)\n\n%s\n", sectionIcon(group.level), strings.ToUpper(group.level.String()), group.title, group.rule, group.description)
 		for _, name := range names {

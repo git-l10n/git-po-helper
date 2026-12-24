@@ -94,7 +94,7 @@ test_expect_success 'target advance and intermediate edits do not change the bas
 	test_grep "fr  *3  *2  *2  *0  *0  *1  *1$" rows &&
 	test_grep "msgfmt: 3 checks passed" out &&
 	test_grep ! "Syntax check with msgfmt" out &&
-	test_grep "✅ Result: PASSED" out &&
+	test "$(tail -n 1 out)" = "✅ Result: PASSED WITH WARNINGS" &&
 	test_grep ! "Translation matrix" out &&
 	base=$(git rev-parse start)
 '
@@ -163,7 +163,7 @@ test_expect_success 'a missing baseline blob is an execution error' '
 	mv "$obj" saved-blob &&
 	test_when_finished "mv saved-blob $obj" &&
 	check_pr 2 -v &&
-	test_grep "❌ Result: INCOMPLETE" out &&
+	test "$(tail -n 1 out)" = "❌ Result: INCOMPLETE" &&
 	test_grep ! "check-commits command failed" out &&
 	test_grep "Cannot read translation baseline" out &&
 	test_grep "Translation coverage (head):" out
@@ -188,7 +188,7 @@ test_expect_success 'local two-dot ranges build once and compare the final blobs
 	test_grep "fr  *1  *2  *1  *0  *1  *0  *0$" rows &&
 	test_grep "it  *1  *new  *2" rows &&
 	test_grep "Total  *2  *-  *-  *0  *1  *0  *0$" rows &&
-	test_grep "❌ Result: FAILED" out &&
+	test "$(tail -n 1 out)" = "❌ Result: FAILED" &&
 	test_grep ! "check-commits command failed" out &&
 	git checkout HEAD -- po/fr.po
 '

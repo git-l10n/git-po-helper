@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -29,6 +30,7 @@ type catalogRevision struct{ revision, path string }
 type CheckInvocation struct {
 	NoGoFormatCheck bool
 	SummaryShown    bool // The last check-commits run printed its final status.
+	hasWarnings     atomic.Bool
 	OverrideWarning sync.Once
 	formatRules     []poFormatRule
 }
