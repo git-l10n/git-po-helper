@@ -20,8 +20,8 @@ test_expect_success "check syntax of po/TEAMS" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-EOF &&
-	ERROR: bad syntax at po/TEAMS:79 (unknown key "Respository"): Respository:    https://github.com/l10n-tw/git-po
-	ERROR: bad syntax at po/TEAMS:80 (need two tabs between k/v): Leader:     Yi-Jyun Pan <pan93412 AT gmail.com>
+	ERROR: bad syntax at po/TEAMS:83 (unknown key "Respository"): Respository:    https://github.com/l10n-tw/git-po
+	ERROR: bad syntax at po/TEAMS:84 (need two tabs between k/v): Leader:     Yi-Jyun Pan <pan93412 AT gmail.com>
 	ERROR: team command failed
 	EOF
 
@@ -331,6 +331,26 @@ test_expect_success "failed or incomplete mapping falls back to the entire origi
 		done &&
 		grep "fatal: test mailmap failure" err
 	)
+'
+
+test_expect_success 'duplicate team declarations use physical line numbers' '
+	mkdir po &&
+	cat >po/TEAMS <<-\EOF &&
+	Language:	pt_BR
+	Leader:		One <one@example.org>
+	Members:	Two <two@example.org>
+	EOF
+	printf "\t\tThree <three@example.org>\n" >>po/TEAMS &&
+	cat >>po/TEAMS <<-\EOF &&
+	Leader:		Four <four@example.org>
+	Repository:	first
+	Repository:	second
+	Language:	PT-br (Brazilian Portuguese)
+	EOF
+	test_expect_code 1 git-po-helper team --check >out 2>&1 &&
+	test_grep "TEAMS:5 (duplicate Leader)" out &&
+	test_grep "TEAMS:7 (duplicate Repository)" out &&
+	test_grep "TEAMS:8 (duplicate language .*pt_BR" out
 '
 
 test_done

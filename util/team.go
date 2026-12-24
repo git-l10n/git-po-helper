@@ -57,13 +57,6 @@ func ParseTeams(fileName string) ([]Team, []error) {
 }
 
 func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error, error) {
-	var (
-		teams  []Team
-		team   Team
-		nr     = 0
-		errors = []error{}
-	)
-
 	if fileName == "" {
 		fileName = filepath.Join("po", "TEAMS")
 	}
@@ -72,7 +65,24 @@ func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error, error) 
 		return nil, nil, fmt.Errorf("fail to open %s: %w", fileName, err)
 	}
 	defer f.Close()
-	reader := bufio.NewReader(f)
+	return readTeams(f, includeTestTeam)
+}
+
+func readTeams(r io.Reader, includeTestTeam bool) ([]Team, []error, error) {
+	var teams []Team
+	var team Team
+	var errors []error
+	nr := 0
+	languages := make(map[string]bool)
+	fields := make(map[string]bool)
+	finish := func() {
+		if team.Language != "" && (includeTestTeam || team.Language != l10nTestLanguage) {
+			teams = append(teams, team)
+		}
+		team = Team{}
+		clear(fields)
+	}
+	reader := bufio.NewReader(r)
 	isHead := true
 	for {
 		line, err := reader.ReadString('\n')
@@ -131,13 +141,22 @@ func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error, error) 
 					nr, line))
 		}
 
-		switch kv[0] {
-		case "Language":
-			// append new team, then reset
-			if team.Language != "" && (includeTestTeam || team.Language != l10nTestLanguage) {
-				teams = append(teams, team)
-				team = Team{}
+		key := kv[0]
+		if key == "Leader" || key == "Repository" {
+			if fields[key] {
+				errors = append(errors, fmt.Errorf("bad syntax at po/TEAMS:%d (duplicate %s)", nr, key))
+				continue
 			}
+			fields[key] = true
+		}
+		switch key {
+		case "Language":
+			finish()
+			code := teamLanguageCode(kv[1])
+			if languages[code] {
+				errors = append(errors, fmt.Errorf("bad syntax at po/TEAMS:%d (duplicate language %q)", nr, code))
+			}
+			languages[code] = true
 			team.Language = kv[1]
 		case "Repository":
 			team.Repository = kv[1]
@@ -173,6 +192,7 @@ func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error, error) 
 				if err != nil && err != io.EOF {
 					return nil, errors, err
 				}
+				nr++
 				line = line[2:]
 				user, err := parseUser(line)
 				if err != nil {
@@ -198,9 +218,7 @@ func parseTeams(fileName string, includeTestTeam bool) ([]Team, []error, error) 
 			break
 		}
 	}
-	if team.Language != "" {
-		teams = append(teams, team)
-	}
+	finish()
 	return teams, errors, nil
 }
 
@@ -209,6 +227,9 @@ func teamLanguageCode(language string) string {
 	fields := strings.Fields(language)
 	if len(fields) == 0 {
 		return ""
+	}
+	if base, suffix := languageParts(fields[0]); base != "" && suffix == "" {
+		return base
 	}
 	return fields[0]
 }

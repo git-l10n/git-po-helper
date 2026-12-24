@@ -293,6 +293,12 @@ func (p *prCoverage) checkFinal(poDeleted map[string]bool) CheckResult {
 	}
 	p.finalPathsKnown = true
 	_, result := p.checkTree("final", p.head, []string{p.mergeBase}, p.final, poDeleted)
+	if result != CheckError && p.session.policy != genericProject {
+		if err := p.reviewTeams(); err != nil {
+			executionLog().Errorf("cannot compare po/TEAMS: %v", err)
+			result = CheckError
+		}
+	}
 	if result == CheckError {
 		p.incomplete = append(p.incomplete, "final file check failed")
 	}
