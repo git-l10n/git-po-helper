@@ -17,12 +17,13 @@ func checkInvocation(cmd *cobra.Command) *util.CheckInvocation {
 	return &util.CheckInvocation{NoGoFormatCheck: disabled}
 }
 
+func registerReportFormat(cmd *cobra.Command) {
+	cmd.Flags().String("format", "text", "main report format: text or markdown")
+}
+
 // Only CLI checks produce reports. Internal invocations keep an empty format.
 func reportInvocation(cmd *cobra.Command) (*util.CheckInvocation, error) {
-	format := "text"
-	if f := cmd.Flags().Lookup("format"); f != nil {
-		format = f.Value.String()
-	}
+	format, _ := cmd.Flags().GetString("format")
 	if format != "text" && format != "markdown" {
 		return nil, NewErrorWithUsage("--format must be text or markdown")
 	}

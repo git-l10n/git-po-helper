@@ -336,4 +336,64 @@ test_expect_success "fixed POT reports match for both Git policies and respect g
 	test_grep "^other locale/fr.po  *1  *0  *0  *0  *0$" err
 '
 
+test_expect_success "default text and Markdown agree on failed files and template counts" '
+	command=check-po input=po report_pot=git.pot &&
+	test_when_finished "unset report_pot" &&
+	run_check 1 --no-check-filter --report-typos=error &&
+	expect_result "❌ Result: FAILED" &&
+	test_grep "^Total  *2  *0  *0  *0  *0$" err &&
+	test_grep "^Files  *2 checked, 1 passed, 1 failed$" err &&
+	test_grep "^Pattern checks  *1 error$" err &&
+	mv err default &&
+	run_check 1 --format=text --no-check-filter --report-typos=error &&
+	test_cmp default err &&
+	run_check 1 --format=markdown --no-check-filter --report-typos=error &&
+	expect_result "❌ Result: FAILED" &&
+	test_grep ! "$(printf "\033")" err &&
+	test_grep -F "\`[po/fr.po:13]\`" err &&
+	grep -E "^### |^\`[^\`]|^\| [^ -]|^\*\*Failures|^- \`" err | sed "s/  */ /g" >actual &&
+	cat >expect <<-\EOF &&
+	### 1. File checks
+	`po/fr.po`
+	### 2. Translation statistics
+	| File | Translated | Fuzzy | Untranslated | Missing | Extra |
+	| `po/fr.po` | 1 | 0 | 0 | 0 | 0 |
+	| `po/zh_CN.po` | 1 | 0 | 0 | 0 | 0 |
+	| Total | 2 | 0 | 0 | 0 | 0 |
+	### 3. Summary
+	| Check | Result |
+	| Files | 2 checked, 1 passed, 1 failed |
+	| Syntax | 2 passed |
+	| Errors | 1 |
+	| Pattern checks | 1 error |
+	**Failures**
+	- `po/fr.po`: 1 pattern issue
+	EOF
+	test_cmp expect actual
+'
+
+test_expect_success "single-file Markdown reports preserve all success and execution states" '
+	command=check-po input=po/fr.po &&
+	run_check 0 --format=markdown --no-check-filter --report-typos=none &&
+	expect_result "✅ Result: PASSED" &&
+	test_grep "^### Translation statistics$" err &&
+	test_grep ! "Summary" err &&
+	run_check 0 --format=markdown --no-check-filter --report-typos=warn &&
+	expect_result "✅ Result: PASSED WITH WARNINGS" &&
+	test_grep "^### Summary$" err &&
+	test_grep "^| Pattern checks  *| 1 warning  *|$" err &&
+	input=missing.po &&
+	run_check 2 --format=markdown &&
+	expect_result "❌ Result: INCOMPLETE" &&
+	test_grep ! "Translation statistics" err &&
+	test_grep -F "Invocation: 1 execution error (input, \`missing.po\`)" err
+'
+
+test_expect_success "invalid report format fails before accessing the input" '
+	command=check-po input=missing.po &&
+	run_check 2 --format=md &&
+	test_grep "text or markdown" err &&
+	test_grep ! -E "cannot access|Result:" err
+'
+
 test_done

@@ -50,7 +50,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		},
 	}
 	registerFormatCheck(v.cmd)
-	v.cmd.Flags().String("format", "text", "main report format: text or markdown")
+	registerReportFormat(v.cmd)
 	v.cmd.Flags().String("markdown-preview", "", "write a separate Markdown preview to a file")
 	v.cmd.Flags().Int("markdown-preview-limit", util.MaxPreviewLimit, "maximum Unicode characters in the preview (128 to 60000)")
 	v.cmd.Flags().String("policy", "auto",

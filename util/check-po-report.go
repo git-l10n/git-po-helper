@@ -285,7 +285,7 @@ func (s poSummary) body(f reportFormat) string {
 
 func (inv *CheckInvocation) finishPOReport(result CheckResult) {
 	r := inv.poReport
-	s := r.summarize(plainText)
+	s := r.summarize(r.format)
 	if s.totals.warnings > 0 {
 		inv.hasWarnings.Store(true)
 	}
@@ -298,11 +298,11 @@ func (inv *CheckInvocation) finishPOReport(result CheckResult) {
 		fmt.Fprint(inv.reportTarget, body)
 		needsSpace = true
 	}
-	if stats := r.statistics(plainText); stats != "" {
+	if stats := r.statistics(r.format); stats != "" {
 		section("Translation statistics", stats)
 	}
 	if len(r.files) != 1 || result != CheckPassed || inv.hasWarnings.Load() {
-		section("Summary", s.body(plainText))
+		section("Summary", s.body(r.format))
 	}
 	if needsSpace {
 		fmt.Fprintln(inv.reportTarget)

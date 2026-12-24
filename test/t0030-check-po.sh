@@ -66,6 +66,9 @@ test_expect_success "directory paths and core positions refer to the original PO
 			test_cmp ../workdir/en.po "$path" || return 1
 		done &&
 		test_grep ! "tmp-core-po" out &&
+		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >stdout 2>out &&
+		test_must_be_empty stdout &&
+		test_grep -F "\`[po/en.po:12]\` (core)" out &&
 		mkdir bin &&
 		write_script bin/msgmerge <<-\EOF &&
 		# A new entry with the same broken translation has no original line.
@@ -77,6 +80,9 @@ test_expect_success "directory paths and core positions refer to the original PO
 		test_must_be_empty stdout &&
 		test_grep -F "[po/en.po] (core)  msgstr[1]" out &&
 		test_grep ! -E "\[po/en.po:[0-9]+\] \(core\).*msgstr|tmp-core-po" out &&
+		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >stdout 2>out &&
+		test_must_be_empty stdout &&
+		test_grep -F "\`[po/en.po]\` (core) \`msgstr[1]\`" out &&
 		test_cmp ../workdir/en.po po/en.po &&
 		test_dir_is_empty tmp
 	)
@@ -157,6 +163,12 @@ test_expect_success "template differences and core coverage survive failed check
 		test_grep ! "Extra" err &&
 		test_grep "^en.po  *2  *1  *1$" err &&
 		test_grep "^en.po  *4  *1  *1  *1  *1$" err &&
+		$check --format=markdown >out 2>err &&
+		test_must_be_empty out &&
+		test_grep -F "**Core translations**" err &&
+		test_grep ! "Extra" err &&
+		sed "s/  */ /g" err >actual &&
+		test_grep -F "| \`en.po\` | 4 | 1 | 1 | 1 | 1 |" actual &&
 		test_cmp original en.po &&
 		test_dir_is_empty tmp
 	)

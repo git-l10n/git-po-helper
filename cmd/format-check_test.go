@@ -84,10 +84,10 @@ func TestCommitReportFlagReset(t *testing.T) {
 func TestReportInvocation(t *testing.T) {
 	c := &cobra.Command{Use: "check-po"}
 	registerFormatCheck(c)
+	registerReportFormat(c)
 	if inv, err := reportInvocation(c); err != nil || inv.ReportFormat != "text" {
 		t.Fatalf("default: %+v, %v", inv, err)
 	}
-	c.Flags().String("format", "text", "")
 	for _, format := range []string{"markdown", "text", "", "md", "Text"} {
 		if err := c.Flags().Set("format", format); err != nil {
 			t.Fatal(err)

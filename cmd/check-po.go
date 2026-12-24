@@ -25,6 +25,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 		},
 	}
 	registerFormatCheck(v.cmd)
+	registerReportFormat(v.cmd)
 	v.cmd.Flags().String("policy", "auto",
 		"project rules: auto (Git with local template settings), generic (use each PO's project) or git-l10n (Git with a fixed --pot-file=<path> and PO inputs only)")
 	v.cmd.Example = `  git po-helper check-po --pot-file=no po/fr.po
