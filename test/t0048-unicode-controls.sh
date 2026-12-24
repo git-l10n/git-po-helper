@@ -213,4 +213,26 @@ test_expect_success 'a non-Git project cannot bypass local, push or PR Unicode c
 	test_grep ! "PO Unicode controls" out
 '
 
+test_expect_success 'a zero-width space in an unchanged hostname only warns' '
+	space=$(printf "\342\200\213") &&
+	sed "s|hello|See https://example.org/|" header >po/fr.po &&
+	printf "msgstr \"Voir https://example.%sorg/\"\n" "$space" >>po/fr.po &&
+	check="git-po-helper check-po --pot-file=no --no-check-filter" &&
+	for mode in none error
+	do
+		$check --report-typos="$mode" po/fr.po >out 2>&1 &&
+		test_grep "WARNING.*U+200B" out &&
+		test_grep "example.<U+200B>org" out &&
+		test_grep ! "Git literal" out &&
+		test_grep ! "mismatched patterns" out || return 1
+	done &&
+	test_expect_code 1 $check --policy=generic --report-typos=error po/fr.po >out 2>&1 &&
+	test_grep "mismatched patterns: example.org" out &&
+	test_grep ! "PO Unicode controls" out &&
+	sed "/^msgstr /s/example/examplx/" po/fr.po >tmp &&
+	mv tmp po/fr.po &&
+	test_expect_code 1 $check --report-typos=error po/fr.po >out 2>&1 &&
+	test_grep "mismatched patterns: .*example.org" out
+'
+
 test_done

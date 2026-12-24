@@ -231,6 +231,31 @@ func TestZeroWidthContext(t *testing.T) {
 	}
 }
 
+func TestZeroWidthDottedNames(t *testing.T) {
+	for _, tc := range []struct {
+		source, target string
+		level          log.Level
+	}{
+		{"See https://example.org/", "Voir https://example.\u200borg/", log.WarnLevel},
+		{"See example.org", "Voir exam\u200bple.org", log.WarnLevel},
+		{"See git.example.org", "Voir g\u200bit.example.org", log.WarnLevel},
+		{"See https://user.name/", "Voir https://user.\u200bname/", log.WarnLevel},
+		{"Mail me@user.name", "Écrire à me@user.\u200bname", log.WarnLevel},
+		{"See https://core.autocrlf/", "Voir core.auto\u200bcrlf", log.WarnLevel},
+		{"Set user.name", "Définir user.\u200bname", log.ErrorLevel},
+		{"Set remote.origin.url", "Définir remote.ori\u200bgin.url", log.ErrorLevel},
+		{"Set advice.detachedHead", "Définir advice.detached\u200bHead", log.ErrorLevel},
+		{"git config example.org true", "git config example.\u200borg true", log.ErrorLevel},
+		{"git -c example.org=true", "git -c example.\u200borg=true", log.ErrorLevel},
+	} {
+		data := fmt.Sprintf("msgid \"%s\"\nmsgstr \"%s\"", tc.source, tc.target)
+		got := unicodeFindings(t, "fr", data, nil, nil, nil)
+		if len(got) != 1 || got[0].Level != tc.level || strings.Contains(got[0].Reason, "Git literal") != (tc.level == log.ErrorLevel) {
+			t.Errorf("%q: got %+v, want %v", tc.target, got, tc.level)
+		}
+	}
+}
+
 func TestZeroWidthRunsAcrossFragments(t *testing.T) {
 	data := "msgid \"x\"\nmsgstr \"a\\342\\200\\213\"\n\"\\342\\200\\213\u200bb\u200b\""
 	got := unicodeFindings(t, "fr", data, nil, nil, nil)

@@ -87,6 +87,14 @@ fields that a contextual rule cannot confidently claim. Its standalone
 coverage is summarized below. A token-set match can miss an argument swap
 or a change in occurrence count.
 
+Under Git policy, an otherwise unchanged hostname interrupted by U+200B
+gets a [Unicode warning](check-diagnostics.md#unicode-and-terminal-controls).
+The spelling comparison rejoins the name only when it matches a complete
+source token. Different spellings still undergo the normal comparison.
+The configuration name list in `util/check-po-config-names.go` comes from
+the same pinned Git tree as the command list. Regenerate both with
+`python3 util/generate-command-names.py "$GIT_SRC"`.
+
 | Category | Token coverage and limits |
 | --- | --- |
 | Git configuration keys | Dotted sequences of ASCII letters, such as `color.ui`, `pull.ff`, and `checkout.defaultRemote`. The comparison is case-sensitive. Candidates with fewer than six letters are ignored to avoid abbreviations such as `p.e.`. Values after `=` or a space are not tied to the key. Subsections containing punctuation, numbers, or placeholders can be matched only in fragments. |

@@ -64,7 +64,7 @@ func (s *checkSession) reportTypos(locale, prompt string, po *GettextPO, file *F
 		return CheckPassed
 	}
 	var items []diagnostic
-	for _, group := range typoGroups(locale, po, flag.CheckInitialLetterCase()) {
+	for _, group := range s.policy.typoGroups(locale, po, flag.CheckInitialLetterCase()) {
 		items = append(items, group.diagnostics()...)
 	}
 	level, result := log.WarnLevel, CheckPassed
@@ -93,7 +93,7 @@ func (s *checkSession) reportTypos(locale, prompt string, po *GettextPO, file *F
 	return result
 }
 
-func typoGroups(locale string, po *GettextPO, checkCase bool) []typoGroup {
+func (p projectPolicy) typoGroups(locale string, po *GettextPO, checkCase bool) []typoGroup {
 	var groups []typoGroup
 	for i := range po.Entries {
 		entry := &po.Entries[i]
@@ -102,7 +102,11 @@ func typoGroups(locale string, po *GettextPO, checkCase bool) []typoGroup {
 		}
 		for i := range entry.MsgStr {
 			form := newTypoForm(locale, entry, i)
-			findings := evaluateTypoForm(form, checkCase, activeTypoFieldRules...)
+			checked := form
+			if p != genericProject {
+				checked.target = joinSplitHostnames(form.source, form.target)
+			}
+			findings := evaluateTypoForm(checked, checkCase, activeTypoFieldRules...)
 			if len(findings) != 0 {
 				groups = append(groups, groupTypoFindings(form, findings))
 			}

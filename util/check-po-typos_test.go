@@ -16,7 +16,7 @@ func checkTyposInPo(locale string, po *GettextPO) ([]string, bool) {
 		return nil, true
 	}
 	var msgs []string
-	for _, group := range typoGroups(locale, po, flag.CheckInitialLetterCase()) {
+	for _, group := range localGitProject.typoGroups(locale, po, flag.CheckInitialLetterCase()) {
 		msgs = append(msgs, group.legacyMessages()...)
 	}
 	return msgs, len(msgs) == 0 || mode != flag.ReportIssueError
@@ -35,6 +35,18 @@ func (g typoGroup) legacyMessages() []string {
 		msgs = append(msgs, msg)
 	}
 	return append(msgs, ">> msgid: "+g.form.source, ">> msgstr: "+g.form.target, "")
+}
+
+func TestSplitHostnameSpelling(t *testing.T) {
+	for _, tc := range []struct{ source, target, want string }{
+		{"See https://example.org/", "Voir https://example.\u200borg/", ""},
+		{"See example.org", "Voir exam\u200b\u200bple.org", ""},
+		{"See example.org", "Voir examplx.\u200borg", "mismatched patterns: example.org"},
+		{"Use core.autocrlf", "Utiliser core.auto\u200bcrlf", "mismatched patterns: core.auto"},
+	} {
+		msgs, _ := checkTyposInPoEntry("fr", tc.source, tc.target)
+		assertTypoDiagnostic(t, msgs, tc.want)
+	}
 }
 
 func checkTyposInPoEntry(locale, source, target string) ([]string, bool) {
@@ -111,7 +123,7 @@ func TestTypoGroupsByEntryAndForm(t *testing.T) {
 			MsgStr: []string{"git worktree ajouter", target, target}},
 		{MsgID: source, MsgStr: []string{target}},
 	}}
-	groups := typoGroups("fr", po, false)
+	groups := localGitProject.typoGroups("fr", po, false)
 	if len(groups) != 4 {
 		t.Fatalf("got %d groups, want 4", len(groups))
 	}

@@ -303,7 +303,11 @@ character range and count. After an ordinary space, keep that space and
 remove the redundant U+200B characters. A single break between Thai
 characters in Thai or Khmer characters in Khmer is allowed. A break
 inside a recognized Git command word, option or configuration key is an
-error because copying the text can change the command. The checker
+error because copying the text can change the command. A dotted name
+in prose needs both a matching source token and a documented Git key.
+Explicit `git config` and `git -c` assignments can also use custom keys.
+For example, `https://example.<U+200B>org/` warrants a warning, while
+`git config example.<U+200B>org true` fails the check. The checker
 leaves the PO file untouched.
 
 Control errors in earlier revisions still fail a PR after a later fix.
