@@ -30,6 +30,17 @@ func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
 			syntax[i].text = a.core.clean(m.text)
 		}
 	}
+	if file := currentPOFile(); file != nil {
+		file.countFindings("header", headers)
+		if a.native.input != "" && a.native.status == CheckPassed {
+			file.syntaxPassed++
+		}
+		for _, m := range syntax {
+			if m.primary && (m.level == log.WarnLevel || a.native.status == CheckFailed) {
+				file.count("syntax", "msgfmt", m.level, 1)
+			}
+		}
+	}
 	poAssessment{findings: headers}.reportFindings(headerPrompt, "PO header")
 	outputFor(a.native.status).reportSyntax(title, prompt, syntax)
 	a.findings = body
@@ -56,9 +67,10 @@ func (a poAssessment) headerFinding(f FormatFinding) bool {
 }
 
 type syntaxMessage struct {
-	line  int
-	level log.Level
-	text  string
+	primary bool
+	line    int
+	level   log.Level
+	text    string
 }
 
 var (
@@ -204,7 +216,14 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 		if header {
 			addNativeHeader(headers, line, headerLine, uniquePlural, body, r.lines[start:i+1], level)
 		} else {
-			syntax = append(syntax, syntaxMessage{level: level, text: raw.text})
+			primary := raw.kind == msgfmtDiagnostic && raw.text != "" && !strings.HasPrefix(body, "...this is the location of the first definition")
+			// msgfmt locates the declaration and mismatched entry separately.
+			// Keep both locations visible, but count the pair only once.
+			if primary && start > 0 && strings.HasPrefix(body, "...but some messages have ") {
+				_, prev, _ := r.diagnostic(r.lines[start-1].text)
+				primary = !(strings.HasPrefix(prev, "nplurals = ") && strings.HasSuffix(prev, "..."))
+			}
+			syntax = append(syntax, syntaxMessage{primary: primary, level: level, text: raw.text})
 		}
 	}
 	if r.err != nil {

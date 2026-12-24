@@ -40,6 +40,9 @@ func reportComparisonFailure(commit, poFile, message, fix string) CheckResult {
 }
 
 func reportSkippedComparison(commit, poFile string, level log.Level, message, fix string) {
+	if level == log.WarnLevel {
+		currentPOFile().count("translation", "template", level, 1)
+	}
 	if commit != "" && commit != "HEAD" {
 		poFile += "@" + AbbrevCommit(commit)
 	}
@@ -190,6 +193,7 @@ func compareLocalEntries(commit, projectName, poFile, prompt string, cfg *Projec
 	if !unfinishedOK {
 		level = log.ErrorLevel
 	}
+	currentPOFile().count("translation", "completeness", level, len(msgs))
 	reportDiagnostics("Incomplete translations found", level, reportAlways, prompt, msgs)
 
 	// A working-copy argument is relative to the caller's current directory.
@@ -203,6 +207,7 @@ func compareLocalEntries(commit, projectName, poFile, prompt string, cfg *Projec
 		}
 	}
 	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ, projectName, orderPath)
+	currentPOFile().count("translation", "order", log.ErrorLevel, len(orderMsgs))
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, orderMsgs)
 	if !unfinishedOK || !orderOK {
 		return CheckFailed

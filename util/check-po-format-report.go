@@ -188,6 +188,10 @@ func (s *FormatFindings) report(prompt string) {
 }
 
 func (a poAssessment) reportCompatibility(prompt string) {
+	currentPOFile().countFindings("format", a.findings)
+	if a.warning != "" {
+		currentPOFile().count("format", "coverage", log.WarnLevel, 1)
+	}
 	a.reportFindings(prompt, "PO format compatibility")
 }
 

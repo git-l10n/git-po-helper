@@ -53,6 +53,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 		errs = append(errs, e.Error())
 	}
 	if len(localeErrs) > 0 {
+		currentPOFile().count("format", "core.locale", log.ErrorLevel, len(localeErrs))
 		return CheckFailed
 	}
 

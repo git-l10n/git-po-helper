@@ -64,13 +64,17 @@ func (s *checkSession) reportTypos(locale, prompt string, po *GettextPO, file *F
 	if mode == flag.ReportIssueNone {
 		return CheckPassed
 	}
-	var items []diagnostic
-	for _, group := range s.policy.typoGroups(locale, po, flag.CheckInitialLetterCase()) {
-		items = append(items, group.diagnostics()...)
-	}
+	groups := s.policy.typoGroups(locale, po, flag.CheckInitialLetterCase())
 	level, result := log.WarnLevel, CheckPassed
-	if len(items) != 0 && mode == flag.ReportIssueError {
+	if len(groups) != 0 && mode == flag.ReportIssueError {
 		level, result = log.ErrorLevel, CheckFailed
+	}
+	var items []diagnostic
+	for _, group := range groups {
+		for _, issue := range group.issues {
+			currentPOFile().count("pattern", issue.rule, level, 1)
+		}
+		items = append(items, group.diagnostics()...)
 	}
 	var advice []diagnosticDetail
 	if r := s.report; r != nil && len(items) > 0 && file.blobOID != "" {
@@ -303,6 +307,7 @@ type typoGroup struct {
 }
 
 type typoIssue struct {
+	rule    string
 	message string
 	// Field values are Go-quoted so even an empty value differs from
 	// an absent comparison, and the original score signature is reversible.
@@ -315,7 +320,7 @@ func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
 	for _, finding := range findings {
 		switch finding.rule {
 		case "initial-case":
-			issues = append(issues, typoIssue{message: "initial letter case mismatch"})
+			issues = append(issues, typoIssue{rule: finding.rule, message: "initial letter case mismatch"})
 		case "keep-word":
 			words = append(words, finding.word())
 			if finding.reviewOverlap {
@@ -323,6 +328,7 @@ func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
 			}
 		default:
 			issues = append(issues, typoIssue{
+				rule:     finding.rule,
 				message:  finding.rule,
 				expected: strconv.Quote(finding.expected),
 				found:    strconv.Quote(finding.observed),
@@ -330,10 +336,10 @@ func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
 		}
 	}
 	if len(words) > 0 {
-		issues = append(issues, typoIssue{message: "mismatched patterns: " + strings.Join(words, ", ")})
+		issues = append(issues, typoIssue{rule: "keep-word", message: "mismatched patterns: " + strings.Join(words, ", ")})
 	}
 	if len(overlaps) > 0 {
-		issues = append(issues, typoIssue{message: "field overlap needs review: " + strings.Join(overlaps, ", ")})
+		issues = append(issues, typoIssue{rule: "field-overlap", message: "field overlap needs review: " + strings.Join(overlaps, ", ")})
 	}
 	return typoGroup{form: form, issues: issues}
 }

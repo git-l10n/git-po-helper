@@ -285,14 +285,17 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	if !ok {
 		level = log.ErrorLevel
 	}
+	currentPOFile().count("translation", "completeness", level, len(msgs))
 	reportDiagnostics("Incomplete translations found", level, reportAlways, prompt, msgs)
 	if len(diff.plural) > 0 {
+		currentPOFile().count("translation", "plural", log.ErrorLevel, 1)
 		reportDiagnostics("Plural mismatch", log.ErrorLevel, reportAlways, prompt, []diagnostic{{
 			Message: fmt.Sprintf("%d changed msgid_plural declaration(s)", len(diff.plural)),
 			Details: []diagnosticDetail{translationExamples(diff.plural, "PO file:")},
 		}})
 	}
 	order, ordered := orderFindings(diff.order, "Git", file)
+	currentPOFile().count("translation", "order", log.ErrorLevel, len(order))
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, order)
 	if !ok || !ordered || len(diff.plural) > 0 {
 		return result.Merge(CheckFailed)

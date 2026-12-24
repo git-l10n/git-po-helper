@@ -81,7 +81,7 @@ func TestTypoGroupExcerpts(t *testing.T) {
 	group := groupTypoFindings(form, []typoFinding{
 		{rule: "git worktree action", expected: "add", observed: "ajouter"},
 	})
-	if !reflect.DeepEqual(group.issues, []typoIssue{{"git worktree action", `"add"`, `"ajouter"`}}) {
+	if !reflect.DeepEqual(group.issues, []typoIssue{{rule: "git worktree action", message: "git worktree action", expected: `"add"`, found: `"ajouter"`}}) {
 		t.Fatalf("unexpected diagnostic fields: %+v", group.issues)
 	}
 	want := []string{

@@ -293,11 +293,12 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	// Offline assessments already include the template evidence.
 	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
 	result := assessment.status
-	reportCheck := func(title string, ok bool, level log.Level, msgs ...string) {
-		ReportSection(title, ok, level, prompt, msgs...)
+	reportCheck := func(title, rule string, ok bool, msgs ...string) {
 		if !ok {
+			currentPOFile().count("format", rule, log.ErrorLevel, len(msgs))
 			result = result.Merge(CheckFailed)
 		}
+		ReportSection(title, ok, log.InfoLevel, prompt, msgs...)
 	}
 
 	// Callers already removed one .po suffix. Validate the entire remainder.
@@ -307,7 +308,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		for _, e := range localeErrs {
 			msgs = append(msgs, e.Error())
 		}
-		reportCheck("Locale name", false, log.InfoLevel, msgs...)
+		reportCheck("Locale name", "locale", false, msgs...)
 	}
 
 	if err != nil {
@@ -356,6 +357,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		}
 		return result
 	}
+	currentPOFile().count("syntax", "parser", log.WarnLevel, len(parseWarnings))
 	for _, warning := range parseWarnings {
 		log.Warn(diagnosticLine(warning))
 	}
@@ -371,19 +373,20 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		if err == nil {
 			errs, ok := checkPoFeatures(po, target.Compare(measuredVersion("0.15")) >= 0,
 				target.Compare(measuredVersion("0.16")) >= 0)
-			reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
+			reportCheck("gettext compatibility", "gettext", ok, errs...)
 		} else if assessment.configErr == nil {
 			outputFor(CheckError).reportResultMessages("gettext compatibility", log.ErrorLevel, prompt, []string{err.Error()}, true)
 			result = CheckError
 		}
 	} else if cfg.MinGettextVersion != "" {
 		errs, ok := checkPoCompatibility(po, cfg.MinGettextVersion)
-		reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
+		reportCheck("gettext compatibility", "gettext", ok, errs...)
 	}
 
 	// No obsolete entries allowed unless configured.
 	if !flag.AllowObsoleteEntries() {
 		if count := obsoleteEntryCount(po); count > 0 {
+			currentPOFile().count("translation", "obsolete", log.ErrorLevel, 1)
 			reportDiagnostics("Obsolete #~ entries", log.ErrorLevel, reportAlways, prompt,
 				[]diagnostic{{Message: fmt.Sprintf("you have %d obsolete entries, please remove them", count)}},
 				diagnosticDetail{"Fix", []string{"Review and remove the entries marked with #~."}})
@@ -432,6 +435,9 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, fil
 	}
 	if filterResult != CheckPassed {
 		level = log.ErrorLevel
+	}
+	if filterResult != CheckError {
+		currentPOFile().count("filter", "locations", level, len(errs))
 	}
 	outputFor(filterResult).reportDiagnostics(title, level, reportAlways, prompt, errs)
 	return filterResult
@@ -557,24 +563,32 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 	}
 
 	inv.poReport = &poReport{}
-	record := func(file poFileResult) {
-		inv.poReport.files = append(inv.poReport.files, file)
-		result = result.Merge(file.result)
+	start := func(path string, pot bool) {
+		inv.poReport.current = &poFileResult{path: path, pot: pot}
+	}
+	record := func(status CheckResult) {
+		file := inv.poReport.current
+		file.result = status
+		inv.poReport.files = append(inv.poReport.files, *file)
+		inv.poReport.current = nil
+		result = result.Merge(status)
 	}
 	for _, item := range toCheck {
-		record(poFileResult{path: item.poFile, result: s.checkDirectPO(item.locale, item.poFile)})
+		start(item.poFile, false)
+		record(s.checkDirectPO(item.locale, item.poFile))
 	}
 
 	for _, potFile := range potFilesToCheck {
+		start(potFile, true)
 		if s.policy != genericProject {
-			record(poFileResult{path: potFile, pot: true, result: checkStandalonePot(potFile)})
+			record(checkStandalonePot(potFile))
 			continue
 		}
 		potResult, err := CheckGitPotFile(potFile)
 		if err != nil {
 			log.Errorf("%v", err)
 		}
-		record(poFileResult{path: potFile, pot: true, result: potResult})
+		record(potResult)
 	}
 	return result
 }

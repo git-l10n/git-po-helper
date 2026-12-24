@@ -262,6 +262,8 @@ func (a potAssessment) report(prompt string) CheckResult {
 			Rule: issue.rule, Reason: issue.message, FirstLine: issue.first,
 		}, Level: issue.level, Sources: []string{"Git"}})
 	}
+	currentPOFile().countFindings("header", headers)
+	currentPOFile().count("config", "camel-case", log.ErrorLevel, len(a.mismatches))
 	poAssessment{findings: headers}.reportFindings(prompt, "PO header")
 	prompt = diagnosticLine(prompt)
 	if a.err != nil {
@@ -301,6 +303,7 @@ func checkMissMatchedConfigVariableInPotFile(po *GettextPO, potFile string) (Che
 	}
 
 	if len(errs) > 0 {
+		currentPOFile().count("config", "camel-case", log.ErrorLevel, len(errs))
 		ReportSection("CamelCase config variables", false, log.InfoLevel, prompt, errs...)
 		return CheckFailed, fmt.Errorf("%d entries checked, %d config variables, %d mismatched",
 			len(po.Entries), len(configs), len(errs))
