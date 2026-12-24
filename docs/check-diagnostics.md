@@ -67,15 +67,16 @@ both sides. Local runs use the configured POT source or an explicit
 `--pot-file`. The `(base)` label identifies the unique merge base and
 `(head)` identifies the final commit in the range. History counts
 edits, including additions and deletions, separately from final losses.
-Save the same numbered range report as Markdown with
-`git-po-helper check-commits BASE..HEAD 2>report.md`. The command
-keeps stdout free. Only a terminal receives ANSI styling. The PR
-workflow wraps the report in a single collapsible section.
 
-Level-three headings separate commit checks, file checks, translation
-statistics, regressions and the summary. Empty sections are omitted.
-Diagnostic groups use a bold label with one icon. Tables use spaces to
-align column separators in the terminal, including the summary.
+The default text report uses numbered headings and space-aligned
+tables. Empty sections are omitted. The report goes to stderr and
+only a terminal receives ANSI styling. To save a full report with
+level-three Markdown headings and pipe tables, run
+`git-po-helper check-commits --format=markdown BASE..HEAD 2>report.md`.
+Use `--markdown-preview=preview.md` for a separate, bounded
+[Markdown preview](../README.md#choosing-a-check-commits-report-format)
+in either format.
+
 Standalone warnings and errors carry their own icon before the severity
 label.
 

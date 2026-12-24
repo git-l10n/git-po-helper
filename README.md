@@ -458,11 +458,43 @@ restores the file. POT comparisons cover surviving direct catalogs
 touched in the range. A missing required object or failed attribute
 query causes exit 2.
 
-### Reading a Markdown report in CI
+### Choosing a check-commits report format
 
-Use the exit code first. In a complete numbered report, compare the
-last line of the combined output exactly, before adding a comment
-wrapper or shortening the report.
+`check-commits` writes the full report to stderr in plain text by
+default (`--format=text`). Numbered range reports use space-aligned
+tables and end with a Summary. To save a full Markdown report, run
+
+```sh
+git po-helper check-commits --format=markdown main..HEAD 2>report.md
+```
+
+Use `--markdown-preview=<file>` to generate a separate Markdown preview
+for a PR comment in the same run. Either main report format works.
+For example, to keep the full text report and a shorter preview, run
+
+```sh
+git po-helper check-commits --markdown-preview=preview.md \
+    --markdown-preview-limit=30000 main..HEAD 2>full.log
+```
+
+The preview defaults to 60,000 Unicode code points. The limit accepts
+128 through 60,000 inclusive and requires a preview file. It counts
+the truncation notice, headings, result and final newline. The default
+leaves 5,536 characters for the workflow's comment wrapper, including
+the commit, run link, folding tags and artifact name.
+
+The preview keeps whole sections in order and reserves space for the
+Summary. If the Summary is too long, its heading and result remain.
+Unnumbered diagnostics stay together. Truncation leaves the main
+report and exit code unchanged. Use a separate file from stderr.
+A preview write error exits with status 2.
+
+### Reading the result in CI
+
+Use the exit code first. Compare the last line of the report or
+preview exactly before wrapping it in a comment. Both formats use
+the same line, including for empty ranges, path filters, disabled
+POT comparisons and early check errors.
 
 | Exit code | Final line |
 | --- | --- |
@@ -473,31 +505,15 @@ wrapper or shortening the report.
 
 A subject or translation can contain `WARNING` or even a sample result.
 Searching the entire report can therefore give a false positive.
-Early errors, quiet modes and unnumbered reports can omit the summary.
-Treat a missing or unfamiliar status as unknown and retain the exit code.
+Quiet modes (`-q` and `-qq`) suppress the result line and leave an empty
+preview. Usage errors can occur before a report starts. Treat a missing
+or unfamiliar result as unknown and retain the exit code.
 
 The helper protects external text in Markdown and escapes runner
 command markers in diagnostics. Keep the workflow's `stop-commands`
 guard when printing untrusted reports to GitHub Actions logs.
-
-Use `--markdown-preview=<file>` to save a second copy for a PR comment.
-The regular report remains complete. For example, to check a local
-range and keep both files, run
-
-```sh
-git po-helper check-commits --markdown-preview=preview.md main..HEAD >full.log 2>&1
-```
-
-The preview holds at most 60,000 Unicode characters, leaving room for
-the workflow to add its own header and footer. It keeps whole sections
-in order and reserves space for the original Summary. If the Summary
-itself is too long, only its heading and final result are kept. A
-truncation notice does not change the result or exit code.
-
-Use a separate output path. The command overwrites the preview with
-an empty file if no numbered summary is shown. A write error exits
-with status 2. Workflows supporting older versions can check for
-`--markdown-preview` in `check-commits --help` before passing the option.
+For older releases, check for the exact option in
+`check-commits --help` before passing it.
 
 ### Other checks and options
 
@@ -636,7 +652,7 @@ esac
 
 | Command | Description |
 |---------|-------------|
-| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--policy`, `--no-go-format-check`, `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
+| `check-commits` | Check commits for l10n conventions. Usage: `check-commits [--] [<revision> ...] [-- <path> ...]`. Options: `--format`, `--markdown-preview`, `--markdown-preview-limit`, `--policy`, `--no-go-format-check`, `--force`, `--no-gpg`, `--no-use-mailmap`, `--commit-window`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 | `check-po` | Check Git translations and standalone POT files. Usage: `check-po <XX.po\|git.pot\|directory>...`. For Git project .pot files, also runs CamelCase config variable check (requires Documentation/config with .txt or .adoc files). Options: `--policy`, `--no-go-format-check`, `--core`, `--pot-file`, `--report-file-locations`, `--report-typos`, `--check-initial-letter-case`. |
 
 Initial ASCII letter case checking is disabled by default because translations

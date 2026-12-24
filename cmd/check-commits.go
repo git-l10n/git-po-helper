@@ -30,8 +30,13 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			"Paths select commits. Each selected commit is checked in full.\n" +
 			"PO format checks supplement msgfmt in history and at the final revision.\n" +
 			"Git header rules apply locally, on push and on PRs. Pass --policy=generic for other projects.\n" +
-			"PRs use a trusted comparison template. --pot-file=no still checks changed Git POT files.",
-		Example: `  git po-helper check-commits -- -1 HEAD
+			"PRs use a trusted comparison template. --pot-file=no still checks changed Git POT files.\n" +
+			"The full report goes to stderr. A separate Markdown preview keeps whole sections\n" +
+			"and the final result within the limit. Quiet modes omit the result and preview content.",
+		Example: `  git po-helper check-commits main..HEAD
+  git po-helper check-commits --format=markdown main..HEAD 2>report.md
+  git po-helper check-commits --markdown-preview=preview.md --markdown-preview-limit=30000 main..HEAD
+  git po-helper check-commits -- -1 HEAD
   git po-helper check-commits -- --all -- po/fr.po
   git po-helper check-commits upstream..HEAD -- po/
   git po-helper check-commits -- po/fr.po
