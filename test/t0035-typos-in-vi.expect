@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/vi.po] 5104 translated messages.
 ❌ gettext compatibility
  ERROR [po/vi.po] entry 4652@L23545 (msgid "--packfile requires --index..."): previous msgctxt (#|) not supported by gettext below 0.15
 ❌ Obsolete #~ entries
@@ -97,6 +95,11 @@
  WARNING [po/vi.po] >> msgid: git submodule--helper clone [--prefix=<path>] [--quiet] [--reference <repository>] [--name <name>] [--depth <depth>] [--single-branch] --url <url> --path <path>
  WARNING [po/vi.po] >> msgstr: git submodule--helper clone [--prefix=</đường/dẫn>] [--quiet] [--reference <kho>] [--name <tên>] [--depth <sâu>] [--single-branch] [--url <url>] --path </đường/dẫn>
  WARNING [po/vi.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/vi.po 5104 0 0
 
 Summary
 

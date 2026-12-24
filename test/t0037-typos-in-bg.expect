@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/bg.po] 5104 translated messages.
 ℹ️ PO filter (.gitattributes, index)
  INFO [po/bg.po] location comment contains line number: entry 1@L185 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
@@ -245,6 +243,11 @@
  WARNING [po/bg.po] >> msgid: unknown --patch mode: %s
  WARNING [po/bg.po] >> msgstr: неизвестна стратегия за прилагане на кръпка: „%s“
  WARNING [po/bg.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/bg.po 5104 0 0
 
 Summary
 

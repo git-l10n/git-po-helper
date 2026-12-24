@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/vi.po] 5282 translated messages.
 ❌ Obsolete #~ entries
  ERROR [po/vi.po] you have 73 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
@@ -33,6 +31,11 @@
  ERROR [po/vi.po] >> msgid: unhandled branch.%s.rebase=%s; assuming 'true'
  ERROR [po/vi.po] >> msgstr: nhánh chưa được quản lý.%s.rebase=%s; giả định là “true”
  ERROR [po/vi.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/vi.po 5282 0 0
 
 Summary
 

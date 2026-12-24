@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/zh_CN.po] 5104 translated messages.
 ℹ️ PO filter (.gitattributes, index)
  INFO [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
@@ -70,6 +68,11 @@
  WARNING [po/zh_CN.po] >> msgid: Value '%s' for submodule.alternateLocation is not recognized
  WARNING [po/zh_CN.po] >> msgstr: 不能识别 submodule.alternateLocaion 的取值 '%s'
  WARNING [po/zh_CN.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/zh_CN.po 5104 0 0
 
 Summary
 

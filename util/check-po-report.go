@@ -18,6 +18,7 @@ type poReport struct {
 	current       *poFileResult
 	callErrors    []poCallError
 	grouped       bool
+	hasDetails    bool
 	sectionNumber int
 }
 
@@ -38,7 +39,10 @@ type poFileWriter struct {
 }
 
 func (w *poFileWriter) Write(p []byte) (int, error) {
-	if file := w.report.current; len(p) > 0 && file != nil && file != w.last {
+	if len(p) > 0 {
+		w.report.hasDetails = true
+	}
+	if file := w.report.current; w.report.grouped && len(p) > 0 && file != nil && file != w.last {
 		if w.last == nil {
 			w.report.section(w.Writer, "File checks")
 		} else {
@@ -50,8 +54,8 @@ func (w *poFileWriter) Write(p []byte) (int, error) {
 	return w.Writer.Write(p)
 }
 
-func (inv *CheckInvocation) groupPOFiles() func() {
-	inv.poReport.grouped = true
+func (inv *CheckInvocation) startPOFiles(grouped bool) func() {
+	inv.poReport.grouped = grouped
 	report, errors, logger := inv.reportTarget, inv.errorTarget, log.StandardLogger().Out
 	out := &poFileWriter{Writer: report.Writer, report: inv.poReport}
 	inv.reportTarget.Writer, inv.errorTarget.Writer = out, out
@@ -76,6 +80,7 @@ type poFileResult struct {
 	order           int // PO checks run before standalone POT checks.
 	pot             bool
 	result          CheckResult
+	stats           *PoStats // nil if the original PO could not be parsed.
 	syntaxPassed    int
 	syntaxFailed    int
 	issues          map[poIssue]int
@@ -270,19 +275,64 @@ func (s poSummary) body(f reportFormat) string {
 	return body.String()
 }
 
+func (r *poReport) statistics(f reportFormat) string {
+	t := f.table("lrrr", "File", "Translated", "Fuzzy", "Untranslated")
+	add := func(label string, stats *PoStats) {
+		if stats == nil {
+			t.add(label, "?", "?", "?")
+			return
+		}
+		t.add(label, stats.Translated, stats.Fuzzy, stats.Untranslated)
+	}
+	total := new(PoStats)
+	n := 0
+	for _, file := range r.files {
+		if file.pot {
+			continue
+		}
+		n++
+		add(f.code(file.path), file.stats)
+		if file.stats == nil {
+			total = nil
+		} else if total != nil {
+			total.Translated += file.stats.Translated
+			total.Fuzzy += file.stats.Fuzzy
+			total.Untranslated += file.stats.Untranslated
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	if n > 1 {
+		add("Total", total)
+	}
+	return t.String()
+}
+
 func (inv *CheckInvocation) finishPOReport(result CheckResult) {
 	r := inv.poReport
 	s := r.summarize(plainText)
 	if s.totals.warnings > 0 {
 		inv.hasWarnings.Store(true)
 	}
-	if len(r.files) != 1 || result != CheckPassed || inv.hasWarnings.Load() {
-		if !r.grouped || r.sectionNumber > 0 || len(r.callErrors) > 0 {
+	needsSpace := r.hasDetails || len(r.callErrors) > 0
+	section := func(title, body string) {
+		if needsSpace {
 			fmt.Fprintln(inv.reportTarget)
 		}
-		r.section(inv.reportTarget, "Summary")
-		fmt.Fprint(inv.reportTarget, s.body(plainText))
+		r.section(inv.reportTarget, title)
+		fmt.Fprint(inv.reportTarget, body)
+		needsSpace = true
 	}
-	fmt.Fprintln(inv.reportTarget, "\n"+inv.resultLine(result))
+	if stats := r.statistics(plainText); stats != "" {
+		section("Translation statistics", stats)
+	}
+	if len(r.files) != 1 || result != CheckPassed || inv.hasWarnings.Load() {
+		section("Summary", s.body(plainText))
+	}
+	if needsSpace {
+		fmt.Fprintln(inv.reportTarget)
+	}
+	fmt.Fprintln(inv.reportTarget, inv.resultLine(result))
 	inv.SummaryShown = true
 }

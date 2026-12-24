@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/fr.po] 5282 translated messages.
 ❌ Obsolete #~ entries
  ERROR [po/fr.po] you have 178 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
@@ -27,6 +25,11 @@
  ERROR [po/fr.po]
  ERROR [po/fr.po] Aucune n'a fonctionné, donc abandon. Veuillez spécifier une référence totalement qualifiée.
  ERROR [po/fr.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/fr.po 5282 0 0
 
 Summary
 

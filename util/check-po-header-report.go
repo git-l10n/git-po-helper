@@ -204,9 +204,9 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 	for i := 0; i < len(r.lines); i++ {
 		start := i
 		raw := r.lines[i]
-		// A successful statistics line alone must not open a file group.
+		// The direct report has a table. Preserve diagnostics and verbose detail.
 		if raw.kind == msgfmtStatistics && r.status == CheckPassed && !log.IsLevelEnabled(log.DebugLevel) {
-			if inv := reportingCheck.Load(); inv != nil && inv.poReport != nil && inv.poReport.grouped {
+			if inv := reportingCheck.Load(); inv != nil && inv.poReport != nil && inv.ReportFormat != "" {
 				continue
 			}
 		}

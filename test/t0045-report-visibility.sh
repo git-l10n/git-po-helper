@@ -168,6 +168,20 @@ test_expect_success "clean single file, quiet checks and verbose failure" '
 	run_check 0 --report-file-locations=none --report-typos=error &&
 	expect_result "✅ Result: PASSED" &&
 	test_grep ! "^Summary$" err &&
+	run_check 0 --no-check-filter --report-typos=none &&
+	make_user_friendly_and_stable_output <err >actual &&
+	cat >expect <<-\EOF &&
+	Translation statistics
+
+	File Translated Fuzzy Untranslated
+	po/zh_CN.po 1 0 0
+
+	✅ Result: PASSED
+	EOF
+	test_cmp expect actual &&
+	run_check 0 -v --no-check-filter --report-typos=none &&
+	test_grep "Syntax check with msgfmt" err &&
+	test_grep "^Translation statistics$" err &&
 	input=po/fr.po &&
 	run_check 1 -v --report-typos=error --report-file-locations=error &&
 	expect_result "❌ Result: FAILED" &&
@@ -177,7 +191,7 @@ test_expect_success "clean single file, quiet checks and verbose failure" '
 	do
 		run_check 1 "$mode" --report-typos=error --no-check-filter &&
 		test_grep "mismatched patterns" err &&
-		test_grep ! -E "^Summary|Result:|^Failures" err &&
+		test_grep ! -E "^Summary|Result:|^Failures|Translation statistics" err &&
 		run_check 2 "$mode" --no-check-filter missing.po &&
 		test_grep "cannot access" err &&
 		test_grep ! -E "^Summary|Result:" err || return 1

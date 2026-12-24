@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/sv.po] 5104 translated messages.
 ❌ Obsolete #~ entries
  ERROR [po/sv.po] you have 475 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
@@ -131,6 +129,11 @@
  WARNING [po/sv.po] >> msgstr: --dump-alias är inkompatibelt med andra flaggor
  WARNING [po/sv.po]
  WARNING [po/sv.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/sv.po 5104 0 0
 
 Summary
 

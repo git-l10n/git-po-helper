@@ -373,7 +373,10 @@ test_expect_success "Git requires exact header names and merges native missing f
 		test_expect_code 1 git-po-helper $opts --policy=generic fr.po >out 2>&1 &&
 		test_grep "project name is not defined in PO file" out &&
 		sed "/Language:/d;/Content-Transfer-Encoding:/d;s/bonjour//" valid >po/git.pot &&
-		git-po-helper $opts po/git.pot &&
+		git-po-helper $opts po/git.pot >out 2>err &&
+		test_must_be_empty out &&
+		test_grep ! "Translation statistics" err &&
+		test_grep "^✅ Result: PASSED" err &&
 		sed "s/Version:/Version :/" po/git.pot >po/bad.pot &&
 		test_expect_code 1 git-po-helper $opts po/bad.pot >out 2>&1 &&
 		test_grep "ERROR.*\[po/bad.pot\].*header\.project missing Project-Id-Version \[Git\]" out &&

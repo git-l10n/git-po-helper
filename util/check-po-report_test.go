@@ -26,6 +26,50 @@ func assertPoFiles(t *testing.T, inv *CheckInvocation, want ...poFileResult) {
 	}
 }
 
+func TestPoReportStatistics(t *testing.T) {
+	po, err := ParsePoEntries([]byte(`msgid ""
+msgstr "Project-Id-Version: Git\n"
+
+msgid "same"
+msgstr "same"
+
+msgid "one"
+msgid_plural "many"
+msgstr[0] ""
+msgstr[1] "plusieurs"
+
+#, fuzzy
+msgid "uncertain"
+msgstr ""
+
+msgid "missing"
+msgstr ""
+
+#~ msgid "obsolete"
+#~ msgstr "old"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats := poEntryStats(po.Entries)
+	r := poReport{files: []poFileResult{{path: "po/fr.po", stats: stats}, {path: "git.pot", pot: true}}}
+	rows := func() string {
+		return strings.Join(strings.Fields(r.statistics(plainText)), " ")
+	}
+	const single = "File Translated Fuzzy Untranslated po/fr.po 2 1 1"
+	if got := rows(); got != single {
+		t.Fatal(got)
+	}
+	r.files = append(r.files, poFileResult{path: "de.po", stats: stats})
+	if got := rows(); got != single+" de.po 2 1 1 Total 4 2 2" {
+		t.Fatal(got)
+	}
+	r.files[0].stats = nil
+	if got := rows(); !strings.HasSuffix(got, "po/fr.po ? ? ? de.po 2 1 1 Total ? ? ?") {
+		t.Fatal(got)
+	}
+}
+
 func TestPoReportPatternCounts(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for key, value := range map[string]any{"pot-file": "no", "check--no-check-filter": true} {

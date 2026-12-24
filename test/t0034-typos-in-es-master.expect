@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/es.po] 5210 translated messages.
 ❌ Obsolete #~ entries
  ERROR [po/es.po] you have 125 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
@@ -23,6 +21,11 @@
  ERROR [po/es.po] >> msgid: delete refs/remotes/<name>/HEAD
  ERROR [po/es.po] >> msgstr: borrar refs/remotos/<nombre>/HEAD
  ERROR [po/es.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/es.po 5210 0 0
 
 Summary
 

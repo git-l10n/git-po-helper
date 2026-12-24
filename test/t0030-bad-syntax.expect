@@ -7,6 +7,11 @@
  INFO [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/zh_CN.po ? ? ?
+
 Summary
 
 Check Result

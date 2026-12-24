@@ -23,11 +23,15 @@ func (s *PoStats) Total() int {
 
 // getPoStatsFromGettextJSON computes PoReportStats from GettextJSON entries.
 func getPoStatsFromGettextJSON(j *GettextJSON) *PoStats {
-	stats := &PoStats{}
 	if j == nil {
-		return stats
+		return &PoStats{}
 	}
-	for _, e := range j.Entries {
+	return poEntryStats(j.Entries)
+}
+
+func poEntryStats(entries []GettextEntry) *PoStats {
+	stats := &PoStats{}
+	for _, e := range entries {
 		if e.MsgID == "" {
 			continue
 		}

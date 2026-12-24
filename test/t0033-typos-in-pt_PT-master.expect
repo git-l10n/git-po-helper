@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/pt_PT.po] 4344 translated messages, 2 fuzzy translations, 936 untranslated messages.
 ℹ️ PO filter (.gitattributes, index)
  INFO [po/pt_PT.po] location comment contains line number: entry 1@L249 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
@@ -61,6 +59,11 @@
  ERROR [po/pt_PT.po] para evitar esta verificação
  ERROR [po/pt_PT.po]
  ERROR [po/pt_PT.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/pt_PT.po 4344 2 936
 
 Summary
 

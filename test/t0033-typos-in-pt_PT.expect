@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/pt_PT.po] 2876 translated messages, 1320 fuzzy translations, 842 untranslated messages.
 ❌ Obsolete #~ entries
  ERROR [po/pt_PT.po] you have 225 obsolete entries, please remove them
  Fix: Review and remove the entries marked with #~.
@@ -1030,6 +1028,11 @@
  WARNING [po/pt_PT.po] >> msgid: Unable to fetch in submodule path '$displaypath'; trying to directly fetch $sha1:
  WARNING [po/pt_PT.po] >> msgstr: Não é possível obter no caminho de submódulo '$displaypath'
  WARNING [po/pt_PT.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/pt_PT.po 2876 1320 842
 
 Summary
 

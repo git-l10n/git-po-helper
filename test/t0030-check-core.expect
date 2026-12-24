@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/zh_CN.po] 2 translated messages, 5102 untranslated messages.
 ℹ️ PO filter (.gitattributes, index)
  INFO [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
@@ -11,8 +9,11 @@
  > PO file:binary
  > ...
  Fix: Translate the empty entries.
-ℹ️ Core PO vs git-core.pot
- INFO [po/zh_CN.po] (core) 2 translated messages, 479 untranslated messages.
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/zh_CN.po 2 0 5102
 
 Summary
 

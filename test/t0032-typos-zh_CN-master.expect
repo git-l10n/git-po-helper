@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/zh_CN.po] 5282 translated messages.
 ⚠️ PO filter (.gitattributes, index)
  WARNING [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
@@ -18,6 +16,11 @@
  WARNING [po/zh_CN.po] to delete them, use:
  WARNING [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
  WARNING [po/zh_CN.po]
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/zh_CN.po 5282 0 0
 
 Summary
 

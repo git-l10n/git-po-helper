@@ -1,5 +1,3 @@
-ℹ️ Syntax check with msgfmt
- INFO [po/zh_CN.po] 3 translated messages.
 ❌ PO filter (.gitattributes, index)
  ERROR [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
@@ -17,6 +15,11 @@
  Examples:
  > PO file:po-helper test: not a real l10...
  Fix: Confirm these entries are absent from the template before removing them.
+
+Translation statistics
+
+File Translated Fuzzy Untranslated
+po/zh_CN.po 3 0 0
 
 Summary
 

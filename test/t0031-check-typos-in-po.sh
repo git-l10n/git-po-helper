@@ -61,8 +61,6 @@ test_expect_success "mismatched shell variables" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	ℹ️ Syntax check with msgfmt
-	 INFO [po/zh_CN.po] 2 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
 	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
@@ -70,6 +68,11 @@ test_expect_success "mismatched shell variables" '
 	EOF
 	expect_shell_typos WARNING po/zh_CN.po >>expect &&
 	cat >>expect <<-\EOF &&
+
+	Translation statistics
+
+	File Translated Fuzzy Untranslated
+	po/zh_CN.po 2 0 0
 
 	Summary
 
@@ -99,6 +102,9 @@ test_expect_success "group visible file checks and share suggestions within each
 		test $(grep -c "Fix: Check whether" out) = 2 &&
 		test $(grep -c "mismatched patterns:" out) = 4 &&
 		test_grep "Pattern checks .*4 warnings" out &&
+		test_grep "^2\. Translation statistics$" out &&
+		test_grep "^Total  *5  *0  *0$" out &&
+		test_grep "^3\. Summary$" out &&
 		git $HELPER check-po $POT_NO --no-check-filter -v po/zh_CN.po second >out 2>&1 &&
 		test $(grep -c "Fix: Check whether" out) = 4 &&
 		test $(grep -c "mismatched patterns:" out) = 4 &&
@@ -135,8 +141,6 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	ℹ️ Syntax check with msgfmt
-	 INFO [po/zh_CN.po] 1 translated message.
 	ℹ️ PO filter (.gitattributes, index)
 	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
@@ -149,6 +153,11 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 
 	EOF
 	cat >>expect <<-\EOF &&
+
+	Translation statistics
+
+	File Translated Fuzzy Untranslated
+	po/zh_CN.po 1 0 0
 
 	Summary
 
@@ -218,8 +227,6 @@ test_expect_success "check typos of mismatched constant strings" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	ℹ️ Syntax check with msgfmt
-	 INFO [po/zh_CN.po] 9 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
 	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
@@ -260,6 +267,11 @@ test_expect_success "check typos of mismatched constant strings" '
 
 	EOF
 	cat >>expect <<-\EOF &&
+
+	Translation statistics
+
+	File Translated Fuzzy Untranslated
+	po/zh_CN.po 9 0 0
 
 	Summary
 
@@ -304,8 +316,6 @@ test_expect_success "check typos of mismatched options" '
 	make_user_friendly_and_stable_output <out >actual &&
 
 	cat >expect <<-\EOF &&
-	ℹ️ Syntax check with msgfmt
-	 INFO [po/zh_CN.po] 3 translated messages.
 	ℹ️ PO filter (.gitattributes, index)
 	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
@@ -326,6 +336,11 @@ test_expect_success "check typos of mismatched options" '
 
 	EOF
 	cat >>expect <<-\EOF &&
+
+	Translation statistics
+
+	File Translated Fuzzy Untranslated
+	po/zh_CN.po 3 0 0
 
 	Summary
 
