@@ -32,4 +32,17 @@
  ERROR [po/bg.po] >> msgid: unknown mirror argument: %s
  ERROR [po/bg.po] >> msgstr: неправилна стойност за „--mirror“: %s
  ERROR [po/bg.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 7
+Pattern checks 7 errors
+
+Failures
+
+- po/bg.po: 7 pattern issues
+
+❌ Result: FAILED

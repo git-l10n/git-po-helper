@@ -18,4 +18,17 @@
  ERROR [po/zh_CN.po] to delete them, use:
  ERROR [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
  ERROR [po/zh_CN.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 3
+Pattern checks 3 errors
+
+Failures
+
+- po/zh_CN.po: 3 pattern issues
+
+❌ Result: FAILED

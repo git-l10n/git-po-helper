@@ -97,4 +97,20 @@
  WARNING [po/vi.po] >> msgid: git submodule--helper clone [--prefix=<path>] [--quiet] [--reference <repository>] [--name <name>] [--depth <depth>] [--single-branch] --url <url> --path <path>
  WARNING [po/vi.po] >> msgstr: git submodule--helper clone [--prefix=</đường/dẫn>] [--quiet] [--reference <kho>] [--name <tên>] [--depth <sâu>] [--single-branch] [--url <url>] --path </đường/dẫn>
  WARNING [po/vi.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 2
+Warnings 20
+Format checks 1 error
+Pattern checks 20 warnings
+Translation checks 1 error
+
+Failures
+
+- po/vi.po: 1 format issue, 1 translation issue
+
+❌ Result: FAILED

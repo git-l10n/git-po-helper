@@ -56,7 +56,13 @@ func (v *checkPoCommand) Command() *cobra.Command {
 
 func (v checkPoCommand) Execute(args []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
-	return checkResultError(checkInvocation(v.cmd).CheckPo(policy, explicitPotOption(v.cmd), args...), NewStandardError("check-po command failed"))
+	inv := checkInvocation(v.cmd)
+	inv.ReportFormat = "text"
+	result := inv.CheckPo(policy, explicitPotOption(v.cmd), args...)
+	if inv.SummaryShown {
+		return checkResultError(result, nil)
+	}
+	return checkResultError(result, NewStandardError("check-po command failed"))
 }
 
 var checkPoCmd = checkPoCommand{}

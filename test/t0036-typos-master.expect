@@ -57,4 +57,18 @@
  ERROR [po/sv.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
  ERROR [po/sv.po] >> msgstr: git submodule status [--quitet] [--cached] [--recursive] [<sökväg>...]
  ERROR [po/sv.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 8
+Pattern checks 7 errors
+Translation checks 1 error
+
+Failures
+
+- po/sv.po: 7 pattern issues, 1 translation issue
+
+❌ Result: FAILED

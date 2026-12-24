@@ -37,7 +37,7 @@ type CheckInvocation struct {
 	ReportFormat    string // CLI format. Empty for internal checks.
 	PreflightError  error
 	NoGoFormatCheck bool
-	SummaryShown    bool // The numbered summary was printed.
+	SummaryShown    bool // The report provided the command's conclusion.
 	hasWarnings     atomic.Bool
 	OverrideWarning sync.Once
 	formatRules     []poFormatRule

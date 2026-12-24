@@ -17,4 +17,18 @@
  Examples:
  > PO file:po-helper test: not a real l10...
  Fix: Confirm these entries are absent from the template before removing them.
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 3
+Filter checks 1 error
+Translation checks 2 errors
+
+Failures
+
+- po/zh_CN.po: 1 filter issue, 2 translation issues
+
+❌ Result: FAILED

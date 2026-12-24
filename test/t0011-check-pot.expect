@@ -6,4 +6,16 @@
  ERROR [po/git.pot] entry at L19334 (msgid): should use "pack.writeBitmaps" in msgid: "map-index or disable the pack.writebitmaps configuration."
  ERROR [po/git.pot] entry at L22129 (msgid): should use "http.postBuffer" in msgid: "http.postbuffer; defaulting to %d"
 ERROR: 5104 entries checked, 589 config variables, 6 mismatched
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Errors 6
+Config checks 6 errors
+
+Failures
+
+- po/git.pot: 6 config issues
+
+❌ Result: FAILED

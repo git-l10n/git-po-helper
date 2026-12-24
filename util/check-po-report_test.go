@@ -69,6 +69,25 @@ msgstr "inconnu"
 	}
 }
 
+func TestPoReportSummaryOrder(t *testing.T) {
+	r := poReport{files: []poFileResult{
+		{path: "fr.po", order: 1, result: CheckError, syntaxPassed: 1, executionErrors: []string{"index"}},
+		{path: "de.po", order: 2, syntaxPassed: 1},
+		{path: "git.pot", pot: true, result: CheckFailed},
+	}}
+	r.files[0].count("pattern", "keep-word", log.ErrorLevel, 3)
+	r.files[1].count("pattern", "keep-word", log.WarnLevel, 2)
+	r.files[1].count("filter", "locations", log.InfoLevel, 1)
+	r.files[2].count("header", "header.project", log.ErrorLevel, 1)
+	s := r.summarize(plainText)
+	if s.files.String() != "1 passed, 1 failed, 1 incomplete" || s.execution != 1 ||
+		s.totals.String() != "4 errors, 2 warnings" || len(s.byCategory) != 2 ||
+		s.byCategory["pattern"].String() != "3 errors, 2 warnings" ||
+		!slices.Equal(s.failures, []string{"git.pot: 1 header issue", "fr.po: 3 pattern issues, 1 execution error (index)"}) {
+		t.Fatal(s.body(plainText))
+	}
+}
+
 func TestPoReportExecutionErrors(t *testing.T) {
 	repoPo := preparePoFilterTestRepo(t, gitCatalogFixture("fr.po", ""))
 	for key, value := range map[string]any{"pot-file": "no", "check--no-check-filter": false, "check--report-typos": "error", "config": ""} {

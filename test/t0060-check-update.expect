@@ -11,3 +11,13 @@
  > PO file:binary
  > ...
  Fix: Translate the empty entries.
+
+Summary
+
+Check Result
+Files 1 checked, 1 passed
+Syntax 1 passed
+Warnings 1
+Translation checks 1 warning
+
+✅ Result: PASSED WITH WARNINGS

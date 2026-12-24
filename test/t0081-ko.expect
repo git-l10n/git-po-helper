@@ -64,4 +64,18 @@
  Fix: From the Git project root, run:
  make po-update PO_FILE=po/ko.po
  Note: Review the changes before committing.
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 9
+Pattern checks 6 errors
+Translation checks 3 errors
+
+Failures
+
+- po/ko.po: 6 pattern issues, 3 translation issues
+
+❌ Result: FAILED

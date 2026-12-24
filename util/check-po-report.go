@@ -1,6 +1,11 @@
 package util
 
 import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
 	"github.com/git-l10n/git-po-helper/flag"
 	log "github.com/sirupsen/logrus"
 )
@@ -24,9 +29,11 @@ func (r *poReport) callError(path, reason string) CheckResult {
 
 type poFileResult struct {
 	path            string
+	order           int // PO checks run before standalone POT checks.
 	pot             bool
 	result          CheckResult
 	syntaxPassed    int
+	syntaxFailed    int
 	issues          map[poIssue]int
 	executionErrors []string
 	// The fixed template is loaded once. Attribute its failure to the
@@ -86,4 +93,148 @@ func (s *checkSession) checkDirectPO(locale, path string) CheckResult {
 		result = result.Merge(s.checkCorePoFile(locale, path))
 	}
 	return result
+}
+
+type poCounts struct {
+	passed, failed, incomplete int
+}
+
+func (c poCounts) String() string {
+	var parts []string
+	for _, entry := range []struct {
+		count int
+		name  string
+	}{{c.passed, "passed"}, {c.failed, "failed"}, {c.incomplete, "incomplete"}} {
+		if entry.count > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", entry.count, entry.name))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+type issueCounts struct{ errors, warnings int }
+
+func (c issueCounts) String() string {
+	var parts []string
+	if c.errors > 0 {
+		parts = append(parts, reportCount(c.errors, "error"))
+	}
+	if c.warnings > 0 {
+		parts = append(parts, reportCount(c.warnings, "warning"))
+	}
+	return strings.Join(parts, ", ")
+}
+
+type poSummary struct {
+	files, syntax poCounts
+	totals        issueCounts
+	byCategory    map[string]issueCounts
+	execution     int
+	failures      []string
+}
+
+func (r *poReport) summarize(f reportFormat) poSummary {
+	s := poSummary{byCategory: make(map[string]issueCounts), execution: len(r.callErrors)}
+	// Keep failures in argument order even when a POT was checked last.
+	failures := make([]string, len(r.files))
+	for _, file := range r.files {
+		switch file.result {
+		case CheckPassed:
+			s.files.passed++
+		case CheckFailed:
+			s.files.failed++
+		case CheckError:
+			s.files.incomplete++
+		}
+		s.syntax.passed += file.syntaxPassed
+		s.syntax.failed += file.syntaxFailed
+		s.execution += len(file.executionErrors)
+		errors := make(map[string]int)
+		for issue, n := range file.issues {
+			c := s.byCategory[issue.category]
+			switch issue.level {
+			case log.ErrorLevel:
+				c.errors += n
+				s.totals.errors += n
+				errors[issue.category] += n
+			case log.WarnLevel:
+				c.warnings += n
+				s.totals.warnings += n
+			default:
+				continue
+			}
+			s.byCategory[issue.category] = c
+		}
+		if file.result == CheckPassed {
+			continue
+		}
+		var reasons []string
+		for _, category := range slices.Sorted(maps.Keys(errors)) {
+			reasons = append(reasons, reportCount(errors[category], category+" issue"))
+		}
+		if n := len(file.executionErrors); n > 0 {
+			reasons = append(reasons, reportCount(n, "execution error")+" ("+strings.Join(file.executionErrors, ", ")+")")
+		}
+		if file.templateBlocked {
+			reasons = append(reasons, "shared template unavailable")
+		}
+		if len(reasons) == 0 {
+			reasons = append(reasons, "check failed")
+		}
+		failures[file.order] = f.code(file.path) + ": " + strings.Join(reasons, ", ")
+	}
+	s.failures = slices.DeleteFunc(failures, func(line string) bool { return line == "" })
+	for _, failure := range r.callErrors {
+		reason := failure.reason
+		if failure.path != "" {
+			reason += ", " + f.code(failure.path)
+		}
+		s.failures = append(s.failures, "Invocation: 1 execution error ("+reason+")")
+	}
+	return s
+}
+
+func (s poSummary) body(f reportFormat) string {
+	t := f.table("ll", "Check", "Result")
+	if n := s.files.passed + s.files.failed + s.files.incomplete; n > 0 {
+		t.add("Files", fmt.Sprintf("%d checked, %s", n, s.files))
+	}
+	if s.syntax != (poCounts{}) {
+		t.add("Syntax", s.syntax)
+	}
+	if s.totals.errors > 0 {
+		t.add("Errors", s.totals.errors)
+	}
+	if s.totals.warnings > 0 {
+		t.add("Warnings", s.totals.warnings)
+	}
+	if s.execution > 0 {
+		t.add("Execution errors", s.execution)
+	}
+	for _, category := range slices.Sorted(maps.Keys(s.byCategory)) {
+		label := strings.ToUpper(category[:1]) + category[1:]
+		t.add(label+" checks", s.byCategory[category])
+	}
+	var body strings.Builder
+	body.WriteString(t.String())
+	if len(s.failures) > 0 {
+		body.WriteString("\n" + f.bold("Failures") + "\n\n")
+		for _, failure := range s.failures {
+			fmt.Fprintf(&body, "- %s\n", failure)
+		}
+	}
+	return body.String()
+}
+
+func (inv *CheckInvocation) finishPOReport(result CheckResult) {
+	r := inv.poReport
+	s := r.summarize(plainText)
+	if s.totals.warnings > 0 {
+		inv.hasWarnings.Store(true)
+	}
+	if len(r.files) != 1 || result != CheckPassed || inv.hasWarnings.Load() {
+		fmt.Fprintf(inv.reportTarget, "\nSummary\n\n%s", s.body(plainText))
+	}
+	fmt.Fprintln(inv.reportTarget, "\n"+inv.resultLine(result))
+	inv.SummaryShown = true
 }

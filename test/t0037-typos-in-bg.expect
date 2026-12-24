@@ -245,3 +245,13 @@
  WARNING [po/bg.po] >> msgid: unknown --patch mode: %s
  WARNING [po/bg.po] >> msgstr: неизвестна стратегия за прилагане на кръпка: „%s“
  WARNING [po/bg.po]
+
+Summary
+
+Check Result
+Files 1 checked, 1 passed
+Syntax 1 passed
+Warnings 53
+Pattern checks 53 warnings
+
+✅ Result: PASSED WITH WARNINGS

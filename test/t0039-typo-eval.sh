@@ -67,13 +67,13 @@ test_expect_success PYTHON 'score actual grouped findings without counting quote
 	run = subprocess.run(["git", "po-helper", "--no-special-gettext-versions", "check-po",
 	                      "--pot-file=no", "--no-check-filter", "--report-typos=error", po],
 	                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-	lines = checked_sections(run, "candidate", po, report_format="classic")["pattern"]
+	lines = checked_sections(run, "candidate", po, report_format="result")["pattern"]
 	pot = Path("git.pot")
 	pot.write_text(header + "\n\nmsgid " + json.dumps(source) + "\nmsgstr \"\"\n")
 	command = list(run.args)
 	command[command.index("--pot-file=no")] = "--pot-file=git.pot"
 	with_pot = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-	assert checked_sections(with_pot, "candidate", po, report_format="classic")["pattern"] == lines
+	assert checked_sections(with_pot, "candidate", po, report_format="result")["pattern"] == lines
 	entry = dict(msgid=source, msgstr=[target])
 	messages, verified = diagnostic_messages(entry, lines)
 	assert verified and sorted(messages) == [
@@ -92,13 +92,28 @@ test_expect_success PYTHON 'score actual grouped findings without counting quote
 	    for path, value in [(po, "--frce"), (pot, "")]:
 	        path.write_text(body + "".join(f"\nmsgstr[{n}] \"{value}\"" for n in (0, 1)) + "\n")
 	    run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-	    rows = checked_sections(run, "candidate", po, report_format="classic")["pattern"]
+	    rows = checked_sections(run, "candidate", po, report_format="result")["pattern"]
 	    for n in (0, 1):
 	        case = dict(id="plural", truth="error" if bad == n else "valid", plural_index=n,
 	                    field_literal="--frce", target_diagnostics=["mismatched patterns: --force, --frce"])
 	        result = score(case, entry, rows)
 	        assert result["forms"] == [bad], rows
 	        assert result["outcome"] == ("TP" if bad == n else "TN"), result
+
+	# A truncated result must never fall back to the classic parser.
+	po.write_text(header + "\n\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n")
+	clean = subprocess.run(run.args[:3] + ["check-po", "--pot-file=no", "--no-check-filter", po],
+	                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+	prefix = b"\n".join(clean.stdout.splitlines()[:2]) + b"\n"
+	short = subprocess.CompletedProcess(clean.args, 0, stdout=prefix)
+	assert not checked_sections(short, "baseline", po, report_format="classic")["pattern"]
+	try:
+	    checked_sections(short, "candidate", po, report_format="result")
+	except ValueError:
+	    pass
+	else:
+	    raise AssertionError("accepted a truncated candidate")
+	assert not checked_sections(clean, "candidate", po, report_format="result")["pattern"]
 	EOF
 '
 

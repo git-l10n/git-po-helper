@@ -6,4 +6,18 @@
 ❌ PO filter (.gitattributes, index)
  ERROR [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 failed
+Errors 2
+Filter checks 1 error
+Syntax checks 1 error
+
+Failures
+
+- po/zh_CN.po: 1 filter issue, 1 syntax issue
+
+❌ Result: FAILED

@@ -236,7 +236,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	poFile, err := fileRev.GetFile()
 	if err != nil {
-		executionLog().Errorf(`%s\tfail to materialize PO file: %v`, prompt, err)
+		executionLog().Errorf(`%s\tfail to materialize PO file: %s`, prompt, diagnosticLine(err.Error()))
 		return currentPOFile().executionError("input")
 	}
 
@@ -312,7 +312,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 
 	if err != nil {
-		executionLog().Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
+		executionLog().Errorf(`%s\tfail to read %q: %s`, prompt, poFile, diagnosticLine(err.Error()))
 		return currentPOFile().executionError("input")
 	}
 	var date *potCreationDate
@@ -330,7 +330,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		if compareWithPot {
 			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil, date))
 		} else if err != nil && syntax == CheckPassed {
-			executionLog().Errorf("%s %v", prompt, err)
+			executionLog().Errorf("%s %s", prompt, diagnosticLine(err.Error()))
 			result = CheckError
 		}
 	}
@@ -458,6 +458,14 @@ func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
 
 func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) CheckResult {
 	defer inv.beginCheck()()
+	result := inv.checkPo(policy, option, args...)
+	if inv.poReport != nil && inv.ReportFormat != "" && log.IsLevelEnabled(log.InfoLevel) {
+		inv.finishPOReport(result)
+	}
+	return result
+}
+
+func (inv *CheckInvocation) checkPo(policy, option string, args ...string) CheckResult {
 	var s *checkSession
 	switch policy {
 	case "auto", "generic":
@@ -473,7 +481,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		var err error
 		s, err = inv.gitSession(option, true)
 		if err != nil {
-			log.Error(err)
+			log.Error(diagnosticLine(err.Error()))
 			if _, path, _ := ParsePotOption(option); path != "" && len(args) > 0 {
 				inv.poReport = &poReport{}
 				return inv.poReport.callError(path, "template setup")
@@ -492,30 +500,32 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 	}
 
 	inv.poReport = &poReport{}
-	type checkItem struct{ locale, poFile string }
-	var toCheck []checkItem
-	var potFilesToCheck []string
+	type checkItem struct {
+		path  string
+		order int
+	}
+	var toCheck, potFilesToCheck []checkItem
+	item := func(path string) checkItem { return checkItem{path, len(toCheck) + len(potFilesToCheck)} }
 	seen := make(map[string]bool)
 	addPO := func(path string) {
 		if seen[path] {
 			return
 		}
 		seen[path] = true
-		locale := strings.TrimSuffix(filepath.Base(path), ".po")
-		toCheck = append(toCheck, checkItem{locale: locale, poFile: path})
+		toCheck = append(toCheck, item(path))
 	}
 
 	for _, arg := range args {
 		info, err := os.Stat(arg)
 		if err != nil {
-			log.Errorf("cannot access %q: %v", arg, err)
+			log.Errorf("cannot access %q: %s", arg, diagnosticLine(err.Error()))
 			result = inv.poReport.callError(arg, "input")
 			continue
 		}
 		if info.IsDir() {
 			entries, err := os.ReadDir(arg)
 			if err != nil {
-				log.Errorf("cannot read directory %q: %v", arg, err)
+				log.Errorf("cannot read directory %q: %s", arg, diagnosticLine(err.Error()))
 				result = inv.poReport.callError(arg, "directory")
 				continue
 			}
@@ -538,7 +548,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 				inv.poReport = nil
 				return CheckError
 			}
-			potFilesToCheck = append(potFilesToCheck, arg)
+			potFilesToCheck = append(potFilesToCheck, item(arg))
 			continue
 		}
 		if ext != ".po" {
@@ -565,14 +575,14 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 			var err error
 			s, err = inv.gitSession(option, true)
 			if err != nil {
-				log.Error(err)
+				log.Error(diagnosticLine(err.Error()))
 				return inv.poReport.callError(path, "template setup")
 			}
 		}
 	}
 
-	start := func(path string, pot bool) {
-		inv.poReport.current = &poFileResult{path: path, pot: pot}
+	start := func(input checkItem, pot bool) {
+		inv.poReport.current = &poFileResult{path: input.path, order: input.order, pot: pot}
 	}
 	record := func(status CheckResult) {
 		file := inv.poReport.current
@@ -581,13 +591,15 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		inv.poReport.current = nil
 		result = result.Merge(status)
 	}
-	for _, item := range toCheck {
-		start(item.poFile, false)
-		record(s.checkDirectPO(item.locale, item.poFile))
+	for _, input := range toCheck {
+		start(input, false)
+		locale := strings.TrimSuffix(filepath.Base(input.path), ".po")
+		record(s.checkDirectPO(locale, input.path))
 	}
 
-	for _, potFile := range potFilesToCheck {
-		start(potFile, true)
+	for _, input := range potFilesToCheck {
+		start(input, true)
+		potFile := input.path
 		if s.policy != genericProject {
 			record(checkStandalonePot(potFile))
 			continue
@@ -597,7 +609,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 			currentPOFile().executionError("POT")
 		}
 		if err != nil {
-			log.Errorf("%v", err)
+			log.Error(diagnosticLine(err.Error()))
 		}
 		record(potResult)
 	}

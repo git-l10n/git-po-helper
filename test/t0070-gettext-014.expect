@@ -9,4 +9,18 @@
 ℹ️ PO filter (.gitattributes, index)
  INFO [po/fr.po] location comment contains line number: entry 1@L92 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 3
+Format checks 2 errors
+Translation checks 1 error
+
+Failures
+
+- po/fr.po: 2 format issues, 1 translation issue
+
+❌ Result: FAILED

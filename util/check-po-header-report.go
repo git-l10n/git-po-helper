@@ -43,6 +43,8 @@ func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
 		}
 		if a.native.input != "" && a.native.status == CheckPassed {
 			file.syntaxPassed++
+		} else if a.native.status == CheckFailed {
+			file.syntaxFailed++
 		}
 		for _, m := range syntax {
 			if m.primary && (m.level == log.WarnLevel || a.native.status == CheckFailed) {

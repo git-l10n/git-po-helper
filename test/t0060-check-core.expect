@@ -13,3 +13,13 @@
  Fix: Translate the empty entries.
 ℹ️ Core PO vs git-core.pot
  INFO [po/zh_CN.po] (core) 2 translated messages, 479 untranslated messages.
+
+Summary
+
+Check Result
+Files 1 checked, 1 passed
+Syntax 2 passed
+Warnings 1
+Translation checks 1 warning
+
+✅ Result: PASSED WITH WARNINGS

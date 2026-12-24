@@ -61,4 +61,17 @@
  ERROR [po/pt_PT.po] para evitar esta verificação
  ERROR [po/pt_PT.po]
  ERROR [po/pt_PT.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 2
+Pattern checks 2 errors
+
+Failures
+
+- po/pt_PT.po: 2 pattern issues
+
+❌ Result: FAILED

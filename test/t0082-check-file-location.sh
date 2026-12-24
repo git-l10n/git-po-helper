@@ -67,7 +67,20 @@ to delete them, use:
 
 EOF
 cat >>expect <<-\EOF
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 3
+Pattern checks 3 errors
+
+Failures
+
+- po/zh_CN.po: 3 pattern issues
+
+❌ Result: FAILED
 EOF
 
 # msgcat changes wrapping and comment counts across gettext releases.

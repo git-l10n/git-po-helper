@@ -1030,4 +1030,19 @@
  WARNING [po/pt_PT.po] >> msgid: Unable to fetch in submodule path '$displaypath'; trying to directly fetch $sha1:
  WARNING [po/pt_PT.po] >> msgstr: Não é possível obter no caminho de submódulo '$displaypath'
  WARNING [po/pt_PT.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 1
+Warnings 245
+Pattern checks 245 warnings
+Translation checks 1 error
+
+Failures
+
+- po/pt_PT.po: 1 translation issue
+
+❌ Result: FAILED

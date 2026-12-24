@@ -41,6 +41,12 @@ run_check () {
 	esac
 }
 
+expect_result () {
+	test "$(grep -c "Result:" "$report")" = 1 &&
+	test "$(tail -1 "$report")" = "$1" &&
+	test_grep ! "check-po command failed" "$report"
+}
+
 check_policies () {
 	default_code=1 default_level=ERROR &&
 	if test "$GITHUB_ACTIONS" = true
@@ -127,14 +133,88 @@ test_expect_success "index error dominates a violation and a warning" '
 test_expect_success "repair the index and translation independently" '
 	command=check-po input=po/zh_CN.po &&
 	run_check 2 --report-typos=error --report-file-locations=warn &&
+	expect_result "❌ Result: INCOMPLETE" &&
+	test_grep "^Files  *1 checked, 1 incomplete$" err &&
+	test_grep "^Errors  *1$" err &&
+	test_grep "^Execution errors  *1$" err &&
+	test_grep "^  *ERROR.*No stage-0" err &&
+	test_grep "^- po/zh_CN.po: 1 pattern issue, 1 execution error (index)$" err &&
 	git -C repo add po/zh_CN.po &&
 	run_check 1 --report-typos=error --report-file-locations=warn &&
+	expect_result "❌ Result: FAILED" &&
+	test_grep "^Files  *1 checked, 1 failed$" err &&
+	test_grep ! "execution error" err &&
 	test_grep ! "No stage-0 index entry" "$report" &&
 	test_grep "ERROR .*mismatched patterns" "$report" &&
 	sed "s/命令的退出码res/\$command 的退出码 \$res/" repo/po/zh_CN.po >fixed &&
 	mv fixed repo/po/zh_CN.po &&
 	run_check 0 --report-typos=error --report-file-locations=warn &&
+	expect_result "✅ Result: PASSED WITH WARNINGS" &&
+	test_grep "^Files  *1 checked, 1 passed$" err &&
+	test_grep ! "^Failures$" err &&
 	test_grep ! "mismatched patterns" "$report"
+'
+
+test_expect_success "clean single file, quiet checks and verbose failure" '
+	command=check-po input=po/zh_CN.po &&
+	cat >headers <<-\EOF &&
+	"PO-Revision-Date: 2021-03-04 22:41+0800\n"
+	"Last-Translator: A U Thor <author@example.com>\n"
+	"Language-Team: none\n"
+	"MIME-Version: 1.0\n"
+	EOF
+	sed "2r headers" repo/po/zh_CN.po >clean &&
+	mv clean repo/po/zh_CN.po &&
+	run_check 0 --report-file-locations=none --report-typos=error &&
+	expect_result "✅ Result: PASSED" &&
+	test_grep ! "^Summary$" err &&
+	input=po/fr.po &&
+	run_check 1 -v --report-typos=error --report-file-locations=error &&
+	expect_result "❌ Result: FAILED" &&
+	test_grep "^Files  *1 checked, 1 failed$" err &&
+	test_grep "^- po/fr.po: 1 filter issue, 1 pattern issue$" err &&
+	for mode in -q -qq
+	do
+		run_check 1 "$mode" --report-typos=error --no-check-filter &&
+		test_grep "mismatched patterns" err &&
+		test_grep ! -E "^Summary|Result:|^Failures" err &&
+		run_check 2 "$mode" --no-check-filter missing.po &&
+		test_grep "cannot access" err &&
+		test_grep ! -E "^Summary|Result:" err || return 1
+	done
+'
+
+test_expect_success "report shared template errors once and skip empty file counts" '
+	test_expect_code 2 git -C repo po-helper --no-special-gettext-versions check-po \
+		--pot-file=absent.pot --no-check-filter --report-typos=error po/fr.po po/zh_CN.po >out 2>err &&
+	test_must_be_empty out &&
+	report=err &&
+	expect_result "❌ Result: INCOMPLETE" &&
+	test_grep "^Files  *2 checked, 2 incomplete$" err &&
+	test_grep "^Execution errors  *1$" err &&
+	test_grep "^- po/fr.po: 1 pattern issue, shared template unavailable$" err &&
+	test_grep "^- po/zh_CN.po: shared template unavailable$" err &&
+	test_grep "^- Invocation: 1 execution error (template, absent.pot)$" err &&
+	command=check-po input=missing.po &&
+	run_check 2 &&
+	expect_result "❌ Result: INCOMPLETE" &&
+	test_grep ! "^Files " err &&
+	test_grep "^- Invocation: 1 execution error (input, missing.po)$" err &&
+	run_check 2 --policy=invalid &&
+	test_grep "unknown check-po policy" err &&
+	test_grep ! "Result:" err
+'
+
+test_expect_success "missing path cannot inject report lines or terminal controls" '
+	command=check-po &&
+	input=$(printf "missing\n✅ Result: PASSED\n::error::fake\n\033[31m.po") &&
+	run_check 2 &&
+	test_grep "cannot access" err &&
+	test_grep -F "missing\n✅ Result: PASSED\n::error::fake\n" err &&
+	test_grep ! "^::" err &&
+	test_grep ! "$(printf "\033")" err &&
+	test "$(grep -cE "^(✅|❌) Result:" err)" = 1 &&
+	test "$(tail -1 err)" = "❌ Result: INCOMPLETE"
 '
 
 test_done

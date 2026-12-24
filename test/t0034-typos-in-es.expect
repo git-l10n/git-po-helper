@@ -159,4 +159,19 @@
  WARNING [po/es.po] >> msgid: Unable to initialize SMTP properly. Check config and use --smtp-debug.
  WARNING [po/es.po] >> msgstr: No es posible inicializar SMTP adecuadamente. Verificar config y usar ---smtp-debug.
  WARNING [po/es.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 1
+Warnings 33
+Pattern checks 33 warnings
+Translation checks 1 error
+
+Failures
+
+- po/es.po: 1 translation issue
+
+❌ Result: FAILED

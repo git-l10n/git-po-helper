@@ -51,6 +51,18 @@ test_expect_success "mismatched shell variables" '
 	⚠️ msgid/msgstr pattern check
 	EOF
 	expect_shell_typos WARNING po/zh_CN.po >>expect &&
+	cat >>expect <<-\EOF &&
+
+	Summary
+
+	Check Result
+	Files 1 checked, 1 passed
+	Syntax 1 passed
+	Warnings 2
+	Pattern checks 2 warnings
+
+	✅ Result: PASSED WITH WARNINGS
+	EOF
 
 	test_cmp expect actual
 '
@@ -95,7 +107,20 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 
 	EOF
 	cat >>expect <<-\EOF &&
-	ERROR: check-po command failed
+
+	Summary
+
+	Check Result
+	Files 1 checked, 1 failed
+	Syntax 1 passed
+	Errors 1
+	Pattern checks 1 error
+
+	Failures
+
+	- po/zh_CN.po: 1 pattern issue
+
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -192,6 +217,18 @@ test_expect_success "check typos of mismatched constant strings" '
 	>> msgstr: git-credential-helper [参数]
 
 	EOF
+	cat >>expect <<-\EOF &&
+
+	Summary
+
+	Check Result
+	Files 1 checked, 1 passed
+	Syntax 1 passed
+	Warnings 8
+	Pattern checks 8 warnings
+
+	✅ Result: PASSED WITH WARNINGS
+	EOF
 	test_cmp expect actual
 '
 
@@ -245,6 +282,18 @@ test_expect_success "check typos of mismatched options" '
 	>> msgid: equivalent to --word-diff=color --word-diff-regex=<regex>
 	>> msgstr: 相当于 --word-diff=color --word-diff-regex=正则
 
+	EOF
+	cat >>expect <<-\EOF &&
+
+	Summary
+
+	Check Result
+	Files 1 checked, 1 passed
+	Syntax 1 passed
+	Warnings 3
+	Pattern checks 3 warnings
+
+	✅ Result: PASSED WITH WARNINGS
 	EOF
 
 	test_cmp expect actual

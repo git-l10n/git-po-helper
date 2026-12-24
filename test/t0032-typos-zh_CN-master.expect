@@ -18,3 +18,14 @@
  WARNING [po/zh_CN.po] to delete them, use:
  WARNING [po/zh_CN.po] >> msgstr: 注意：ref/remotes 层级之外的一些分支未被移除。要删除它们，使用：
  WARNING [po/zh_CN.po]
+
+Summary
+
+Check Result
+Files 1 checked, 1 passed
+Syntax 1 passed
+Warnings 4
+Filter checks 1 warning
+Pattern checks 3 warnings
+
+✅ Result: PASSED WITH WARNINGS

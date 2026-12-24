@@ -131,4 +131,19 @@
  WARNING [po/sv.po] >> msgstr: --dump-alias är inkompatibelt med andra flaggor
  WARNING [po/sv.po]
  WARNING [po/sv.po]
-ERROR: check-po command failed
+
+Summary
+
+Check Result
+Files 1 checked, 1 failed
+Syntax 1 passed
+Errors 1
+Warnings 25
+Pattern checks 25 warnings
+Translation checks 1 error
+
+Failures
+
+- po/sv.po: 1 translation issue
+
+❌ Result: FAILED
