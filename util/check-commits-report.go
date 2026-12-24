@@ -134,7 +134,7 @@ func sharedPatternFix(items []diagnostic) []diagnosticDetail {
 			continue
 		}
 		last := details[len(details)-1]
-		if count > 0 && !slices.Equal(last.Lines, fix.Lines) {
+		if count > 0 && !samePatternFix(last.Lines, fix.Lines) {
 			return nil
 		}
 		fix = last

@@ -178,7 +178,7 @@ test_expect_success "malformed PO keeps explicit template errors and checks late
 		test_grep ! "Incomplete translations found" err || return 1
 	done &&
 	test_expect_code 1 $check --pot-file=no de.po &&
-	test_expect_code 1 $check --pot-file=A/git.pot de.po A/en.po 2>err &&
+	test_expect_code 1 $check -v --pot-file=A/git.pot de.po A/en.po 2>err &&
 	test_grep "INFO.*en.po.*translated message" err &&
 	sed "s/Language: en/Language: de/" A/en.po >de.po &&
 	$check --pot-file=A/git.pot de.po

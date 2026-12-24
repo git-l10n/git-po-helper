@@ -109,6 +109,8 @@ class ScoreTests(unittest.TestCase):
                      pad, pad + "  ERROR [fr.po] wrong remote", pad + r"  \tend",
                      pad + "Fix: Preserve the original value."]
             self.assertEqual(score(case, entry, lines), legacy)
+            self.assertEqual(score(case, entry, lines + [pad + "Fix: Check other patterns."]), legacy)
+            self.assertEqual(score(case, entry, lines + [pad + "Fix: Extra."] * 2)["outcome"], "pending")
             self.assertEqual(score(case, entry, lines[4:])["outcome"], "FN")
             plural = dict(entry, msgid_plural="others", msgstr=entry["msgstr"] + ["others"])
             self.assertEqual(score(case, plural, lines)["reason"],

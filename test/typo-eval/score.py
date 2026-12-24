@@ -156,9 +156,12 @@ def structured_messages(entry, lines, forms=None, row=REPORT_ROW, evidence=None)
             i += len(pair)
         if forms is not None:
             forms.extend(group)
-        group.clear()
-        if i < len(lines) and re.fullmatch(indent + r"Fix: \S.*", lines[i]):
+        # A shared excerpt can have a separate suggestion per finding.
+        for _ in group:
+            if i >= len(lines) or not re.fullmatch(indent + r"Fix: \S.*", lines[i]):
+                break
             i += 1
+        group.clear()
     return messages, True
 
 

@@ -4,11 +4,37 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 
 	log "github.com/sirupsen/logrus"
 )
+
+func TestTypoAdviceByRule(t *testing.T) {
+	x, y := []string{"X", "one"}, []string{"X", "two"}
+	for _, verbose := range []bool{false, true} {
+		items := make([]diagnostic, 4)
+		fixes := []patternFix{{0, "A", x}, {1, "B", x}, {2, "A", x}, {3, "A", y}}
+		attachPatternFixes(items, fixes, verbose)
+		for i, item := range items {
+			want := []diagnosticDetail{{"Fix", x}}
+			if i == 0 && !verbose {
+				want = nil
+			} else if i == 3 {
+				want[0].Lines = y
+			}
+			if !reflect.DeepEqual(item.Details, want) {
+				t.Errorf("verbose=%v, issue %d: got %v, want %v", verbose, i, item.Details, want)
+			}
+		}
+	}
+	items := make([]diagnostic, 1)
+	attachPatternFixes(items, []patternFix{{0, "", x}, {0, "", x}}, false)
+	if len(items[0].Details) != 2 {
+		t.Fatal("merged suggestions with no known rule")
+	}
+}
 
 func TestTypoReportLocation(t *testing.T) {
 	entry := &GettextEntry{MsgID: "a", MsgIDPlural: "b", MsgStr: []string{"a", "a"}}

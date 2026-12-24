@@ -3,6 +3,7 @@ package util
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,12 +71,22 @@ func (s *checkSession) reportTypos(locale, prompt string, po *GettextPO, file *F
 		level, result = log.ErrorLevel, CheckFailed
 	}
 	var items []diagnostic
+	direct := currentPOFile() != nil && s.invocation != nil && s.invocation.ReportFormat != ""
+	var fixes []patternFix
 	for _, group := range groups {
 		for _, issue := range group.issues {
 			currentPOFile().count("pattern", issue.rule, level, 1)
 		}
-		items = append(items, group.diagnostics()...)
+		if direct {
+			items = append(items, group.excerpts()...)
+			for _, issue := range group.issues {
+				fixes = append(fixes, patternFix{len(items) - 1, issue.rule, issue.fix()})
+			}
+		} else {
+			items = append(items, group.diagnostics()...)
+		}
 	}
+	attachPatternFixes(items, fixes, log.IsLevelEnabled(log.DebugLevel))
 	var advice []diagnosticDetail
 	if r := s.report; r != nil && len(items) > 0 && file.blobOID != "" {
 		key := catalogRevision{file.blobOID, file.File}
@@ -344,13 +355,72 @@ func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
 	return typoGroup{form: form, issues: issues}
 }
 
+// Each rule owns its advice, even when several findings share an excerpt.
+type patternFix struct {
+	last  int // index of the diagnostic carrying this form's excerpt
+	rule  string
+	lines []string
+}
+
+func (issue typoIssue) fix() []string {
+	switch {
+	case issue.expected != "":
+		return []string{"Restore the expected literals and review any other mismatches."}
+	case issue.rule == "initial-case":
+		return []string{"Check whether the change in capitalization was intentional."}
+	default:
+		return []string{"Check whether the highlighted patterns changed unintentionally."}
+	}
+}
+
+func samePatternFix(a, b []string) bool { return slices.Equal(a, b) }
+
+// Walk backwards so only the last occurrence retains the shared advice.
+// Keep the original issue order within each excerpt.
+func attachPatternFixes(items []diagnostic, fixes []patternFix, verbose bool) {
+	if !verbose {
+		seen := make(map[string][][]string)
+		for i := len(fixes) - 1; i >= 0; i-- {
+			f := &fixes[i]
+			if f.rule == "" {
+				continue
+			}
+			if slices.ContainsFunc(seen[f.rule], func(lines []string) bool { return samePatternFix(lines, f.lines) }) {
+				f.lines = nil
+			} else {
+				seen[f.rule] = append(seen[f.rule], f.lines)
+			}
+		}
+	}
+	for _, f := range fixes {
+		if len(f.lines) > 0 {
+			d := &items[f.last]
+			d.Details = append(d.Details, diagnosticDetail{"Fix", f.lines})
+		}
+	}
+}
+
+// Historical reports keep one recommendation per excerpt, followed by
+// the range report's all-or-nothing sharedPatternFix pass.
 func (g typoGroup) diagnostics() []diagnostic {
+	items := g.excerpts()
+	fix := g.issues[0].fix()
+	for _, issue := range g.issues[1:] {
+		if issue.expected != "" || issue.rule == "initial-case" {
+			fix = issue.fix()
+		}
+	}
+	last := &items[len(items)-1]
+	last.Details = append(last.Details, diagnosticDetail{"Fix", fix})
+	return items
+}
+
+func (g typoGroup) excerpts() []diagnostic {
 	items := make([]diagnostic, len(g.issues))
 	prefix := ""
 	if g.form.entry.MsgIDPlural != "" {
 		prefix = fmt.Sprintf("msgstr[%d] ", g.form.form)
 	}
-	fix := "Check whether the highlighted patterns changed unintentionally."
 	for i, issue := range g.issues {
 		items[i].Line = g.form.entry.EntryLocation
 		items[i].Message = prefix + issue.message
@@ -359,16 +429,12 @@ func (g typoGroup) diagnostics() []diagnostic {
 				{"Expected", []string{issue.expected}},
 				{"Found", []string{issue.found}},
 			}
-			fix = "Restore the expected literals and review any other mismatches."
-		} else if issue.message == "initial letter case mismatch" {
-			fix = "Check whether the change in capitalization was intentional."
 		}
 	}
 	last := &items[len(items)-1]
 	last.Details = append(last.Details,
 		diagnosticDetail{"Source", strings.Split("\n"+g.form.source, "\n")},
-		diagnosticDetail{"Translation", strings.Split("\n"+g.form.target, "\n")},
-		diagnosticDetail{"Fix", []string{fix}})
+		diagnosticDetail{"Translation", strings.Split("\n"+g.form.target, "\n")})
 	return items
 }
 

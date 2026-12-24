@@ -186,7 +186,8 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		sed "s/Language: fr/Language: es/;s/Version: git/Version: Other/" fr.po >es.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot es.po fr.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
-		test_grep "fr.po.*translated message" out &&
+		test_grep "^fr\.po$" out &&
+		test_grep "^Syntax .*2 passed$" out &&
 		test_expect_code 1 git-po-helper check-po --no-check-filter --pot-file=git.pot es.po fr.po >default 2>&1 &&
 		test_cmp out default &&
 		test_expect_code 2 git-po-helper $opts --pot-file=missing.pot es.po >out 2>&1 &&

@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -13,9 +14,52 @@ import (
 // poReport belongs to one direct check-po call, even when a fixed
 // template replaces its initial session. Nested checks share the file.
 type poReport struct {
-	files      []poFileResult
-	current    *poFileResult
-	callErrors []poCallError
+	files         []poFileResult
+	current       *poFileResult
+	callErrors    []poCallError
+	grouped       bool
+	sectionNumber int
+}
+
+func (r *poReport) section(out io.Writer, title string) {
+	if r.grouped {
+		r.sectionNumber++
+		title = fmt.Sprintf("%d. %s", r.sectionNumber, title)
+	}
+	fmt.Fprintf(out, "%s\n\n", title)
+}
+
+// The first visible write opens the file, including for a log-only
+// execution failure. No catalog or excerpt needs to be buffered.
+type poFileWriter struct {
+	io.Writer
+	report *poReport
+	last   *poFileResult
+}
+
+func (w *poFileWriter) Write(p []byte) (int, error) {
+	if file := w.report.current; len(p) > 0 && file != nil && file != w.last {
+		if w.last == nil {
+			w.report.section(w.Writer, "File checks")
+		} else {
+			fmt.Fprintln(w.Writer)
+		}
+		fmt.Fprintf(w.Writer, "%s\n\n", plainText.code(file.path))
+		w.last = file
+	}
+	return w.Writer.Write(p)
+}
+
+func (inv *CheckInvocation) groupPOFiles() func() {
+	inv.poReport.grouped = true
+	report, errors, logger := inv.reportTarget, inv.errorTarget, log.StandardLogger().Out
+	out := &poFileWriter{Writer: report.Writer, report: inv.poReport}
+	inv.reportTarget.Writer, inv.errorTarget.Writer = out, out
+	log.SetOutput(out)
+	return func() {
+		inv.reportTarget, inv.errorTarget = report, errors
+		log.SetOutput(logger)
+	}
 }
 
 type poCallError struct {
@@ -233,7 +277,11 @@ func (inv *CheckInvocation) finishPOReport(result CheckResult) {
 		inv.hasWarnings.Store(true)
 	}
 	if len(r.files) != 1 || result != CheckPassed || inv.hasWarnings.Load() {
-		fmt.Fprintf(inv.reportTarget, "\nSummary\n\n%s", s.body(plainText))
+		if !r.grouped || r.sectionNumber > 0 || len(r.callErrors) > 0 {
+			fmt.Fprintln(inv.reportTarget)
+		}
+		r.section(inv.reportTarget, "Summary")
+		fmt.Fprint(inv.reportTarget, s.body(plainText))
 	}
 	fmt.Fprintln(inv.reportTarget, "\n"+inv.resultLine(result))
 	inv.SummaryShown = true

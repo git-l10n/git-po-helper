@@ -80,6 +80,7 @@ test_expect_success PYTHON 'score actual grouped findings without counting quote
 	    "checkout.defaultRemote value: expected \"origin\", found \"origine\"",
 	    "mismatched patterns: --force, --frce"], lines
 	assert sum(line.strip() == "Translation:" for line in lines) == 1
+	assert sum(line.strip().startswith("Fix: ") for line in lines) == 2, lines
 	assert sum(f"[fr.po:{len(header.splitlines()) + 2}]" in line for line in lines) == 2, lines
 
 	# An identical translation can be correct for just one of two sources.

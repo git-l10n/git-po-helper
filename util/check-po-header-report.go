@@ -204,6 +204,12 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 	for i := 0; i < len(r.lines); i++ {
 		start := i
 		raw := r.lines[i]
+		// A successful statistics line alone must not open a file group.
+		if raw.kind == msgfmtStatistics && r.status == CheckPassed && !log.IsLevelEnabled(log.DebugLevel) {
+			if inv := reportingCheck.Load(); inv != nil && inv.poReport != nil && inv.poReport.grouped {
+				continue
+			}
+		}
 		line, body, warning := r.diagnostic(raw.text)
 		level := log.InfoLevel
 		if warning {

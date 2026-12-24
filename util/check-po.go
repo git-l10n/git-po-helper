@@ -581,6 +581,9 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 		}
 	}
 
+	if inv.ReportFormat != "" && len(toCheck)+len(potFilesToCheck) > 1 && log.IsLevelEnabled(log.InfoLevel) {
+		defer inv.groupPOFiles()()
+	}
 	start := func(input checkItem, pot bool) {
 		inv.poReport.current = &poFileResult{path: input.path, order: input.order, pot: pot}
 	}

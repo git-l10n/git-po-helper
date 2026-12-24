@@ -12,6 +12,24 @@ test_expect_success "setup" '
 	test -f workdir/po/git.pot
 '
 
+test_expect_success "mixed fixture advice follows direct and historical grouping" '
+	cat >mixed <<-\EOF &&
+	15: foo: expected "foo", found "bar"
+	15: mismatched patterns: --force
+	>> msgid: foo --force
+	>> msgstr: bar
+
+	EOF
+	expect_typo_rows WARNING fr.po@rev <mixed >history &&
+	expect_typo_rows WARNING po/fr.po <mixed >direct &&
+	grep "^ Fix:" history >actual &&
+	echo " Fix: Restore the expected literals and review any other mismatches." >expect &&
+	test_cmp expect actual &&
+	grep "^ Fix:" direct >actual &&
+	echo " Fix: Check whether the highlighted patterns changed unintentionally." >>expect &&
+	test_cmp expect actual
+'
+
 test_expect_success "mismatched shell variables" '
 	cat >workdir/po/zh_CN.po <<-\EOF &&
 	msgid ""
@@ -65,6 +83,30 @@ test_expect_success "mismatched shell variables" '
 	EOF
 
 	test_cmp expect actual
+'
+
+test_expect_success "group visible file checks and share suggestions within each file" '
+	(
+		cd workdir &&
+		mkdir second clean &&
+		cp po/zh_CN.po second &&
+		sed "/^$/q" po/zh_CN.po >clean/zh_CN.po &&
+		printf "msgid \"example\"\nmsgstr \"示例\"\n" >>clean/zh_CN.po &&
+		git $HELPER check-po $POT_NO --no-check-filter po/zh_CN.po clean second po/zh_CN.po >out 2>&1 &&
+		sed -n "/^1\. File checks$/p; /\.po$/p" out >groups &&
+		printf "%s\n" "1. File checks" po/zh_CN.po second/zh_CN.po >expected &&
+		test_cmp expected groups &&
+		test $(grep -c "Fix: Check whether" out) = 2 &&
+		test $(grep -c "mismatched patterns:" out) = 4 &&
+		test_grep "Pattern checks .*4 warnings" out &&
+		git $HELPER check-po $POT_NO --no-check-filter -v po/zh_CN.po second >out 2>&1 &&
+		test $(grep -c "Fix: Check whether" out) = 4 &&
+		test $(grep -c "mismatched patterns:" out) = 4 &&
+		test_grep "Pattern checks .*4 warnings" out &&
+		git $HELPER check-po $POT_NO --no-check-filter clean ./clean/zh_CN.po >out 2>&1 &&
+		test_grep ! "File checks" out &&
+		test_grep "^1\. " out
+	)
 '
 
 test_expect_success "trash variables in msgStr (--typos=error)" '
