@@ -509,7 +509,10 @@ Both commands check
 [Unicode and terminal controls](docs/check-diagnostics.md#unicode-and-terminal-controls)
 by default, even if the header names another project. These checks remain
 active with `--no-go-format-check` or `--pot-file=no`. Use `--policy=generic`
-to opt out of Git-specific rules.
+to opt out of Git-specific rules. Unicode diagnostics show an escaped
+translation excerpt, the affected field and a suggested fix. Use `-v`
+for rule identifiers, byte offsets, comparison evidence and the SHA-256
+of the POT snapshot.
 
 For default PR checks and Git `check-po` with a fixed POT path, only
 `projects.Git.min_gettext_version` can override Git policy. Use `-v` to

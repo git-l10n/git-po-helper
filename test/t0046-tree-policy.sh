@@ -872,7 +872,7 @@ test_expect_success "PR snapshot reports project and coverage failures together"
 	save_tree &&
 	cp po/fr.po local.pot &&
 	printf "\nmsgid \"more\"\nmsgstr \"\"\n" >>local.pot &&
-	check_range 1 --pot-file=local.pot &&
+	check_range 1 -v --pot-file=local.pot &&
 	test_grep "expected Git in Project-Id-Version" out &&
 	test $(grep -c "new string(s) in POT" out) -eq 2 &&
 	test $(grep -c "SHA-256 " out) -eq 2 &&

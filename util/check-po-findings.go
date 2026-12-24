@@ -32,6 +32,7 @@ type FormatFindingKey struct {
 // Each native detail keeps the full text of one associated diagnostic.
 type FormatFinding struct {
 	FormatFindingKey
+	unicodeInfo                          *unicodeDiagnostic
 	Level                                log.Level
 	Sources, TargetGroups, NativeDetails []string
 }
@@ -62,7 +63,7 @@ func (s *FormatFindings) Add(f FormatFinding) {
 	if !ok {
 		i = len(s.items)
 		s.index[f.FormatFindingKey] = i
-		s.items = append(s.items, FormatFinding{FormatFindingKey: f.FormatFindingKey, Level: f.Level})
+		s.items = append(s.items, FormatFinding{FormatFindingKey: f.FormatFindingKey, Level: f.Level, unicodeInfo: f.unicodeInfo})
 	}
 	item := &s.items[i]
 	item.Level = min(item.Level, f.Level) // logrus numbers errors below warnings

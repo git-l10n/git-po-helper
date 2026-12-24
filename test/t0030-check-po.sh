@@ -140,7 +140,7 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		sed "/Language:/d;/Content-Transfer-Encoding:/d" fr.po >git.pot &&
 		sed "s/Language: fr/Language: de/" fr.po >de.po &&
 		opts="check-po --policy=git-l10n --no-check-filter" &&
-		git-po-helper $opts --pot-file=git.pot . >out 2>&1 &&
+		git-po-helper $opts -v --pot-file=git.pot . >out 2>&1 &&
 		test $(grep -c "SHA-256 " out) -eq 2 &&
 		test_grep ! "downloading" out &&
 		test_expect_code 2 git-po-helper $opts fr.po &&
@@ -248,7 +248,7 @@ test_expect_success "offline Git policy compares format declarations and merges 
 		test_grep ! "argument 1 expects" out &&
 		test_expect_code 1 git-po-helper check-po --no-check-filter --pot-file=git.pot fr.po >default 2>&1 &&
 		test_cmp out default &&
-		git-po-helper $opts --no-go-format-check --pot-file=git.pot fr.po >out 2>&1 &&
+		git-po-helper $opts -v --no-go-format-check --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "SHA-256" out &&
 		test_grep ! "flag mismatch" out &&
 		sed "s/Language: fr/Language: de/;s/bonjour %s/bonjour %d/" fr.po >de.po &&
@@ -300,7 +300,7 @@ test_expect_success "offline Git snapshot validation and coverage survive the fo
 			test_expect_code 2 git-po-helper $opts $mode fr.po &&
 			test_expect_code 2 git-po-helper $opts $mode --pot-file=bad.pot fr.po >out 2>&1 &&
 			test_grep "invalid POT" out &&
-			test_expect_code 1 git-po-helper $opts $mode --pot-file=git.pot pt.po >out 2>&1 &&
+			test_expect_code 1 git-po-helper $opts -v $mode --pot-file=git.pot pt.po >out 2>&1 &&
 			test_grep "SHA-256" out &&
 			test_grep "Incomplete translations" out &&
 			test_grep "out of order" out || exit 1

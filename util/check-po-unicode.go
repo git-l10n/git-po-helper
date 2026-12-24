@@ -20,33 +20,22 @@ type unicodeField struct {
 	marks []unicodeMark
 }
 
-func (m unicodeMark) add(out *FormatFindings, key FormatFindingKey) {
+func (m unicodeMark) add(out *FormatFindings, key FormatFindingKey, value string) {
 	if m.excepted(key) {
 		return
 	}
 	key.FirstLine, key.LastLine = m.first, m.last
 	key.Phase, key.Rule, key.Occurrence = "policy", m.rule, m.position
-	where := fmt.Sprintf("%s U+%04X", key.SourceField, m.code)
-	if m.position > 0 {
-		where += fmt.Sprintf(" char=%d", m.position)
-	}
-	if m.end > 0 {
-		where += fmt.Sprintf("..%d", m.end)
-	}
-	if m.absolute >= 0 {
-		where += fmt.Sprintf(" byte=%d", m.absolute)
-	}
-	if m.last > m.first {
-		where += fmt.Sprintf(" lines=%d..%d", m.first, m.last)
-	}
-	key.Reason = where + " " + m.reason
+	key.Reason = m.reason
+	// Several NULs can share one decoded character position.
+	key.Actual = fmt.Sprintf("U+%04X@%d", m.code, m.absolute)
 	level := log.ErrorLevel
-	if m.review {
-		key.Reason = "review_required " + key.Reason
-	} else if m.warning {
+	if !m.review && m.warning {
 		level = log.WarnLevel
 	}
-	out.Add(FormatFinding{FormatFindingKey: key, Level: level, Sources: []string{"Git"}})
+	info := &unicodeDiagnostic{code: m.code, end: m.end, absolute: m.absolute, review: m.review,
+		fix: m.fix, evidence: m.evidence, excerpt: m.excerpt(value)}
+	out.Add(FormatFinding{FormatFindingKey: key, Level: level, Sources: []string{"Git"}, unicodeInfo: info})
 }
 
 func reportUnicode(out FormatFindings) CheckResult {
@@ -74,7 +63,7 @@ func collectControls(key catalogRevision, data []byte, entries []decodedPoEntry,
 	var pending []unicodeField
 	file := FormatFindingKey{Path: key.path, Revision: key.revision, SourceField: "file"}
 	if bytes.HasPrefix(data, []byte("\ufeff")) {
-		unicodeMark{code: '\ufeff', first: 1, last: 1, rule: controlRule, reason: "initial BOM", warning: true}.add(out, file)
+		unicodeMark{code: '\ufeff', first: 1, last: 1, rule: controlRule, reason: "initial BOM", warning: true}.add(out, file, "")
 	}
 	var starts []int
 	offsets := func() []int {
@@ -111,12 +100,13 @@ func collectControls(key catalogRevision, data []byte, entries []decodedPoEntry,
 				marks[i].first, marks[i].last, marks[i].absolute = field.FirstLine, field.LastLine, -1
 			}
 			lines := offsets()
+			display := redactUnicodeURLs(field.Value)
 			index, chars := 0, 0
 			traceTranslation(group, func(n int, first, last poPosition, c byte) {
 				if c == 0 {
 					pos := lines[first.line-1] + first.column
 					seen[pos] = true
-					unicodeMark{position: chars + 1, absolute: pos, first: first.line, last: last.line, rule: controlRule, reason: "embedded NUL"}.add(out, k)
+					unicodeMark{offset: n, position: chars + 1, absolute: pos, first: first.line, last: last.line, rule: controlRule, reason: "embedded NUL"}.add(out, k, display)
 					return
 				}
 				if utf8.RuneStart(c) {
@@ -137,7 +127,7 @@ func collectControls(key catalogRevision, data []byte, entries []decodedPoEntry,
 			for _, m := range marks {
 				switch m.rule {
 				case controlRule, bidiRule:
-					m.add(out, k)
+					m.add(out, k, display)
 				case invisibleRule:
 					if final {
 						candidates = append(candidates, m)
@@ -154,7 +144,7 @@ func collectControls(key catalogRevision, data []byte, entries []decodedPoEntry,
 		if c == 0 && !seen[i] {
 			lines := offsets()
 			line := sort.Search(len(lines), func(j int) bool { return lines[j] > i })
-			unicodeMark{first: line, last: line, absolute: i, rule: controlRule, reason: "embedded NUL"}.add(out, file)
+			unicodeMark{first: line, last: line, absolute: i, rule: controlRule, reason: "embedded NUL"}.add(out, file, "")
 		}
 	}
 	return pending

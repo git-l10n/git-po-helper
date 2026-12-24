@@ -49,12 +49,13 @@ test_expect_success 'prepare a fixed template and an existing directional overri
 test_expect_success 'strict offline check blocks overrides without a baseline' '
 	test_expect_code 1 git-po-helper check-po --policy=git-l10n --pot-file=git.pot \
 		--no-go-format-check po/fr.po >out 2>&1 &&
-	test_grep "review_required msgstr U+202E char=1..11" out &&
-	test_grep "no comparable baseline" out &&
+	test_grep "Review required: directional override (U+202E)" out &&
+	test_grep "Location: msgstr, characters 1–11" out &&
+	test_grep ! "no comparable baseline" out &&
 	test_grep ! "$rlo" out &&
 	test_grep ! "$pdf" out &&
 	git-po-helper check-po --policy=generic --pot-file=no po/fr.po >out 2>&1 &&
-	test_grep ! "unicode\." out
+	test_grep ! "PO Unicode controls" out
 '
 
 test_expect_success 'comments alone do not introduce a new override' '
@@ -62,25 +63,26 @@ test_expect_success 'comments alone do not introduce a new override' '
 	echo "# comment" >>po/fr.po &&
 	save_po &&
 	check_range 0 --pot-file="$PWD/git.pot" &&
-	test_grep ! "unicode\." out &&
+	test_grep ! "PO Unicode controls" out &&
 	git-po-helper check-commits --pot-file=git.pot "$base..HEAD" >out 2>&1 &&
-	test_grep ! "unicode\." out
+	test_grep ! "PO Unicode controls" out
 '
 
 test_expect_success 'changed scope appears once in Markdown without terminal effects' '
 	unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
 	translate "$rlo bonjour $pdf" &&
 	save_po &&
-	check_range 1 --pot-file="$PWD/git.pot" --no-go-format-check &&
-	grep "unicode.invisible-added" out >actual &&
+	check_range 1 -v --pot-file="$PWD/git.pot" --no-go-format-check &&
+	grep "Review required" out >actual &&
 	test_line_count = 1 actual &&
-	test_grep "added or changed" actual &&
+	test_grep "added or changed" out &&
+	test_grep "<U+202E> bonjour <U+202C>" out &&
 	test_grep ! "$rlo" out &&
 	test_grep ! "$pdf" out &&
-	test_expect_code 1 git-po-helper check-commits --pot-file=git.pot "$base..HEAD" >out 2>&1 &&
+	test_expect_code 1 git-po-helper check-commits -v --pot-file=git.pot "$base..HEAD" >out 2>&1 &&
 	test_grep "added or changed" out &&
 	check_range 1 --pot-file=no &&
-	test_grep "review_required" out
+	test_grep "Review required" out
 '
 
 test_expect_success 'historical ESC still fails after repair' '
@@ -90,7 +92,8 @@ test_expect_success 'historical ESC still fails after repair' '
 	translate bonjour &&
 	save_po &&
 	check_range 1 --pot-file="$PWD/git.pot" &&
-	test_grep "unicode.control msgstr U+001B char=1 byte=" out &&
+	test_grep "Unexpected control (U+001B)" out &&
+	test_grep "<U+001B>\[31mbonjour" out &&
 	test_grep ! "$esc" out
 '
 
@@ -102,27 +105,37 @@ test_expect_success 'a merged override requires review even without template or 
 	git checkout -b inherited "$base" &&
 	git merge --no-ff -m "Merge translation" directional &&
 	check_range 1 --pot-file=no --no-go-format-check &&
-	grep "review_required" out >actual &&
+	grep "Review required" out >actual &&
 	test_line_count = 1 actual &&
 	test_grep ! "$rlo" out &&
-	check_range 1 --pot-file="$PWD/git.pot" &&
+	check_range 1 -v --pot-file="$PWD/git.pot" &&
 	test_grep "added or changed" out &&
 	test_grep ! "$pdf" out
 '
 
 test_expect_success 'zero-width spaces warn without failing' '
 	space=$(printf "\342\200\213") &&
-	translate "bon$space$space" &&
+	translate "bon $space" &&
 	git-po-helper check-po --policy=git-l10n --pot-file=git.pot po/fr.po >out 2>&1 &&
-	grep "WARNING.*unicode.invisible-added" out >actual &&
-	test_line_count = 2 actual &&
+	grep "WARNING.*U+200B" out >actual &&
+	test_line_count = 1 actual &&
+	test_grep "Translation: bon <U+200B>" out &&
+	test_grep "Location: msgstr, character 5" out &&
+	test_grep ! "unicode\.invisible-added\|byte offset\|no comparable baseline\|SHA-256\|\[Git\]" out &&
+	test_grep "Keep this character only" out &&
+	test_grep ! "$space" out &&
+	git-po-helper check-po --pot-file=git.pot po/fr.po >out 2>&1 &&
+	grep "WARNING.*U+200B" out >default &&
+	test_cmp actual default &&
+	git-po-helper check-po -v --pot-file=git.pot po/fr.po >out 2>&1 &&
+	test_grep "Rule: unicode.invisible-added" out &&
+	test_grep "Sources: Git" out &&
+	test_grep "character 5, byte offset" out &&
+	test_grep "Evidence: static check, no comparable baseline" out &&
+	test_grep "POT git.pot SHA-256 " out &&
+	git-po-helper check-po --policy=auto --no-go-format-check --pot-file=no po/fr.po >out 2>&1 &&
+	test_grep "U+200B" out &&
 	test_grep ! "$space" out
-'
-
-test_expect_success 'an escaped NUL survives gettext truncation in diagnostics' '
-	translate "bon\\000jour" &&
-	test_expect_code 1 git-po-helper check-po --policy=git-l10n --pot-file=git.pot po/fr.po >out 2>&1 &&
-	test_grep "unicode.control msgstr U+0000 char=4" out
 '
 
 test_expect_success 'a false or missing project cannot turn off Git Unicode checks' '
@@ -157,6 +170,14 @@ test_expect_success 'default checks reuse the local template for source matches'
 	test_grep ! "PO Unicode controls" out &&
 	git-po-helper check-po --pot-file=no po/fr.po >out 2>&1 &&
 	test_grep "U+200B" out
+'
+
+test_expect_success 'an escaped NUL survives gettext truncation in diagnostics' '
+	translate "bon\\000jour" &&
+	test_expect_code 1 git-po-helper check-po --policy=git-l10n --pot-file=git.pot po/fr.po >out 2>&1 &&
+	test_grep "Embedded NUL (U+0000)" out &&
+	test_grep "Translation: bon<U+0000>" out &&
+	test_grep "Location: msgstr, character 4" out
 '
 
 test_expect_success 'a non-Git project cannot bypass local, push or PR Unicode checks' '

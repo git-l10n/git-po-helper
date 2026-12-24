@@ -151,6 +151,7 @@ func reviewUnicode(fields []unicodeField, snap *templateSnapshot, base, head *tr
 		if comparable && previous == f.value {
 			continue
 		}
+		display := redactUnicodeURLs(f.value)
 		old, original := f.matchedMarks(previous), f.matchedMarks(source)
 		for i, m := range f.marks {
 			if old[i] {
@@ -162,11 +163,11 @@ func reviewUnicode(fields []unicodeField, snap *templateSnapshot, base, head *tr
 			}
 			m.review, m.warning = override, !override
 			if comparable {
-				m.reason += " (added or changed)"
+				m.evidence = "added or changed"
 			} else {
-				m.reason += " (static check, no comparable baseline)"
+				m.evidence = "static check, no comparable baseline"
 			}
-			m.add(out, f.key)
+			m.add(out, f.key, display)
 		}
 	}
 }

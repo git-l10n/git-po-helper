@@ -39,8 +39,8 @@ func TestUnicodePositions(t *testing.T) {
 	} {
 		data := prefix + tc.body
 		got := unicodeFindings(t, "fr", data, nil, nil, nil)
-		want := fmt.Sprintf("msgstr U+%s char=2 byte=%d", tc.code, strings.Index(data, tc.needle))
-		if len(got) != 1 || !strings.Contains(got[0].Reason, want) || got[0].FirstLine != tc.first || got[0].LastLine != tc.last || got[0].Level != log.ErrorLevel {
+		want := fmt.Sprintf("U+%s@%d", tc.code, strings.Index(data, tc.needle))
+		if len(got) != 1 || got[0].Actual != want || got[0].SourceField != "msgstr" || got[0].Occurrence != 2 || got[0].FirstLine != tc.first || got[0].LastLine != tc.last || got[0].Level != log.ErrorLevel {
 			t.Errorf("%q: want %s, got %+v", tc.body, want, got)
 		}
 	}
@@ -123,19 +123,23 @@ func TestUnicodeBidi(t *testing.T) {
 }
 
 func TestUnicodeHistory(t *testing.T) {
-	for _, tc := range []struct{ source, old, current, want string }{
-		{"x", "\u202eabc\u202c", "\u202eabc\u202c", ""},
-		{"x", "\u202eabc\u202c", "\u202edef\u202c", "review_required msgstr U+202E char=1..5"},
-		{"a\u200b", "a\u200b", "a\u200b\u200b", "U+200B char=3"},
-		{"x", "hello\u200b", "he\u200bllo\u200b", "U+200B char=3"},
-		{"x", "x", "--for\u200bce", "U+200B char=6"},
+	for _, tc := range []struct {
+		source, old, current, want string
+		position, end              int
+	}{
+		{"x", "\u202eabc\u202c", "\u202eabc\u202c", "", 0, 0},
+		{"x", "\u202eabc\u202c", "\u202edef\u202c", "Review required: directional override (U+202E)", 1, 5},
+		{"a\u200b", "a\u200b", "a\u200b\u200b", "U+200B", 3, 0},
+		{"x", "hello\u200b", "he\u200bllo\u200b", "U+200B", 3, 0},
+		{"x", "x", "--for\u200bce", "U+200B", 6, 0},
 	} {
 		po := func(v string) string { return fmt.Sprintf("msgid \"%s\"\nmsgstr \"%s\"\n", tc.source, v) }
 		base := regressionCatalog(t, po(tc.old))
 		data := "# new comment\n" + po(tc.current)
 		head := regressionCatalog(t, data)
 		got := unicodeFindings(t, "fr", data, &templateSnapshot{messages: head.index}, base, head)
-		if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0].Reason, tc.want)) {
+		if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || got[0].Occurrence != tc.position ||
+			got[0].unicodeInfo.end != tc.end || !strings.Contains(got[0].unicodeInfo.diagnostic(got[0], false).Message, tc.want)) {
 			t.Errorf("%q: %+v", tc.current, got)
 		}
 	}
@@ -168,7 +172,21 @@ func TestUnicodePluralBaseline(t *testing.T) {
 	}
 	change := strings.Replace(data, "n != 1", "n > 1", 1)
 	head := regressionCatalog(t, change)
-	if got := unicodeFindings(t, "fr", change, snap, base, head); len(got) != 1 || !strings.Contains(got[0].Reason, "no comparable baseline") {
+	if got := unicodeFindings(t, "fr", change, snap, base, head); len(got) != 1 || !strings.Contains(got[0].unicodeInfo.evidence, "no comparable baseline") || got[0].SourceField != "msgstr[1]" {
 		t.Errorf("formula changed: %+v", got)
+	}
+}
+
+func TestUnicodeExcerpt(t *testing.T) {
+	for _, tc := range []struct{ before, after, want string }{
+		{"中\x1b[31m", "\u202e\n\t\u202c", "中<U+001B>[31m<U+200B><U+202E><U+000A><U+0009><U+202C>"},
+		{"<U+200B>", "\\033", `\<U+200B><U+200B>\\033`},
+		{strings.Repeat("é", 100), strings.Repeat("界", 100), "…" + strings.Repeat("é", 16) + "<U+200B>" + strings.Repeat("界", 16) + "…"},
+		{"https://example.org/?token=secret", " text", "…****************<U+200B> text"},
+	} {
+		m := unicodeMark{code: '\u200b', position: 1, offset: len(tc.before)}
+		if got := m.excerpt(redactUnicodeURLs(tc.before + "\u200b" + tc.after)); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
 	}
 }

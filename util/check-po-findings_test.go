@@ -15,12 +15,12 @@ func TestFormatFindingsMerge(t *testing.T) {
 		Family: "c", Reason: "type", Argument: 1, Expected: "string", Actual: "int",
 	}
 	var set FormatFindings
-	set.Add(FormatFinding{key, log.WarnLevel, []string{"history/native"}, nil, []string{"file:5: type\n  note"}})
-	set.Add(FormatFinding{key, log.ErrorLevel, []string{"history/go"}, []string{"old"}, nil})
-	set.Add(FormatFinding{key, log.WarnLevel, []string{"final/template"}, []string{"old", "new"}, nil})
-	want := FormatFinding{key, log.ErrorLevel,
-		[]string{"history/native", "history/go", "final/template"},
-		[]string{"old", "new"}, []string{"file:5: type\n  note"}}
+	set.Add(FormatFinding{FormatFindingKey: key, Level: log.WarnLevel, Sources: []string{"history/native"}, NativeDetails: []string{"file:5: type\n  note"}})
+	set.Add(FormatFinding{FormatFindingKey: key, Level: log.ErrorLevel, Sources: []string{"history/go"}, TargetGroups: []string{"old"}})
+	set.Add(FormatFinding{FormatFindingKey: key, Level: log.WarnLevel, Sources: []string{"final/template"}, TargetGroups: []string{"old", "new"}})
+	want := FormatFinding{FormatFindingKey: key, Level: log.ErrorLevel,
+		Sources:      []string{"history/native", "history/go", "final/template"},
+		TargetGroups: []string{"old", "new"}, NativeDetails: []string{"file:5: type\n  note"}}
 	set.Add(want)
 	if got := set.Ordered(); !reflect.DeepEqual(got, []FormatFinding{want}) {
 		t.Fatalf("merged findings = %+v", got)

@@ -269,13 +269,24 @@ even if `Project-Id-Version` is missing or names another project.
 decoded PO strings without changing the file.
 
 ```text
-[po/fr.po:17] unicode.control msgstr[1] U+001B char=2 byte=143 unexpected control
+ERROR [po/fr.po:17]  Unexpected control (U+001B).
+                     Translation: a<U+001B>[31m
+                     Location: msgstr[1], character 2
+                     Fix: Remove U+001B.
 ```
 
-Here ESC starts at byte offset 143 from the beginning of the original
-file (zero-based). It is the second Unicode code point in the decoded
-form. A numeric escape points to its backslash. Physical line numbers
-start at one and include continuation lines.
+The excerpt shows decoded text around the first affected character.
+Control characters appear as `<U+XXXX>`. A literal `<` appears as `\<`
+and a literal backslash as `\\`. Ellipses mark omitted text. File-level
+findings such as an initial BOM have no translation excerpt.
+Physical lines start at one and include PO continuation lines. Character
+positions count Unicode code points from one within each decoded field,
+including individual plural forms such as `msgstr[1]`.
+
+Use `-v` to see the rule, source, comparison evidence when available,
+and zero-based byte offset in the original file. A numeric escape points
+to its backslash. For example, the ESC above starts at byte
+offset 143. The POT snapshot SHA-256 is also shown only with `-v`.
 
 - `unicode.control` rejects NUL, ESC, CR, DEL and other C0/C1 controls
   except TAB and LF. A BOM or unusual spacing produces a warning.
@@ -290,7 +301,7 @@ start at one and include continuation lines.
 Control errors in earlier revisions still fail a PR after a later fix.
 The final comparison uses the merge base where a matching message and
 form are available. Standalone checks and ranges without a comparable
-baseline report static evidence only. `review_required` exits with 1,
+baseline report static evidence only. `Review required` findings exit with 1,
 as do confirmed errors. Warnings alone leave the exit status at 0.
 
 ### Reviewing Unicode exceptions

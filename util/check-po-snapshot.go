@@ -241,7 +241,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	if err != nil {
 		return reportComparisonFailure(commit, file, err.Error(), templateFix(s.git))
 	}
-	log.Infof("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)
+	log.Debugf("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)
 	if date != nil && snap.created != nil && !date.date.Equal(snap.created.date) {
 		log.Debugf("%s header.pot-creation-date: POT-Creation-Date at line %d is %s, template has %s",
 			prompt, date.line, date.date.Format(time.RFC3339), snap.created.date.Format(time.RFC3339))

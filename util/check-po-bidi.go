@@ -18,6 +18,7 @@ type unicodeMark struct {
 	end, stop             int // closing character position and exclusive byte offset
 	first, last, absolute int
 	rule, reason          string
+	fix, evidence         string
 	warning, review       bool
 }
 

@@ -35,7 +35,7 @@ func (f FormatFinding) location(prompt string) string {
 
 func (f FormatFinding) summary() string {
 	form, arg := "", ""
-	if f.HasForm && !strings.HasPrefix(f.Rule, "unicode.") {
+	if f.HasForm {
 		form = fmt.Sprintf("msgstr[%d] ", f.Form)
 	}
 	if f.Argument > 0 {
@@ -216,7 +216,14 @@ func (a poAssessment) reportFindings(prompt, title string) {
 		if !log.IsLevelEnabled(f.Level) {
 			continue
 		}
-		loc, msg, names := f.location(prompt), f.summary(), formatSources(f.Sources)
+		loc := f.location(prompt)
+		if f.unicodeInfo != nil {
+			d := f.unicodeInfo.diagnostic(f, verbose)
+			writeReportLine(f.Level, loc, diagnosticLine(d.Message), reportNested)
+			writeDetails(f.Level, loc, d.Details)
+			continue
+		}
+		msg, names := f.summary(), formatSources(f.Sources)
 		points := orderedTargets(f.TargetGroups)
 		if !verbose {
 			if label := a.findings.targetLabel(points); label != "" {
