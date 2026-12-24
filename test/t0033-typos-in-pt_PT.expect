@@ -976,7 +976,7 @@
  WARNING [pt_PT.po] >> msgid: git worktree remove [<options>] <worktree>
  WARNING [pt_PT.po] >> msgstr: git worktree lock [<opções>] <caminho>
  WARNING [pt_PT.po]
- WARNING [pt_PT.po] mismatched patterns: git-branch, git-pull
+ WARNING [pt_PT.po] literal.manpage: expected "git-branch(1)", found "git-pull(1)"
  WARNING [pt_PT.po] >> msgid: set up tracking mode (see git-branch(1))
  WARNING [pt_PT.po] >> msgstr: configurar modo de seguimento (consulte git-pull(1))
  WARNING [pt_PT.po]

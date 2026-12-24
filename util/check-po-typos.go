@@ -17,7 +17,7 @@ import (
 type CheckPoEntryFunc func(string, string, string) ([]string, bool)
 
 var activeTypoFieldRules = []typoFieldRule{
-	versionFields,
+	versionFields, manpageFields,
 	inlineConfigFields, configCommandFields, longOptionFields, pathspecFields, fixedPathFields, transportFields, rebaseFields, commandPathFields, shortOptionFields, revisionFields, dynamicConfigFields, refspecFields, functionFields, synopsisFields, usageLiteralFields, remoteHeadLeafFields,
 }
 

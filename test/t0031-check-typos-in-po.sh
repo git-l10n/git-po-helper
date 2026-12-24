@@ -328,4 +328,66 @@ test_expect_success "both checkers apply the report mode to a changed config val
 	done
 '
 
+test_expect_success 'version and manual references follow the Git policy and typo mode' '
+	mkdir po &&
+	cat >po/.gitattributes <<-\EOF &&
+	*.po filter=gettext-no-location
+	EOF
+	cat >valid <<-\EOF &&
+	msgid ""
+	msgstr ""
+	"Project-Id-Version: Git\n"
+	"Language: fr\n"
+	"Content-Transfer-Encoding: 8bit\n"
+	"Content-Type: text/plain; charset=UTF-8\n"
+	"Plural-Forms: nplurals=2; plural=n > 1;\n"
+
+	msgid "Requires cURL < 7.22.0"
+	msgstr "Nécessite cURL < 7.44.0"
+
+	msgid "See git-pull(1)"
+	msgstr "Voir git-push(1)"
+	EOF
+	sed "s/^msgstr .*/msgstr \"\"/" valid >git.pot &&
+	cp valid po/fr.po &&
+	git add po/.gitattributes &&
+	git commit -s -m "l10n: configure PO filter" &&
+	git add po/fr.po &&
+	for pot in no git.pot
+	do
+		git-po-helper check-po --pot-file=$pot --report-typos=none po/fr.po >out 2>&1 &&
+		test_grep ! "literal\." out &&
+		git-po-helper check-po --pot-file=$pot --report-typos=warn po/fr.po >out 2>&1 &&
+		test_grep "WARNING.*literal.version" out &&
+		test_grep "WARNING.*literal.manpage" out || return 1
+	done &&
+	for edit in "s/Git/Git/" "s/Version: Git/Version: Other/" "/Project-Id-Version/d"
+	do
+		sed "$edit" valid >po/fr.po &&
+		test_expect_code 1 git-po-helper check-po --pot-file=no --report-typos=error po/fr.po >out 2>&1 &&
+		test_grep "ERROR.*literal.version" out &&
+		test_grep "ERROR.*literal.manpage" out || return 1
+	done &&
+	sed "s/Version: Git/Version: Other/" valid >po/fr.po &&
+	git-po-helper check-po --policy=generic --pot-file=no --report-typos=error po/fr.po >out 2>&1 &&
+	test_grep ! "literal\." out
+'
+
+test_expect_success 'ranges check both literals with local and CI report defaults' '
+	cp valid po/fr.po &&
+	git add po &&
+	git commit -s -m "l10n: add French examples" &&
+	unset GITHUB_ACTIONS GITHUB_EVENT_NAME CI &&
+	test_expect_code 1 git-po-helper check-commits --pot-file=no HEAD^..HEAD >out 2>&1 &&
+	test_grep "ERROR.*literal.version" out &&
+	test_grep "ERROR.*literal.manpage" out &&
+	for event in push pull_request_target
+	do
+		GITHUB_ACTIONS=true git-po-helper check-commits --github-action-event=$event \
+			--pot-file="$PWD/git.pot" HEAD^..HEAD >out 2>&1 &&
+		test_grep "WARNING.*literal.version" out &&
+		test_grep "WARNING.*literal.manpage" out || return 1
+	done
+'
+
 test_done
