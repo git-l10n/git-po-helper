@@ -75,6 +75,13 @@ For `[po/fr.po:9] (core)`, open line 9 of the original PO. A label like
 `[po/fr.po] (core)` means the checker could not reliably map a location
 back to that file, for instance after a fuzzy rewrite.
 
+**Plural mismatch** groups differences in `msgid_plural` into one error
+per file. Each entry points to the PO's `msgid` line. **Expected** shows
+the POT declaration and **Found** shows the PO declaration. A declaration
+is missing if only the POT has it, unexpected if only the PO has it, and
+changed if both have it with different text. Even identical singular and
+plural source strings require plural forms when the POT declares them.
+
 ## Two problems, one fix
 
 ```text
