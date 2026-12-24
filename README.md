@@ -458,6 +458,28 @@ restores the file. POT comparisons cover surviving direct catalogs
 touched in the range. A missing required object or failed attribute
 query causes exit 2.
 
+### Reading a Markdown report in CI
+
+Use the exit code first. In a complete numbered report, compare the
+last line of the combined output exactly, before adding a comment
+wrapper or shortening the report.
+
+| Exit code | Final line |
+| --- | --- |
+| 0 | `✅ Result: PASSED` |
+| 0 | `✅ Result: PASSED WITH WARNINGS` |
+| 1 | `❌ Result: FAILED` |
+| 2 | `❌ Result: INCOMPLETE` |
+
+A subject or translation can contain `WARNING` or even a sample result.
+Searching the entire report can therefore give a false positive.
+Early errors, quiet modes and unnumbered reports can omit the summary.
+Treat a missing or unfamiliar status as unknown and retain the exit code.
+
+The helper protects external text in Markdown and escapes runner
+command markers in diagnostics. Keep the workflow's `stop-commands`
+guard when printing untrusted reports to GitHub Actions logs.
+
 ### Other checks and options
 
 Email errors do not stop the remaining checks. Each failed commit counts
