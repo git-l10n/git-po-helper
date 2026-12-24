@@ -487,7 +487,8 @@ The preview keeps whole sections in order and reserves space for the
 Summary. If the Summary is too long, its heading and result remain.
 Unnumbered diagnostics stay together. Truncation leaves the main
 report and exit code unchanged. Keep the preview file separate
-from both stdout and stderr. A write failure on either report exits
+from both stdout and stderr, including links and aliases such as
+`/dev/stdout` and `/dev/fd/2`. A write failure on either report exits
 with status 2. If stdout fails, the error goes to stderr and a writable
 preview ends with `INCOMPLETE` unless quiet mode suppresses the result.
 

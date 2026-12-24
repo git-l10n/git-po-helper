@@ -124,6 +124,16 @@ func isCommitPath(arg string) bool {
 	return err != nil || len(out) == 0
 }
 
+// On macOS stat of a /dev/fd alias and fstat of its descriptor can
+// report different devices. Compare both identities, including symlinks.
+func sameReportStream(dest os.FileInfo, stream *os.File, alias string) bool {
+	if info, err := stream.Stat(); err == nil && os.SameFile(dest, info) {
+		return true
+	}
+	info, err := os.Stat(alias)
+	return err == nil && os.SameFile(dest, info)
+}
+
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
 	inv := checkInvocation(v.cmd)
@@ -145,10 +155,10 @@ func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 			return NewErrorWithUsage("--markdown-preview requires a file name")
 		}
 		if dest, err := os.Stat(path); err == nil {
-			if stdout, err := os.Stdout.Stat(); err == nil && os.SameFile(dest, stdout) {
+			if sameReportStream(dest, os.Stdout, "/dev/fd/1") {
 				return NewStandardError("--markdown-preview must be separate from stdout")
 			}
-			if stderr, err := os.Stderr.Stat(); err == nil && os.SameFile(dest, stderr) {
+			if sameReportStream(dest, os.Stderr, "/dev/fd/2") {
 				return NewStandardError("--markdown-preview must be separate from stderr")
 			}
 		}

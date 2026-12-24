@@ -117,6 +117,28 @@ test_expect_success 'stdout write failures leave an independent incomplete previ
 	test_grep "cannot write report to stdout" err
 '
 
+test_expect_success 'preview rejects descriptor aliases and links before reporting' '
+	for stream in stdout stderr
+	do
+		case "$stream" in
+		stdout) fd=1 target=out ;;
+		stderr) fd=2 target=err ;;
+		esac &&
+		> "$target" &&
+		ln "$target" "hard-$stream" &&
+		ln -s "/dev/$stream" "sym-$stream" || return 1
+		for path in "hard-$stream" "/dev/$stream" "/dev/fd/$fd" "sym-$stream"
+		do
+			test -e "$path" || continue
+			test_expect_code 2 git-po-helper check-commits --markdown-preview="$path" \
+				--pot-file=no HEAD..HEAD >out 2>err &&
+			test_must_be_empty out &&
+			test_grep "separate from $stream" err &&
+			test_grep ! "Result:" err || return 1
+		done
+	done
+'
+
 test_expect_success 'file review produces a real warning and neutralizes legacy commands' '
 	echo sample >"po/##[warning]@team|<details>.txt" &&
 	save_changes "l10n: review file" &&
