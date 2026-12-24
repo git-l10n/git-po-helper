@@ -1,5 +1,5 @@
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/bg.po] location comment contains line number: entry 1@L185 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/bg.po] location comment contains line number: [po/bg.po@index:183] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [po/bg.po:3204] mismatched patterns: crlf_action

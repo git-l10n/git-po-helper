@@ -1,8 +1,13 @@
 ❌ Obsolete #~ entries
  ERROR [po/pt_PT.po] you have 225 obsolete entries, please remove them
+ Examples:
+ > [po/pt_PT.po:25874] store only
+ > [po/pt_PT.po:25877] compress faster
+ > [po/pt_PT.po:25880] compress better
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/pt_PT.po] location comment contains line number: entry 1@L147 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/pt_PT.po] location comment contains line number: [po/pt_PT.po@index:145] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [po/pt_PT.po:1826] mismatched patterns: --add-file, --fixup, --remote, --squash

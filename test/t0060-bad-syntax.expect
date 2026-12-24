@@ -1,10 +1,10 @@
 ❌ Syntax check with msgfmt
- ERROR [po/zh_CN.po] po/zh_CN.po:25: end-of-line within string
+ ERROR [po/zh_CN.po:25] end-of-line within string
  ERROR [po/zh_CN.po] msgfmt: found 1 fatal error
  ERROR [po/zh_CN.po] fail to check po: exit status 1
  INFO [po/zh_CN.po] Skipping checks that require a valid PO file. Fix the syntax errors and run the check again.
 ❌ PO filter (.gitattributes, index)
- ERROR [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ ERROR [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:154] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 
 Translation statistics

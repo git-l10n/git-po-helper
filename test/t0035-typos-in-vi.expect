@@ -1,10 +1,15 @@
 ❌ gettext compatibility
- ERROR [po/vi.po] entry 4652@L23545 (msgid "--packfile requires --index..."): previous msgctxt (#|) not supported by gettext below 0.15
+ ERROR [po/vi.po:23545] entry 4652 (msgid "--packfile requires --index..."): previous msgctxt (#|) not supported by gettext below 0.15
 ❌ Obsolete #~ entries
  ERROR [po/vi.po] you have 466 obsolete entries, please remove them
+ Examples:
+ > [po/vi.po:25994] repository contains replace ob...
+ > [po/vi.po:25998] repository contains (deprecate...
+ > [po/vi.po:26003] repository is shallow; skippin...
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/vi.po] location comment contains line number: entry 1@L28 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/vi.po] location comment contains line number: [po/vi.po@index:26] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [po/vi.po:1663] mismatched patterns: git-upload-archive, git-upload-pack

@@ -1,8 +1,13 @@
 ❌ Obsolete #~ entries
  ERROR [po/sv.po] you have 475 obsolete entries, please remove them
+ Examples:
+ > [po/sv.po:25794] repository contains replace ob...
+ > [po/sv.po:25797] repository contains (deprecate...
+ > [po/sv.po:25801] repository is shallow; skippin...
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/sv.po] location comment contains line number: entry 1@L23 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/sv.po] location comment contains line number: [po/sv.po@index:21] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [po/sv.po:2716] mismatched patterns: splitIndex.maxPercentChange, splitIndex.maxPercentage

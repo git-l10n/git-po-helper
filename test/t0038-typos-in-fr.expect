@@ -1,8 +1,13 @@
 ❌ Obsolete #~ entries
  ERROR [po/fr.po] you have 178 obsolete entries, please remove them
+ Examples:
+ > [po/fr.po:27436] fatal: %s: rejected by %s hook...
+ > [po/fr.po:27439] git archive --list
+ > [po/fr.po:27443] unknown value for --diff-merge...
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/fr.po] location comment contains line number: entry 1@L94 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/fr.po] location comment contains line number: [po/fr.po@index:92] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
  ERROR [po/fr.po:7592] mismatched patterns: refs/

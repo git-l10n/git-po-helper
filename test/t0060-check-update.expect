@@ -1,12 +1,12 @@
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/zh_CN.po] location comment contains line number: entry 1@L156 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:154] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ Incomplete translations found
  WARNING [po/zh_CN.po] 5102 untranslated string(s) in your PO file
  Examples:
- > PO file:Huh (%s)?
- > PO file:could not read index
- > PO file:binary
+ > [po/zh_CN.po:17] Huh (%s)?
+ > [po/zh_CN.po:23] could not read index
+ > [po/zh_CN.po:28] binary
  > ...
  Fix: Translate the empty entries.
 

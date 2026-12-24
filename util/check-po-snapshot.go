@@ -45,6 +45,9 @@ func indexMessages(entries []GettextEntry) (messageIndex, error) {
 		}
 		k := identity(e)
 		if prev, ok := idx.positions[k]; ok {
+			if idx.entries[prev].EntryLocation == 0 || e.EntryLocation == 0 {
+				return messageIndex{}, fmt.Errorf("duplicate message")
+			}
 			return messageIndex{}, fmt.Errorf("duplicate message at lines %d and %d", idx.entries[prev].EntryLocation, e.EntryLocation)
 		}
 		idx.positions[k] = len(idx.entries)
@@ -83,6 +86,9 @@ func checkTemplateFlags(e GettextEntry) error {
 			}
 			family := strings.TrimPrefix(strings.TrimPrefix(flag, "no-"), "possible-")
 			if prev := seen[family]; prev != "" && prev != flag {
+				if e.EntryLocation == 0 {
+					return fmt.Errorf("conflicting format flags %s and %s", prev, flag)
+				}
 				return fmt.Errorf("conflicting format flags %s and %s at line %d", prev, flag, e.EntryLocation)
 			}
 			seen[family] = flag
@@ -120,6 +126,11 @@ func extractGitCatalog(data []byte, syntax CheckResult) (*GettextPO, []byte, err
 	po, err = parseCatalog(normalized, true, true)
 	if err != nil {
 		return nil, data, fmt.Errorf("cannot extract catalog after msgcat normalization: %w", err)
+	}
+	// msgcat can rewrap or reorder entries. Copy offsets are not source locations.
+	for i := range po.Entries {
+		po.Entries[i].EntryLocation = 0
+		po.Entries[i].commentLines = nil
 	}
 	return po, normalized, nil
 }
@@ -325,7 +336,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	}
 	result = result.Merge(s.finishFormats(key, prompt, additions))
 	diff := snap.messages.compare(idx)
-	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file)
+	msgs, ok := translationFindings(diff.missing, diff.extra, diff.fuzzy, diff.untranslated, s.git, file, prompt)
 	level := log.WarnLevel
 	if !ok {
 		level = log.ErrorLevel
@@ -337,7 +348,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 		reportDiagnostics("Plural mismatch", log.ErrorLevel, reportAlways, prompt,
 			[]diagnostic{pluralDiagnostic(prompt, diff.plural)})
 	}
-	order, ordered := orderFindings(diff.order, "Git", file)
+	order, ordered := orderFindings(diff.order, "Git", file, prompt)
 	currentPOFile().count("translation", "order", log.ErrorLevel, len(order))
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, order)
 	if !ok || !ordered || len(diff.plural) > 0 {

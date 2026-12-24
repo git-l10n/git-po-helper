@@ -53,14 +53,18 @@ func checkGitDeclarations(entries []decodedPoEntry, projectOnly bool) (*headerEv
 	const project = "Project-Id-Version"
 	if len(headers) != 1 {
 		msg := fmt.Sprintf("expected one active PO header, found %d; cannot determine required %s", len(headers), project)
-		return nil, []headerIssue{{"header.structure", project, msg, 0, 0, log.ErrorLevel}}
+		line := 0
+		if len(headers) > 1 {
+			line = headers[1].msgid
+		}
+		return nil, []headerIssue{{"header.structure", project, msg, line, line, log.ErrorLevel}}
 	}
 	h := headers[0]
 	var issues []headerIssue
 	fields := h.lookup(project)
 	switch len(fields) {
 	case 0:
-		issues = append(issues, headerIssue{"header.project", project, "missing " + project, 0, 0, log.ErrorLevel})
+		issues = append(issues, headerIssue{"header.project", project, "missing " + project, h.msgstr, h.msgstr, log.ErrorLevel})
 	case 1:
 		f := fields[0]
 		words := strings.Fields(f.value)

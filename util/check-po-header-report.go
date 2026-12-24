@@ -25,8 +25,7 @@ func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
 		a.core.remap(&headers, a.entries)
 		a.core.remap(&body, a.entries)
 		for i, m := range syntax {
-			line, _, _ := a.native.diagnostic(m.text)
-			syntax[i].line = a.core.lines[line]
+			syntax[i].line = a.core.lines[m.line]
 			syntax[i].text = a.core.clean(m.text)
 		}
 	}
@@ -125,7 +124,7 @@ func nativeHeaderMessage(text string) bool {
 // spelled or malformed Git declaration. Only merge confirmed matches.
 func (f FormatFinding) matchesHeader(text string) bool {
 	if field := missingField.FindStringSubmatch(text); field != nil {
-		return f.SourceField == field[1] && f.FirstLine == 0 &&
+		return f.SourceField == field[1] &&
 			(strings.HasPrefix(f.Reason, "missing ") || f.Reason == "project name is not defined in PO file")
 	}
 	if f.FirstLine > 0 && text == "header field '"+f.SourceField+"' still has the initial default value" {
@@ -240,7 +239,18 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 				_, prev, _ := r.diagnostic(r.lines[start-1].text)
 				primary = !(strings.HasPrefix(prev, "nplurals = ") && strings.HasSuffix(prev, "..."))
 			}
-			syntax = append(syntax, syntaxMessage{primary: primary, level: level, text: raw.text})
+			if line > 0 && a.core == nil {
+				// Keep any column and continuation text. Core locations are
+				// resolved separately from the untouched msgmerge diagnostics.
+				prefix := r.input + ":" + strconv.Itoa(line) + ":"
+				if _, rest, ok := strings.Cut(raw.text, prefix); ok {
+					raw.text = strings.TrimPrefix(rest, " ")
+					if !strings.HasPrefix(rest, " ") {
+						raw.text = "column " + rest
+					}
+				}
+			}
+			syntax = append(syntax, syntaxMessage{primary: primary, level: level, line: line, text: raw.text})
 		}
 	}
 	if r.err != nil {

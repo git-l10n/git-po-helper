@@ -1,8 +1,13 @@
 ❌ Obsolete #~ entries
  ERROR [po/vi.po] you have 73 obsolete entries, please remove them
+ Examples:
+ > [po/vi.po:27014] fatal: %s: rejected by %s hook...
+ > [po/vi.po:27017] git archive --list
+ > [po/vi.po:27021] unknown value for --diff-merge...
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/vi.po] location comment contains line number: entry 1@L26 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/vi.po] location comment contains line number: [po/vi.po@index:24] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
  ERROR [po/vi.po:7863] git command: expected "revert", found "rebase"

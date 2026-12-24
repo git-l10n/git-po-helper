@@ -66,19 +66,21 @@ func (r msgfmtResult) assessCatalog(path, revision string, data []byte, readErr 
 }
 
 func (a *poAssessment) checkMetadata(po *GettextPO, project string) {
-	add := func(rule, field, message string) {
+	add := func(rule, field, message string, line, occurrence int) {
 		a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{
-			Rule: rule, SourceField: field, Reason: message,
+			Rule: rule, SourceField: field, Reason: message, FirstLine: line, LastLine: line, Occurrence: occurrence,
 		}, Level: log.ErrorLevel, Sources: []string{"Go"}})
 		a.status = a.status.Merge(CheckFailed)
 	}
-	if messages, ok := checkPoMetaEscapeChars(po); !ok {
-		for _, msg := range messages {
-			add("header.escape", "", msg)
-		}
+	for i, d := range checkPoMetaEscapeChars(po, a.entries) {
+		add("header.escape", "", d.Message, d.Line, i+1)
 	}
 	if project == "" {
-		add("header.project", "Project-Id-Version", "project name is not defined in PO file")
+		line := 0
+		if headers := projectHeaders(a.entries); len(headers) == 1 {
+			line = headers[0].msgstr
+		}
+		add("header.project", "Project-Id-Version", "project name is not defined in PO file", line, 0)
 	}
 }
 

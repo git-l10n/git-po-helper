@@ -129,7 +129,11 @@ func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([
 }
 
 func checkFilterAttribute(po *GettextPO, displayPath, relPath string, fr *FileRevision) ([]diagnostic, CheckResult) {
-	expected, problem := classifyPoLocations(po)
+	source := "index"
+	if fr.Revision != "" {
+		source = AbbrevCommit(fr.Revision)
+	}
+	expected, problem := classifyPoLocations(po, catalogPrompt(displayPath, source))
 	if problem != "" {
 		return filterIssue(problem, "Use file-only location comments consistently or remove them all."), CheckFailed
 	}

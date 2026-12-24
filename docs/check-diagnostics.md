@@ -76,6 +76,19 @@ For `[po/fr.po:9] (core)`, open line 9 of the original PO. A label like
 `[po/fr.po] (core)` means the checker could not reliably map a location
 back to that file, for instance after a fuzzy rewrite.
 
+Translation, entry order and obsolete entry reports show up to three
+examples per finding. Use `-v` to show all of them. Open the indicated
+`msgid` or `#~ msgid` line in the PO. For a missing translation entry,
+open the template instead. A label such as `[po/git.pot:125]` names a
+local template. `[POT:125]` refers to a downloaded or generated template.
+If the original line is unknown, the label omits the number.
+
+For missing header fields, the number points to the header's `msgstr`.
+A literal `\\n` in header metadata points to the physical line containing
+the escape. For location comments, `[po/fr.po@index:8]` identifies the
+`#:` line in the staged file. Inspect it with `git show :po/fr.po`.
+When a comment is missing, the example points to the entry's `msgid`.
+
 **Plural mismatch** groups differences in `msgid_plural` into one error
 per file. Each entry points to the PO's `msgid` line. **Expected** shows
 the POT declaration and **Found** shows the PO declaration. A declaration

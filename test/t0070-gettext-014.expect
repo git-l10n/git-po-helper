@@ -1,11 +1,15 @@
 ❌ gettext compatibility
- ERROR [po/fr.po] entry 3@L29 (msgid "invalid --stat value: %s"): #~| msgid (obsolete previous) not supported by gettext below 0.16
- ERROR [po/fr.po] entry 4@L34 (msgid "unable to resolve %s"): #~| msgid (obsolete previous) not supported by gettext below 0.16
+ ERROR [po/fr.po:29] entry 3 (msgid "invalid --stat value: %s"): #~| msgid (obsolete previous) not supported by gettext below 0.16
+ ERROR [po/fr.po:34] entry 4 (msgid "unable to resolve %s"): #~| msgid (obsolete previous) not supported by gettext below 0.16
 ❌ Obsolete #~ entries
  ERROR [po/fr.po] you have 3 obsolete entries, please remove them
+ Examples:
+ > [po/fr.po:29] invalid --stat value: %s
+ > [po/fr.po:34] unable to resolve %s
+ > [po/fr.po:37] unmerged: %s
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/fr.po] location comment contains line number: entry 1@L92 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/fr.po] location comment contains line number: [po/fr.po@index:90] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 
 Translation statistics

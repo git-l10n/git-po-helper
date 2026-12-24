@@ -69,7 +69,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) (result CheckResul
 		// Statistics must describe the original catalog, even when msgmerge
 		// fills missing entries or fails before the copy can be checked.
 		if data, err := os.ReadFile(filepath.Join(PoDir, CorePot)); err == nil {
-			if pot, err := parseCatalogWithWarnings(data, true, false, func(string, ...any) {}); err == nil {
+			if pot, err := parseCatalogWithWarnings(data, true, false, func(int, string) {}); err == nil {
 				f.core.measure(pot, s.invocation.poReport.coreSource)
 			}
 		}

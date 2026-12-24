@@ -1,8 +1,13 @@
 ❌ Obsolete #~ entries
  ERROR [po/sv.po] you have 768 obsolete entries, please remove them
+ Examples:
+ > [po/sv.po:26815] git archive --list
+ > [po/sv.po:26819] unknown value for --diff-merge...
+ > [po/sv.po:26823] invalid value '%s' for lsrefs....
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/sv.po] location comment contains line number: entry 1@L22 (msgid "Huh (%s)?"): "add-interactive.c:382"
+ INFO [po/sv.po] location comment contains line number: [po/sv.po@index:20] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
  ERROR [po/sv.po:3624] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...

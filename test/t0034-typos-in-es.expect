@@ -1,8 +1,13 @@
 ❌ Obsolete #~ entries
  ERROR [po/es.po] you have 235 obsolete entries, please remove them
+ Examples:
+ > [po/es.po:26019] store only
+ > [po/es.po:26022] compress faster
+ > [po/es.po:26025] compress better
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/es.po] location comment contains line number: entry 1@L23 (msgid "Huh (%s)?"): "add-interactive.c:376"
+ INFO [po/es.po] location comment contains line number: [po/es.po@index:21] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
  WARNING [po/es.po:1672] mismatched patterns: git-upload-archive, git-upload-archivo

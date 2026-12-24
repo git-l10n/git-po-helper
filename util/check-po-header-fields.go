@@ -16,10 +16,11 @@ type headerDeclaration struct {
 }
 
 type headerEvidence struct {
-	origin      headerOrigin
-	fields      []headerDeclaration
-	pending     strings.Builder
-	first, last int
+	origin        headerOrigin
+	msgid, msgstr int // Physical lines for duplicate headers and missing fields.
+	fields        []headerDeclaration
+	pending       strings.Builder
+	first, last   int
 }
 
 func (h *headerEvidence) finish() {

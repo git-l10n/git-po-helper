@@ -114,8 +114,9 @@ msgstr[1] "unités"
 			badBody := strings.Replace(plural, "unités", `unités\n`, 1)
 			check(original+badBody, injected+badBody, "", CheckError, unknown, `[po/fr.po@abcdef0:12]  msgstr[1] unexpectedly ends with '\n' [Go]`)
 		}
-		check(wrong, valid, "yes", CheckFailed, "<stdin>:3: syntax error", "found 1 fatal error", "fail to check po")
-		check(wrong+"# \xff\n", "", "yes", CheckError, "<stdin>:3: syntax error", "found 1 fatal error", "fail to check po", "msgcat:", "[po/fr.po@abcdef0:11]  encoding.raw")
+		const syntax = "[po/fr.po@abcdef0:3]  syntax error"
+		check(wrong, valid, "yes", CheckFailed, syntax, "found 1 fatal error", "fail to check po")
+		check(wrong+"# \xff\n", "", "yes", CheckError, syntax, "found 1 fatal error", "fail to check po", "msgcat:", "[po/fr.po@abcdef0:11]  encoding.raw")
 		check(original, valid, "", CheckPassed)
 		check(wrong, strings.Replace(valid, "Language: fr", "Language: de", 1), "", CheckFailed, `[po/fr.po@abcdef0:5]  header.locale-mismatch expected Language "fr", got "de" [Git]`)
 	}

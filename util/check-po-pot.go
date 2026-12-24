@@ -196,7 +196,7 @@ func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string)
 }
 
 func compareLocalEntries(commit, projectName, poFile, prompt string, cfg *ProjectPotConfig, potJ, poJ *GettextJSON) CheckResult {
-	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, cfg, poFile)
+	msgs, unfinishedOK := checkUnfinishedPoFile(potJ, poJ, cfg, poFile, prompt)
 	level := log.WarnLevel
 	if !unfinishedOK {
 		level = log.ErrorLevel
@@ -214,7 +214,7 @@ func compareLocalEntries(commit, projectName, poFile, prompt string, cfg *Projec
 			}
 		}
 	}
-	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ, projectName, orderPath)
+	orderMsgs, orderOK := checkPoEntryOrder(potJ, poJ, projectName, orderPath, prompt)
 	currentPOFile().count("translation", "order", log.ErrorLevel, len(orderMsgs))
 	reportDiagnostics("Entry order mismatch", log.ErrorLevel, reportAlways, prompt, orderMsgs)
 	if !unfinishedOK || !orderOK {
@@ -480,12 +480,16 @@ func readTemplate(cfg *ProjectPotConfig, projectName, poFile string) ([]byte, st
 	return data, path, nil
 }
 
-func translationExamples(entries []GettextEntry, prefix string) diagnosticDetail {
+func translationExamples(entries []GettextEntry, prompt string) diagnosticDetail {
 	lines := []string{""}
 	for i, e := range entries {
-		if i >= maxSamples {
+		if i >= maxSamples && !log.IsLevelEnabled(log.DebugLevel) {
 			lines = append(lines, "> ...")
 			break
+		}
+		prefix := ""
+		if prompt != "" {
+			prefix = promptAtLine(prompt, e.EntryLocation) + " "
 		}
 		// Truncating first can hide the @ that identifies URL credentials.
 		lines = append(lines, "> "+prefix+truncateMsgid(diagnosticLine(e.MsgID), maxMsgidSampleLen))
@@ -523,38 +527,48 @@ func missingTranslationAdvice(cfg *ProjectPotConfig, path string) []diagnosticDe
 	}})
 }
 
-func checkUnfinishedPoFile(potJ, poJ *GettextJSON, cfg *ProjectPotConfig, path string) ([]diagnostic, bool) {
+func checkUnfinishedPoFile(potJ, poJ *GettextJSON, cfg *ProjectPotConfig, path, prompt string) ([]diagnostic, bool) {
 	_, unused, missing := CompareGettextEntriesWithDeleted(potJ, poJ, true)
 	potKeys := make(map[string]bool)
 	for _, e := range filterObsolete(potJ.Entries) {
 		potKeys[entryKey(e)] = true
 	}
 	fuzzy, untranslated, _ := GetEntriesByState(poJ, potKeys)
-	return translationFindings(missing, unused, fuzzy, untranslated, cfg, path)
+	return translationFindings(missing, unused, fuzzy, untranslated, cfg, path, prompt)
 }
 
-func translationFindings(missing, unused, fuzzy, untranslated []GettextEntry, cfg *ProjectPotConfig, path string) ([]diagnostic, bool) {
+func translationFindings(missing, unused, fuzzy, untranslated []GettextEntry, cfg *ProjectPotConfig, path, prompt string) ([]diagnostic, bool) {
 	if f := currentPOFile(); f != nil {
 		f.comparison = &poComparison{len(missing), len(unused)}
 	}
 	var findings []diagnostic
-	add := func(entries []GettextEntry, message, prefix string, advice ...diagnosticDetail) {
+	add := func(entries []GettextEntry, message, location string, advice ...diagnosticDetail) {
 		if len(entries) > 0 {
 			findings = append(findings, diagnostic{
 				Message: fmt.Sprintf("%d %s", len(entries), message),
-				Details: append([]diagnosticDetail{translationExamples(entries, prefix)}, advice...),
+				Details: append([]diagnosticDetail{translationExamples(entries, location)}, advice...),
 			})
 		}
 	}
 	if len(missing) > 0 {
-		add(missing, "new string(s) in POT file, but not in your PO file", "POT file:", missingTranslationAdvice(cfg, path)...)
+		template := "[POT]"
+		if cfg.GetEffectiveAction() == DefaultPotActionUseIfExist && cfg.GetActualPotFile() != "" {
+			path := cfg.GetActualPotFile()
+			if cwd, err := os.Getwd(); err == nil && filepath.IsAbs(path) {
+				if rel, err := filepath.Rel(cwd, path); err == nil && filepath.IsLocal(rel) {
+					path = rel
+				}
+			}
+			template = catalogPrompt(path, "")
+		}
+		add(missing, "new string(s) in POT file, but not in your PO file", template, missingTranslationAdvice(cfg, path)...)
 	}
-	add(fuzzy, "fuzzy string(s) in your PO file", "PO file:",
+	add(fuzzy, "fuzzy string(s) in your PO file", prompt,
 		diagnosticDetail{"Fix", []string{"Review each translation before removing its fuzzy flag."}})
-	add(untranslated, "untranslated string(s) in your PO file", "PO file:",
+	add(untranslated, "untranslated string(s) in your PO file", prompt,
 		diagnosticDetail{"Fix", []string{"Translate the empty entries."}})
 	// Active entries absent from the template are distinct from #~ entries.
-	add(unused, "obsolete string(s) in your PO file, which must be removed", "PO file:",
+	add(unused, "obsolete string(s) in your PO file, which must be removed", prompt,
 		diagnosticDetail{"Fix", []string{"Confirm these entries are absent from the template before removing them."}})
 	return findings, len(missing) == 0 && len(unused) == 0
 }
@@ -578,7 +592,7 @@ func entryOrderFix(project, path string) diagnosticDetail {
 // checkPoEntryOrder checks that entries present in both POT and PO appear in the
 // same relative order. Entries only in POT or only in PO are ignored. Obsolete
 // (#~) entries are skipped.
-func checkPoEntryOrder(potJ, poJ *GettextJSON, project, path string) ([]diagnostic, bool) {
+func checkPoEntryOrder(potJ, poJ *GettextJSON, project, path, prompt string) ([]diagnostic, bool) {
 	potEntries := filterObsolete(potJ.Entries)
 	poEntries := filterObsolete(poJ.Entries)
 
@@ -608,7 +622,7 @@ func checkPoEntryOrder(potJ, poJ *GettextJSON, project, path string) ([]diagnost
 		}
 	}
 
-	return orderFindings(orderMoves(poEntries, matches), project, path)
+	return orderFindings(orderMoves(poEntries, matches), project, path, prompt)
 }
 
 type orderMatch struct {
@@ -651,7 +665,7 @@ func orderMoves(entries []GettextEntry, matches []orderMatch) []GettextEntry {
 	return moves
 }
 
-func orderFindings(outOfOrder []GettextEntry, project, path string) ([]diagnostic, bool) {
+func orderFindings(outOfOrder []GettextEntry, project, path, prompt string) ([]diagnostic, bool) {
 	if len(outOfOrder) == 0 {
 		return nil, true
 	}
@@ -663,7 +677,7 @@ func orderFindings(outOfOrder []GettextEntry, project, path string) ([]diagnosti
 	return []diagnostic{{
 		Message: fmt.Sprintf("%d %s out of order compared to the POT file", len(outOfOrder), noun),
 		Details: []diagnosticDetail{
-			translationExamples(outOfOrder, "PO file:"),
+			translationExamples(outOfOrder, prompt),
 			{"Count", []string{"Minimum number of shared entries to move to match the POT order."}},
 			{"Reason", []string{"Matching the template order reduces unrelated changes in translation diffs."}},
 			entryOrderFix(project, path),

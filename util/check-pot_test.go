@@ -34,7 +34,7 @@ msgstr[1] ""
 		return a
 	}
 	a := check(bad, configs, nil, CheckFailed, 1, 3)
-	if a.project[0].rule != "header.project" || !strings.Contains(a.mismatches[2], "L5 (msgid_plural)") {
+	if a.project[0].rule != "header.project" || a.mismatches[2].Line != 5 || !strings.Contains(a.mismatches[2].Message, "(msgid_plural)") {
 		t.Fatal(a)
 	}
 	if !errors.Is(check(bad, nil, os.ErrNotExist, CheckError, 1, 0).err, os.ErrNotExist) {

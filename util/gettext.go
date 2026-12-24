@@ -27,7 +27,8 @@ type GettextEntry struct {
 	Fuzzy       bool     `json:"fuzzy"`
 	Obsolete    bool     `json:"obsolete,omitempty"` // True for #~ obsolete entries
 	// EntryLocation is the 1-based line number of the msgid line (or #~ msgid for obsolete). Set by ParsePoEntries; not serialized.
-	EntryLocation int `json:"-"`
+	EntryLocation int   `json:"-"`
+	commentLines  []int // Physical lines parallel to Comments for parsed location references.
 }
 
 // MsgStrSingle returns the first translation form, or "" if none (singular msgstr or msgstr[0]).
@@ -934,10 +935,12 @@ func parsePoEntries(data []byte, strict bool) (*GettextPO, error) {
 }
 
 func parseCatalog(data []byte, strict, gitPolicy bool) (*GettextPO, error) {
-	return parseCatalogWithWarnings(data, strict, gitPolicy, log.Warnf)
+	return parseCatalogWithWarnings(data, strict, gitPolicy, func(line int, message string) {
+		log.Warnf("unrecognized PO line at %d: %s", line, message)
+	})
 }
 
-func parseCatalogWithWarnings(data []byte, strict, gitPolicy bool, warnf func(string, ...any)) (*GettextPO, error) {
+func parseCatalogWithWarnings(data []byte, strict, gitPolicy bool, warn func(int, string)) (*GettextPO, error) {
 	lines := strings.Split(string(data), "\n")
 	for i, line := range lines {
 		lines[i] = normalizePoLine(line)
@@ -1077,6 +1080,12 @@ func parseCatalogWithWarnings(data []byte, strict, gitPolicy bool, warnf func(st
 			if st.currentEntry == nil {
 				st.currentEntry = &GettextEntry{}
 			}
+			if kind == poLineCommentRef {
+				for len(st.currentEntry.commentLines) < len(st.currentEntry.Comments) {
+					st.currentEntry.commentLines = append(st.currentEntry.commentLines, 0)
+				}
+				st.currentEntry.commentLines = append(st.currentEntry.commentLines, line1Based)
+			}
 			if st.obsoleteCommentStripPrefix {
 				st.currentEntry.Comments = append(st.currentEntry.Comments, trimmed)
 			} else {
@@ -1193,7 +1202,7 @@ func parseCatalogWithWarnings(data []byte, strict, gitPolicy bool, warnf func(st
 				if strict {
 					return nil, fmt.Errorf("quoted string outside PO entry at line %d", line1Based)
 				}
-				warnf("unrecognized PO line at %d (quoted string outside context): %s", line1Based, line)
+				warn(line1Based, "quoted string outside context: "+line)
 			}
 
 		case poLineBlank:
@@ -1227,7 +1236,7 @@ func parseCatalogWithWarnings(data []byte, strict, gitPolicy bool, warnf func(st
 			if strict {
 				return nil, fmt.Errorf("unrecognized PO line at line %d", line1Based)
 			}
-			warnf("unrecognized PO line at %d: %s", line1Based, line)
+			warn(line1Based, line)
 		}
 	}
 

@@ -27,7 +27,7 @@ func TestTranslationStatusAdvice(t *testing.T) {
 	cfg := &ProjectPotConfig{effectiveAction: DefaultPotActionBuild}
 	po := &GettextJSON{Entries: []GettextEntry{{MsgID: "review", Fuzzy: true}, {MsgID: "empty"}}}
 	pot := &GettextJSON{Entries: []GettextEntry{{MsgID: "review"}, {MsgID: "empty"}}}
-	findings, ok := checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	findings, ok := checkUnfinishedPoFile(pot, po, cfg, "po/fr.po", "[po/fr.po]")
 	out := adviceOutput(t, func() {
 		reportDiagnostics("Incomplete translations found", log.WarnLevel, reportAlways, "[fr.po]", findings)
 	})
@@ -35,11 +35,11 @@ func TestTranslationStatusAdvice(t *testing.T) {
 		!strings.Contains(out, "Translate the empty entries") {
 		t.Fatal(out)
 	}
-	for _, id := range []string{"one", "two", "three", "zzz-hidden"} {
-		pot.Entries = append(pot.Entries, GettextEntry{MsgID: id})
+	for i, id := range []string{"one", "two", "three", "zzz-hidden"} {
+		pot.Entries = append(pot.Entries, GettextEntry{MsgID: id, EntryLocation: 10 + i})
 	}
 	po.Entries = append(po.Entries, GettextEntry{MsgID: "unused"}, GettextEntry{MsgID: "old", Obsolete: true})
-	findings, ok = checkUnfinishedPoFile(pot, po, cfg, "po/fr.po")
+	findings, ok = checkUnfinishedPoFile(pot, po, cfg, "po/fr.po", "[po/fr.po]")
 	out = adviceOutput(t, func() {
 		reportDiagnostics("Incomplete translations found", log.ErrorLevel, reportAlways, "[fr.po]", findings)
 	})
@@ -47,10 +47,15 @@ func TestTranslationStatusAdvice(t *testing.T) {
 		strings.Contains(out, "hidden") || strings.Contains(out, "upstream") {
 		t.Fatal(out)
 	}
-	for _, want := range []string{"4 new", "POT file:three", "> ...", "1 obsolete string", "PO file:unused"} {
+	for _, want := range []string{"4 new", "[POT:12] three", "> ...", "1 obsolete string", "[po/fr.po] unused"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in %s", want, out)
 		}
+	}
+	log.SetLevel(log.DebugLevel)
+	detail := translationExamples(pot.Entries, "[po/fr.po@abc1234]")
+	if got := detail.Lines[len(detail.Lines)-1]; got != "> [po/fr.po@abc1234:13] zzz-hidden" {
+		t.Fatal(detail)
 	}
 }
 
@@ -713,6 +718,9 @@ func TestEntryOrderReportMinimumMoves(t *testing.T) {
 		{"EDCBA", "EDCB"}, // Pick a deterministic solution among ties.
 	} {
 		po := catalog(tc.po)
+		for i := range po.Entries {
+			po.Entries[i].EntryLocation = 10 + i
+		}
 		idx, err := indexMessages(po.Entries)
 		if err != nil {
 			t.Fatal(err)
@@ -724,12 +732,16 @@ func TestEntryOrderReportMinimumMoves(t *testing.T) {
 		if moved != tc.moves {
 			t.Errorf("%s: moved %q, want %q", tc.po, moved, tc.moves)
 		}
-		got, ok := checkPoEntryOrder(pot, po, "Demo", "fr.po")
+		got, ok := checkPoEntryOrder(pot, po, "Demo", "fr.po", "[fr.po]")
 		if ok != (tc.moves == "") {
 			t.Fatalf("%s: unexpected order status %v", tc.po, ok)
 		}
 		if !ok {
-			want, _ := orderFindings(catalog(tc.moves).Entries, "Demo", "fr.po")
+			expected := catalog(tc.moves)
+			for i, e := range expected.Entries {
+				expected.Entries[i].EntryLocation = 10 + strings.Index(tc.po, e.MsgID)
+			}
+			want, _ := orderFindings(expected.Entries, "Demo", "fr.po", "[fr.po]")
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("%s: generic report %v, want %v", tc.po, got, want)
 			}
@@ -911,7 +923,7 @@ msgstr "d"
 		t.Run(tt.name, func(t *testing.T) {
 			potJ := mustParsePOJSON(t, tt.pot)
 			poJ := mustParsePOJSON(t, tt.po)
-			msgs, ok := checkPoEntryOrder(potJ, poJ, "Demo", "po/fr.po")
+			msgs, ok := checkPoEntryOrder(potJ, poJ, "Demo", "po/fr.po", "[po/fr.po]")
 			if ok != tt.wantOK {
 				t.Errorf("checkPoEntryOrder() ok = %v, want %v; msgs=%v", ok, tt.wantOK, msgs)
 			}

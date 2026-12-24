@@ -1,8 +1,13 @@
 ❌ Obsolete #~ entries
  ERROR [po/es.po] you have 125 obsolete entries, please remove them
+ Examples:
+ > [po/es.po:26512] The following pathspecs didn't...
+ > [po/es.po:26521] Disable or modify the sparsity...
+ > [po/es.po:26528] could not set GIT_DIR to '%s'
+ > ...
  Fix: Review and remove the entries marked with #~.
 ℹ️ PO filter (.gitattributes, index)
- INFO [po/es.po] location comment contains line number: entry 1@L23 (msgid "Huh (%s)?"): "add-interactive.c:380"
+ INFO [po/es.po] location comment contains line number: [po/es.po@index:21] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:380"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
  ERROR [po/es.po:11703] usage option: expected "--format", found ""

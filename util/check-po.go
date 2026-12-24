@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,14 +15,37 @@ import (
 
 // checkPoMetaEscapeChars reads meta line by line and reports abnormal newline sequences.
 // Abnormal: literal "\\n" (backslash+n) in decoded meta, which may indicate double-escape or corruption.
-func checkPoMetaEscapeChars(po *GettextPO) ([]string, bool) {
-	var errs []string
-	for i, line := range po.Meta() {
-		if strings.Contains(line, `\n`) {
-			errs = append(errs, fmt.Sprintf("header meta line %d contains literal \\\\n (abnormal; use real newline or proper PO escape): %q", i+1, line))
+func checkPoMetaEscapeChars(po *GettextPO, entries []decodedPoEntry) []diagnostic {
+	var errs []diagnostic
+	meta := po.Meta()
+	offset := 0
+	var offsets []int
+	for _, line := range meta {
+		if i := strings.Index(line, `\n`); i >= 0 {
+			offsets = append(offsets, offset+i)
+			errs = append(errs, diagnostic{Message: fmt.Sprintf("header contains literal \\\\n (abnormal; use real newline or proper PO escape): %q", line)})
 		}
+		offset += len(line) + 1
 	}
-	return errs, len(errs) == 0
+	if len(errs) == 0 || len(projectHeaders(entries)) != 1 {
+		return errs
+	}
+	// One logical line may span several literals, even inside the escape.
+	for _, e := range entries {
+		if e.Header == nil || !slices.Equal(e.Header, meta) {
+			continue
+		}
+		e.eachTranslation(func(_ decodedPoField, group []rawPoLine) {
+			i := 0
+			traceTranslation(group, func(n int, first, _ poPosition, c byte) {
+				if i < len(offsets) && n == offsets[i] && c == '\\' {
+					errs[i].Line = first.line
+					i++
+				}
+			})
+		})
+	}
+	return errs
 }
 
 // GNU gettext encloses filenames containing whitespace in Unicode isolates.
@@ -30,7 +54,7 @@ var locationLineNumPattern = regexp.MustCompile(`:\d+(?:,\d+)?$`)
 
 // classifyPoLocations returns the filter required by a uniform PO or a
 // diagnostic describing the first example of each conflicting format.
-func classifyPoLocations(po *GettextPO) (string, string) {
+func classifyPoLocations(po *GettextPO, prompt string) (string, string) {
 	var absent, fileOnly, numbered, empty string
 	for i, entry := range po.Entries {
 		if entry.Obsolete {
@@ -40,14 +64,21 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		if len(msgid) > 30 {
 			msgid = msgid[:27] + "..."
 		}
-		description := entryDescWithLine(i+1, msgid, entry.EntryLocation)
+		describe := func(line int) string {
+			return fmt.Sprintf("%s entry %d (msgid %q)", promptAtLine(prompt, line), i+1, msgid)
+		}
 		hasLocation := false
-		for _, comment := range entry.Comments {
+		for j, comment := range entry.Comments {
 			comment = strings.TrimSpace(comment)
 			if !strings.HasPrefix(comment, "#:") {
 				continue
 			}
 			hasLocation = true
+			line := entry.EntryLocation
+			if j < len(entry.commentLines) && entry.commentLines[j] > 0 {
+				line = entry.commentLines[j]
+			}
+			description := describe(line)
 			refs := locationReferencePattern.FindAllString(comment[2:], -1)
 			if len(refs) == 0 && empty == "" {
 				empty = description
@@ -63,7 +94,7 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 			}
 		}
 		if !hasLocation && absent == "" {
-			absent = description
+			absent = describe(entry.EntryLocation)
 		}
 	}
 
@@ -90,15 +121,6 @@ func classifyPoLocations(po *GettextPO) (string, string) {
 		return "gettext-no-line-number", ""
 	}
 	return "gettext-no-location", ""
-}
-
-// entryDescWithLine returns a short description for an entry (index, msgid, optional line from parsing).
-// Format: "entry <N>@L<line> (msgid %q)" when line > 0, else "entry <N> (msgid %q)" so the line number is easy to spot and grep.
-func entryDescWithLine(entryIndex int, msgid string, startLineNo int) string {
-	if startLineNo > 0 {
-		return fmt.Sprintf("entry %d@L%d (msgid %q)", entryIndex, startLineNo, msgid)
-	}
-	return fmt.Sprintf("entry %d (msgid %q)", entryIndex, msgid)
 }
 
 // gettextVersionAtLeast returns true if minVersion >= required (e.g. "0.15" >= "0.15").
@@ -132,7 +154,7 @@ func parseGettextVersion(s string) (major, minor int) {
 // - 0.15+: msgctxt, previous-msgctxt (#| msgctxt / #| msgid), obsolete msgctxt (#~ msgctxt)
 // - 0.16+: obsolete-previous-msgid (#~| msgid), obsolete-previous-msgctxt (#~| msgctxt), obsolete-previous-plural (#~| msgid_plural)
 // If minGettextVersion is empty, returns no errors (caller skips the check).
-func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bool) {
+func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]diagnostic, bool) {
 	if minGettextVersion == "" {
 		return nil, true
 	}
@@ -140,41 +162,43 @@ func checkPoCompatibility(po *GettextPO, minGettextVersion string) ([]string, bo
 		gettextVersionAtLeast(minGettextVersion, "0.16"))
 }
 
-func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]string, bool) {
-	var errs []string
+func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]diagnostic, bool) {
+	var errs []diagnostic
 	for i, e := range po.Entries {
 		msgid := e.MsgID
 		if len(msgid) > 30 {
 			msgid = msgid[:27] + "..."
 		}
-		entryDesc := entryDescWithLine(i+1, msgid, e.EntryLocation)
+		report := func(message string) {
+			errs = append(errs, diagnostic{Line: e.EntryLocation, Message: fmt.Sprintf("entry %d (msgid %q): %s", i+1, msgid, message)})
+		}
 
 		if !need015 {
 			if e.MsgCtxt != nil {
 				if e.Obsolete {
-					errs = append(errs, fmt.Sprintf("%s: #~ msgctxt (obsolete with context) not supported by gettext below 0.15", entryDesc))
+					report("#~ msgctxt (obsolete with context) not supported by gettext below 0.15")
 				} else {
-					errs = append(errs, fmt.Sprintf("%s: msgctxt not supported by gettext below 0.15", entryDesc))
+					report("msgctxt not supported by gettext below 0.15")
 				}
 				continue
 			}
 			if !e.IsObsolete() && e.HasPreviousMsgctxt() {
-				errs = append(errs, fmt.Sprintf("%s: previous msgctxt (#|) not supported by gettext below 0.15", entryDesc))
+				report("previous msgctxt (#|) not supported by gettext below 0.15")
 				continue
 			}
 		}
 
 		if !need016 {
 			if e.IsObsolete() && e.HasPreviousMsgid() {
-				errs = append(errs, fmt.Sprintf("%s: #~| msgid (obsolete previous) not supported by gettext below 0.16", entryDesc))
+				report("#~| msgid (obsolete previous) not supported by gettext below 0.16")
 				continue
 			}
 			if e.IsObsolete() && e.HasPreviousMsgctxt() {
-				errs = append(errs, fmt.Sprintf("%s: #~| msgctxt (obsolete previous) not supported by gettext below 0.16", entryDesc))
+				report("#~| msgctxt (obsolete previous) not supported by gettext below 0.16")
 				continue
 			}
 			if e.IsObsolete() && e.HasPreviousMsgidPlural() {
-				errs = append(errs, fmt.Sprintf("%s: #~| msgid_plural (obsolete previous) not supported by gettext below 0.16", entryDesc))
+				report("#~| msgid_plural (obsolete previous) not supported by gettext below 0.16")
 				continue
 			}
 		}
@@ -185,14 +209,14 @@ func checkPoFeatures(po *GettextPO, need015, need016 bool) ([]string, bool) {
 	return nil, true
 }
 
-func obsoleteEntryCount(po *GettextPO) int {
-	var count int
+func obsoleteEntries(po *GettextPO) []GettextEntry {
+	var entries []GettextEntry
 	for _, e := range po.Entries {
 		if e.Obsolete {
-			count++
+			entries = append(entries, e)
 		}
 	}
-	return count
+	return entries
 }
 
 // CheckPoFile checks syntax of "po/xx.po".
@@ -271,7 +295,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	// Collect legacy metadata checks before emitting the single header section.
 	var po *GettextPO
 	var extractErr, parseErr error
-	var parseWarnings []string
+	var parseWarnings []diagnostic
 	var projectName string
 	if err == nil {
 		if s.git != nil {
@@ -281,8 +305,8 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		}
 		if po == nil && extractErr == nil {
 			// Keep parser warnings after syntax diagnostics as before.
-			po, parseErr = parseCatalogWithWarnings(poData, false, false, func(format string, args ...any) {
-				parseWarnings = append(parseWarnings, fmt.Sprintf(format, args...))
+			po, parseErr = parseCatalogWithWarnings(poData, false, false, func(line int, message string) {
+				parseWarnings = append(parseWarnings, diagnostic{Line: line, Message: "unrecognized PO line: " + message})
 			})
 		}
 		if extractErr == nil && parseErr == nil {
@@ -293,26 +317,29 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 				}
 			}
 			projectName = s.policy.effectiveProject(po.GetProject())
+			if assessment.entries == nil && (projectName == "" || strings.Contains(po.HeaderEntry.MsgStrSingle(), `\\n`)) {
+				assessment.entries, _ = decodePoCatalog(fileRev.File, fileRev.Revision, poData)
+			}
 			assessment.checkMetadata(po, projectName)
 		}
 	}
 	// Offline assessments already include the template evidence.
 	s.reportFormats(catalogRevision{fileRev.Revision, fileRev.File}, prompt, assessment)
 	result := assessment.status
-	reportCheck := func(title, rule string, ok bool, msgs ...string) {
+	reportCheck := func(title, rule string, ok bool, msgs ...diagnostic) {
 		if !ok {
 			currentPOFile().count("format", rule, log.ErrorLevel, len(msgs))
 			result = result.Merge(CheckFailed)
 		}
-		ReportSection(title, ok, log.InfoLevel, prompt, msgs...)
+		reportDiagnostics(title, log.ErrorLevel, reportAlways, prompt, msgs)
 	}
 
 	// Callers already removed one .po suffix. Validate the entire remainder.
 	localeErrs := ValidateLocale(locale)
 	if len(localeErrs) > 0 && !checkHeader {
-		msgs := make([]string, 0, len(localeErrs))
+		msgs := make([]diagnostic, 0, len(localeErrs))
 		for _, e := range localeErrs {
-			msgs = append(msgs, e.Error())
+			msgs = append(msgs, diagnostic{Message: e.Error()})
 		}
 		reportCheck("Locale name", "locale", false, msgs...)
 	}
@@ -364,9 +391,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		return result
 	}
 	currentPOFile().count("syntax", "parser", log.WarnLevel, len(parseWarnings))
-	for _, warning := range parseWarnings {
-		log.Warn(diagnosticLine(warning))
-	}
+	reportDiagnostics("", log.WarnLevel, reportFiltered, prompt, parseWarnings)
 	if parseErr != nil {
 		executionLog().Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, parseErr)
 		return currentPOFile().executionError("parser")
@@ -391,10 +416,11 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	// No obsolete entries allowed unless configured.
 	if !flag.AllowObsoleteEntries() {
-		if count := obsoleteEntryCount(po); count > 0 {
+		if entries := obsoleteEntries(po); len(entries) > 0 {
 			currentPOFile().count("translation", "obsolete", log.ErrorLevel, 1)
 			reportDiagnostics("Obsolete #~ entries", log.ErrorLevel, reportAlways, prompt,
-				[]diagnostic{{Message: fmt.Sprintf("you have %d obsolete entries, please remove them", count)}},
+				[]diagnostic{{Message: fmt.Sprintf("you have %d obsolete entries, please remove them", len(entries)),
+					Details: []diagnosticDetail{translationExamples(entries, prompt)}}},
 				diagnosticDetail{"Fix", []string{"Review and remove the entries marked with #~."}})
 			result = result.Merge(CheckFailed)
 		}

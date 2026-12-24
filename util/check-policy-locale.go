@@ -91,7 +91,7 @@ func checkGitLocale(path string, h *headerEvidence) (headerLocale, []headerIssue
 		return result, nil // already reported by checkGitDeclarations
 	}
 	if len(fields) == 0 {
-		return result, []headerIssue{{"header.language", "Language", "missing Language", 0, 0, log.ErrorLevel}}
+		return result, []headerIssue{{"header.language", "Language", "missing Language", h.msgstr, h.msgstr, log.ErrorLevel}}
 	}
 	f := fields[0]
 	result.raw = strings.TrimSpace(f.value)

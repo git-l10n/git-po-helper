@@ -133,6 +133,10 @@ test_expect_success "template differences and core coverage survive failed check
 		do
 			test_expect_code 1 $check --policy=$policy --pot-file=po/git-core.pot en.po >out 2>err &&
 			test_must_be_empty err &&
+			test_grep -F "[po/git-core.pot:15] D" out &&
+			test_grep -F "[en.po:13] B" out &&
+			test_grep -F "[en.po:16] C" out &&
+			test_grep -F "[en.po:19] E" out &&
 			test_grep "^en.po  *2  *1  *1  *1  *1$" out || return 1
 		done &&
 		check="$check --core --pot-file=no en.po" &&
@@ -470,7 +474,7 @@ test_expect_success "Git requires exact header names and merges native missing f
 			do
 				sed "s/$key:/$name:/" valid >fr.po &&
 				test_expect_code 1 git-po-helper $opts fr.po >out 2>&1 &&
-				test_grep "ERROR.*\[fr.po\].*header\.$rule missing $key.*\[msgfmt, Git\]" out &&
+				test_grep "ERROR.*\[fr.po:2\].*header\.$rule missing $key.*\[msgfmt, Git\]" out &&
 				test $(grep -Ec "$key([^A-Za-z-]|$)" out) -eq 1 || exit 1
 			done || exit 1
 		done &&
@@ -484,7 +488,7 @@ test_expect_success "Git requires exact header names and merges native missing f
 		test_grep "^✅ Result: PASSED" out &&
 		sed "s/Version:/Version :/" po/git.pot >po/bad.pot &&
 		test_expect_code 1 git-po-helper $opts po/bad.pot >out 2>&1 &&
-		test_grep "ERROR.*\[po/bad.pot\].*header\.project missing Project-Id-Version \[Git\]" out &&
+		test_grep "ERROR.*\[po/bad.pot:2\].*header\.project missing Project-Id-Version \[Git\]" out &&
 		test $(grep -c "header.project" out) -eq 1
 	)
 '
@@ -608,6 +612,30 @@ test_expect_success "retain distinct spellings, locales and access failures" '
 		cp expected_calls mismatches &&
 		check_po_inputs 1 po/de.po de.po ./de.po
 	)
+'
+
+test_expect_success "header escapes and obsolete entries use physical lines without a template" '
+	cat >fr.po <<-\EOF &&
+	# File header
+	msgid ""
+	msgstr ""
+	"Project-Id-Version: Git\n"
+	"X-Test: split"
+	"\\"
+	"n literal\n"
+	"Content-Type: text/plain; charset=UTF-8\n"
+
+	#~ msgid "old"
+	#~ msgstr "ancien"
+	EOF
+	for format in text markdown
+	do
+		test_expect_code 1 git $HELPER check-po -q --format=$format --no-check-filter --pot-file=no fr.po >out &&
+		test_grep "fr.po:6.*header.escape" out &&
+		test_grep "fr.po:3.*missing Language" out &&
+		test_grep "fr.po:3.*missing Content-Transfer-Encoding" out &&
+		test_grep "fr.po:10.*old" out || return 1
+	done
 '
 
 test_done

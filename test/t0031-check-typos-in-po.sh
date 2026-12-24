@@ -62,7 +62,7 @@ test_expect_success "mismatched shell variables" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:158] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	EOF
@@ -142,7 +142,7 @@ test_expect_success "trash variables in msgStr (--typos=error)" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:158] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	❌ msgid/msgstr pattern check
 	EOF
@@ -228,7 +228,7 @@ test_expect_success "check typos of mismatched constant strings" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:158] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	EOF
@@ -317,7 +317,7 @@ test_expect_success "check typos of mismatched options" '
 
 	cat >expect <<-\EOF &&
 	ℹ️ PO filter (.gitattributes, index)
-	 INFO [po/zh_CN.po] location comment contains line number: entry 1@L160 (msgid "Huh (%s)?"): "add-interactive.c:382"
+	 INFO [po/zh_CN.po] location comment contains line number: [po/zh_CN.po@index:158] entry 1 (msgid "Huh (%s)?"): "add-interactive.c:382"
 	 Fix: Use file-only location comments consistently or remove them all.
 	⚠️ msgid/msgstr pattern check
 	EOF

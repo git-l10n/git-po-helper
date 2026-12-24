@@ -479,9 +479,14 @@ func TestPoReportPluralCounts(t *testing.T) {
 	if got := file.issues[poIssue{"syntax", "msgfmt", log.ErrorLevel}]; got != 3 {
 		t.Errorf("got %d errors, want 2 plural mismatches and 1 independent error", got)
 	}
+	if strings.Contains(output, "<stdin>") {
+		t.Errorf("stdin label in catalog report: %s", output)
+	}
 	for _, line := range lines {
-		if !strings.Contains(output, line.text) {
-			t.Errorf("missing %q in %s", line.text, output)
+		number, body, _ := strings.Cut(strings.TrimPrefix(line.text, "<stdin>:"), ": ")
+		want := "[fr.po:" + number + "] " + body
+		if !strings.Contains(strings.Join(strings.Fields(output), " "), want) {
+			t.Errorf("missing %q in %s", want, output)
 		}
 	}
 }
