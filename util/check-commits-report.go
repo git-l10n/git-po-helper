@@ -22,6 +22,32 @@ func (inv *CheckInvocation) trackWarnings() func() {
 	return func() { reportingCheck.Store(previous) }
 }
 
+// Only a CLI check with a resolved range produces a report. Leave setup
+// errors on stderr, then separate tool failures from check findings even
+// when both use log.ErrorLevel. Both loggers retain preview formatting.
+func (inv *CheckInvocation) startReport() {
+	logger := log.StandardLogger()
+	inv.executionLog = log.New()
+	inv.executionLog.SetFormatter(logger.Formatter)
+	inv.executionLog.SetLevel(logger.GetLevel())
+	inv.executionLog.SetOutput(logger.Out)
+	log.SetOutput(os.Stdout)
+}
+
+func (inv *CheckInvocation) stopReport() {
+	if inv.executionLog != nil {
+		log.SetOutput(inv.executionLog.Out)
+		inv.executionLog = nil
+	}
+}
+
+func executionLog() *log.Logger {
+	if inv := reportingCheck.Load(); inv != nil && inv.executionLog != nil {
+		return inv.executionLog
+	}
+	return log.StandardLogger()
+}
+
 // NoteReportLevel records a displayed diagnostic after level filtering.
 func NoteReportLevel(level log.Level) {
 	if level == log.WarnLevel {
@@ -172,7 +198,7 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 	}
 	stats := r.translations(p.session.regressions)
 	for _, reason := range p.incomplete {
-		log.Errorf("Incomplete range coverage: %s", reason)
+		executionLog().Errorf("Incomplete range coverage: %s", reason)
 	}
 	inv := p.session.invocation
 	status := inv.resultLine(result)
@@ -237,7 +263,7 @@ func (inv *CheckInvocation) finishReport(result CheckResult) CheckResult {
 		}
 		if p.Path != "" {
 			if err := os.WriteFile(p.Path, []byte(p.String()), 0600); err != nil {
-				log.Errorf("cannot write Markdown preview: %v", err)
+				executionLog().Errorf("cannot write Markdown preview: %v", err)
 				result = CheckError
 			}
 		}
@@ -248,6 +274,9 @@ func (inv *CheckInvocation) finishReport(result CheckResult) CheckResult {
 			fmt.Fprintln(out)
 		}
 		fmt.Fprintln(out, inv.resultLine(result))
+	} else if result == CheckFailed {
+		// Keep the quiet-mode failure marker with the findings.
+		log.Error("check-commits command failed")
 	}
 	return result
 }

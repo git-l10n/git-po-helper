@@ -22,7 +22,7 @@ func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
 	}
 	syntax := a.partition(&headers)
 	poAssessment{findings: headers}.reportFindings(headerPrompt, "PO header")
-	reportSyntax(title, prompt, syntax)
+	outputFor(a.native.status).reportSyntax(title, prompt, syntax)
 	a.findings = body
 	a.reportCompatibility(prompt)
 }
@@ -203,7 +203,7 @@ func (a poAssessment) partition(headers *FormatFindings) []syntaxMessage {
 	return syntax
 }
 
-func reportSyntax(title, prompt string, messages []syntaxMessage) {
+func (out diagnosticOutput) reportSyntax(title, prompt string, messages []syntaxMessage) {
 	level := log.TraceLevel
 	for _, m := range messages {
 		if log.IsLevelEnabled(m.level) {
@@ -215,11 +215,11 @@ func reportSyntax(title, prompt string, messages []syntaxMessage) {
 	}
 	reportMu.Lock()
 	defer reportMu.Unlock()
-	reportSectionStart(level, title)
+	out.reportSectionStart(level, title)
 	for _, m := range messages {
 		if log.IsLevelEnabled(m.level) {
 			for _, line := range strings.Split(m.text, "\n") {
-				writeReportLine(m.level, prompt, diagnosticLine(line), reportNested)
+				out.writeReportLine(m.level, prompt, diagnosticLine(line), reportNested)
 			}
 		}
 	}

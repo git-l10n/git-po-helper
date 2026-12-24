@@ -18,7 +18,7 @@ func (p *prCoverage) checkTree(stage, commit string, parents []string, changes [
 		return nil, CheckPassed
 	}
 	failed := func(err error) ([]string, CheckResult) {
-		log.Errorf("tree %s %s: %v", stage, commit, err)
+		executionLog().Errorf("tree %s %s: %v", stage, commit, err)
 		return nil, CheckError
 	}
 	s, err := policy.snapshot(commit)
@@ -140,7 +140,7 @@ func (p *prCoverage) checkTree(stage, commit string, parents []string, changes [
 		result = result.Merge(check)
 	}
 	reportDiagnostics("Team configuration", log.ErrorLevel, reportFiltered, "", files.teams)
-	ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
+	outputFor(CheckError).reportResultMessages("File access", log.ErrorLevel, "", files.access, true)
 	return catalogs, result
 }
 
@@ -238,7 +238,7 @@ func (p *prCoverage) prepareContent(commit string, ready []treeChange, ids []str
 func checkLocationBlob(commit string, c treeChange, filter string) CheckResult {
 	data, err := exec.Command("git", "cat-file", "blob", c.newOID).Output()
 	if err != nil {
-		log.Errorf("cannot read %s %q: %v", commit, c.path, err)
+		executionLog().Errorf("cannot read %s %q: %v", commit, c.path, err)
 		return CheckError
 	}
 	po, err := ParsePoEntries(data)

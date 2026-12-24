@@ -29,8 +29,8 @@ func templateFix(cfg *ProjectPotConfig) string {
 	}
 }
 
-func reportComparison(prompt string, level log.Level, message, fix string) {
-	reportDiagnostics("Translation comparison", level, reportFiltered, prompt,
+func (out diagnosticOutput) reportComparison(prompt string, level log.Level, message, fix string) {
+	out.reportDiagnostics("Translation comparison", level, reportFiltered, prompt,
 		[]diagnostic{{Message: message}}, diagnosticDetail{"Fix", []string{fix}})
 }
 
@@ -44,7 +44,11 @@ func reportSkippedComparison(commit, poFile string, level log.Level, message, fi
 		poFile += "@" + AbbrevCommit(commit)
 	}
 	prompt := diagnosticLine("[" + poFile + "]")
-	reportComparison(prompt, level, message, fix)
+	out := reportOutput()
+	if level == log.ErrorLevel {
+		out = outputFor(CheckError)
+	}
+	out.reportComparison(prompt, level, message, fix)
 	ReportDiagnostic("", log.InfoLevel, prompt, "Skipping translation completeness and entry order checks.")
 }
 
@@ -329,7 +333,7 @@ func (t *localRangeTemplate) check(s *checkSession, commit, file string, data []
 	}
 	idx, err := indexMessages(po.Entries)
 	if err != nil {
-		reportComparison(prompt, log.ErrorLevel, err.Error(), "Remove duplicate messages.")
+		reportOutput().reportComparison(prompt, log.ErrorLevel, err.Error(), "Remove duplicate messages.")
 		return result.Merge(CheckFailed)
 	}
 	entries, err := extractPoForChecks(file, commit, data)

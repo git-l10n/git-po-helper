@@ -8,8 +8,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	log "github.com/sirupsen/logrus"
 )
 
 func (s *checkSession) standalonePot(c treeChange) bool {
@@ -20,7 +18,7 @@ func (s *checkSession) standalonePot(c treeChange) bool {
 func (p *treePolicy) checkPot(commit string, c treeChange) CheckResult {
 	prompt := fmt.Sprintf("[%s@%s]", c.path, AbbrevCommit(commit))
 	fail := func(err error) CheckResult {
-		log.Errorf("%s %s", diagnosticLine(prompt), diagnosticLine(err.Error()))
+		executionLog().Errorf("%s %s", diagnosticLine(prompt), diagnosticLine(err.Error()))
 		return CheckError
 	}
 	s, err := p.snapshot(commit)

@@ -222,7 +222,7 @@ func (load templateLoader) checkPoFileWithPrompt(locale string, compareWithPot b
 func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool, prompt string, fileRev *FileRevision) CheckResult {
 	load := s.load
 	if fileRev == nil {
-		log.Errorf("CheckPoFileWithPrompt: fileRev is nil")
+		executionLog().Errorf("CheckPoFileWithPrompt: fileRev is nil")
 		return CheckError
 	}
 	defer fileRev.Cleanup()
@@ -236,12 +236,12 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	poFile, err := fileRev.GetFile()
 	if err != nil {
-		log.Errorf(`%s\tfail to materialize PO file: %v`, prompt, err)
+		executionLog().Errorf(`%s\tfail to materialize PO file: %v`, prompt, err)
 		return CheckError
 	}
 
 	if !Exist(poFile) {
-		log.Errorf(`%s\tfail to check "%s", does not exist`, prompt, poFile)
+		executionLog().Errorf(`%s\tfail to check "%s", does not exist`, prompt, poFile)
 		return CheckError
 	}
 
@@ -311,7 +311,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 
 	if err != nil {
-		log.Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
+		executionLog().Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
 		return CheckError
 	}
 	var date *potCreationDate
@@ -329,7 +329,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		if compareWithPot {
 			result = result.Merge(s.compareGitEntries("", fileRev.File, po, err, syntax, nil, date))
 		} else if err != nil && syntax == CheckPassed {
-			log.Errorf("%s %v", prompt, err)
+			executionLog().Errorf("%s %v", prompt, err)
 			result = CheckError
 		}
 	}
@@ -349,7 +349,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			cfg := s.project("", poFile)
 			if cfg.GetActualPotFile() != "" {
 				if _, err := load(cfg, s.policy.effectiveProject(""), poFile); err != nil {
-					reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
+					outputFor(CheckError).reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
 					result = result.Merge(CheckError)
 				}
 			}
@@ -360,7 +360,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		log.Warn(diagnosticLine(warning))
 	}
 	if parseErr != nil {
-		log.Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, parseErr)
+		executionLog().Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, parseErr)
 		return CheckError
 	}
 
@@ -373,7 +373,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 				target.Compare(measuredVersion("0.16")) >= 0)
 			reportCheck("gettext compatibility", ok, log.InfoLevel, errs...)
 		} else if assessment.configErr == nil {
-			reportCheck("gettext compatibility", false, log.ErrorLevel, err.Error())
+			outputFor(CheckError).reportResultMessages("gettext compatibility", log.ErrorLevel, prompt, []string{err.Error()}, true)
 			result = CheckError
 		}
 	} else if cfg.MinGettextVersion != "" {
@@ -433,7 +433,7 @@ func reportPoFilter(fileRev *FileRevision, prompt string, errs []diagnostic, fil
 	if filterResult != CheckPassed {
 		level = log.ErrorLevel
 	}
-	reportDiagnostics(title, level, reportAlways, prompt, errs)
+	outputFor(filterResult).reportDiagnostics(title, level, reportAlways, prompt, errs)
 	return filterResult
 }
 

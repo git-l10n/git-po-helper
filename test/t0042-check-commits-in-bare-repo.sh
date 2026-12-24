@@ -144,9 +144,9 @@ test_expect_success "check-commits show typos and TEAMS file" '
 '
 
 test_expect_success "pathspec skips the unrelated TEAMS commit in a bare repository" '
-	git -C repo.git $HELPER check-commits $POT_NO --no-check-filter v1..v3 -- po/zh_CN.po 2>err &&
-	test_grep "checking commits: 1 passed" err &&
-	test_grep ! "Team configuration" err
+	git -C repo.git $HELPER check-commits $POT_NO --no-check-filter v1..v3 -- po/zh_CN.po >report &&
+	test_grep "checking commits: 1 passed" report &&
+	test_grep ! "Team configuration" report
 '
 
 test_done

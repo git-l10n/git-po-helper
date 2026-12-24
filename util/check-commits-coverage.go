@@ -59,7 +59,7 @@ func (p *prCoverage) report(result CheckResult) {
 	log.Infof("Range coverage: base %s, merge base %s, head %s; %d of %d commits checked, %s",
 		p.base, p.mergeBase, p.head, checked, p.total, paths)
 	for _, reason := range p.incomplete {
-		log.Errorf("Incomplete range coverage: %s", reason)
+		executionLog().Errorf("Incomplete range coverage: %s", reason)
 	}
 }
 

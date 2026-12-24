@@ -103,7 +103,7 @@ func (task *regressionTask) compareWithSession(snap *templateSnapshot, idx messa
 			base, err = baselineCatalog(task.path, task.mergeBase, task.oldOID)
 		}
 		if err != nil && !errors.Is(err, errPoContent) {
-			log.Errorf("Cannot read translation baseline %q at %s: %v", task.path, task.mergeBase, err)
+			executionLog().Errorf("Cannot read translation baseline %q at %s: %v", task.path, task.mergeBase, err)
 			result = CheckError
 		}
 	}

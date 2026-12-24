@@ -265,7 +265,7 @@ func (a potAssessment) report(prompt string) CheckResult {
 	poAssessment{findings: headers}.reportFindings(prompt, "PO header")
 	prompt = diagnosticLine(prompt)
 	if a.err != nil {
-		log.Errorf("%s %s", prompt, diagnosticLine(a.err.Error()))
+		executionLog().Errorf("%s %s", prompt, diagnosticLine(a.err.Error()))
 	}
 	if a.err == nil || len(a.mismatches) > 0 {
 		ReportSection("CamelCase config variables", len(a.mismatches) == 0, log.InfoLevel, prompt, a.mismatches...)

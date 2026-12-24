@@ -460,12 +460,12 @@ query causes exit 2.
 
 ### Choosing a check-commits report format
 
-`check-commits` writes the full report to stderr in plain text by
+`check-commits` writes the full report to stdout in plain text by
 default (`--format=text`). Numbered range reports use space-aligned
 tables and end with a Summary. To save a full Markdown report, run
 
 ```sh
-git po-helper check-commits --format=markdown main..HEAD 2>report.md
+git po-helper check-commits --format=markdown main..HEAD >report.md
 ```
 
 Use `--markdown-preview=<file>` to generate a separate Markdown preview
@@ -474,7 +474,7 @@ For example, to keep the full text report and a shorter preview, run
 
 ```sh
 git po-helper check-commits --markdown-preview=preview.md \
-    --markdown-preview-limit=30000 main..HEAD 2>full.log
+    --markdown-preview-limit=30000 main..HEAD >full.log 2>errors.log
 ```
 
 The preview defaults to 60,000 Unicode code points. The limit accepts
@@ -486,8 +486,15 @@ the commit, run link, folding tags and artifact name.
 The preview keeps whole sections in order and reserves space for the
 Summary. If the Summary is too long, its heading and result remain.
 Unnumbered diagnostics stay together. Truncation leaves the main
-report and exit code unchanged. Use a separate file from stderr.
-A preview write error exits with status 2.
+report and exit code unchanged. Keep the preview file separate
+from both stdout and stderr. A preview write error exits with status 2.
+
+Warnings and violations belong to the report, even when labeled
+`ERROR`. Argument errors, missing prerequisites and execution errors
+go to stderr. A failure before the revision range is resolved leaves
+stdout empty. Once checking starts, an execution error leaves the
+report on stdout with an `INCOMPLETE` result. The Markdown preview
+also includes the diagnostic when space allows.
 
 ### Reading the result in CI
 

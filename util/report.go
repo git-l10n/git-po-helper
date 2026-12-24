@@ -43,8 +43,25 @@ var (
 	colorBold   = ""
 )
 
-func refreshReportColors() {
-	if isatty.IsTerminal(os.Stderr.Fd()) {
+type diagnosticOutput struct{ *os.File }
+
+func reportOutput() diagnosticOutput {
+	if inv := reportingCheck.Load(); inv != nil && inv.executionLog != nil {
+		return diagnosticOutput{os.Stdout}
+	}
+	return diagnosticOutput{os.Stderr}
+}
+
+func outputFor(result CheckResult) diagnosticOutput {
+	if result == CheckError {
+		return diagnosticOutput{os.Stderr}
+	}
+	return reportOutput()
+}
+
+func refreshReportColors() { reportOutput().refreshReportColors() }
+func (out diagnosticOutput) refreshReportColors() {
+	if isatty.IsTerminal(out.Fd()) {
 		colorReset = "\033[0m"
 		colorInfo = "\033[36m"
 		colorWarn = "\033[33m"
@@ -165,28 +182,28 @@ func findingStyle(withBanner bool) reportLineStyle {
 	return reportStandalone
 }
 
-func writeReportLine(level log.Level, prompt, line string, style reportLineStyle) {
+func (out diagnosticOutput) writeReportLine(level log.Level, prompt, line string, style reportLineStyle) {
 	NoteReportLevel(level)
 	prompt = diagnosticLine(prompt)
 	line = diagnosticLine(line)
 	if markdownPrimary() || activePreview() != nil {
 		if style == reportStandalone {
-			fmt.Fprintf(markdownOutput(), "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
+			fmt.Fprintf(out.markdownOutput(), "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
 		} else {
-			fmt.Fprint(markdownOutput(), "- ")
+			fmt.Fprint(out.markdownOutput(), "- ")
 		}
 		if prompt != "" {
-			fmt.Fprint(markdownOutput(), mdCode(strings.TrimSpace(prompt))+" ")
+			fmt.Fprint(out.markdownOutput(), mdCode(strings.TrimSpace(prompt))+" ")
 		}
-		fmt.Fprintln(markdownOutput(), mdText(line))
+		fmt.Fprintln(out.markdownOutput(), mdText(line))
 		if markdownPrimary() {
 			return
 		}
 	}
-	writePlainLine(level, prompt, line, style)
+	out.writePlainLine(level, prompt, line, style)
 }
 
-func writePlainLine(level log.Level, prompt, line string, style reportLineStyle) {
+func (out diagnosticOutput) writePlainLine(level log.Level, prompt, line string, style reportLineStyle) {
 	if ReportSeverityIcons {
 		prompt, line = runnerText(prompt), runnerText(line)
 	}
@@ -219,20 +236,20 @@ func writePlainLine(level log.Level, prompt, line string, style reportLineStyle)
 		b.WriteString(reportMsgSep)
 		b.WriteString(line)
 	}
-	fmt.Fprintln(os.Stderr, b.String())
+	fmt.Fprintln(out, b.String())
 }
 
 func reportBanner(level log.Level, title string) {
 	reportMu.Lock()
 	defer reportMu.Unlock()
-	reportSectionStart(level, title)
+	reportOutput().reportSectionStart(level, title)
 }
 
 // reportSectionStart prints a banner while the caller holds reportMu.
-func reportSectionStart(level log.Level, title string) {
-	refreshReportColors()
+func (out diagnosticOutput) reportSectionStart(level log.Level, title string) {
+	out.refreshReportColors()
 	if markdownPrimary() || activePreview() != nil {
-		mdBanner(level, title)
+		out.mdBanner(level, title)
 		if markdownPrimary() {
 			return
 		}
@@ -247,7 +264,7 @@ func reportSectionStart(level log.Level, title string) {
 	if title == "" {
 		title = strings.Repeat("·", reportBannerRuleLen)
 	}
-	fmt.Fprintf(os.Stderr, "%s%s%s%s %s\n", lc, colorBold, icon, rs, title)
+	fmt.Fprintf(out, "%s%s%s%s %s\n", lc, colorBold, icon, rs, title)
 }
 
 // ReportSection prints a titled section for one or more message lines (errs variadic, last).
@@ -263,14 +280,14 @@ func ReportSection(sectionTitle string, ok bool, successLevel log.Level, prompt 
 	if ok {
 		level = sl
 	}
-	reportResultMessages(sectionTitle, level, prompt, errs, true)
+	reportOutput().reportResultMessages(sectionTitle, level, prompt, errs, true)
 }
 
 // ReportDiagnostic filters the entire section at the active log level.
 // Pass an empty title for a follow-up hint with its own visibility.
 func ReportDiagnostic(title string, level log.Level, prompt string, messages ...string) {
 	if log.IsLevelEnabled(level) {
-		reportResultMessages(title, level, prompt, messages, title != "")
+		reportOutput().reportResultMessages(title, level, prompt, messages, title != "")
 	}
 }
 
@@ -356,9 +373,9 @@ func shellPath(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
 }
 
-func writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
+func (out diagnosticOutput) writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
 	if markdownPrimary() || activePreview() != nil {
-		mdDetails(details)
+		out.mdDetails(details)
 		if markdownPrimary() {
 			return
 		}
@@ -373,13 +390,21 @@ func writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
 					line = "  " + line
 				}
 			}
-			writePlainLine(level, prompt, diagnosticLine(line), reportContinuation)
+			out.writePlainLine(level, prompt, diagnosticLine(line), reportContinuation)
 		}
 	}
 }
 
-// reportDiagnostics returns whether the section was displayed.
+func reportResultMessages(title string, level log.Level, prompt string, errs []string, withBanner bool) {
+	reportOutput().reportResultMessages(title, level, prompt, errs, withBanner)
+}
+
 func reportDiagnostics(title string, level log.Level, visibility reportVisibility, prompt string, findings []diagnostic, advice ...diagnosticDetail) bool {
+	return reportOutput().reportDiagnostics(title, level, visibility, prompt, findings, advice...)
+}
+
+// reportDiagnostics returns whether the section was displayed.
+func (out diagnosticOutput) reportDiagnostics(title string, level log.Level, visibility reportVisibility, prompt string, findings []diagnostic, advice ...diagnosticDetail) bool {
 	if visibility == reportFiltered && !log.IsLevelEnabled(level) {
 		return false
 	}
@@ -396,17 +421,17 @@ func reportDiagnostics(title string, level log.Level, visibility reportVisibilit
 		}
 		if !shown {
 			if title != "" {
-				reportSectionStart(level, diagnosticLine(title))
+				out.reportSectionStart(level, diagnosticLine(title))
 			} else {
-				refreshReportColors()
+				out.refreshReportColors()
 			}
 			shown = true
 		}
-		writeReportLine(level, prompt, diagnosticLine(finding.Message), findingStyle(title != ""))
-		writeDetails(level, prompt, finding.Details)
+		out.writeReportLine(level, prompt, diagnosticLine(finding.Message), findingStyle(title != ""))
+		out.writeDetails(level, prompt, finding.Details)
 	}
 	if shown {
-		writeDetails(level, prompt, advice)
+		out.writeDetails(level, prompt, advice)
 	}
 	return shown
 }
@@ -421,28 +446,28 @@ func reportFindings(title string, level log.Level, findings []string, advice ...
 	reportDiagnostics(title, level, reportFiltered, "", items, diagnosticDetail{Lines: advice})
 }
 
-func reportResultMessages(sectionTitle string, level log.Level, prompt string, errs []string, withBanner bool) {
+func (out diagnosticOutput) reportResultMessages(sectionTitle string, level log.Level, prompt string, errs []string, withBanner bool) {
 	if len(errs) == 0 {
 		return
 	}
 	reportMu.Lock()
 	defer reportMu.Unlock()
-	refreshReportColors()
+	out.refreshReportColors()
 	if withBanner {
-		reportSectionStart(level, sectionTitle)
+		out.reportSectionStart(level, sectionTitle)
 	}
 
 	firstLine := true
 	for _, err := range errs {
 		if err == "" {
-			writeReportLine(level, prompt, "", findingStyle(withBanner))
+			out.writeReportLine(level, prompt, "", findingStyle(withBanner))
 			firstLine = true
 			continue
 		}
 		lines := strings.Split(err, "\n")
 		for _, line := range lines {
 			if line == "" {
-				writeReportLine(level, prompt, "", findingStyle(withBanner))
+				out.writeReportLine(level, prompt, "", findingStyle(withBanner))
 				firstLine = true
 				continue
 			}
@@ -450,7 +475,7 @@ func reportResultMessages(sectionTitle string, level log.Level, prompt string, e
 			if !firstLine && ReportContinuationStyle == ReportContinuationPadding {
 				style = reportContinuation
 			}
-			writeReportLine(level, prompt, line, style)
+			out.writeReportLine(level, prompt, line, style)
 			firstLine = false
 		}
 	}

@@ -31,10 +31,11 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			"PO format checks supplement msgfmt in history and at the final revision.\n" +
 			"Git header rules apply locally, on push and on PRs. Pass --policy=generic for other projects.\n" +
 			"PRs use a trusted comparison template. --pot-file=no still checks changed Git POT files.\n" +
-			"The full report goes to stderr. A separate Markdown preview keeps whole sections\n" +
-			"and the final result within the limit. Quiet modes omit the result and preview content.",
+			"The full report goes to stdout. Usage and execution errors go to stderr.\n" +
+			"The Markdown preview keeps whole sections and the result within the limit.\n" +
+			"Quiet modes omit the result and preview content.",
 		Example: `  git po-helper check-commits main..HEAD
-  git po-helper check-commits --format=markdown main..HEAD 2>report.md
+  git po-helper check-commits --format=markdown main..HEAD >report.md
   git po-helper check-commits --markdown-preview=preview.md --markdown-preview-limit=30000 main..HEAD
   git po-helper check-commits -- -1 HEAD
   git po-helper check-commits -- --all -- po/fr.po
@@ -142,6 +143,9 @@ func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 			return NewErrorWithUsage("--markdown-preview requires a file name")
 		}
 		if dest, err := os.Stat(path); err == nil {
+			if stdout, err := os.Stdout.Stat(); err == nil && os.SameFile(dest, stdout) {
+				return NewStandardError("--markdown-preview must be separate from stdout")
+			}
 			if stderr, err := os.Stderr.Stat(); err == nil && os.SameFile(dest, stderr) {
 				return NewStandardError("--markdown-preview must be separate from stderr")
 			}
@@ -150,7 +154,7 @@ func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	}
 	inv.PreflightError = checkPrerequisites(v.cmd)
 	result := inv.CheckCommitsWithPolicy(policy, revisions, paths, explicitPotOption(v.cmd))
-	if inv.PreflightError != nil || log.IsLevelEnabled(log.InfoLevel) {
+	if inv.PreflightError != nil || result == util.CheckFailed || log.IsLevelEnabled(log.InfoLevel) {
 		return checkResultError(result, nil)
 	}
 	return checkResultError(result, NewStandardError("check-commits command failed"))

@@ -33,7 +33,11 @@ run_check () {
 	code=$1 &&
 	shift &&
 	test_expect_code "$code" git -C repo po-helper --no-special-gettext-versions \
-		"$command" --pot-file=no "$@" "$input" >out 2>err
+		"$command" --pot-file=no "$@" "$input" >out 2>err &&
+	case "$command" in
+	check-commits) test_must_be_empty err && report=out ;;
+	check-po) test_must_be_empty out && report=err ;;
+	esac
 }
 
 check_policies () {
@@ -43,20 +47,20 @@ check_policies () {
 		default_code=0 default_level=WARNING
 	fi &&
 	run_check "$default_code" --no-check-filter &&
-	test_grep "$default_level .*mismatched patterns" err &&
-	test_grep ! "PO filter" err &&
+	test_grep "$default_level .*mismatched patterns" "$report" &&
+	test_grep ! "PO filter" "$report" &&
 	run_check 1 --report-typos=none &&
-	test_grep "ERROR .*location comment contains line number" err &&
-	test_grep ! "msgid/msgstr pattern check" err &&
+	test_grep "ERROR .*location comment contains line number" "$report" &&
+	test_grep ! "msgid/msgstr pattern check" "$report" &&
 	run_check 0 --report-typos=none --report-file-locations=none &&
-	test_grep "INFO .*location comment contains line number" err &&
-	test_grep ! "msgid/msgstr pattern check" err &&
+	test_grep "INFO .*location comment contains line number" "$report" &&
+	test_grep ! "msgid/msgstr pattern check" "$report" &&
 	run_check 1 --report-typos=error --report-file-locations=warn &&
-	test_grep "WARNING .*location comment contains line number" err &&
-	test_grep "ERROR .*mismatched patterns" err &&
+	test_grep "WARNING .*location comment contains line number" "$report" &&
+	test_grep "ERROR .*mismatched patterns" "$report" &&
 	run_check 1 --report-typos=warn --report-file-locations=error &&
-	test_grep "ERROR .*location comment contains line number" err &&
-	test_grep "WARNING .*mismatched patterns" err
+	test_grep "ERROR .*location comment contains line number" "$report" &&
+	test_grep "WARNING .*mismatched patterns" "$report"
 }
 
 test_expect_success "report defaults and overrides in local and Actions environments" '
@@ -78,14 +82,14 @@ test_expect_success "quiet mode filters trailer warnings but preserves section l
 	for mode in "" -q -qq -v
 	do
 		run_check 0 $mode --report-typos=warn --report-file-locations=none &&
-		test_grep "INFO .*location comment contains line number" err &&
-		test_grep "WARNING .*mismatched patterns" err &&
-		test_grep "WARNING .*subject length" err &&
+		test_grep "INFO .*location comment contains line number" "$report" &&
+		test_grep "WARNING .*mismatched patterns" "$report" &&
+		test_grep "WARNING .*subject length" "$report" &&
 		if test "$mode" = -qq
 		then
-			test_grep ! "Reviewed-by" err
+			test_grep ! "Reviewed-by" "$report"
 		else
-			test_grep "WARNING .*Reviewed-by" err
+			test_grep "WARNING .*Reviewed-by" "$report"
 		fi || return 1
 	done
 '
@@ -98,13 +102,13 @@ test_expect_success "index error dominates a violation and a warning" '
 	for policy in none warn error
 	do
 		run_check 2 --report-typos=error --report-file-locations=$policy &&
-		test_grep "ERROR .*No stage-0 index entry" err &&
-		test_grep "ERROR .*mismatched patterns" err || return 1
+		test_grep "ERROR .*No stage-0 index entry" "$report" &&
+		test_grep "ERROR .*mismatched patterns" "$report" || return 1
 	done &&
 	run_check 2 --report-typos=error --report-file-locations=warn po/fr.po &&
-	test_grep "WARNING .*location comment contains line number" err &&
-	test_grep "ERROR .*No stage-0 index entry" err &&
-	test_grep "ERROR .*mismatched patterns" err
+	test_grep "WARNING .*location comment contains line number" "$report" &&
+	test_grep "ERROR .*No stage-0 index entry" "$report" &&
+	test_grep "ERROR .*mismatched patterns" "$report"
 '
 
 test_done

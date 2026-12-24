@@ -3,7 +3,6 @@ package util
 import (
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"strings"
 
@@ -191,26 +190,26 @@ func markdownPrimary() bool {
 }
 
 // Send Markdown diagnostics directly to each interested destination.
-func markdownOutput() io.Writer {
+func (out diagnosticOutput) markdownOutput() io.Writer {
 	if p := activePreview(); p != nil {
 		if !markdownPrimary() {
 			return p
 		}
-		return io.MultiWriter(os.Stderr, p)
+		return io.MultiWriter(out, p)
 	}
-	return os.Stderr
+	return out
 }
 
-func mdBanner(level log.Level, title string) {
+func (out diagnosticOutput) mdBanner(level log.Level, title string) {
 	label := strings.TrimSpace(levelLabelPadded(level))
-	fmt.Fprintf(markdownOutput(), "\n%s%s **%s — %s**%s\n\n", levelColor(level), sectionIcon(level), label, mdText(title), colorReset)
+	fmt.Fprintf(out.markdownOutput(), "\n%s%s **%s — %s**%s\n\n", levelColor(level), sectionIcon(level), label, mdText(title), colorReset)
 }
 
-func mdDetails(details []diagnosticDetail) {
+func (out diagnosticOutput) mdDetails(details []diagnosticDetail) {
 	var block []string
 	flush := func() {
 		if len(block) > 0 {
-			fmt.Fprintf(markdownOutput(), "\n%s\n\n", mdBlock(block))
+			fmt.Fprintf(out.markdownOutput(), "\n%s\n\n", mdBlock(block))
 			block = nil
 		}
 	}
@@ -241,11 +240,11 @@ func mdDetails(details []diagnosticDetail) {
 				continue
 			}
 			if label == "Translation" {
-				fmt.Fprintf(markdownOutput(), "- **Translation:** %s\n", mdCode(line))
+				fmt.Fprintf(out.markdownOutput(), "- **Translation:** %s\n", mdCode(line))
 			} else if label != "" {
-				fmt.Fprintf(markdownOutput(), "- **%s:** %s\n", label, mdText(line))
+				fmt.Fprintf(out.markdownOutput(), "- **%s:** %s\n", label, mdText(line))
 			} else {
-				fmt.Fprintln(markdownOutput(), "- "+mdText(line))
+				fmt.Fprintln(out.markdownOutput(), "- "+mdText(line))
 			}
 		}
 	}

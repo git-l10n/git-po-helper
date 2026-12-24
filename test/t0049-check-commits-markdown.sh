@@ -13,7 +13,8 @@ report () {
 	head=$(git rev-parse HEAD) &&
 	test_expect_code "$1" git-po-helper check-commits --format=markdown --markdown-preview=preview.md \
 		--github-action-event=pull_request_target --pot-file="$PWD/git.pot" \
-		-- "$base..$head" >out 2>&1 &&
+		-- "$base..$head" >out 2>err &&
+	test_must_be_empty err &&
 	test "$(head -n 1 out)" = "### 1. Commit checks" &&
 	test "$(tail -n 1 out)" = "$2"
 }
@@ -53,19 +54,21 @@ test_expect_success 'clean range passes even when the subject contains WARNING' 
 	for format in "" --format=text --format=markdown
 	do
 		git-po-helper check-commits $format --github-action-event=pull_request_target \
-			--pot-file="$PWD/git.pot" --markdown-preview=other.md -- "$base..$head" >stdout 2>actual &&
-		test_must_be_empty stdout &&
+			--pot-file="$PWD/git.pot" --markdown-preview=other.md -- "$base..$head" >actual 2>err &&
+		test_must_be_empty err &&
 		test_cmp preview.md other.md &&
 		git-po-helper check-commits $format --github-action-event=pull_request_target \
-			--pot-file="$PWD/git.pot" -- "$base..$head" >without 2>&1 &&
+			--pot-file="$PWD/git.pot" -- "$base..$head" >without 2>err &&
+		test_must_be_empty err &&
 		test_cmp without actual || return 1
 		case "$format" in
 		--format=markdown) test_cmp out actual || return 1 ;;
 		*) test_cmp plain actual || return 1 ;;
 		esac
 	done &&
-	test_expect_code 2 git-po-helper check-commits --format=unknown HEAD..HEAD >out 2>&1 &&
-	test_grep "text or markdown" out
+	test_expect_code 2 git-po-helper check-commits --format=unknown HEAD..HEAD >out 2>err &&
+	test_must_be_empty out &&
+	test_grep "text or markdown" err
 '
 
 test_expect_success 'preview limits include the notice and result but leave the main report alone' '
@@ -156,14 +159,19 @@ test_expect_success 'early failures keep the unnumbered fallback safe' '
 
 test_expect_success 'preview write failures are execution errors' '
 	test_expect_code 2 git-po-helper check-commits --markdown-preview=missing/preview.md \
-		--pot-file=no HEAD..HEAD >out 2>&1 &&
-	test_grep "cannot write Markdown preview" out &&
+		--pot-file=no HEAD..HEAD >out 2>err &&
+	test_grep "cannot write Markdown preview" err &&
+	test_grep ! "cannot write Markdown preview" out &&
 	test "$(tail -n 1 out)" = "❌ Result: INCOMPLETE" &&
 	test "$(grep -c Result: out)" = 1 &&
 	test_expect_code 2 git-po-helper check-commits --markdown-preview= HEAD..HEAD >out 2>&1 &&
 	test_grep "requires a file name" out &&
-	test_expect_code 2 git-po-helper check-commits --markdown-preview=out HEAD..HEAD >out 2>&1 &&
-	test_grep "separate from stderr" out
+	test_expect_code 2 git-po-helper check-commits --markdown-preview=out HEAD..HEAD >out 2>err &&
+	test_must_be_empty out &&
+	test_grep "separate from stdout" err &&
+	test_expect_code 2 git-po-helper check-commits --markdown-preview=err HEAD..HEAD >out 2>err &&
+	test_must_be_empty out &&
+	test_grep "separate from stderr" err
 '
 
 test_expect_success 'unnumbered reports end in the same result' '
@@ -174,13 +182,45 @@ test_expect_success 'unnumbered reports end in the same result' '
 		test "$(tail -n 1 preview.md)" = "✅ Result: PASSED" || return 1
 	done &&
 	echo stale >preview.md &&
-	test_expect_code 2 git-po-helper check-commits --markdown-preview=preview.md --pot-file=invalid HEAD..HEAD >out 2>&1 &&
+	test_expect_code 2 git-po-helper check-commits --markdown-preview=preview.md --pot-file=invalid HEAD..HEAD >stdout 2>out &&
+	test_must_be_empty stdout &&
 	test_grep ! "stale" preview.md &&
 	test "$(tail -n 1 out)" = "❌ Result: INCOMPLETE" &&
 	test "$(tail -n 1 preview.md)" = "❌ Result: INCOMPLETE" &&
 	git-po-helper check-commits -q --markdown-preview=preview.md HEAD..HEAD >out 2>&1 &&
 	test_must_be_empty preview.md &&
 	test_must_be_empty out
+'
+
+test_expect_success 'setup failures leave stdout empty and refresh the preview' '
+	mkdir outside &&
+	(
+		cd outside &&
+		test_expect_code 2 env GIT_DIR="$PWD/missing.git" git-po-helper check-commits \
+			--markdown-preview=preview.md HEAD >out 2>err &&
+		test_must_be_empty out &&
+		test_grep -E "requires a git repository|not a git repository" err &&
+		test_grep -E "requires a git repository|not a git repository" preview.md &&
+		test "$(tail -n 1 preview.md)" = "❌ Result: INCOMPLETE"
+	)
+'
+
+test_expect_success 'tool failures use stderr and remain in Markdown previews' '
+	mkdir bin &&
+	write_script bin/msgfmt <<-EOF &&
+	echo "backend unavailable" >&2
+	exit 2
+	EOF
+	for format in text markdown
+	do
+		test_expect_code 2 env PATH="$PWD/bin:$PATH" git-po-helper check-commits \
+			--format="$format" --markdown-preview=preview.md --pot-file=no HEAD^..HEAD >out 2>err &&
+		test_grep "backend unavailable" err &&
+		test_grep ! "backend unavailable" out &&
+		test_grep "backend unavailable" preview.md &&
+		test "$(tail -n 1 out)" = "❌ Result: INCOMPLETE" &&
+		test "$(tail -n 1 preview.md)" = "❌ Result: INCOMPLETE" || return 1
+	done
 '
 
 test_done

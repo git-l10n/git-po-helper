@@ -37,7 +37,7 @@ func TestDiagnosticLayout(t *testing.T) {
 		t.Fatal("wrong visibility")
 	}
 	colorError, colorReset = "\033[31m", "\033[0m"
-	writeReportLine(log.ErrorLevel, "", "colored", reportNested)
+	reportOutput().writeReportLine(log.ErrorLevel, "", "colored", reportNested)
 	w.Close()
 	data, err := io.ReadAll(r)
 	if err != nil {

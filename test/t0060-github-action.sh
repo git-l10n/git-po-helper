@@ -382,12 +382,12 @@ test_expect_success "local and push checks fail if a shallow clone lacks the sel
 		test_expect_code 2 env -u GITHUB_EVENT_NAME git po-helper check-commits HEAD^..HEAD 2>err &&
 		test_grep "cannot verify range ancestry in a shallow clone" err &&
 		git fetch --unshallow &&
-		test_expect_code 1 env -u GITHUB_EVENT_NAME git po-helper check-commits HEAD^..HEAD 2>err &&
-		test_grep "tree.path-denied .*outside" err &&
-		test_grep ! "Changes outside po/" err &&
-		env -u GITHUB_EVENT_NAME git po-helper check-commits "$parent..$head" 2>err &&
-		test_grep "1 passed" err &&
-		test_grep "Range coverage" err
+		test_expect_code 1 env -u GITHUB_EVENT_NAME git po-helper check-commits HEAD^..HEAD >report &&
+		test_grep "tree.path-denied .*outside" report &&
+		test_grep ! "Changes outside po/" report &&
+		env -u GITHUB_EVENT_NAME git po-helper check-commits "$parent..$head" >report &&
+		test_grep "1 passed" report &&
+		test_grep "Range coverage" report
 	)
 '
 
@@ -457,13 +457,13 @@ test_expect_success "push checks a malformed PO inherited by a merge with an out
 	(
 		cd push-merge-po &&
 		make_ci_merge fr.po "msgid \"unfinished\"" "l10n: translate" &&
-		test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event=push -- "$base..$head" 2>err &&
+		test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event=push -- "$base..$head" >report &&
 		short=$(echo "$topic" | cut -c1-7) &&
-		test_grep "ERROR: tree.path-denied .*outside" err &&
-		test_grep ! "found changes beyond" err &&
-		test_grep "ERROR .*fr.po@$short" err &&
-		test_grep "1 passed, 2 failed" err &&
-		test_grep ! "Checking stopped" err
+		test_grep "ERROR: tree.path-denied .*outside" report &&
+		test_grep ! "found changes beyond" report &&
+		test_grep "ERROR .*fr.po@$short" report &&
+		test_grep "1 passed, 2 failed" report &&
+		test_grep ! "Checking stopped" report
 	)
 '
 
@@ -498,11 +498,11 @@ test_expect_success "non-push CI reports both outside paths and root message err
 		git commit -m "bad root" &&
 		for event in pull_request pull_request_target workflow
 		do
-			test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event="$event" -- -1 HEAD 2>err &&
-			test_grep "ERROR .*found changes beyond" err &&
-			test_grep "bad root.*does not have prefix" err &&
-			test_grep "no s-o-b signature" err &&
-			test_grep ! "Checking stopped" err || exit 1
+			test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event="$event" -- -1 HEAD >report &&
+			test_grep "ERROR .*found changes beyond" report &&
+			test_grep "bad root.*does not have prefix" report &&
+			test_grep "no s-o-b signature" report &&
+			test_grep ! "Checking stopped" report || exit 1
 		done
 	)
 '
@@ -517,12 +517,12 @@ test_expect_success "non-push CI checks inherited PO errors after an outside mer
 		short=$(echo "$topic" | cut -c1-7) &&
 		for event in pull_request pull_request_target workflow
 		do
-			test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event="$event" -- target..merged 2>err &&
-			test_grep "tree.path-denied .*outside" err &&
-			test_grep ! "found changes beyond" err &&
-			test_grep "ERROR .*fr.po@$short" err &&
-			test_grep "1 passed, 2 failed" err &&
-			test_grep ! "Checking stopped" err || exit 1
+			test_expect_code 1 git po-helper check-commits $POT_NO --github-action-event="$event" -- target..merged >report &&
+			test_grep "tree.path-denied .*outside" report &&
+			test_grep ! "found changes beyond" report &&
+			test_grep "ERROR .*fr.po@$short" report &&
+			test_grep "1 passed, 2 failed" report &&
+			test_grep ! "Checking stopped" report || exit 1
 		done
 	)
 '

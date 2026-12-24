@@ -184,6 +184,17 @@ func (a poAssessment) reportCompatibility(prompt string) {
 }
 
 func (a poAssessment) reportFindings(prompt, title string) {
+	// Keep tool errors separate from any findings recovered from the same file.
+	if reportOutput() != outputFor(CheckError) && (a.configErr != nil || a.extractionErr != nil) {
+		var errors []diagnostic
+		for _, err := range []error{a.configErr, a.extractionErr} {
+			if err != nil {
+				errors = append(errors, diagnostic{Message: err.Error()})
+			}
+		}
+		outputFor(CheckError).reportDiagnostics(title, log.ErrorLevel, reportAlways, prompt, errors)
+		a.configErr, a.extractionErr = nil, nil
+	}
 	items := a.findings.Ordered()
 	level := log.TraceLevel
 	if a.warning != "" && log.IsLevelEnabled(log.WarnLevel) {
@@ -202,13 +213,14 @@ func (a poAssessment) reportFindings(prompt, title string) {
 	}
 	reportMu.Lock()
 	defer reportMu.Unlock()
-	reportSectionStart(level, title)
+	out := reportOutput()
+	out.reportSectionStart(level, title)
 	if a.warning != "" && log.IsLevelEnabled(log.WarnLevel) {
-		writeReportLine(log.WarnLevel, diagnosticLine(prompt), diagnosticLine(a.warning), reportNested)
+		out.writeReportLine(log.WarnLevel, diagnosticLine(prompt), diagnosticLine(a.warning), reportNested)
 	}
 	for _, err := range []error{a.configErr, a.extractionErr} {
 		if err != nil {
-			writeReportLine(log.ErrorLevel, diagnosticLine(prompt), diagnosticLine(err.Error()), reportNested)
+			out.writeReportLine(log.ErrorLevel, diagnosticLine(prompt), diagnosticLine(err.Error()), reportNested)
 		}
 	}
 	verbose := log.IsLevelEnabled(log.DebugLevel)
@@ -219,8 +231,8 @@ func (a poAssessment) reportFindings(prompt, title string) {
 		loc := f.location(prompt)
 		if f.unicodeInfo != nil {
 			d := f.unicodeInfo.diagnostic(f, verbose)
-			writeReportLine(f.Level, loc, diagnosticLine(d.Message), reportNested)
-			writeDetails(f.Level, loc, d.Details)
+			out.writeReportLine(f.Level, loc, diagnosticLine(d.Message), reportNested)
+			out.writeDetails(f.Level, loc, d.Details)
 			continue
 		}
 		msg, names := f.summary(), formatSources(f.Sources)
@@ -233,7 +245,7 @@ func (a poAssessment) reportFindings(prompt, title string) {
 				msg += " [" + strings.Join(names, ", ") + "]"
 			}
 		}
-		writeReportLine(f.Level, loc, diagnosticLine(msg), reportNested)
+		out.writeReportLine(f.Level, loc, diagnosticLine(msg), reportNested)
 		if verbose {
 			var details []diagnosticDetail
 			if !strings.HasPrefix(msg, f.Rule) {
@@ -248,7 +260,7 @@ func (a poAssessment) reportFindings(prompt, title string) {
 			if f.Expected == "valid format" {
 				details = append(details, diagnosticDetail{"Actual", []string{f.Actual}})
 			}
-			writeDetails(f.Level, loc, append(details, diagnosticDetail{"msgfmt", f.NativeDetails}))
+			out.writeDetails(f.Level, loc, append(details, diagnosticDetail{"msgfmt", f.NativeDetails}))
 		}
 	}
 }

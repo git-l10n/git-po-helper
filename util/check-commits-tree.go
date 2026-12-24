@@ -364,7 +364,7 @@ func (p *treePolicy) checkTemplates(head string, touched map[string]bool, sessio
 	}
 	s, err := p.snapshot(head)
 	if err != nil {
-		log.Error(err)
+		executionLog().Error(err)
 		return CheckError
 	}
 	var paths, ids []string
@@ -391,7 +391,7 @@ func (p *treePolicy) checkTemplates(head string, touched map[string]bool, sessio
 	}
 	sort.Strings(paths)
 	if err := p.prepare(ids); err != nil {
-		log.Error(err)
+		executionLog().Error(err)
 		return CheckError
 	}
 	return result.Merge(session.checkUnfinishedBlobs(head, paths, blobs))

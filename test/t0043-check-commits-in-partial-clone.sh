@@ -128,17 +128,17 @@ check_prefetch_fallback () {
 			fi &&
 			test_expect_code "$code" env BLOCK_PO="$block" "$helper" check-commits $mode $POT_NO \
 				--no-check-filter --report-typos=warn v1..v2 >out 2>err &&
-			test_must_be_empty out &&
+			test_grep ! "fail to checkout" out &&
 			case "$mode" in
-			-qq) test_grep ! "batch fetch failed" err ;;
-			*) test_grep "batch fetch failed; retrying on demand" err ;;
+			-qq) test_grep ! "batch fetch failed" out ;;
+			*) test_grep "batch fetch failed; retrying on demand" out ;;
 			esac &&
 			if test "$block" = yes
 			then
 				test_grep "fail to checkout" err
 			elif test -z "$mode" || test "$mode" = -v
 			then
-				test_grep "checking commits: 1 passed" err
+				test_grep "checking commits: 1 passed" out
 			fi
 		) || return 1
 	done

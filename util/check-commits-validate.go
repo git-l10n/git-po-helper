@@ -493,7 +493,7 @@ func (v *commitLog) reportSignature(history *adviceHistory, reason string, resul
 		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items,
 			diagnosticDetail{Label: "Fix", Lines: []string{"Verify the commit's origin and integrity before accepting it."}})
 	case CheckError:
-		reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items,
+		outputFor(CheckError).reportDiagnostics(title, log.ErrorLevel, reportFiltered, "", items,
 			diagnosticDetail{Label: "Fix", Lines: []string{"Check the signature verification backend and its configuration."}})
 	}
 }
@@ -644,13 +644,13 @@ func (v *commitLog) checkEncoding() bool {
 func readCommitLog(commit string) (*commitLog, bool) {
 	data, err := exec.Command("git", "cat-file", "commit", commit).Output()
 	if err != nil {
-		log.Errorf("Fail to get commit log of %s", commit)
+		executionLog().Errorf("Fail to get commit log of %s", commit)
 		return nil, false
 	}
 	entry := newCommitLog(commit)
 	ok := entry.Parse(bytes.NewReader(data))
 	if entry.Meta["author"] == nil || entry.Meta["committer"] == nil {
-		log.Errorf("Fail to get commit log of %s", commit)
+		executionLog().Errorf("Fail to get commit log of %s", commit)
 		return nil, false
 	}
 	return &entry, ok

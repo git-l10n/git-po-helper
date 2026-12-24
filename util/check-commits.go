@@ -309,6 +309,7 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 		inv.MarkdownPreview.reset()
 	}
 	if inv.ReportFormat != "" {
+		defer inv.stopReport()
 		defer func() { result = inv.finishReport(result) }()
 		if inv.PreflightError != nil {
 			log.Error(inv.PreflightError)
@@ -376,6 +377,9 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 		logRevListError(err, revListStderr.Bytes())
 		return CheckError
 	}
+	if inv.ReportFormat != "" {
+		inv.startReport()
+	}
 	nr := len(commits)
 	if pr != nil {
 		pr.total = nr
@@ -386,7 +390,7 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 		if pr != nil {
 			// A unique merge base equal to H proves H is reachable from B.
 			if pr.mergeBase != pr.head {
-				log.Error("Incomplete range coverage: unexpected empty revision list")
+				executionLog().Error("Incomplete range coverage: unexpected empty revision list")
 				return CheckError
 			}
 			// Identical endpoints prove the final diff is empty.
@@ -396,7 +400,7 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 		return CheckPassed
 	}
 	if maxCommits <= 0 {
-		reportDiagnostics("Commit limit", log.ErrorLevel, reportFiltered, "",
+		outputFor(CheckError).reportDiagnostics("Commit limit", log.ErrorLevel, reportFiltered, "",
 			[]diagnostic{{Message: fmt.Sprintf("MAX_COMMITS must be positive (got %d)", maxCommits)}},
 			diagnosticDetail{Label: "Fix", Lines: []string{"Unset MAX_COMMITS or set it to a positive integer."}})
 		return CheckError
@@ -529,7 +533,7 @@ func (s *checkSession) checkChangedFiles(commit string, changes []treeChange, po
 		reportOutsidePaths(commit, outside, pathResult, stop, more)
 	}
 	reportDiagnostics("Team configuration", log.ErrorLevel, reportFiltered, "", files.teams)
-	ReportDiagnostic("File access", log.ErrorLevel, "", files.access...)
+	outputFor(CheckError).reportResultMessages("File access", log.ErrorLevel, "", files.access, true)
 	return l10n, result.Merge(pathResult), stop
 }
 
@@ -595,7 +599,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		}
 		changes, err := s.getCommitChanges(commit, record.parents, tipPO)
 		if err != nil {
-			log.Errorf("commit %s: %v", AbbrevCommit(commit), err)
+			executionLog().Errorf("commit %s: %v", AbbrevCommit(commit), err)
 			result = CheckError
 			fail++
 			if pr == nil {
@@ -690,7 +694,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 	if len(s.potPaths) > 0 {
 		tip, err := s.potTrees.snapshot(tipCommit)
 		if err != nil {
-			log.Error(err)
+			executionLog().Error(err)
 			result = CheckError
 		} else {
 			for _, name := range s.potPaths {
@@ -711,7 +715,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		if deleted {
 			entry, err := exec.Command("git", "--literal-pathspecs", "ls-tree", "--full-tree", "-z", tipCommit, "--", file).Output()
 			if err != nil {
-				log.Errorf("cannot check %q in %s: %v", file, tipCommit, err)
+				executionLog().Errorf("cannot check %q in %s: %v", file, tipCommit, err)
 				result = CheckError
 				continue
 			}

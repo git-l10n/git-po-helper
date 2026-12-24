@@ -3,6 +3,7 @@ package util
 import (
 	"bytes"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -141,5 +142,26 @@ func TestPreviewRenderDestinations(t *testing.T) {
 	p.finish(2, "result", "result")
 	if !strings.HasPrefix(p.String(), "section\nINFO: `@team`\n") || strings.Count(main.String(), "section") != 1 {
 		t.Fatalf("main=%q preview=%q", main.String(), p.String())
+	}
+}
+
+func TestCommitReportRestoresOutput(t *testing.T) {
+	defer log.SetOutput(log.StandardLogger().Out)
+	var original bytes.Buffer
+	log.SetOutput(&original)
+	inv := &CheckInvocation{ReportFormat: "text"}
+	defer inv.trackWarnings()()
+	for range 2 {
+		inv.startReport()
+		if reportOutput().File != os.Stdout || log.StandardLogger().Out != os.Stdout {
+			t.Error("check findings must use stdout")
+		}
+		if outputFor(CheckError).File != os.Stderr || executionLog().Out != &original {
+			t.Error("execution failures must retain the diagnostic stream")
+		}
+		inv.stopReport()
+		if reportOutput().File != os.Stderr || log.StandardLogger().Out != &original || executionLog() != log.StandardLogger() {
+			t.Fatal("output leaked after check-commits")
+		}
 	}
 }

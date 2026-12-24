@@ -292,12 +292,12 @@ test_expect_success "commit limits and early stops count each skipped commit onc
 	do
 		for mode in "" -q -qq -v
 		do
-			MAX_COMMITS=1 git -C limits $HELPER check-commits $POT_NO $force $mode HEAD >out 2>err &&
-			test_must_be_empty out &&
+			MAX_COMMITS=1 git -C limits $HELPER check-commits $POT_NO $force $mode HEAD >report 2>err &&
+			test_must_be_empty err &&
 			case "$mode" in
-			-qq) test_grep ! -E "Commit limit|MAX_COMMITS|skipping 4" err ;;
-			-q) test_grep "skipping 4" err && test_grep ! "Increase MAX_COMMITS" err ;;
-			*) test_grep "skipping 4" err && test_grep "1 passed, 0 failed, 4 skipped" err ;;
+			-qq) test_grep ! -E "Commit limit|MAX_COMMITS|skipping 4" report ;;
+			-q) test_grep "skipping 4" report && test_grep ! "Increase MAX_COMMITS" report ;;
+			*) test_grep "skipping 4" report && test_grep "1 passed, 0 failed, 4 skipped" report ;;
 			esac || return 1
 		done
 	done &&
@@ -307,9 +307,9 @@ test_expect_success "commit limits and early stops count each skipped commit onc
 		test_grep "ERROR .*MAX_COMMITS must be positive (got $limit)" err &&
 		test_grep "^  *Fix: Unset MAX_COMMITS" err || return 1
 	done &&
-	MAX_COMMITS=5 git -C limits $HELPER check-commits $POT_NO HEAD >out 2>err &&
-	test_grep "checking commits: 5 passed" err &&
-	test_grep ! -E "Commit limit|MAX_COMMITS|skipping" err &&
+	MAX_COMMITS=5 git -C limits $HELPER check-commits $POT_NO HEAD >report 2>err &&
+	test_grep "checking commits: 5 passed" report &&
+	test_grep ! -E "Commit limit|MAX_COMMITS|skipping" report &&
 	echo x >limits/other &&
 	git -C limits add other &&
 	git -C limits commit -s -m "l10n: outside" &&
@@ -333,13 +333,13 @@ test_expect_success "subject width selects only the highest matching band" '
 			73) percent=98 code=1 ;;
 			esac &&
 			git commit --allow-empty -s -m "$(printf "l10n: %0*d" "$((width-6))" 0)" &&
-			test_expect_code "$code" git $HELPER check-commits -qq $POT_NO HEAD~1..HEAD 2>err &&
+			test_expect_code "$code" git $HELPER check-commits -qq $POT_NO HEAD~1..HEAD >report &&
 			if test -n "$percent"
 			then
-				test 1 = "$(grep -c "Commit subject" err)" &&
-				test_grep "About $percent%" err
+				test 1 = "$(grep -c "Commit subject" report)" &&
+				test_grep "About $percent%" report
 			else
-				test_grep ! "Commit subject" err
+				test_grep ! "Commit subject" report
 			fi || return 1
 		done
 	)
@@ -1138,20 +1138,20 @@ test_expect_success "signature evidence distinguishes bad signatures from missin
 		for level in "" -q -qq -v
 		do
 			test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits \
-				$level $POT_NO "$range" >out 2>err &&
-			test_must_be_empty out &&
+				$level $POT_NO "$range" >report 2>err &&
+			test_must_be_empty err &&
 			if test "$level" = -qq
 			then
-				test_grep ! "GPG signature" err &&
-				test_grep ! "public key unavailable" err &&
-				test_grep ! "gpg --import" err
+				test_grep ! "GPG signature" report &&
+				test_grep ! "public key unavailable" report &&
+				test_grep ! "gpg --import" report
 			else
-				test 1 = "$(grep -c "^⚠️ GPG signature$" err)" &&
-				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" err)" &&
-				test_grep "^  *Impact: This environment" err &&
-				test_grep "^  *Fix: Obtain .*trusted source" err &&
-				test_grep "Verify its fingerprint" err &&
-				test_grep "git verify-commit $(echo "$signed_oid" | cut -c1-7)" err
+				test 1 = "$(grep -c "^⚠️ GPG signature$" report)" &&
+				test 1 = "$(grep -c "WARNING .*commit .*: cannot verify signature, public key unavailable" report)" &&
+				test_grep "^  *Impact: This environment" report &&
+				test_grep "^  *Fix: Obtain .*trusted source" report &&
+				test_grep "Verify its fingerprint" report &&
+				test_grep "git verify-commit $(echo "$signed_oid" | cut -c1-7)" report
 			fi || return 1
 			for record in BADSIG ERRSIG
 			do
@@ -1161,17 +1161,20 @@ test_expect_success "signature evidence distinguishes bad signatures from missin
 				esac &&
 				test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
 					$level $POT_NO "$range" >out 2>err &&
-				test_must_be_empty out &&
-				test 1 = "$(grep -c "^❌ GPG signature$" err)" &&
-				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" err)" &&
-				test_grep "^  *Fix: .*$fix" err &&
-				test_grep ! "gpg --import" err || return 1
+				case "$record" in
+				BADSIG) stream=out ;;
+				ERRSIG) stream=err ;;
+				esac &&
+				test 1 = "$(grep -c "^❌ GPG signature$" "$stream")" &&
+				test 1 = "$(grep -c "ERROR .*commit .*: .*$reason" "$stream")" &&
+				test_grep "^  *Fix: .*$fix" "$stream" &&
+				test_grep ! "gpg --import" "$stream" || return 1
 			done
 		done &&
-		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" 2>err &&
-		test_grep ! "GPG signature" err &&
-		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range" 2>err &&
-		test_grep ! "GPG signature" err &&
+		test_expect_code 0 env SIGNATURE=VALIDSIG "$helper" check-commits $POT_NO "$range" >report &&
+		test_grep ! "GPG signature" report &&
+		test_expect_code 0 env SIGNATURE=BADSIG "$helper" check-commits --no-gpg $POT_NO "$range" >report &&
+		test_grep ! "GPG signature" report &&
 		for record in CONFLICT ERROR_EXIT
 		do
 			test_expect_code 2 env SIGNATURE=$record "$helper" check-commits $POT_NO "$range" 2>err &&
@@ -1183,13 +1186,13 @@ test_expect_success "signature evidence distinguishes bad signatures from missin
 		sed "s/BEGIN PGP/BEGIN SSH/" signed >ssh &&
 		ssh_oid=$(git hash-object -t commit -w ssh) &&
 		export second_oid ssh_oid &&
-		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$second_oid 2>err &&
-		test 2 = "$(grep -c "WARNING .*public key unavailable" err)" &&
-		test 1 = "$(grep -c "^  *gpg --import" err)" &&
-		test 1 = "$(grep -c "^  *Fix: Verify .*public key" err)" &&
-		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$ssh_oid 2>err &&
-		test_grep "WARNING .*public key unavailable" err &&
-		test_grep ! "gpg --import" err
+		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$second_oid >report &&
+		test 2 = "$(grep -c "WARNING .*public key unavailable" report)" &&
+		test 1 = "$(grep -c "^  *gpg --import" report)" &&
+		test 1 = "$(grep -c "^  *Fix: Verify .*public key" report)" &&
+		test_expect_code 0 env SIGNATURE=NO_PUBKEY "$helper" check-commits $POT_NO HEAD^..$ssh_oid >report &&
+		test_grep "WARNING .*public key unavailable" report &&
+		test_grep ! "gpg --import" report
 	)
 '
 
@@ -1239,32 +1242,32 @@ test_expect_success "PR 977 combines private emails, missing keys and repeated t
 		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
 		for mode in "" -q -qq
 		do
-			test_expect_code 1 env SIGNATURE=NO_PUBKEY "$helper" check-commits $mode $POT_NO "$base"..HEAD 2>err &&
-			test 9 = "$(grep -c "^    ERROR " err)" &&
-			test 4 = "$(grep -c "^  *Fix: Amend your commit" err)" &&
-			test 4 = "$(grep -c "^  *Fix: Edit the Signed-off-by trailer" err)" &&
-			test 1 = "$(grep -c "git config --show-origin" err)" &&
+			test_expect_code 1 env SIGNATURE=NO_PUBKEY "$helper" check-commits $mode $POT_NO "$base"..HEAD >report &&
+			test 9 = "$(grep -c "^    ERROR " report)" &&
+			test 4 = "$(grep -c "^  *Fix: Amend your commit" report)" &&
+			test 4 = "$(grep -c "^  *Fix: Edit the Signed-off-by trailer" report)" &&
+			test 1 = "$(grep -c "git config --show-origin" report)" &&
 			set -- 3 6 3 4 &&
 			for id in $ids
 			do
-				test_grep "ERROR .*commit $id: author and committer email uses a no-reply" err &&
-				test_grep "ERROR .*commit $id: line #$1: Signed-off-by uses a no-reply" err &&
+				test_grep "ERROR .*commit $id: author and committer email uses a no-reply" report &&
+				test_grep "ERROR .*commit $id: line #$1: Signed-off-by uses a no-reply" report &&
 				shift || return 1
 			done &&
-			test_grep "ERROR .*po/uk.po: 4 commits by Alice" err &&
-			test_grep "^  *Commits: $ids$" err &&
-			test 1 = "$(grep -c "Fix: Squash trivial" err)" &&
+			test_grep "ERROR .*po/uk.po: 4 commits by Alice" report &&
+			test_grep "^  *Commits: $ids$" report &&
+			test 1 = "$(grep -c "Fix: Squash trivial" report)" &&
 			if test "$mode" = -qq
 			then
-				test_grep ! -E "GPG signature|public key|gpg --import" err
+				test_grep ! -E "GPG signature|public key|gpg --import" report
 			else
-				test 4 = "$(grep -c "WARNING .*public key unavailable" err)" &&
-				test 1 = "$(grep -c "^  *gpg --import" err)" &&
-				test 3 = "$(grep -c "^  *Fix: Verify .*public key" err)"
+				test 4 = "$(grep -c "WARNING .*public key unavailable" report)" &&
+				test 1 = "$(grep -c "^  *gpg --import" report)" &&
+				test 3 = "$(grep -c "^  *Fix: Verify .*public key" report)"
 			fi &&
 			if test -z "$mode"
 			then
-				test_grep "checking commits: 0 passed, 4 failed" err
+				test_grep "checking commits: 0 passed, 4 failed" report
 			fi || return 1
 		done
 	)
@@ -1326,22 +1329,22 @@ test_expect_success "unreadable TEAMS history overrides nested PO errors in eith
 		do
 			test_expect_code 2 env MISSING=$(git rev-parse HEAD^) "$helper" $mode check-commits \
 				$POT_NO HEAD^..HEAD >stdout 2>err &&
-			test_must_be_empty stdout &&
+			test_grep ! "cannot read previous team registry" stdout &&
 			test_grep "cannot read previous team registry" err &&
 			test_grep "Incomplete range coverage" err &&
-			test_grep ! "found changes beyond" err &&
-			test_grep ! "Impact: Checking stopped" err &&
-			test_grep ! "Team configuration" err &&
-			test_grep ! "File access" err &&
-			test_grep ! "bad syntax at po/TEAMS" err &&
-			test_grep ! "needs a valid Leader" err &&
+			test_grep ! "found changes beyond" stdout &&
+			test_grep ! "Impact: Checking stopped" stdout &&
+			test_grep ! "Team configuration" stdout &&
+			test_grep ! "File access" stdout &&
+			test_grep ! "bad syntax at po/TEAMS" stdout &&
+			test_grep ! "needs a valid Leader" stdout &&
 			case "$mode" in
-			-qq) test_grep ! "tree.review-required" err &&
-				test_grep ! "checking commits:" err ;;
-			-q) test_grep "tree.path-denied .*outside" err &&
-				test_grep ! "checking commits:" err ;;
-			*) test_grep "tree.path-denied .*outside" err &&
-				test_grep "checking commits: 0 passed, 1 failed" err ;;
+			-qq) test_grep ! "tree.review-required" stdout &&
+				test_grep ! "checking commits:" stdout ;;
+			-q) test_grep "tree.path-denied .*outside" stdout &&
+				test_grep ! "checking commits:" stdout ;;
+			*) test_grep "tree.path-denied .*outside" stdout &&
+				test_grep "checking commits: 0 passed, 1 failed" stdout ;;
 			esac || return 1
 		done
 	)
@@ -1386,56 +1389,56 @@ test_expect_success "identity email errors survive quiet modes and do not hide o
 		git commit --allow-empty -m "l10n: hosted edit" -m "$sign" &&
 		for mode in "" -q -qq
 		do
-			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD~2..HEAD >out 2>err &&
-			test_grep "author and committer email .*no-reply" err &&
-			test_grep "author uses a no-reply" err &&
-			test_grep "committer uses a no-reply" err &&
-			test_grep "does not have prefix" err &&
-			test_grep "Possible cause: .*Keep my email addresses private" err &&
-			test_grep ! "Contact email" err &&
-			test 2 = "$(grep -c "^  *Fix: Amend your commit" err)" &&
-			test 1 = "$(grep -c "git config --show-origin" err)" || return 1
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD~2..HEAD >report 2>err &&
+			test_grep "author and committer email .*no-reply" report &&
+			test_grep "author uses a no-reply" report &&
+			test_grep "committer uses a no-reply" report &&
+			test_grep "does not have prefix" report &&
+			test_grep "Possible cause: .*Keep my email addresses private" report &&
+			test_grep ! "Contact email" report &&
+			test 2 = "$(grep -c "^  *Fix: Amend your commit" report)" &&
+			test 1 = "$(grep -c "git config --show-origin" report)" || return 1
 		done &&
 		GIT_AUTHOR_NAME=GitHub GIT_AUTHOR_EMAIL=noreply@github.com &&
 		git commit --allow-empty -m "l10n: shared platform identity" -m "$sign" &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
-		test_grep "author and committer email .*no-reply" err &&
-		test_grep "GitHub may have committed" err &&
-		test_grep ! "reset-author" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report 2>err &&
+		test_grep "author and committer email .*no-reply" report &&
+		test_grep "GitHub may have committed" report &&
+		test_grep ! "reset-author" report &&
 		GIT_AUTHOR_EMAIL=alice@example.com GIT_AUTHOR_NAME=NoReply &&
 		git commit --allow-empty -m "l10n: preserve author" -m "$sign" &&
 		for mode in "" -q -qq
 		do
-			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
-			test_grep "❌ Author and committer" err &&
-			test_grep "ERROR .*committer uses a no-reply" err &&
-			test_grep ! "Contact email" err &&
-			test_grep "GitHub may have committed" err &&
-			test_grep ! "reset-author" err || return 1
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >report 2>err &&
+			test_grep "❌ Author and committer" report &&
+			test_grep "ERROR .*committer uses a no-reply" report &&
+			test_grep ! "Contact email" report &&
+			test_grep "GitHub may have committed" report &&
+			test_grep ! "reset-author" report || return 1
 		done &&
 		GIT_COMMITTER_EMAIL=bob@example.com &&
 		GIT_AUTHOR_EMAIL=alice@users.noreply.github.com git commit --allow-empty -m "l10n: private author" -m "$sign" &&
 		for mode in "" -q -qq
 		do
-			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err &&
-			test_grep "❌ Author and committer" err &&
-			test_grep "ERROR .*author uses a no-reply" err &&
-			test_grep ! "Contact email" err &&
-			test_grep "git config --show-origin" err || return 1
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >report 2>err &&
+			test_grep "❌ Author and committer" report &&
+			test_grep "ERROR .*author uses a no-reply" report &&
+			test_grep ! "Contact email" report &&
+			test_grep "git config --show-origin" report || return 1
 		done &&
 		for email in "" alice@localhost
 		do
 			GIT_AUTHOR_EMAIL=$email git commit --allow-empty -m "l10n: malformed contact" -m "$sign" &&
-			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
-			test_grep "bad format for author field" err &&
-			test_grep ! "author has .*email address" err &&
-			test_grep "^  *Fix: Amend your commit" err &&
-			test_grep ! "Contact email" err || return 1
+			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report 2>err &&
+			test_grep "bad format for author field" report &&
+			test_grep ! "author has .*email address" report &&
+			test_grep "^  *Fix: Amend your commit" report &&
+			test_grep ! "Contact email" report || return 1
 		done &&
 		git commit --allow-empty -m "l10n: local commit" -m "$sign" &&
-		git $HELPER check-commits $POT_NO HEAD^..HEAD >out 2>err &&
-		test_grep "are different" err &&
-		test_grep ! "Contact email" err
+		git $HELPER check-commits $POT_NO HEAD^..HEAD >report 2>err &&
+		test_grep "are different" report &&
+		test_grep ! "Contact email" report
 	)
 '
 
@@ -1444,7 +1447,7 @@ check_trailers () {
 	shift &&
 	printf "%s\n" "l10n: trailers" "" "$@" >message &&
 	git commit --allow-empty -F message &&
-	test_expect_code "$code" git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >out 2>err
+	test_expect_code "$code" git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >report 2>err
 }
 
 test_expect_success "each trailer is checked independently of the required sign-off" '
@@ -1457,74 +1460,74 @@ test_expect_success "each trailer is checked independently of the required sign-
 		for mode in "" -q -qq
 		do
 			check_trailers 1 "$ok" "$bad" &&
-			test_grep "❌ Commit message body" err &&
-			test_grep "ERROR .*line #4: Signed-off-by uses .*<noreply@example.com>" err &&
-			test_grep "^  *Fix: Edit the Signed-off-by trailer" err &&
+			test_grep "❌ Commit message body" report &&
+			test_grep "ERROR .*line #4: Signed-off-by uses .*<noreply@example.com>" report &&
+			test_grep "^  *Fix: Edit the Signed-off-by trailer" report &&
 			check_trailers 1 "$bad" "$review" "$private" &&
-			test_grep "ERROR .*line #3: Signed-off-by uses" err &&
-			test_grep "^  *Fix: Edit the Signed-off-by trailer" err &&
+			test_grep "ERROR .*line #3: Signed-off-by uses" report &&
+			test_grep "^  *Fix: Edit the Signed-off-by trailer" report &&
 			if test "$mode" = -qq
 			then
-				test_grep ! -E "Reviewed-by|Keep my email|⚠️ Commit message body" err
+				test_grep ! -E "Reviewed-by|Keep my email|⚠️ Commit message body" report
 			else
-				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
-				test_grep "Keep my email" err
+				test_grep "WARNING .*line #4: Reviewed-by uses" report &&
+				test_grep "Keep my email" report
 			fi &&
 			check_trailers 0 "$ok" "$review" &&
-			test_grep ! ERROR err &&
+			test_grep ! ERROR report &&
 			if test "$mode" = -qq
 			then
-				test_grep ! -E "Commit message body|Reviewed-by|Contact email|Changing user.email" err
+				test_grep ! -E "Commit message body|Reviewed-by|Contact email|Changing user.email" report
 			else
-				test_grep "⚠️ Commit message body" err &&
-				test_grep "WARNING .*line #4: Reviewed-by uses" err &&
-				test_grep "^  *Fix: Edit the Reviewed-by trailer" err
+				test_grep "⚠️ Commit message body" report &&
+				test_grep "WARNING .*line #4: Reviewed-by uses" report &&
+				test_grep "^  *Fix: Edit the Reviewed-by trailer" report
 			fi &&
 			check_trailers 1 "$ok" "Reviewed-by:" &&
-			test_grep "ERROR .*no colon in signature at line #4" err &&
-			test_grep "^  *Fix: Format the trailer as Key: value" err &&
+			test_grep "ERROR .*no colon in signature at line #4" report &&
+			test_grep "^  *Fix: Format the trailer as Key: value" report &&
 			if test "$mode" = -qq
 			then
-				test_grep ! "has no email" err
+				test_grep ! "has no email" report
 			else
-				test_grep "WARNING .*line #4: Reviewed-by has no email" err
+				test_grep "WARNING .*line #4: Reviewed-by has no email" report
 			fi || return 1
 		done &&
 		mode= &&
 		check_trailers 1 "$bad" "Signed-off-by: A <>" &&
-		test_grep "ERROR .*line #3: Signed-off-by uses" err &&
-		test_grep "ERROR .*line #4: Signed-off-by has no email" err &&
-		test_grep "0 passed, 1 failed" err &&
+		test_grep "ERROR .*line #3: Signed-off-by uses" report &&
+		test_grep "ERROR .*line #4: Signed-off-by has no email" report &&
+		test_grep "0 passed, 1 failed" report &&
 		check_trailers 0 "$ok" "Reviewed-by: A" "Reviewed-by: A <>" "$private" "Custom-by: X <invalid>" "ReViEwEd-By: A <noreply@example.com>" &&
-		test 5 = "$(grep -c "WARNING .*line #" err)" &&
-		test_grep "WARNING .*line #7: Custom-by has an invalid" err &&
-		test_grep "WARNING .*line #8: ReViEwEd-By uses" err &&
-		test_grep "1 passed\." err &&
+		test 5 = "$(grep -c "WARNING .*line #" report)" &&
+		test_grep "WARNING .*line #7: Custom-by has an invalid" report &&
+		test_grep "WARNING .*line #8: ReViEwEd-By uses" report &&
+		test_grep "1 passed\." report &&
 		check_trailers 1 "$bad" "$ok" &&
-		test_grep "ERROR .*line #3: Signed-off-by uses" err &&
+		test_grep "ERROR .*line #3: Signed-off-by uses" report &&
 		git cat-file commit HEAD | sed "/^committer /a\\
 encoding bogus
 " >invalid &&
 		oid=$(git hash-object -t commit -w invalid) &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..$oid >out 2>err &&
-		test_grep "unsupported encoding" err && test_grep "Signed-off-by uses" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..$oid >report 2>err &&
+		test_grep "unsupported encoding" report && test_grep "Signed-off-by uses" report &&
 		for prefix in "" "$ok"
 		do
 			check_trailers 1 ${prefix:+"$prefix"} "signed-off-by: B <noreply@example.com>" &&
-			test_grep "ERROR .*signed-off-by uses" err &&
+			test_grep "ERROR .*signed-off-by uses" report &&
 			if test -z "$prefix"
 			then
-				test_grep "cannot find" err
+				test_grep "cannot find" report
 			else
-				test_grep ! "cannot find" err
+				test_grep ! "cannot find" report
 			fi || return 1
 		done &&
 		check_trailers 1 "signed-off-by: A <a@example.com>" "$review" &&
-		test_grep "cannot find" err && test_grep "WARNING .*Reviewed-by uses" err &&
+		test_grep "cannot find" report && test_grep "WARNING .*Reviewed-by uses" report &&
 		GIT_AUTHOR_EMAIL=noreply@example.com check_trailers 1 "$bad" "$review" &&
-		test_grep "author uses" err && test_grep "Signed-off-by uses" err && test_grep "Reviewed-by uses" err &&
+		test_grep "author uses" report && test_grep "Signed-off-by uses" report && test_grep "Reviewed-by uses" report &&
 		check_trailers 0 "$review" "" "$ok" "signed-off-by: A <a@example.com>" "Cc: B <noreply@example.com>" &&
-		test_grep ! "Contact email" err
+		test_grep ! "Contact email" report
 	)
 '
 
@@ -1554,71 +1557,71 @@ test_expect_success "group translations by original author and path in traversal
 		msgstr "hello"
 		EOF
 		translation_commit Alice Alice zh_CN &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test_grep ! "Multiple translation" report &&
 		translation_commit Alice Alice zh_CN &&
 		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
 		for mode in "" -q -qq
 		do
-			git $HELPER check-commits $POT_NO $mode "$base"..HEAD 2>err &&
+			git $HELPER check-commits $POT_NO $mode "$base"..HEAD >report &&
 			case "$mode" in
-			-qq) test_grep ! -E "Multiple translation|commits by|$ids|Squash trivial|git rebase|po/README" err ;;
-			*) test_grep "Multiple translation commits" err &&
-				test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice <Alice@example.com>" err &&
-				test_grep "^  *Commits: $ids$" err &&
-				test_grep "^  *Reason:$" err &&
-				test_grep "^  *- Atomic code commits" err &&
-				test_grep "^  *simplify review and support git bisect" err &&
-				test_grep "^  *- Translation updates rarely need" err &&
-				test_grep "^  *Later commits often correct mistakes" err &&
-				test_grep "^  *- Keeping these intermediate changes" err &&
-				test_grep "^  *history and redundant objects" err &&
-				test_grep "^  *- Git.*localization guidelines in po/README.md" err &&
-				test_grep "^  *recommend squashing trivial l10n commits" err &&
-				test_grep "^  *Fix: Squash trivial commits" err &&
-				test_grep "^  *1\. Run git rebase -i <base>" err &&
-				test_grep "^  *Note: Keep other authors" err &&
-				test_grep "^  *See: .*po/README.md" err ;;
+			-qq) test_grep ! -E "Multiple translation|commits by|$ids|Squash trivial|git rebase|po/README" report ;;
+			*) test_grep "Multiple translation commits" report &&
+				test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice <Alice@example.com>" report &&
+				test_grep "^  *Commits: $ids$" report &&
+				test_grep "^  *Reason:$" report &&
+				test_grep "^  *- Atomic code commits" report &&
+				test_grep "^  *simplify review and support git bisect" report &&
+				test_grep "^  *- Translation updates rarely need" report &&
+				test_grep "^  *Later commits often correct mistakes" report &&
+				test_grep "^  *- Keeping these intermediate changes" report &&
+				test_grep "^  *history and redundant objects" report &&
+				test_grep "^  *- Git.*localization guidelines in po/README.md" report &&
+				test_grep "^  *recommend squashing trivial l10n commits" report &&
+				test_grep "^  *Fix: Squash trivial commits" report &&
+				test_grep "^  *1\. Run git rebase -i <base>" report &&
+				test_grep "^  *Note: Keep other authors" report &&
+				test_grep "^  *See: .*po/README.md" report ;;
 			esac || return 1
 		done &&
-			test_expect_code 2 env MAX_COMMITS=1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			test_expect_code 2 env MAX_COMMITS=1 git $HELPER check-commits $POT_NO "$base"..HEAD >report 2>err &&
 			test_grep "exceed MAX_COMMITS=1" err &&
-			test_grep ! "Multiple translation" err &&
+			test_grep ! "Multiple translation" report &&
 		base=$(git rev-parse HEAD) &&
 		translation_commit Alice Bob zh_CN &&
 		translation_commit Igor Bob zh_CN &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test_grep ! "Multiple translation" report &&
 		translation_commit Alice Bob zh_CN &&
 		translation_commit Igor Bob zh_CN &&
 		translation_commit Igor Bob zh_CN &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep "WARNING .*2 commits by Alice" err &&
-		test_grep "ERROR .*3 commits by Igor" err &&
-		test 1 = "$(grep -c "Fix: Squash trivial" err)" &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test_grep "WARNING .*2 commits by Alice" report &&
+		test_grep "ERROR .*3 commits by Igor" report &&
+		test 1 = "$(grep -c "Fix: Squash trivial" report)" &&
 		base=$(git rev-parse HEAD) &&
 		sed "s/Language: zh_CN/Language: fr/" po/zh_CN.po >po/fr.po &&
 		translation_commit Alice Bob zh_CN &&
 		translation_commit Alice Bob fr &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test_grep ! "Multiple translation" report &&
 		translation_commit Alice Alice fr &&
 		translation_commit Alice Alice zh_CN &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		grep "WARNING .*commits by" err >paths &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		grep "WARNING .*commits by" report >paths &&
 		test "$(sed -n "1p" paths)" = "    WARNING  po/fr.po: 2 commits by Alice <Alice@example.com>" &&
 		test "$(sed -n "2p" paths)" = "    WARNING  po/zh_CN.po: 2 commits by Alice <Alice@example.com>" &&
-		test 2 = "$(grep -c "^  *Commits: " err)" &&
-		test 1 = "$(grep -c "^  *Reason:$" err)" &&
-		test 1 = "$(grep -c "^  *Fix: Squash trivial commits" err)" &&
+		test 2 = "$(grep -c "^  *Commits: " report)" &&
+		test 1 = "$(grep -c "^  *Reason:$" report)" &&
+		test 1 = "$(grep -c "^  *Fix: Squash trivial commits" report)" &&
 		echo outside >other &&
 		git add other &&
 		git commit -s -m "l10n: outside" &&
 		translation_commit Alice Alice zh_CN &&
-		test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep "tree.path-denied .*other" err &&
-		test_grep ! "Checking stopped" err &&
-		test_grep "ERROR .*3 commits by Alice" err
+		test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=push git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test_grep "tree.path-denied .*other" report &&
+		test_grep ! "Checking stopped" report &&
+		test_grep "ERROR .*3 commits by Alice" report
 	)
 '
 
@@ -1628,10 +1631,10 @@ check_alice_group () {
 	then
 		level=ERROR
 	fi &&
-	test 1 = "$(grep -c "$level .*commits by" err)" &&
-	test_grep "$level .*po/zh_CN.po: $1 commits by Alice <Alice@example.com>$" err &&
-	test_grep "^  *Commits: $2$" err &&
-	test 1 = "$(grep -c "Squash trivial commits" err)"
+	test 1 = "$(grep -c "$level .*commits by" report)" &&
+	test_grep "$level .*po/zh_CN.po: $1 commits by Alice <Alice@example.com>$" report &&
+	test_grep "^  *Commits: $2$" report &&
+	test 1 = "$(grep -c "Squash trivial commits" report)"
 }
 
 test_expect_success "commit-window requires a positive duration in days or months" '
@@ -1654,26 +1657,26 @@ test_expect_success "rolling windows use author dates and merge reports without 
 		translation_commit Alice Alice zh_CN &&
 		GIT_AUTHOR_DATE="2001-01-31 00:00:00 +0000" &&
 		translation_commit Alice Alice zh_CN &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test_grep ! "Multiple translation" report &&
 		GIT_AUTHOR_DATE="2001-01-16 00:00:00 +0000" &&
 		translation_commit Alias Alice zh_CN &&
 		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test 1 = "$(grep -c "WARNING .*3 commits by Alice" err)" &&
-		test_grep "Peak: 2 commits in 30d" err &&
-		test_grep "^  *Commits: $ids$" err &&
-		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test 1 = "$(grep -c "WARNING .*3 commits by Alice" report)" &&
+		test_grep "Peak: 2 commits in 30d" report &&
+		test_grep "^  *Commits: $ids$" report &&
+		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD >report &&
+		test_grep ! "Multiple translation" report &&
 		for duration in 60d 2m
 		do
-			test_expect_code 1 git $HELPER check-commits --commit-window="$duration" $POT_NO "$base"..HEAD 2>err &&
+			test_expect_code 1 git $HELPER check-commits --commit-window="$duration" $POT_NO "$base"..HEAD >report &&
 			check_alice_group 3 "$ids" &&
-			test_grep "Peak: 3 commits in 60d" err &&
-			test_grep "Translation window violations: 1" err || return 1
+			test_grep "Peak: 3 commits in 60d" report &&
+			test_grep "Translation window violations: 1" report || return 1
 		done &&
-		git $HELPER check-commits --commit-window=2m $POT_NO HEAD^..HEAD 2>err &&
-		test_grep ! "Multiple translation" err
+		git $HELPER check-commits --commit-window=2m $POT_NO HEAD^..HEAD >report &&
+		test_grep ! "Multiple translation" report
 	)
 '
 
@@ -1687,13 +1690,13 @@ test_expect_success "root PO additions, edits and deletions count without readin
 		git add po/.gitattributes &&
 		translation_commit Alice Alice zh_CN &&
 		translation_commit Alice Alice zh_CN &&
-		git $HELPER check-commits $POT_NO HEAD 2>err &&
-		test_grep "WARNING .*2 commits by Alice" err &&
+		git $HELPER check-commits $POT_NO HEAD >report &&
+		test_grep "WARNING .*2 commits by Alice" report &&
 		git rm po/zh_CN.po &&
 		GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com git commit -s -m "l10n: delete" &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD 2>err &&
-		test_grep "ERROR .*3 commits by Alice" err &&
-		test_grep ! "fail to checkout" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD >report &&
+		test_grep "ERROR .*3 commits by Alice" report &&
+		test_grep ! "fail to checkout" report &&
 		mkdir -p po &&
 		cp ../groups/po/zh_CN.po po/zh_CN.po &&
 		translation_commit Alice Alice zh_CN &&
@@ -1703,9 +1706,9 @@ test_expect_success "root PO additions, edits and deletions count without readin
 		git add po/fr.po &&
 		GIT_AUTHOR_NAME=Alice GIT_AUTHOR_EMAIL=Alice@example.com git commit -s -m "l10n: rename" &&
 		translation_commit Alice Alice fr &&
-		git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
-		test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice" err &&
-		test_grep "WARNING .*po/fr.po: 2 commits by Alice" err
+		git $HELPER check-commits $POT_NO HEAD~3..HEAD >report &&
+		test_grep "WARNING .*po/zh_CN.po: 2 commits by Alice" report &&
+		test_grep "WARNING .*po/fr.po: 2 commits by Alice" report
 	)
 '
 
@@ -1721,24 +1724,24 @@ test_expect_success "mailmap unifies translation authors and equivalent committe
 		Alice <Alice@example.com> <Alias@example.com>
 		Alice <Alice@example.com> <noreply@example.com>
 		EOF
-		git -c log.mailmap=false -c mailmap.file=aliases $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		git -c log.mailmap=false -c mailmap.file=aliases $HELPER check-commits $POT_NO "$base"..HEAD >report &&
 		check_alice_group 2 "$ids" &&
-		test_grep ! "author and committer are different" err &&
+		test_grep ! "author and committer are different" report &&
 		cp aliases .mailmap &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
 		check_alice_group 2 "$ids" &&
-		test_grep ! "author and committer are different" err &&
-		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
-		test_grep "author and committer are different" err &&
+		test_grep ! "author and committer are different" report &&
+		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD >report &&
+		test_grep ! "Multiple translation" report &&
+		test_grep "author and committer are different" report &&
 		translation_commit Old Bob zh_CN &&
-		git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-		test_grep "Author: Old <Old@example.com>" err &&
-		test_grep "Committer: Bob <Bob@example.com>" err &&
+		git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+		test_grep "Author: Old <Old@example.com>" report &&
+		test_grep "Committer: Bob <Bob@example.com>" report &&
 		translation_commit noreply Alice zh_CN &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-		test_grep "author uses a no-reply address <noreply@example.com>" err &&
-		test_grep ! "author and committer are different" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+		test_grep "author uses a no-reply address <noreply@example.com>" report &&
+		test_grep ! "author and committer are different" report &&
 		rm .mailmap aliases
 	)
 '
@@ -1753,9 +1756,9 @@ test_expect_success "check-commits uses mailmap.blob without a worktree mailmap"
 		echo "Alice <Alice@example.com> <Old@example.com>" >aliases &&
 		blob=$(git hash-object -w aliases) &&
 		test_path_is_missing .mailmap &&
-		git -c mailmap.blob="$blob" $HELPER check-commits --no-check-filter $POT_NO HEAD~2..HEAD 2>err &&
+		git -c mailmap.blob="$blob" $HELPER check-commits --no-check-filter $POT_NO HEAD~2..HEAD >report &&
 		check_alice_group 2 "$ids" &&
-		test_grep ! "author and committer are different" err
+		test_grep ! "author and committer are different" report
 	)
 '
 
@@ -1767,12 +1770,12 @@ test_expect_success "bare check-commits uses HEAD:.mailmap for an earlier range"
 	(
 		cd blob-map.git &&
 		ids=$(git rev-list HEAD~3..HEAD^ | cut -c1-7 | paste -sd " " -) &&
-		git $HELPER check-commits --no-check-filter $POT_NO HEAD~3..HEAD^ 2>err &&
+		git $HELPER check-commits --no-check-filter $POT_NO HEAD~3..HEAD^ >report &&
 		check_alice_group 2 "$ids" &&
-		test_grep ! "author and committer are different" err &&
-		git $HELPER check-commits --no-use-mailmap --no-check-filter $POT_NO HEAD~3..HEAD^ 2>err &&
-		test_grep ! "Multiple translation" err &&
-		test_grep "author and committer are different" err
+		test_grep ! "author and committer are different" report &&
+		git $HELPER check-commits --no-use-mailmap --no-check-filter $POT_NO HEAD~3..HEAD^ >report &&
+		test_grep ! "Multiple translation" report &&
+		test_grep "author and committer are different" report
 	)
 '
 
@@ -1797,14 +1800,14 @@ test_expect_success "transcode author and committer names before mapping a range
 		GIT_COMMITTER_NAME="$gbk" GIT_COMMITTER_EMAIL=old@example.com \
 			git -c i18n.commitEncoding=GBK commit -a -s -m "l10n: second" &&
 		ids=$(git rev-list "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
 		check_alice_group 2 "$ids" &&
-		test_grep ! "author and committer are different" err &&
-		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD 2>raw &&
+		test_grep ! "author and committer are different" report &&
+		git $HELPER check-commits --no-use-mailmap $POT_NO "$base"..HEAD >raw &&
 		test 2 = "$(grep -c "author and committer are different" raw)" &&
 		test_grep ! "Multiple translation" raw &&
-		git -c mailmap.blob=HEAD $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test 1 = "$(grep -c "mailmap is not a blob" err)" &&
+		git -c mailmap.blob=HEAD $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test 1 = "$(grep -c "mailmap is not a blob" report)" &&
 		check_alice_group 2 "$ids"
 	)
 '
@@ -1816,15 +1819,15 @@ test_expect_success "mailmap comparison follows git log even with a malformed GB
 		printf "\377\n" >>bad-body &&
 		bad=$(git hash-object -w -t commit bad-body) &&
 		ids=$(git rev-list HEAD~2.."$bad" | cut -c1-7 | paste -sd " " -) &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD~2.."$bad" 2>err &&
-		test_grep "bad GBK characters" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD~2.."$bad" >report &&
+		test_grep "bad GBK characters" report &&
 		git log -1 --encoding=UTF-8 --format="%aN <%aE>" "$bad" >author &&
 		git log -1 --encoding=UTF-8 --format="%cN <%cE>" "$bad" >committer &&
 		if cmp -s author committer
 		then
-			test_grep ! "author and committer are different" err
+			test_grep ! "author and committer are different" report
 		else
-			test_grep "author and committer are different" err
+			test_grep "author and committer are different" report
 		fi &&
 		check_alice_group 2 "$ids"
 	)
@@ -1833,12 +1836,12 @@ test_expect_success "mailmap comparison follows git log even with a malformed GB
 test_expect_success "check-commits keeps Git trace separate from mailmap diagnostics" '
 	(
 		cd encoded &&
-		GIT_TRACE=1 git $HELPER check-commits $POT_NO HEAD~2..HEAD 2>err &&
+		GIT_TRACE=1 git $HELPER check-commits $POT_NO HEAD~2..HEAD >report 2>err &&
 		test_grep "trace: .*log --no-walk" err &&
-		test_grep ! "WARNING: git log" err &&
-		GIT_TRACE=1 git -c mailmap.blob=HEAD $HELPER check-commits $POT_NO HEAD~2..HEAD 2>err &&
-		test_grep "WARNING: git log: error: mailmap is not a blob" err &&
-		test_grep ! "WARNING: .*trace:" err
+		test_grep ! "WARNING: git log" report &&
+		GIT_TRACE=1 git -c mailmap.blob=HEAD $HELPER check-commits $POT_NO HEAD~2..HEAD >report 2>err &&
+		test_grep "WARNING: git log: error: mailmap is not a blob" report &&
+		test_grep ! "WARNING: .*trace:" report
 	)
 '
 
@@ -1859,10 +1862,10 @@ test_expect_success "partial mailmap output restores raw comparisons and groups 
 		EOF
 		PATH="$PWD/bin:$PATH" &&
 		export REAL_GIT PATH &&
-		git-po-helper --no-special-gettext-versions check-commits $POT_NO HEAD~2..HEAD 2>err &&
-		test 1 = "$(grep -c "using original identities for the entire range" err)" &&
-		test 2 = "$(grep -c "author and committer are different" err)" &&
-		test_grep ! "Multiple translation" err
+		git-po-helper --no-special-gettext-versions check-commits $POT_NO HEAD~2..HEAD >report &&
+		test 1 = "$(grep -c "using original identities for the entire range" report)" &&
+		test 2 = "$(grep -c "author and committer are different" report)" &&
+		test_grep ! "Multiple translation" report
 	)
 '
 
@@ -1874,8 +1877,8 @@ test_expect_success "interleaved authors stay separate across changes of committ
 		base=$(git rev-parse HEAD) &&
 		translation_commit Alice Alice zh_CN &&
 		translation_commit Igor Bob zh_CN &&
-		git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-		test_grep ! "Multiple translation" err &&
+		git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+		test_grep ! "Multiple translation" report &&
 		for who in Bob Alice Bob Alice GitHub
 		do
 			translation_commit Alice "$who" zh_CN || return 1
@@ -1888,16 +1891,16 @@ test_expect_success "interleaved authors stay separate across changes of committ
 					git commit --amend --no-edit
 			fi &&
 			ids=$(git rev-list --author=Alice "$base"..HEAD | cut -c1-7 | paste -sd " " -) &&
-			test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
 			check_alice_group 6 "$ids" &&
-			grep -E "^    (WARNING|ERROR) " err >first &&
-			test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD 2>err &&
-			grep -E "^    (WARNING|ERROR) " err >second &&
+			grep -E "^    (WARNING|ERROR) " report >first &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO "$base"..HEAD >report &&
+			grep -E "^    (WARNING|ERROR) " report >second &&
 			test_cmp first second || return 1
 		done &&
-		test_grep "ERROR .*committer uses a no-reply address <noreply@github.com>" err &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-		test_grep ! "Multiple translation" err
+		test_grep "ERROR .*committer uses a no-reply address <noreply@github.com>" report &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+		test_grep ! "Multiple translation" report
 	)
 '
 
@@ -1927,21 +1930,25 @@ test_expect_success "email failures preserve later checks, grouping and signatur
 			VALIDSIG) code=1 reason= ;;
 			esac &&
 			test_expect_code "$code" env SIGNATURE="$record" "$helper" check-commits \
-				$POT_NO "$base..$signed_oid" 2>err &&
-			test_grep "ERROR .*commit $a: committer uses a no-reply address <noreply@example.com>" err &&
-			test_grep "ERROR .*commit $a: subject .*does not have prefix \"l10n:\"" err &&
-			test_grep "ERROR .*commit $a: line #3: Signed-off-by uses a no-reply address <no-reply@example.org>" err &&
-			test_grep "ERROR .*commit $b: line #3: Signed-off-by has no email address" err &&
-			if test -n "$reason"
+				$POT_NO "$base..$signed_oid" >report 2>err &&
+			test_grep "ERROR .*commit $a: committer uses a no-reply address <noreply@example.com>" report &&
+			test_grep "ERROR .*commit $a: subject .*does not have prefix \"l10n:\"" report &&
+			test_grep "ERROR .*commit $a: line #3: Signed-off-by uses a no-reply address <no-reply@example.org>" report &&
+			test_grep "ERROR .*commit $b: line #3: Signed-off-by has no email address" report &&
+			if test "$record" = ERRSIG
 			then
-				test_grep "ERROR .*commit $a: .*$reason" err
+				test_grep "ERROR .*commit $a: .*$reason" err &&
+				test_grep ! "GPG signature" report
+			elif test -n "$reason"
+			then
+				test_grep "ERROR .*commit $a: .*$reason" report
 			else
-				test_grep ! "GPG signature" err
+				test_grep ! "GPG signature" report
 			fi &&
 			check_alice_group 3 "$a $b $c" &&
-			test 1 = "$(grep -c "git config --show-origin" err)" &&
-			test 1 = "$(grep -c "checking commits:" err)" &&
-			test_grep "checking commits: 1 passed, 2 failed" err || return 1
+			test 1 = "$(grep -c "git config --show-origin" report)" &&
+			test 1 = "$(grep -c "checking commits:" report)" &&
+			test_grep "checking commits: 1 passed, 2 failed" report || return 1
 		done
 	)
 '
@@ -1956,16 +1963,16 @@ Reviewed-by: Bob <noreply@example.org>" &&
 		id=$(git rev-parse HEAD | cut -c1-7) &&
 		for mode in "" -q -qq
 		do
-			test_expect_code 1 git $HELPER check-commits $mode $POT_NO "$base"..HEAD 2>err &&
-			test_grep ! "Contact email" err &&
-			test 1 = "$(grep -c "Changing user.email" err)" &&
-			grep -A1 "line #3: Signed-off-by has no email" err >signoff &&
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO "$base"..HEAD >report &&
+			test_grep ! "Contact email" report &&
+			test 1 = "$(grep -c "Changing user.email" report)" &&
+			grep -A1 "line #3: Signed-off-by has no email" report >signoff &&
 			test_grep "^  *Fix: Edit the Signed-off-by trailer" signoff &&
 			if test "$mode" = -qq
 			then
-				test_grep ! "Reviewed-by" err
+				test_grep ! "Reviewed-by" report
 			else
-				grep -A1 "commit $id: line #4: Reviewed-by uses a no-reply address" err >review &&
+				grep -A1 "commit $id: line #4: Reviewed-by uses a no-reply address" report >review &&
 				test_grep "^  *Fix: Edit the Reviewed-by trailer" review
 			fi || return 1
 		done
@@ -1982,14 +1989,14 @@ test_expect_success "workflow-only root and ordinary commits accept ci or l10n" 
 		echo root >"$workflow" &&
 		git add "$workflow" &&
 		git commit -s -m "ci: add workflow" &&
-		git $HELPER check-commits $POT_NO HEAD 2>err &&
-		test_grep ! -E "Changes outside po/|Commit subject|msgfmt|break because" err &&
+		git $HELPER check-commits $POT_NO HEAD >report &&
+		test_grep ! -E "Changes outside po/|Commit subject|msgfmt|break because" report &&
 		echo unrelated >outside &&
 		git add outside &&
 		git commit --amend --no-edit &&
-		test_expect_code 1 env GITHUB_ACTIONS=false GITHUB_EVENT_NAME= git $HELPER check-commits $POT_NO HEAD 2>err &&
-		test_grep "does not have prefix" err &&
-		test_grep "Changes outside po/" err &&
+		test_expect_code 1 env GITHUB_ACTIONS=false GITHUB_EVENT_NAME= git $HELPER check-commits $POT_NO HEAD >report &&
+		test_grep "does not have prefix" report &&
+		test_grep "Changes outside po/" report &&
 		git rm "$workflow" &&
 		git commit -s -m "ci: drop workflow" &&
 		mkdir -p .github/workflows &&
@@ -1998,22 +2005,22 @@ test_expect_success "workflow-only root and ordinary commits accept ci or l10n" 
 		git commit -s -m "ci: report passing l10n checks in PR comments" &&
 		echo modified >>"$workflow" &&
 		git commit -as -m "l10n: adjust workflow" &&
-		git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
-		test_grep "3 passed" err &&
-		test_grep "tree.review-required .*l10n.yml" err &&
-		test_grep ! -E "Changes outside po/|Commit subject|msgfmt|break because" err &&
+		git $HELPER check-commits $POT_NO HEAD~3..HEAD >report &&
+		test_grep "3 passed" report &&
+		test_grep "tree.review-required .*l10n.yml" report &&
+		test_grep ! -E "Changes outside po/|Commit subject|msgfmt|break because" report &&
 		for mode in "" -q -qq
 		do
 			git commit --amend -s -m "fix: wrong prefix" &&
-			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "ERROR .*commit .*fix: wrong.*ci:.*l10n:.*space" err &&
-			test_grep "Example: ci: adjust checks" err || return 1
+			test_expect_code 1 git $HELPER check-commits $mode $POT_NO HEAD^..HEAD >report &&
+			test_grep "ERROR .*commit .*fix: wrong.*ci:.*l10n:.*space" report &&
+			test_grep "Example: ci: adjust checks" report || return 1
 		done &&
 		git commit --amend -m "ci: no sign-off." &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-		test_grep "no s-o-b" err &&
-		test_grep "end with period" err &&
-		test_grep ! "prefix" err
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+		test_grep "no s-o-b" report &&
+		test_grep "end with period" report &&
+		test_grep ! "prefix" report
 	)
 '
 
@@ -2038,9 +2045,9 @@ test_expect_success "workflow prefix is local to each commit and excludes mixed 
 		git commit -s -m "ci: translation" &&
 		echo last >>"$workflow" &&
 		git commit -as -m "ci: last" &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD~3..HEAD 2>err &&
-		test_grep "2 passed, 1 failed" err &&
-		test_grep "commit $(git rev-parse HEAD^ | cut -c1-7): subject .*does not have prefix" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD~3..HEAD >report &&
+		test_grep "2 passed, 1 failed" report &&
+		test_grep "commit $(git rev-parse HEAD^ | cut -c1-7): subject .*does not have prefix" report &&
 		git reset --soft HEAD^ &&
 		git restore --staged "$workflow" &&
 		git commit --amend -s -m "l10n: translation" &&
@@ -2052,13 +2059,13 @@ test_expect_success "workflow prefix is local to each commit and excludes mixed 
 			echo next >>"$workflow" &&
 			git add "$workflow" "$file" &&
 			git commit -s -m "ci: mixed" &&
-			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "does not have prefix" err &&
-			test_grep ! "Example: ci:" err &&
+			test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+			test_grep "does not have prefix" report &&
+			test_grep ! "Example: ci:" report &&
 			git commit --amend -s -m "l10n: mixed" &&
-			git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err || return 1
+			git $HELPER check-commits $POT_NO HEAD^..HEAD >report || return 1
 		done &&
-		test_grep "Syntax check with msgfmt" err
+		test_grep "Syntax check with msgfmt" report
 	)
 '
 
@@ -2066,28 +2073,28 @@ test_expect_success "empty, merged and renamed workflow changes retain existing 
 	(
 		cd workflows &&
 		git commit --allow-empty -s -m "ci: empty" &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-		test_grep "does not have prefix" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+		test_grep "does not have prefix" report &&
 		git switch -c topic &&
 		echo topic >>"$workflow" &&
 		git commit -as -m "ci: topic" &&
 		git switch - &&
 		git merge --no-ff -m "ci: merge" -m "Merge details" topic &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD ^HEAD^1 ^HEAD^2 2>err &&
-		test_grep "merge commit does not have prefix" err &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD ^HEAD^1 ^HEAD^2 >report &&
+		test_grep "merge commit does not have prefix" report &&
 		git mv "$workflow" .github/workflows/l10n.yaml &&
 		git commit -s -m "ci: rename" &&
-		test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-		test_grep "does not have prefix" err &&
-			test_grep "tree.path-denied .*l10n.yaml" err &&
-			test_grep "tree.review-required .*l10n.yml" err &&
+		test_expect_code 1 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+		test_grep "does not have prefix" report &&
+			test_grep "tree.path-denied .*l10n.yaml" report &&
+			test_grep "tree.review-required .*l10n.yml" report &&
 		for event in push pull_request pull_request_target
 		do
-			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-			test_grep "tree.path-denied .*l10n.yaml" err &&
-			test_grep "does not have prefix" err &&
-			test_grep ! "Checking stopped" err &&
-			test_grep ! "found changes beyond" err || return 1
+			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+			test_grep "tree.path-denied .*l10n.yaml" report &&
+			test_grep "does not have prefix" report &&
+			test_grep ! "Checking stopped" report &&
+			test_grep ! "found changes beyond" report || return 1
 		done
 	)
 '
@@ -2105,14 +2112,14 @@ test_expect_success "group outside paths safely without stopping a mixed commit"
 		git commit -s -m "l10n: mixed paths" &&
 		for event in push pull_request pull_request_target
 		do
-			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-			test_grep -F "\$(example)" err &&
-			test_grep -F "tree.path-denied" err &&
-			test_grep "it.s" err &&
-			test_grep "tree.path-denied .*invalid path encoding or control character" err &&
-			test_grep ! "found changes beyond" err &&
-			test_grep ! "Impact: Checking stopped" err &&
-			test_grep "checking commits: 0 passed, 1 failed" err || return 1
+			test_expect_code 1 env GITHUB_ACTIONS=true GITHUB_EVENT_NAME=$event git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+			test_grep -F "\$(example)" report &&
+			test_grep -F "tree.path-denied" report &&
+			test_grep "it.s" report &&
+			test_grep "tree.path-denied .*invalid path encoding or control character" report &&
+			test_grep ! "found changes beyond" report &&
+			test_grep ! "Impact: Checking stopped" report &&
+			test_grep "checking commits: 0 passed, 1 failed" report || return 1
 		done
 	)
 '
@@ -2133,17 +2140,17 @@ test_expect_success "pathspecs select commits before the limit and default to th
 		git add po &&
 		git commit -s -m "l10n: other" &&
 		git branch po/README &&
-		MAX_COMMITS=1 git $HELPER check-commits $POT_NO -- po/README 2>err &&
-		test_grep "checking commits: 1 passed" err &&
-		test_grep ! "skipped" err &&
-		git $HELPER check-commits $POT_NO upstream..HEAD -- po/README "po/other file" 2>err &&
-		test_grep "checking commits: 2 passed" err &&
-		git $HELPER check-commits $POT_NO upstream..HEAD -- po/missing 2>err &&
-		test_grep "no commit checked" err &&
-		git -C po $HELPER check-commits $POT_NO -- "R*" 2>err &&
-		test_grep "checking commits: 1 passed" err &&
-		git -C po $HELPER check-commits $POT_NO -- ":(top)po/other file" 2>err &&
-		test_grep "checking commits: 1 passed" err
+		MAX_COMMITS=1 git $HELPER check-commits $POT_NO -- po/README >report &&
+		test_grep "checking commits: 1 passed" report &&
+		test_grep ! "skipped" report &&
+		git $HELPER check-commits $POT_NO upstream..HEAD -- po/README "po/other file" >report &&
+		test_grep "checking commits: 2 passed" report &&
+		git $HELPER check-commits $POT_NO upstream..HEAD -- po/missing >report &&
+		test_grep "no commit checked" report &&
+		git -C po $HELPER check-commits $POT_NO -- "R*" >report &&
+		test_grep "checking commits: 1 passed" report &&
+		git -C po $HELPER check-commits $POT_NO -- ":(top)po/other file" >report &&
+		test_grep "checking commits: 1 passed" report
 	)
 '
 
@@ -2151,20 +2158,20 @@ test_expect_success "leading -- passes revision options and a second -- separate
 	(
 		cd paths &&
 		git branch topic/base upstream &&
-		git $HELPER check-commits $POT_NO -- -1 HEAD 2>err &&
-		test_grep "checking commits: 1 passed" err &&
-		git $HELPER check-commits $POT_NO -- --all 2>err &&
-		test_grep "checking commits: 3 passed" err &&
-		git $HELPER check-commits $POT_NO -- topic/base..HEAD 2>err &&
-		test_grep "checking commits: 2 passed" err &&
-		git $HELPER check-commits $POT_NO -- --all -- po/README 2>err &&
-		test_grep "checking commits: 2 passed" err &&
-		git $HELPER check-commits $POT_NO -- po/README -- 2>err &&
-		test_grep "checking commits: 3 passed" err &&
-		git $HELPER check-commits $POT_NO -- -- missing 2>err &&
-		test_grep "no commit checked" err &&
-		git $HELPER check-commits $POT_NO -- po/missing 2>err &&
-		test_grep "no commit checked" err &&
+		git $HELPER check-commits $POT_NO -- -1 HEAD >report &&
+		test_grep "checking commits: 1 passed" report &&
+		git $HELPER check-commits $POT_NO -- --all >report &&
+		test_grep "checking commits: 3 passed" report &&
+		git $HELPER check-commits $POT_NO -- topic/base..HEAD >report &&
+		test_grep "checking commits: 2 passed" report &&
+		git $HELPER check-commits $POT_NO -- --all -- po/README >report &&
+		test_grep "checking commits: 2 passed" report &&
+		git $HELPER check-commits $POT_NO -- po/README -- >report &&
+		test_grep "checking commits: 3 passed" report &&
+		git $HELPER check-commits $POT_NO -- -- missing >report &&
+		test_grep "no commit checked" report &&
+		git $HELPER check-commits $POT_NO -- po/missing >report &&
+		test_grep "no commit checked" report &&
 		test_must_fail git $HELPER check-commits $POT_NO -- missing 2>err &&
 		test_grep "missing" err
 	)
@@ -2173,12 +2180,12 @@ test_expect_success "leading -- passes revision options and a second -- separate
 test_expect_success "Cobra splits revisions and paths after parsing interspersed options" '
 	(
 		cd paths &&
-		git $HELPER check-commits HEAD --force ^upstream $POT_NO -- po/README 2>err &&
-		test_grep "checking commits: 1 passed" err &&
-		git $HELPER check-commits upstream..HEAD $POT_NO -- 2>err &&
-		test_grep "checking commits: 2 passed" err &&
-		git $HELPER check-commits $POT_NO -- 2>err &&
-		test_grep "checking commits: 2 passed" err
+		git $HELPER check-commits HEAD --force ^upstream $POT_NO -- po/README >report &&
+		test_grep "checking commits: 1 passed" report &&
+		git $HELPER check-commits upstream..HEAD $POT_NO -- >report &&
+		test_grep "checking commits: 2 passed" report &&
+		git $HELPER check-commits $POT_NO -- >report &&
+		test_grep "checking commits: 2 passed" report
 	)
 '
 
@@ -2193,8 +2200,8 @@ test_expect_success "pathspecs preserve option-like names and zero prefixes" '
 		git commit -s -m "l10n: unusual filenames" &&
 		for file in "$zeros..README" --force --
 		do
-			git -C po $HELPER check-commits $POT_NO "$zeros..HEAD" -- "$file" 2>err &&
-			test_grep "checking commits: 1 passed" err || return 1
+			git -C po $HELPER check-commits $POT_NO "$zeros..HEAD" -- "$file" >report &&
+			test_grep "checking commits: 1 passed" report || return 1
 		done
 	)
 '
@@ -2217,11 +2224,11 @@ test_expect_success "a path selects the whole commit including other PO files an
 		echo outside >outside &&
 		git add po outside &&
 		git commit -s -m "l10n: mixed" &&
-		test_expect_code 1 git -C po $HELPER check-commits $POT_NO --no-check-filter HEAD^..HEAD -- README 2>err &&
-		test_grep "found changes beyond" err &&
-		test_grep " - outside" err &&
-		test_grep "fr.po@" err &&
-		test_grep "checking commits: 0 passed, 1 failed" err
+		test_expect_code 1 git -C po $HELPER check-commits $POT_NO --no-check-filter HEAD^..HEAD -- README >report &&
+		test_grep "found changes beyond" report &&
+		test_grep " - outside" report &&
+		test_grep "fr.po@" report &&
+		test_grep "checking commits: 0 passed, 1 failed" report
 	)
 '
 
@@ -2264,9 +2271,9 @@ test_expect_success "root checks PO content and unrelated paths together" '
 		echo outside >unrelated &&
 		git add po unrelated &&
 		git commit -s -m "l10n: root" &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD 2>err &&
-		test_grep "fr.po@" err &&
-		test_grep " - unrelated$" err
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD >report &&
+		test_grep "fr.po@" report &&
+		test_grep " - unrelated$" report
 	)
 '
 
@@ -2286,28 +2293,28 @@ test_expect_success "merge checks novel content in history and inherited content
 		git add po &&
 		changed=$(git write-tree) &&
 		merge=$(git commit-tree "$changed" -p "$p1" -p "$p2" -m "Merge topic" -m "Resolve translation.") &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO -- -1 "$merge" 2>err &&
-		test_grep "fr.po@" err &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$merge" 2>err &&
-		test_grep "fr.po@" err &&
-		sed -n "/Range final changes:/,\$p" err >final &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO -- -1 "$merge" >report &&
+		test_grep "fr.po@" report &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$merge" >report &&
+		test_grep "fr.po@" report &&
+		sed -n "/Range final changes:/,\$p" report >final &&
 		test_grep "Range final changes: $common..$merge" final &&
 		test_grep ! "fr.po@" final &&
 		p3=$(git commit-tree "$changed" -p "$common" -m "l10n: third") &&
 		head=$(GIT_COMMITTER_DATE="946684800 +0000" git commit-tree "$changed" -p "$p1" -p "$p2" -p "$p3" -m "Merge topics" -m "Take third translation.") &&
 		short=$(echo "$head" | cut -c1-7) &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO -- -1 "$head" 2>err &&
-		test_grep "checking commits: 1 passed" err &&
-		sed -n "1,/checking commits:/p" err >history &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO -- -1 "$head" >report &&
+		test_grep "checking commits: 1 passed" report &&
+		sed -n "1,/checking commits:/p" report >history &&
 		test_grep ! "fr.po@" history &&
-		test $(grep -c "po/fr.po@$short.*header.structure" err) -eq 1 &&
-		test_grep "po/fr.po@$short.*missing .*msgstr" err &&
-		git $HELPER check-commits $POT_NO --policy=generic -- -1 "$head" 2>err &&
-		test_grep ! "fr.po@" err &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$head" 2>err &&
-		sed -n "/Range final changes:/,\$p" err >final &&
+		test $(grep -c "po/fr.po@$short.*header.structure" report) -eq 1 &&
+		test_grep "po/fr.po@$short.*missing .*msgstr" report &&
+		git $HELPER check-commits $POT_NO --policy=generic -- -1 "$head" >report &&
+		test_grep ! "fr.po@" report &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO --github-action-event=pull_request_target -- "$common..$head" >report &&
+		sed -n "/Range final changes:/,\$p" report >final &&
 		test_grep "fr.po@$short" final &&
-		test_grep "4 of 4 commits checked, 1 final path" err
+		test_grep "4 of 4 commits checked, 1 final path" report
 	)
 '
 
@@ -2321,9 +2328,9 @@ test_expect_success "deleting TEAMS is a violation without reading the deleted f
 		git commit -s -m "l10n: teams" &&
 		git rm po/TEAMS &&
 		git commit -s -m "l10n: remove teams" &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD 2>err &&
-		test_grep "cannot delete po/TEAMS" err &&
-		test_grep ! "fail to checkout" err
+		test_expect_code 1 git $HELPER check-commits $POT_NO HEAD^..HEAD >report &&
+		test_grep "cannot delete po/TEAMS" report &&
+		test_grep ! "fail to checkout" report
 	)
 '
 
@@ -2341,10 +2348,10 @@ test_expect_success "merge checks inherited TEAMS once even when unchanged from 
 		other=$(git commit-tree "$base^{tree}" -p "$base" -m other) &&
 		third=$(git commit-tree "$base^{tree}" -p "$base" -m third) &&
 		merge=$(git commit-tree "$tree" -p HEAD -p "$other" -p "$third" -m "Merge topics" -m "Keep current teams.") &&
-		test_expect_code 1 git $HELPER check-commits $POT_NO "$merge^!" 2>err &&
-		grep "bad syntax at po/TEAMS:2 (unknown key" err >findings &&
+		test_expect_code 1 git $HELPER check-commits $POT_NO "$merge^!" >report &&
+		grep "bad syntax at po/TEAMS:2 (unknown key" report >findings &&
 		test_line_count = 1 findings &&
-		test_grep ! "needs a valid Leader" err
+		test_grep ! "needs a valid Leader" report
 	)
 '
 

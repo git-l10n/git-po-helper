@@ -232,7 +232,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	}
 	if parseErr != nil && syntax == CheckPassed {
 		syntax = CheckError
-		reportComparison(prompt, log.ErrorLevel, parseErr.Error(), "Check gettext and git-po-helper compatibility.")
+		outputFor(CheckError).reportComparison(prompt, log.ErrorLevel, parseErr.Error(), "Check gettext and git-po-helper compatibility.")
 	}
 	if s.git.GetEffectiveAction() == DefaultPotActionNo {
 		return syntax

@@ -178,8 +178,8 @@ test_expect_success 'local two-dot ranges build once and compare the final blobs
 	save_po &&
 	printf "pot:\n\t@echo built >>builds\n\t@cp git.pot po/git.pot\n" >Makefile &&
 	git checkout start -- po/fr.po &&
-	test_expect_code 1 git-po-helper check-commits start..HEAD >stdout 2>out &&
-	test_must_be_empty stdout &&
+	test_expect_code 1 env -u MAKEFLAGS -u MFLAGS git-po-helper check-commits start..HEAD >out 2>err &&
+	test_must_be_empty err &&
 	test_grep "ERROR — Lost" out &&
 	test_grep ! "WARNING — Now-source" out &&
 	test_line_count = 1 builds &&
@@ -197,7 +197,8 @@ test_expect_success 'local explicit templates and skipped comparisons' '
 	unset GITHUB_ACTIONS GITHUB_EVENT_NAME &&
 	test_expect_code 1 git-po-helper check-commits --no-go-format-check --pot-file=git.pot start..HEAD >out 2>&1 &&
 	test_grep "translation.lost" out &&
-	test_expect_code 1 git-po-helper check-commits -qq --pot-file=git.pot start..HEAD >out 2>&1 &&
+	test_expect_code 1 git-po-helper check-commits -qq --pot-file=git.pot start..HEAD >out 2>err &&
+	test_must_be_empty err &&
 	test_grep ! "Result:" out &&
 	test_grep "❌ ERROR: check-commits command failed" out &&
 	git-po-helper check-commits --pot-file=no start..HEAD >out 2>&1 &&
