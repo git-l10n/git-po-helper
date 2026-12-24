@@ -164,7 +164,7 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 			continue
 		}
 		NoteReportLevel(group.level)
-		out := log.StandardLogger().Out
+		out := rangeOutput()
 		fmt.Fprintf(out, "\n%s **%s — %s** (`%s`)\n\n%s\n", sectionIcon(group.level), strings.ToUpper(group.level.String()), group.title, group.rule, group.description)
 		for _, name := range names {
 			task := tasks[name]
@@ -207,7 +207,7 @@ func (task *regressionTask) reportRule(prompt, rule string, level log.Level) {
 	if count == 0 {
 		return
 	}
-	out := log.StandardLogger().Out
+	out := rangeOutput()
 	fmt.Fprintf(out, "\n**%s — %s**\n\n%s\n", mdCode(prompt), reportCount(count, level.String()), strings.Join(lines, "\n"))
 	if skipped := count - len(lines); skipped > 0 {
 		fmt.Fprintf(out, "\n*%d more %s. Use `-v` to show all.*\n", skipped, rule)

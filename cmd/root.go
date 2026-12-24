@@ -22,7 +22,7 @@ type plainFormatter struct{}
 func (f *plainFormatter) Format(entry *log.Entry) ([]byte, error) {
 	util.NoteReportLevel(entry.Level)
 	level := strings.ToUpper(entry.Level.String())
-	return []byte(util.SeverityPrefix(entry.Level) + level + ": " + util.ReportLogMessage(entry.Message) + "\n"), nil
+	return []byte(util.ReportLogMessage(util.SeverityPrefix(entry.Level)+level+": ", entry.Message) + "\n"), nil
 }
 
 var rootCmd = rootCommand{}

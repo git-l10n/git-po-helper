@@ -125,7 +125,14 @@ func mdBlock(lines []string) string {
 }
 
 // ReportLogMessage protects interpolated log messages in numbered reports.
-func ReportLogMessage(message string) string {
+func ReportLogMessage(prefix, message string) string {
+	if p := activePreview(); p != nil {
+		fmt.Fprintln(p, prefix+mdText(strings.TrimSuffix(message, "\n")))
+	}
+	return prefix + reportMessage(message)
+}
+
+func reportMessage(message string) string {
 	if !markdownRange {
 		if ReportSeverityIcons {
 			return runnerText(message)
@@ -139,10 +146,10 @@ func ReportLogMessage(message string) string {
 // Other commands share the diagnostic writers but retain their own layout.
 var markdownRange bool
 
-// With a preview, diagnostics and log entries share the same tee.
+// Send Markdown diagnostics directly to each interested destination.
 func markdownOutput() io.Writer {
-	if inv := reportingCheck.Load(); inv != nil && inv.MarkdownPreview != nil {
-		return log.StandardLogger().Out
+	if p := activePreview(); p != nil {
+		return io.MultiWriter(os.Stderr, p)
 	}
 	return os.Stderr
 }

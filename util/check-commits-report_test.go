@@ -126,3 +126,19 @@ func TestRangeWarningStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestPreviewRenderDestinations(t *testing.T) {
+	defer log.SetOutput(log.StandardLogger().Out)
+	var main bytes.Buffer
+	log.SetOutput(&main)
+	inv := &CheckInvocation{MarkdownPreview: new(MarkdownPreview)}
+	defer inv.trackWarnings()()
+	p := inv.MarkdownPreview
+	p.begin()
+	rangeOutput().Write([]byte("section\n"))
+	log.StandardLogger().Out.Write([]byte(ReportLogMessage("INFO: ", "@team") + "\n"))
+	p.finish(2, "result", "result")
+	if !strings.HasPrefix(p.String(), "section\nINFO: `@team`\n") || strings.Count(main.String(), "section") != 1 {
+		t.Fatalf("main=%q preview=%q", main.String(), p.String())
+	}
+}

@@ -306,7 +306,7 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 	inv.SummaryShown = false
 	defer inv.trackWarnings()()
 	if inv.MarkdownPreview != nil {
-		defer inv.MarkdownPreview.capture()()
+		*inv.MarkdownPreview = MarkdownPreview{}
 	}
 	if ReportSeverityIcons {
 		previous := markdownRange

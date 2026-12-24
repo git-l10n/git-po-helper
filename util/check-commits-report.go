@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -97,12 +98,22 @@ func sharedPatternFix(items []diagnostic) []diagnosticDetail {
 	return []diagnosticDetail{fix}
 }
 
+// Range output has its own writer so log formatting and section
+// boundaries do not depend on intercepting the logger's byte stream.
+func rangeOutput() io.Writer {
+	out := log.StandardLogger().Out
+	if p := activePreview(); p != nil {
+		return io.MultiWriter(out, p)
+	}
+	return out
+}
+
 // Number only sections that have content in this range.
 func (r *rangeReport) section(title, body string) bool {
 	if !log.IsLevelEnabled(log.InfoLevel) {
 		return false
 	}
-	out := log.StandardLogger().Out
+	out := rangeOutput()
 	reportMu.Lock()
 	defer reportMu.Unlock()
 	refreshReportColors()
@@ -132,7 +143,7 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 			}
 			files.add(mdCode(name), len(v.commits), final, mdText(strings.TrimSuffix(v.reason, " requires review")))
 		}
-		fmt.Fprintln(log.StandardLogger().Out, "\n⚠️ **WARNING — Files requiring review** (`tree.review-required`)\n\n"+files.String())
+		fmt.Fprintln(rangeOutput(), "\n⚠️ **WARNING — Files requiring review** (`tree.review-required`)\n\n"+files.String())
 	}
 	if r.syntax > 0 {
 		log.Infof("msgfmt: %s passed", reportCount(r.syntax, "check"))

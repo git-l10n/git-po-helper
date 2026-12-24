@@ -2,12 +2,9 @@ package util
 
 import (
 	"fmt"
-	"io"
 	"strings"
 	"sync"
 	"unicode/utf8"
-
-	log "github.com/sirupsen/logrus"
 )
 
 const previewLimit = 60_000
@@ -25,11 +22,12 @@ type MarkdownPreview struct {
 	text              string
 }
 
-func (p *MarkdownPreview) capture() func() {
-	*p = MarkdownPreview{}
-	out := log.StandardLogger().Out
-	log.SetOutput(io.MultiWriter(out, p))
-	return func() { log.SetOutput(out) }
+// Preview output is rendered independently of the primary log writer.
+func activePreview() *MarkdownPreview {
+	if inv := reportingCheck.Load(); inv != nil {
+		return inv.MarkdownPreview
+	}
+	return nil
 }
 
 func (p *MarkdownPreview) Write(b []byte) (int, error) {
