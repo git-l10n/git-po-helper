@@ -55,6 +55,7 @@ func (inv *CheckInvocation) startReport() {
 	inv.executionLog.SetLevel(logger.GetLevel())
 	inv.executionLog.SetOutput(logger.Out)
 	inv.stdout = &reportWriter{out: os.Stdout}
+	inv.reportTarget = diagnosticOutput{inv.stdout, os.Stdout}
 	log.SetOutput(inv.stdout)
 }
 
@@ -63,6 +64,7 @@ func (inv *CheckInvocation) stopReport() {
 		log.SetOutput(inv.executionLog.Out)
 		inv.executionLog = nil
 		inv.stdout = nil
+		inv.reportTarget = inv.errorTarget
 	}
 }
 

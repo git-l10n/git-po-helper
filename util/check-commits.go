@@ -303,8 +303,7 @@ func (inv *CheckInvocation) CheckCommits(revisions, paths []string, option strin
 }
 
 func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, paths []string, option string) (result CheckResult) {
-	inv.SummaryShown = false
-	defer inv.trackWarnings()()
+	defer inv.beginCheck()()
 	if inv.MarkdownPreview != nil {
 		inv.MarkdownPreview.reset()
 	}

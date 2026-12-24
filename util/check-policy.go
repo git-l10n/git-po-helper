@@ -28,6 +28,8 @@ type catalogRevision struct{ revision, path string }
 // CheckInvocation shares only command-wide settings and warning state.
 // Each session selects its own project configuration.
 type CheckInvocation struct {
+	reportTarget    diagnosticOutput
+	errorTarget     diagnosticOutput
 	executionLog    *log.Logger
 	stdout          *reportWriter
 	MarkdownPreview *MarkdownPreview

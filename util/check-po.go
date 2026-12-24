@@ -451,6 +451,7 @@ func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
 }
 
 func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) CheckResult {
+	defer inv.beginCheck()()
 	var s *checkSession
 	switch policy {
 	case "auto", "generic":

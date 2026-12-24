@@ -49,23 +49,54 @@ type diagnosticOutput struct {
 	terminal *os.File
 }
 
+// beginCheck scopes both CLI checks, including setup failures. A resolved
+// commit range can subsequently redirect findings with startReport.
+func (inv *CheckInvocation) beginCheck() func() {
+	logger := log.StandardLogger()
+	out, formatter := logger.Out, logger.Formatter
+	errors := executionLog().Out
+	reset, info, warn := colorReset, colorInfo, colorWarn
+	failure, prompt, bold := colorError, colorPrompt, colorBold
+	inv.SummaryShown = false
+	inv.errorTarget = diagnosticOutput{os.Stderr, os.Stderr}
+	inv.reportTarget = inv.errorTarget
+	restore := inv.trackWarnings()
+	log.SetOutput(errors)
+	refreshReportColors()
+	return func() {
+		restore()
+		log.SetOutput(out)
+		log.SetFormatter(formatter)
+		colorReset, colorInfo, colorWarn = reset, info, warn
+		colorError, colorPrompt, colorBold = failure, prompt, bold
+		inv.reportTarget, inv.errorTarget = diagnosticOutput{}, diagnosticOutput{}
+	}
+}
+
 func reportOutput() diagnosticOutput {
-	if inv := reportingCheck.Load(); inv != nil && inv.stdout != nil {
-		return diagnosticOutput{inv.stdout, os.Stdout}
+	return outputFor(CheckPassed)
+}
+
+func outputFor(result CheckResult) diagnosticOutput {
+	if inv := reportingCheck.Load(); inv != nil {
+		target := inv.reportTarget
+		if result == CheckError {
+			target = inv.errorTarget
+		}
+		if target.Writer != nil {
+			return target
+		}
 	}
 	return diagnosticOutput{os.Stderr, os.Stderr}
 }
 
-func outputFor(result CheckResult) diagnosticOutput {
-	if result == CheckError {
-		return diagnosticOutput{os.Stderr, os.Stderr}
-	}
-	return reportOutput()
-}
-
 func refreshReportColors() { reportOutput().refreshReportColors() }
 func (out diagnosticOutput) refreshReportColors() {
-	if isatty.IsTerminal(out.terminal.Fd()) {
+	setReportColors(isatty.IsTerminal(out.terminal.Fd()))
+}
+
+func setReportColors(terminal bool) {
+	if terminal && !markdownPrimary() {
 		colorReset = "\033[0m"
 		colorInfo = "\033[36m"
 		colorWarn = "\033[33m"

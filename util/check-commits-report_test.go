@@ -153,6 +153,52 @@ func TestPreviewRenderDestinations(t *testing.T) {
 	}
 }
 
+func TestCheckReportScope(t *testing.T) {
+	logger := log.StandardLogger()
+	var stderr bytes.Buffer
+	defer log.SetOutput(logger.Out)
+	log.SetOutput(&stderr)
+	outer := &CheckInvocation{ReportFormat: "text", MarkdownPreview: new(MarkdownPreview)}
+	defer outer.beginCheck()()
+	outer.startReport()
+	defer outer.stopReport()
+	setReportColors(true)
+	NoteReportLevel(log.WarnLevel)
+	formatter := logger.Formatter
+
+	direct := &CheckInvocation{ReportFormat: "markdown"}
+	for range 2 {
+		func() {
+			defer direct.beginCheck()()
+			if direct.hasWarnings.Load() || activePreview() != nil || logger.Out != &stderr {
+				t.Fatal("inherited parent report state")
+			}
+			for _, result := range []CheckResult{CheckPassed, CheckFailed, CheckError} {
+				if got := outputFor(result); got.Writer != os.Stderr || got.terminal != os.Stderr {
+					t.Fatal("direct findings and errors must use stderr")
+				}
+			}
+			setReportColors(true)
+			if colorReset != "" {
+				t.Fatal("terminal Markdown must be colorless")
+			}
+			NoteReportLevel(log.WarnLevel)
+			log.SetFormatter(new(log.JSONFormatter))
+		}()
+		if got := direct.CheckPo("invalid", ""); got != CheckError || direct.hasWarnings.Load() {
+			t.Fatal("invalid policy must exit without retaining stale warnings")
+		}
+		if logger.Out != outer.stdout || logger.Formatter != formatter || !outer.hasWarnings.Load() ||
+			activePreview() != outer.MarkdownPreview || colorReset == "" || markdownPrimary() {
+			t.Fatal("parent report not restored on early exit")
+		}
+	}
+	setReportColors(false)
+	if colorReset != "" || !strings.Contains(stderr.String(), "unknown check-po policy") {
+		t.Fatal("expected plain redirected text and setup error on diagnostic stream")
+	}
+}
+
 func TestCommitReportRestoresOutput(t *testing.T) {
 	defer log.SetOutput(log.StandardLogger().Out)
 	var original bytes.Buffer
