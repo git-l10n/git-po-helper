@@ -2,16 +2,23 @@
 
 Changes of git-po-helper.
 
-## Unreleased
+## 0.13.0 (2026-12-24)
 
 ### Build requirements
 
 * Building from source now requires Go 1.26.0 or later, up from Go 1.16.
-  CI tests Go 1.26.x and the latest stable Go release on Linux and
-  the latest stable release on macOS.
+  CI tests Go 1.26.x and the latest stable Go release on Linux.
 
 ### Breaking changes
 
+* `check-po` and `check-commits` now apply Git localization rules by
+  default, even if the PO header names another project or omits
+  `Project-Id-Version`. For Gitk and other projects, pass
+  `--policy=generic` to select rules from each catalog.
+* Both commands now write reports to stdout and send usage and
+  execution errors to stderr. Update scripts that read diagnostics
+  from stderr. Use the exit status to distinguish success (0),
+  failed checks (1) and incomplete checks (2).
 * Generic PO checks now default to gettext 0.14 even if a project only
   configures a POT file. Projects using `msgctxt` can declare a minimum
   of `"0.15"` or newer. See the [migration example](README.md#migrating-projects-that-use-message-contexts)
@@ -28,10 +35,30 @@ Changes of git-po-helper.
 * Complete ranges reject changes outside `po/` even on push, except for
   `.github/workflows/l10n.yml`. They reject invalid modes, case collisions
   and deletion of `po/TEAMS` or `po/.gitattributes`. Nested PO files now
-  trigger a review warning and only undergo `msgfmt` syntax checks.
+  trigger a review warning and undergo `msgfmt` and general format checks.
+
+### Translation checks and reports
+
+* Check Git PO headers, UTF-8, Unicode controls, plural forms and
+  C, Perl and shell formats. Use `--pot-file=po/git.pot` to check
+  against a local template, including its format flags. Pull request
+  checks use the coordinator's template by default.
+* `check-commits` compares translations at the merge base and head
+  for complete local and pull request ranges. Losing a translation
+  or a plural form fails the check. New fuzzy translations can trigger
+  warnings even when the total number of translations increases.
+* `check-po` reports translation counts per file, template differences
+  and optional `--core` coverage. Examples point to the original PO
+  or POT line. Use `-v` to see all affected entries.
+* Both commands support [Markdown reports](docs/check-diagnostics.md)
+  with `--format=markdown`. For a shorter pull request comment, use
+  `check-commits --markdown-preview=preview.md` alongside the full report.
 
 ### Localization checks
 
+* `check-commits` validates sign-off trailers and checks signer
+  identities against authors and committers on pull requests. It also
+  checks team registrations and contact changes in `po/TEAMS`.
 * `check-commits` now skips subject length checks for merge commits,
   matching the existing exemption for body lines.
 * Edited direct catalogs in complete ranges require a supported filter
