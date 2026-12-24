@@ -40,6 +40,21 @@ enough evidence. The following checks run through both `check-po` and
 | Refspecs | The colon in paired mappings such as `git push %s HEAD:%s`. | Reorder intact examples and localize dynamic destination names. |
 | Standalone Git command synopses | The separator in the two-tip `git range-diff` form, the pipe between two identifiable Git commands, and the leading required operand in a repeated pair such as `<commit> <commit>...`. | Localize operand names within bracketed groups, adjust whitespace around a pipe, or use a typographic ellipsis for operand repetition. The three dots *between* revision endpoints are literal. |
 | Function calls | The identifier in a paired call and empty parentheses when the source shows a standalone call, a backticked call, or a diagnostic such as `parse_one_signature() returned`. | Insert horizontal whitespace before or inside the empty parentheses or refer to a function by name in explanatory prose. |
+| Software versions (`literal.version`) | The three-part release number in a requirement such as `cURL < 7.22.0` or `Git version 2.40.0`. | Move the number or express the comparison in words. Keep all three components. |
+| Manual pages (`literal.manpage`) | The name and section in references such as `grep(1)`, `git(1)` and `git-pull(1)`. | Reorder references or add spaces or tabs before the opening parenthesis, as in `git-pull (1)`. |
+
+Both checks work without a template or an earlier translation. An empty
+`Found` value means the checker could not find the expected literal in a
+nonempty translation. Review the whole sentence for omissions. For example,
+restoring `grep(1)` alone may still leave out a qualification about the build.
+
+Version checks require a single three-part number following Git or cURL
+in the source. Multiple numbers on either side are ambiguous and skipped.
+The check does not verify the direction of a translated comparison.
+Manual references require compact source notation and a one-digit section
+from 1 to 9. The checker matches intact references first, then compares
+unique pairs that share a name or section. Ambiguous substitutions are
+skipped. See the [release catalog review](../test/typo-eval/reviews/version-manpage.md).
 
 The evaluation uses Git **v2.56.0** (commit
 `a018953688f1b10bddf91bff8747068f5f4746a4`), its tracked translations
