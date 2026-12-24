@@ -134,6 +134,61 @@ msgstr "inconnu"
 	}
 }
 
+func TestPoReportMarkdownDiagnostics(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for key, value := range map[string]any{"pot-file": "no", "check--no-check-filter": true, "check--report-typos": "error"} {
+		defer viper.Set(key, viper.Get(key))
+		viper.Set(key, value)
+	}
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	stdout, err := os.Create("stdout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdout.Close()
+	defer func(old *os.File) { os.Stdout = old }(os.Stdout)
+	os.Stdout = stdout
+	writeReviewCheckFile(t, "fr.po", gitCatalogFixture("fr.po", `msgid "missing $command\nsecond line"
+msgstr "absent\ndeuxième ligne"
+`))
+	writeReviewCheckFile(t, "de.po", gitCatalogFixture("de.po", "msgid \"same\"\nmsgstr \"same\"\n"))
+	inv := &CheckInvocation{ReportFormat: "markdown"}
+	output := adviceOutput(t, func() {
+		if status := inv.CheckPo("auto", "no", "fr.po", "de.po"); status != CheckFailed {
+			t.Errorf("unexpected status %v", status)
+		}
+	})
+	for _, want := range []string{"### 1. File checks\n\n`fr.po`", "**ERROR — msgid/msgstr pattern check**",
+		"- **ERROR** `[fr.po:8]`", "```text\nSource:\nmissing $command\nsecond line\nTranslation:\nabsent\ndeuxième ligne\n```", "**Fix:**"} {
+		if !strings.Contains(output, want) {
+			t.Errorf("missing %q in %s", want, output)
+		}
+	}
+	if info, err := stdout.Stat(); err != nil || info.Size() != 0 || strings.Contains(output, "\x1b") {
+		t.Fatalf("expected colorless stderr only: %v, %v, %q", info, err, output)
+	}
+}
+
+func TestPoReportMarkdownTerminal(t *testing.T) {
+	output := adviceOutput(t, func() {
+		inv := &CheckInvocation{ReportFormat: "markdown"}
+		defer inv.beginCheck()()
+		inv.poReport = &poReport{format: markdown}
+		setReportColors(true)
+		out := reportOutput()
+		out.mdBanner(log.ErrorLevel, "Syntax")
+		out.writeReportLine(log.WarnLevel, "[fr.po:23] (core)", "warning", reportNested)
+		out.writeReportLine(log.ErrorLevel, "[fr.po] (core)", "error", reportNested)
+		out.writeDetails(log.ErrorLevel, "", []diagnosticDetail{{"Expected", []string{"foo"}}, {"Found", []string{"bar"}}})
+	})
+	for _, want := range []string{"**WARNING** `[fr.po:23]` (core)", "**ERROR** `[fr.po]` (core)", "**Expected:** foo", "**Found:** bar"} {
+		if !strings.Contains(output, want) || strings.Contains(output, "\x1b") {
+			t.Fatalf("expected colorless %q in %q", want, output)
+		}
+	}
+}
+
 func TestPoReportSummaryOrder(t *testing.T) {
 	r := poReport{files: []poFileResult{
 		{path: "fr.po", order: 1, result: CheckError, syntaxPassed: 1, executionErrors: []string{"index"}},

@@ -472,6 +472,10 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 }
 
 func (inv *CheckInvocation) checkPo(policy, option string, args ...string) CheckResult {
+	format := plainText
+	if inv.ReportFormat == "markdown" {
+		format = markdown
+	}
 	var s *checkSession
 	switch policy {
 	case "auto", "generic":
@@ -489,7 +493,7 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 		if err != nil {
 			log.Error(diagnosticLine(err.Error()))
 			if _, path, _ := ParsePotOption(option); path != "" && len(args) > 0 {
-				inv.poReport = &poReport{}
+				inv.poReport = &poReport{format: format}
 				return inv.poReport.callError(path, "template setup")
 			}
 			return CheckError
@@ -505,7 +509,7 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 		return CheckError
 	}
 
-	inv.poReport = &poReport{}
+	inv.poReport = &poReport{format: format}
 	type checkItem struct {
 		path  string
 		order int

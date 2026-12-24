@@ -14,6 +14,7 @@ import (
 // poReport belongs to one direct check-po call, even when a fixed
 // template replaces its initial session. Nested checks share the file.
 type poReport struct {
+	format        reportFormat
 	files         []poFileResult
 	current       *poFileResult
 	coreSource    *GettextPO // only retained until the current core check
@@ -27,6 +28,9 @@ func (r *poReport) section(out io.Writer, title string) {
 	if r.grouped {
 		r.sectionNumber++
 		title = fmt.Sprintf("%d. %s", r.sectionNumber, title)
+	}
+	if r.format == markdown {
+		title = "### " + title
 	}
 	fmt.Fprintf(out, "%s\n\n", title)
 }
@@ -49,7 +53,7 @@ func (w *poFileWriter) Write(p []byte) (int, error) {
 		} else {
 			fmt.Fprintln(w.Writer)
 		}
-		fmt.Fprintf(w.Writer, "%s\n\n", plainText.code(file.path))
+		fmt.Fprintf(w.Writer, "%s\n\n", w.report.format.code(file.path))
 		w.last = file
 	}
 	return w.Writer.Write(p)

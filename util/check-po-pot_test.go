@@ -1,6 +1,7 @@
 package util
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -159,6 +160,31 @@ func TestTemplateBuildRedaction(t *testing.T) {
 	})
 	if strings.Contains(out, "SENTINEL") || !strings.Contains(out, "fetch https://host/a\nfailed https://host/b") {
 		t.Fatal("builder diagnostics leaked credentials or lost context")
+	}
+}
+
+func TestTemplateBuildMarkdown(t *testing.T) {
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.ErrorLevel)
+	cfg := ProjectPotConfig{
+		buildDir: t.TempDir(),
+		BuildCmd: []string{"sh", "-c", "printf '### Fake\\n::warning:: https://SENTINEL@host/a\\n```' >&2; exit 7"},
+	}
+	var output bytes.Buffer
+	raw := adviceOutput(t, func() {
+		inv := &CheckInvocation{ReportFormat: "markdown"}
+		defer inv.beginCheck()()
+		inv.errorTarget.Writer = &output
+		if _, err := cfg.BuildPotFile(); err == nil {
+			t.Error("builder failure was lost")
+		}
+		output.WriteString("\n### Summary\n")
+	})
+	want := "- **Builder:** `### Fake`\n" +
+		"- **Builder:** `\\x3a:warning:: https://host/a`\n" +
+		"- **Builder:** ```` ``` ````\n\n### Summary\n"
+	if strings.Contains(raw, "Fake") || strings.Contains(raw, "```") || output.String() != want {
+		t.Fatalf("unexpected builder stderr %q, report %q", raw, output.String())
 	}
 }
 

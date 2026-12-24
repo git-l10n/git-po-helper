@@ -227,9 +227,19 @@ func (out diagnosticOutput) writeReportLine(level log.Level, prompt, line string
 			fmt.Fprintf(out.markdownOutput(), "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
 		} else {
 			fmt.Fprint(out.markdownOutput(), "- ")
+			// Direct checks can mix levels under a single syntax or
+			// compatibility banner. Preserve the level of each finding.
+			if inv := reportingCheck.Load(); inv != nil && inv.poReport != nil {
+				fmt.Fprintf(out.markdownOutput(), "**%s** ", strings.TrimSpace(levelLabelPadded(level)))
+			}
 		}
 		if prompt != "" {
-			fmt.Fprint(out.markdownOutput(), mdCode(strings.TrimSpace(prompt))+" ")
+			location, core := strings.CutSuffix(strings.TrimSpace(prompt), coreSuffix)
+			label := mdCode(location)
+			if core {
+				label += coreSuffix
+			}
+			fmt.Fprint(out.markdownOutput(), label+" ")
 		}
 		fmt.Fprintln(out.markdownOutput(), mdText(line))
 		if markdownPrimary() {

@@ -136,12 +136,10 @@ func sameReportStream(dest os.FileInfo, stream *os.File, alias string) bool {
 
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
-	inv := checkInvocation(v.cmd)
-	format, _ := v.cmd.Flags().GetString("format")
-	if format != "text" && format != "markdown" {
-		return NewErrorWithUsage("--format must be text or markdown")
+	inv, err := reportInvocation(v.cmd)
+	if err != nil {
+		return err
 	}
-	inv.ReportFormat = format
 	path, _ := v.cmd.Flags().GetString("markdown-preview")
 	limit, _ := v.cmd.Flags().GetInt("markdown-preview-limit")
 	if v.cmd.Flags().Changed("markdown-preview-limit") && !v.cmd.Flags().Changed("markdown-preview") {

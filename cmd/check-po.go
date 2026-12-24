@@ -56,8 +56,10 @@ func (v *checkPoCommand) Command() *cobra.Command {
 
 func (v checkPoCommand) Execute(args []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
-	inv := checkInvocation(v.cmd)
-	inv.ReportFormat = "text"
+	inv, err := reportInvocation(v.cmd)
+	if err != nil {
+		return err
+	}
 	result := inv.CheckPo(policy, explicitPotOption(v.cmd), args...)
 	if inv.SummaryShown {
 		return checkResultError(result, nil)
