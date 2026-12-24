@@ -7,7 +7,7 @@
  INFO [po/vi.po] location comment contains line number: entry 1@L26 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [po/vi.po] git command: expected "revert", found "rebase"
+ ERROR [po/vi.po:7863] git command: expected "revert", found "rebase"
  ERROR [po/vi.po] >> msgid: After resolving the conflicts, mark them with
  ERROR [po/vi.po] "git add/rm <pathspec>", then run
  ERROR [po/vi.po] "git revert --continue".
@@ -21,15 +21,15 @@
  ERROR [po/vi.po] Để bãi bỏ và quay trở lại trạng thái trước "git revert",
  ERROR [po/vi.po] chạy "git revert --abort".
  ERROR [po/vi.po]
- ERROR [po/vi.po] git bisect action: expected "start", found "reset"
+ ERROR [po/vi.po:11503] git bisect action: expected "start", found "reset"
  ERROR [po/vi.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
  ERROR [po/vi.po] >> msgstr: lấy ra “%s” ra gặp lỗi. Hãy thử "git bisect reset <nhánh_hợp_lệ>".
  ERROR [po/vi.po]
- ERROR [po/vi.po] revision range separator: expected "...", found "…"
+ ERROR [po/vi.po:20418] revision range separator: expected "...", found "…"
  ERROR [po/vi.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
  ERROR [po/vi.po] >> msgstr: git range-diff [<các tùy chọn>] <old-tip>…<new-tip>
  ERROR [po/vi.po]
- ERROR [po/vi.po] dynamic config section: expected "branch", found "lý"
+ ERROR [po/vi.po:21310] dynamic config section: expected "branch", found "lý"
  ERROR [po/vi.po] >> msgid: unhandled branch.%s.rebase=%s; assuming 'true'
  ERROR [po/vi.po] >> msgstr: nhánh chưa được quản lý.%s.rebase=%s; giả định là “true”
  ERROR [po/vi.po]

@@ -7,7 +7,7 @@
  INFO [po/fr.po] location comment contains line number: entry 1@L94 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [po/fr.po] mismatched patterns: refs/
+ ERROR [po/fr.po:7592] mismatched patterns: refs/
  ERROR [po/fr.po] >> msgid: The destination you provided is not a full refname (i.e.,
  ERROR [po/fr.po] starting with "refs/"). We tried to guess what you meant by:
  ERROR [po/fr.po]

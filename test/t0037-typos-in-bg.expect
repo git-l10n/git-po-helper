@@ -4,35 +4,35 @@
  INFO [po/bg.po] location comment contains line number: entry 1@L185 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
- WARNING [po/bg.po] mismatched patterns: crlf_action
+ WARNING [po/bg.po:3204] mismatched patterns: crlf_action
  WARNING [po/bg.po] >> msgid: illegal crlf_action %d
  WARNING [po/bg.po] >> msgstr: неправилно действие за край на ред: %d
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: dimmed_zebra
+ WARNING [po/bg.po:3511] mismatched patterns: dimmed_zebra
  WARNING [po/bg.po] >> msgid: color moved setting must be one of 'no', 'default', 'blocks', 'zebra', 'dimmed-zebra', 'plain'
  WARNING [po/bg.po] >> msgstr: настройката за цвят за преместване трябва да е една от: „no“ (без), „default“ (стандартно), „blocks“ (парчета), „zebra“ (райе), „dimmed_zebra“ (тъмно райе), „plain“ (обикновено)
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --raw, --stat
+ WARNING [po/bg.po:3685] mismatched patterns: --raw, --stat
  WARNING [po/bg.po] >> msgid: synonym for '-p --raw'
  WARNING [po/bg.po] >> msgstr: псевдоним на „-p --stat“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --dirstat=<...>,, --dirstat=files,param1,param2...
+ WARNING [po/bg.po:3714] mismatched patterns: --dirstat=<...>,, --dirstat=files,param1,param2...
  WARNING [po/bg.po] >> msgid: synonym for --dirstat=files,param1,param2...
  WARNING [po/bg.po] >> msgstr: псевдоним на „--dirstat=ФАЙЛОВЕ,ПАРАМЕТЪР_1,ПАРАМЕТЪР_2,…“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: lazy_dir
+ WARNING [po/bg.po:5586] mismatched patterns: lazy_dir
  WARNING [po/bg.po] >> msgid: unable to create lazy_dir thread: %s
  WARNING [po/bg.po] >> msgstr: не може да се създаде нишка за директории: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: lazy_name
+ WARNING [po/bg.po:5591] mismatched patterns: lazy_name
  WARNING [po/bg.po] >> msgid: unable to create lazy_name thread: %s
  WARNING [po/bg.po] >> msgstr: не може да се създаде нишка за имена: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: lazy_name
+ WARNING [po/bg.po:5596] mismatched patterns: lazy_name
  WARNING [po/bg.po] >> msgid: unable to join lazy_name thread: %s
  WARNING [po/bg.po] >> msgstr: не може да се изчака нишка за имена: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: $BRANCH, $br
+ WARNING [po/bg.po:5920] mismatched patterns: $BRANCH, $br
  WARNING [po/bg.po] >> msgid: Git normally never creates a ref that ends with 40 hex characters
  WARNING [po/bg.po] because it will be ignored when you just specify 40-hex. These refs
  WARNING [po/bg.po] may be created by mistake. For example,
@@ -54,79 +54,79 @@
  WARNING [po/bg.po]
  WARNING [po/bg.po] git config advice.objectNameWarning false
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: load_cache_entries
+ WARNING [po/bg.po:6562] mismatched patterns: load_cache_entries
  WARNING [po/bg.po] >> msgid: unable to create load_cache_entries thread: %s
  WARNING [po/bg.po] >> msgstr: не може да се създаде нишка за зареждане на обектите от кеша: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: load_cache_entries
+ WARNING [po/bg.po:6567] mismatched patterns: load_cache_entries
  WARNING [po/bg.po] >> msgid: unable to join load_cache_entries thread: %s
  WARNING [po/bg.po] >> msgstr: не може да се изчака нишка за зареждане на обектите от кеша: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: load_index_extensions
+ WARNING [po/bg.po:6592] mismatched patterns: load_index_extensions
  WARNING [po/bg.po] >> msgid: unable to create load_index_extensions thread: %s
  WARNING [po/bg.po] >> msgstr: не може да се създаде нишка за зареждане на разширенията на индекса: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: load_index_extensions
+ WARNING [po/bg.po:6598] mismatched patterns: load_index_extensions
  WARNING [po/bg.po] >> msgid: unable to join load_index_extensions thread: %s
  WARNING [po/bg.po] >> msgstr: не може да се създаде нишка за зареждане на разширенията на индекса: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: %%(trailers:key=), %%(trailers:КЛЮЧ=)
+ WARNING [po/bg.po:6872] mismatched patterns: %%(trailers:key=), %%(trailers:КЛЮЧ=)
  WARNING [po/bg.po] >> msgid: expected %%(trailers:key=<value>)
  WARNING [po/bg.po] >> msgstr: очаква се %%(trailers:КЛЮЧ=СТОЙНОСТ)
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: update_ref
+ WARNING [po/bg.po:7132] mismatched patterns: update_ref
  WARNING [po/bg.po] >> msgid: update_ref failed for ref '%s': %s
  WARNING [po/bg.po] >> msgstr: неуспешно обновяване на указателя „%s“: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] git command: expected "revert", found "cherry-pick"
+ WARNING [po/bg.po:8154] git command: expected "revert", found "cherry-pick"
  WARNING [po/bg.po] >> msgid: try "git revert (--continue | %s--abort | --quit)"
  WARNING [po/bg.po] >> msgstr: използвайте „git cherry-pick (--continue | %s--abort | --quit)“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --force
+ WARNING [po/bg.po:9210] mismatched patterns: --force
  WARNING [po/bg.po] >> msgid: helper %s does not support 'force'
  WARNING [po/bg.po] >> msgstr: насрещната помощна програма не поддържа „%s“ поддържа опцията „--force“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --quit, --skip
+ WARNING [po/bg.po:10818] mismatched patterns: --quit, --skip
  WARNING [po/bg.po] >> msgid: git am [<options>] (--continue | --skip | --abort)
  WARNING [po/bg.po] >> msgstr: git am [ОПЦИЯ…] (--continue | --quit | --abort)
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --bisect-reset, --bisect-state
+ WARNING [po/bg.po:11053] mismatched patterns: --bisect-reset, --bisect-state
  WARNING [po/bg.po] >> msgid: git bisect--helper --bisect-state (bad|new) [<rev>]
  WARNING [po/bg.po] >> msgstr: git bisect--helper --bisect-reset (ЛОШО) [ВЕРСИЯ]
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --bisect-reset, --bisect-state
+ WARNING [po/bg.po:11057] mismatched patterns: --bisect-reset, --bisect-state
  WARNING [po/bg.po] >> msgid: git bisect--helper --bisect-state (good|old) [<rev>...]
  WARNING [po/bg.po] >> msgstr: git bisect--helper --bisect-reset (ДОБРО) [ВЕРСИЯ…]
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --bisect-next, --bisect-replay
+ WARNING [po/bg.po:11061] mismatched patterns: --bisect-next, --bisect-replay
  WARNING [po/bg.po] >> msgid: git bisect--helper --bisect-replay <filename>
  WARNING [po/bg.po] >> msgstr: git bisect--helper --bisect-next ИМЕ_НА_ФАЙЛ
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --bisect-reset, --bisect-skip
+ WARNING [po/bg.po:11065] mismatched patterns: --bisect-reset, --bisect-skip
  WARNING [po/bg.po] >> msgid: git bisect--helper --bisect-skip [(<rev>|<range>)...]
  WARNING [po/bg.po] >> msgstr: git bisect--helper --bisect-reset [(ВЕРСИЯ|ДИАПАЗОН)…]
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: refs/heads, refs/heads/
+ WARNING [po/bg.po:11651] mismatched patterns: refs/heads, refs/heads/
  WARNING [po/bg.po] >> msgid: HEAD (%s) points outside of refs/heads/
  WARNING [po/bg.po] >> msgstr: „HEAD“ (%s) сочи извън директорията „refs/heads“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: _git_rev
+ WARNING [po/bg.po:12042] mismatched patterns: _git_rev
  WARNING [po/bg.po] >> msgid: git bundle create [<options>] <file> <git-rev-list args>
  WARNING [po/bg.po] >> msgstr: git bundle create [ОПЦИЯ…] ФАЙЛ АРГУМЕНТ_ЗА_git_rev-list…
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --bare
+ WARNING [po/bg.po:13066] mismatched patterns: --bare
  WARNING [po/bg.po] >> msgid: create a mirror repository (implies bare)
  WARNING [po/bg.po] >> msgstr: създаване на хранилище-огледало (включва опцията „--bare“ за голо хранилище)
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: new_index
+ WARNING [po/bg.po:13740] mismatched patterns: new_index
  WARNING [po/bg.po] >> msgid: unable to write new_index file
  WARNING [po/bg.po] >> msgstr: новият индекс не може да бъде записан
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: $HOME
+ WARNING [po/bg.po:14468] mismatched patterns: $HOME
  WARNING [po/bg.po] >> msgid: $HOME not set
  WARNING [po/bg.po] >> msgstr: променливата „HOME“ не е зададена
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --worktre, --worktree
+ WARNING [po/bg.po:14472] mismatched patterns: --worktre, --worktree
  WARNING [po/bg.po] >> msgid: --worktree cannot be used with multiple working trees unless the config
  WARNING [po/bg.po] extension worktreeConfig is enabled. Please read "CONFIGURATION FILE"
  WARNING [po/bg.po] section in "git help worktree" for details
@@ -135,113 +135,113 @@
  WARNING [po/bg.po] повече информация вижте раздела „CONFIGURATION FILE“ в
  WARNING [po/bg.po] „git help worktree“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: credential-cache--daemon
+ WARNING [po/bg.po:14576] mismatched patterns: credential-cache--daemon
  WARNING [po/bg.po] >> msgid: credential-cache--daemon unavailable; no unix socket support
  WARNING [po/bg.po] >> msgstr: демонът за кеша с идентификациите е недостъпен — липсва поддръжка на гнезда на unix
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --stdin
+ WARNING [po/bg.po:14761] mismatched patterns: --stdin
  WARNING [po/bg.po] >> msgid: --stdin and --merge-base are mutually exclusive
  WARNING [po/bg.po] >> msgstr: опциите „-stdin“ и „--merge-base“ са несъвместими
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: extensions.partialClone, extensions.partialclone
+ WARNING [po/bg.po:15467] mismatched patterns: extensions.partialClone, extensions.partialclone
  WARNING [po/bg.po] >> msgid: --filter can only be used with the remote configured in extensions.partialclone
  WARNING [po/bg.po] >> msgstr: опцията „--filter“ може да се ползва само с отдалеченото хранилище указано в настройката „extensions.partialClone“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --cached, --no-index
+ WARNING [po/bg.po:16344] mismatched patterns: --cached, --no-index
  WARNING [po/bg.po] >> msgid: --no-index or --untracked cannot be used with revs
  WARNING [po/bg.po] >> msgstr: опциите „--cached“ и „--untracked“ са несъвместими с версии.
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: vger.kernel.org
+ WARNING [po/bg.po:16702] mismatched patterns: vger.kernel.org
  WARNING [po/bg.po] >> msgid: confusion beyond insanity in parse_pack_objects()
  WARNING [po/bg.po] >> msgstr: фатална грешка във функцията „parse_pack_objects“. Това е грешка в Git, докладвайте я на разработчиците, като пратите е-писмо на адрес: „git@vger.kernel.org“.
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: conclude_pack, vger.kernel.org
+ WARNING [po/bg.po:16718] mismatched patterns: conclude_pack, vger.kernel.org
  WARNING [po/bg.po] >> msgid: confusion beyond insanity
  WARNING [po/bg.po] >> msgstr: фатална грешка във функцията „conclude_pack“. Това е грешка в Git, докладвайте я на разработчиците, като пратите е-писмо на адрес: „git@vger.kernel.org“.
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --name-only, --only-input
+ WARNING [po/bg.po:17061] mismatched patterns: --name-only, --only-input
  WARNING [po/bg.po] >> msgid: --trailer with --only-input does not make sense
  WARNING [po/bg.po] >> msgstr: опцията „--trailer“ е несъвместима с „--name-only“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --rfc
+ WARNING [po/bg.po:17429] mismatched patterns: --rfc
  WARNING [po/bg.po] >> msgid: --subject-prefix/--rfc and -k are mutually exclusive
  WARNING [po/bg.po] >> msgstr: опциите „--subject-prefix“/„-rfc“ и „-k“ са несъвместими
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --abort
+ WARNING [po/bg.po:17922] mismatched patterns: --abort
  WARNING [po/bg.po] >> msgid: --abort but leave index and working tree alone
  WARNING [po/bg.po] >> msgstr: преустановяване без промяна на индекса и работното дърво
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --no-ff
+ WARNING [po/bg.po:18138] mismatched patterns: --no-ff
  WARNING [po/bg.po] >> msgid: Non-fast-forward commit does not make sense into an empty head
  WARNING [po/bg.po] >> msgstr: Понеже върхът е без история, всички сливания са превъртания, не може да се извърши същинско сливане изисквано от опцията „--no-ff“
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --no-commit
+ WARNING [po/bg.po:18212] mismatched patterns: --no-commit
  WARNING [po/bg.po] >> msgid: Automatic merge went well; stopped before committing as requested
  WARNING [po/bg.po]
  WARNING [po/bg.po] >> msgstr: Автоматичното сливане завърши успешно. Самото подаване не е извършено, защото бе зададена опцията „--no-commit“.
  WARNING [po/bg.po]
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --filter, --stdout
+ WARNING [po/bg.po:19274] mismatched patterns: --filter, --stdout
  WARNING [po/bg.po] >> msgid: cannot use --filter without --stdout
  WARNING [po/bg.po] >> msgstr: опцията „-filter“ изисква „-stdout“
  WARNING [po/bg.po]
- WARNING [po/bg.po] git command: expected "pull", found "push"
+ WARNING [po/bg.po:19346] git command: expected "pull", found "push"
  WARNING [po/bg.po] >> msgid: git pull [<options>] [<repository> [<refspec>...]]
  WARNING [po/bg.po] >> msgstr: git push [ОПЦИЯ…] [ХРАНИЛИЩЕ [УКАЗАТЕЛ_НА_ВЕРСИЯ…]]
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: git-am
+ WARNING [po/bg.po:20443] mismatched patterns: git-am
  WARNING [po/bg.po] >> msgid: It looks like 'git am' is in progress. Cannot rebase.
  WARNING [po/bg.po] >> msgstr: Изглежда, че сега се прилагат кръпки чрез командата „git-am“. Не може да пребазирате в момента.
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --mirror
+ WARNING [po/bg.po:20877] mismatched patterns: --mirror
  WARNING [po/bg.po] >> msgid: unknown mirror argument: %s
  WARNING [po/bg.po] >> msgstr: неправилна стойност за „--mirror“: %s
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: s.merge
+ WARNING [po/bg.po:21025] mismatched patterns: s.merge
  WARNING [po/bg.po] >> msgid: invalid branch.%s.merge; cannot rebase onto > 1 branch
  WARNING [po/bg.po] >> msgstr: неправилен клон за сливане „%s“. Невъзможно е да пребазирате върху повече от 1 клон
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --reflog, --track
+ WARNING [po/bg.po:22272] mismatched patterns: --reflog, --track
  WARNING [po/bg.po] >> msgid: --reflog option needs one branch name
  WARNING [po/bg.po] >> msgstr: опцията „--track“ изисква точно едно име на клон
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: run_command
+ WARNING [po/bg.po:22739] mismatched patterns: run_command
  WARNING [po/bg.po] >> msgid: run_command returned non-zero status for %s
  WARNING [po/bg.po] .
  WARNING [po/bg.po] >> msgstr: изпълнената команда завърши с ненулев изход за „%s“
  WARNING [po/bg.po] .
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: run_command
+ WARNING [po/bg.po:22748] mismatched patterns: run_command
  WARNING [po/bg.po] >> msgid: run_command returned non-zero status while recursing in the nested submodules of %s
  WARNING [po/bg.po] .
  WARNING [po/bg.po] >> msgstr: изпълнената команда завърши с ненулев изход при обхождане на подмодулите, вложени в „%s“
  WARNING [po/bg.po] .
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --contains
+ WARNING [po/bg.po:23447] mismatched patterns: --contains
  WARNING [po/bg.po] >> msgid: --contains option is only allowed in list mode
  WARNING [po/bg.po] >> msgstr: Опцията „-contains“ изисква режим на списък.
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --no-contains
+ WARNING [po/bg.po:23451] mismatched patterns: --no-contains
  WARNING [po/bg.po] >> msgid: --no-contains option is only allowed in list mode
  WARNING [po/bg.po] >> msgstr: Опцията „-contains“ изисква режим на списък.
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --points-at
+ WARNING [po/bg.po:23455] mismatched patterns: --points-at
  WARNING [po/bg.po] >> msgid: --points-at option is only allowed in list mode
  WARNING [po/bg.po] >> msgstr: Опцията „-points-at“ изисква режим на списък.
  WARNING [po/bg.po]
- WARNING [po/bg.po] git command: expected "upload-pack", found "upload-repack"
+ WARNING [po/bg.po:23801] git command: expected "upload-pack", found "upload-repack"
  WARNING [po/bg.po] >> msgid: git upload-pack [<options>] <dir>
  WARNING [po/bg.po] >> msgstr: git upload-repack [ОПЦИЯ…] ДИРЕКТОРИЯ
  WARNING [po/bg.po]
- WARNING [po/bg.po] git command: expected "verify-commit", found "verify-tag"
+ WARNING [po/bg.po:23822] git command: expected "verify-commit", found "verify-tag"
  WARNING [po/bg.po] >> msgid: git verify-commit [-v | --verbose] <commit>...
  WARNING [po/bg.po] >> msgstr: git verify-tag [-v | --verbose] ПОДАВАНЕ…
  WARNING [po/bg.po]
- WARNING [po/bg.po] literal.version: expected "7.19.4", found "7.44.0"
+ WARNING [po/bg.po:24349] literal.version: expected "7.19.4", found "7.44.0"
  WARNING [po/bg.po] >> msgid: Protocol restrictions not supported with cURL < 7.19.4
  WARNING [po/bg.po] >> msgstr: Ограничаването на протоколите не се поддържа от cURL < 7.44.0
  WARNING [po/bg.po]
- WARNING [po/bg.po] mismatched patterns: --patch
+ WARNING [po/bg.po:26269] mismatched patterns: --patch
  WARNING [po/bg.po] >> msgid: unknown --patch mode: %s
  WARNING [po/bg.po] >> msgstr: неизвестна стратегия за прилагане на кръпка: „%s“
  WARNING [po/bg.po]

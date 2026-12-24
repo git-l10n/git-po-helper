@@ -20,7 +20,8 @@ test_expect_success "commit with a location, typo, long subject and trailer warn
 		"Content-Type: text/plain; charset=UTF-8\n"
 
 		#: file.c:42
-		msgid "exit code $res from $command is < 0 or >= 128"
+		msgid ""
+		"exit code $res from $command is < 0 or >= 128"
 		msgstr "命令的退出码res 应该 < 0 或 >= 128"
 		EOF
 		git add po/zh_CN.po po/.gitattributes &&
@@ -62,6 +63,18 @@ check_policies () {
 	test_grep "ERROR .*location comment contains line number" "$report" &&
 	test_grep "WARNING .*mismatched patterns" "$report"
 }
+
+test_expect_success "folded msgid uses the PO line and keeps the historical revision" '
+	command=check-po input=po/zh_CN.po &&
+	run_check 1 --no-check-filter --report-typos=error &&
+	test_grep "\[po/zh_CN.po:9\] .*mismatched patterns" "$report" &&
+	command=check-commits input=HEAD^..HEAD &&
+	for format in text markdown
+	do
+		run_check 1 --format="$format" --no-check-filter --report-typos=error &&
+		test_grep "zh_CN.po@[0-9a-f][0-9a-f]*:9\].*mismatched patterns" "$report" || return 1
+	done
+'
 
 test_expect_success "report defaults and overrides in local and Actions environments" '
 	(

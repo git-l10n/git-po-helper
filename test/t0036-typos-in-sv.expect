@@ -7,43 +7,43 @@
  INFO [po/sv.po] location comment contains line number: entry 1@L23 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
- WARNING [po/sv.po] mismatched patterns: splitIndex.maxPercentChange, splitIndex.maxPercentage
+ WARNING [po/sv.po:2716] mismatched patterns: splitIndex.maxPercentChange, splitIndex.maxPercentage
  WARNING [po/sv.po] >> msgid: splitIndex.maxPercentChange value '%d' should be between 0 and 100
  WARNING [po/sv.po] >> msgstr: värdet "%d" för splitIndex.maxPercentage borde vara mellan 0 och 100
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: dimmed_zebra
+ WARNING [po/sv.po:3290] mismatched patterns: dimmed_zebra
  WARNING [po/sv.po] >> msgid: color moved setting must be one of 'no', 'default', 'blocks', 'zebra', 'dimmed-zebra', 'plain'
  WARNING [po/sv.po] >> msgstr: färginställningen för flyttade block måste vara en av "no", "default", "blocks", "zebra", "dimmed_zebra", "plain"
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --check
+ WARNING [po/sv.po:3335] mismatched patterns: --check
  WARNING [po/sv.po] >> msgid: --name-only, --name-status, --check and -s are mutually exclusive
  WARNING [po/sv.po] >> msgstr: --name-only, --name-status, -check och -s är ömsesidigt uteslutande
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
+ WARNING [po/sv.po:3484] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
  WARNING [po/sv.po] >> msgid: synonym for --dirstat=files,param1,param2...
  WARNING [po/sv.po] >> msgstr: synonym för --dirstat=filer,param1,param2...
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: git fetch-pack, git fetch-patch
+ WARNING [po/sv.po:4144] mismatched patterns: git fetch-pack, git fetch-patch
  WARNING [po/sv.po] >> msgid: git fetch-pack: fetch failed.
  WARNING [po/sv.po] >> msgstr: git fetch-patch: hämtning misslyckades.
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: add_cacheinfo, add_cahceinfo
+ WARNING [po/sv.po:4850] mismatched patterns: add_cacheinfo, add_cahceinfo
  WARNING [po/sv.po] >> msgid: add_cacheinfo failed for path '%s'; merge aborting.
  WARNING [po/sv.po] >> msgstr: add_cahceinfo misslyckades för sökvägen "%s"; avslutar sammanslagningen.
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: cache_entries, load_cache_entries
+ WARNING [po/sv.po:6243] mismatched patterns: cache_entries, load_cache_entries
  WARNING [po/sv.po] >> msgid: unable to create load_cache_entries thread: %s
  WARNING [po/sv.po] >> msgstr: kunde inte läsa in cache_entries-tråden: %s
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: cache_entries, load_cache_entries
+ WARNING [po/sv.po:6248] mismatched patterns: cache_entries, load_cache_entries
  WARNING [po/sv.po] >> msgid: unable to join load_cache_entries thread: %s
  WARNING [po/sv.po] >> msgstr: kunde inte utföra join på cache_entries-tråden: %s
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: %%(trailers:key=<...>), %%(trailers:nyckel=<...>)
+ WARNING [po/sv.po:6549] mismatched patterns: %%(trailers:key=<...>), %%(trailers:nyckel=<...>)
  WARNING [po/sv.po] >> msgid: expected %%(trailers:key=<value>)
  WARNING [po/sv.po] >> msgstr: förvändate %%(trailers:nyckel=<värde>)
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: refs/{heads,tags}/-prefix
+ WARNING [po/sv.po:6911] mismatched patterns: refs/{heads,tags}/-prefix
  WARNING [po/sv.po] >> msgid: The destination you provided is not a full refname (i.e.,
  WARNING [po/sv.po] starting with "refs/"). We tried to guess what you meant by:
  WARNING [po/sv.po]
@@ -63,23 +63,23 @@
  WARNING [po/sv.po]
  WARNING [po/sv.po] Inget av dem fungerade, så vi gav upp. Ange fullständig referens.
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --chmod, --chmod-parametern
+ WARNING [po/sv.po:10153] mismatched patterns: --chmod, --chmod-parametern
  WARNING [po/sv.po] >> msgid: --chmod param '%s' must be either -x or +x
  WARNING [po/sv.po] >> msgstr: --chmod-parametern "%s" måste antingen vara -x eller +x
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: git bisect--helper, git-bisect--helper
+ WARNING [po/sv.po:10617] mismatched patterns: git bisect--helper, git-bisect--helper
  WARNING [po/sv.po] >> msgid: git bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [po/sv.po] >> msgstr: git-bisect--helper --bisect-terms [--term-good | --term-old | --term-bad | --term-new]
  WARNING [po/sv.po]
- WARNING [po/sv.po] git bisect action: expected "start", found "reset"
+ WARNING [po/sv.po:10805] git bisect action: expected "start", found "reset"
  WARNING [po/sv.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
  WARNING [po/sv.po] >> msgstr: misslyckades checka ut "%s". Försök "git bisect reset <giltig_gren>".
  WARNING [po/sv.po]
- WARNING [po/sv.po] git command: expected "switch", found "checkout"
+ WARNING [po/sv.po:12388] git command: expected "switch", found "checkout"
  WARNING [po/sv.po] >> msgid: second guess 'git switch <no-such-branch>'
  WARNING [po/sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --source=HEAD
+ WARNING [po/sv.po:12800] mismatched patterns: --source=HEAD
  WARNING [po/sv.po] >> msgid: Clone succeeded, but checkout failed.
  WARNING [po/sv.po] You can inspect what was checked out with 'git status'
  WARNING [po/sv.po] and retry with 'git restore --source=HEAD :/'
@@ -89,43 +89,43 @@
  WARNING [po/sv.po] och försöka med "git restore -source=HEAD :/"
  WARNING [po/sv.po]
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --stdin-commit, --stdin-commits
+ WARNING [po/sv.po:13082] mismatched patterns: --stdin-commit, --stdin-commits
  WARNING [po/sv.po] >> msgid: use at most one of --reachable, --stdin-commits, or --stdin-packs
  WARNING [po/sv.po] >> msgstr: använd som mest en av --reachable, --stdin-commit och --stdin-packs
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --separate-git-dir, --separatebgit-dir
+ WARNING [po/sv.po:16423] mismatched patterns: --separate-git-dir, --separatebgit-dir
  WARNING [po/sv.po] >> msgid: --separate-git-dir incompatible with bare repository
  WARNING [po/sv.po] >> msgstr: --separatebgit-dir är inkompatibelt med naket arkiv
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --unpack-unreachable
+ WARNING [po/sv.po:18615] mismatched patterns: --unpack-unreachable
  WARNING [po/sv.po] >> msgid: --keep-unreachable and --unpack-unreachable are incompatible
  WARNING [po/sv.po] >> msgstr: --keep-unreachable och -unpack-unreachable kan inte användas samtidigt
  WARNING [po/sv.po]
- WARNING [po/sv.po] revision range separator: expected "...", found ".."
+ WARNING [po/sv.po:19207] revision range separator: expected "...", found ".."
  WARNING [po/sv.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
  WARNING [po/sv.po] >> msgstr: git range-diff [<flaggor>] <gammal-bas>..<ny-ända>
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --group, --group-flagga
+ WARNING [po/sv.po:21386] mismatched patterns: --group, --group-flagga
  WARNING [po/sv.po] >> msgid: using multiple --group options with stdin is not supported
  WARNING [po/sv.po] >> msgstr: mer än en --group-flagga stöds inte med standard in
  WARNING [po/sv.po]
- WARNING [po/sv.po] usage option: expected "--quiet", found ""
+ WARNING [po/sv.po:22092] usage option: expected "--quiet", found ""
  WARNING [po/sv.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
  WARNING [po/sv.po] >> msgstr: git submodule status [--quitet] [--cached] [--recursive] [<sökväg>...]
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: git-dir, git-dirs
+ WARNING [po/sv.po:22417] mismatched patterns: git-dir, git-dirs
  WARNING [po/sv.po] >> msgid: git submodule--helper absorb-git-dirs [<options>] [<path>...]
  WARNING [po/sv.po] >> msgstr: git submodule--helper absorb-git-dir [<flaggor>] [<sökväg>...]
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --branch, --brand
+ WARNING [po/sv.po:22466] mismatched patterns: --branch, --brand
  WARNING [po/sv.po] >> msgid: git submodule--helper set-branch [-q|--quiet] (-b|--branch) <branch> <path>
  WARNING [po/sv.po] >> msgstr: git submodule--helper set-branch [-q|--quiet] (-b|--brand) <gren> <sökväg>
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --format=<...>...
+ WARNING [po/sv.po:23073] mismatched patterns: --format=<...>...
  WARNING [po/sv.po] >> msgid: git verify-tag [-v | --verbose] [--format=<format>] <tag>...
  WARNING [po/sv.po] >> msgstr: git verify-tag [-v | --verbose] [--format=<format] <tagg>...
  WARNING [po/sv.po]
- WARNING [po/sv.po] mismatched patterns: --dump-alias, --dump-aliases
+ WARNING [po/sv.po:25442] mismatched patterns: --dump-alias, --dump-aliases
  WARNING [po/sv.po] >> msgid: --dump-aliases incompatible with other options
  WARNING [po/sv.po]
  WARNING [po/sv.po] >> msgstr: --dump-alias är inkompatibelt med andra flaggor

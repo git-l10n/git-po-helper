@@ -10,6 +10,22 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+func TestTypoReportLocation(t *testing.T) {
+	entry := &GettextEntry{MsgID: "a", MsgIDPlural: "b", MsgStr: []string{"a", "a"}}
+	for i, prefix := range []string{"msgstr[0] ", "msgstr[1] "} {
+		entry.EntryLocation = i * 123
+		group := typoGroup{form: newTypoForm("fr", entry, i), issues: []typoIssue{
+			{message: "one"}, {message: "two"},
+		}}
+		for j, item := range group.diagnostics() {
+			want := []string{"[fr.po]", "[fr.po:123]"}[i]
+			if promptAtLine("[fr.po]", item.Line) != want || item.Message != prefix+group.issues[j].message {
+				t.Errorf("unexpected location or form: %+v", item)
+			}
+		}
+	}
+}
+
 func TestDiagnosticLayout(t *testing.T) {
 	defer log.SetLevel(log.GetLevel())
 	log.SetLevel(log.ErrorLevel)
@@ -24,7 +40,7 @@ func TestDiagnosticLayout(t *testing.T) {
 	prompt := "[翻译.po@abcdef0]"
 	items := []diagnostic{
 		{},
-		{"one\nERROR\x1b[31m", []diagnosticDetail{
+		{Message: "one\nERROR\x1b[31m", Details: []diagnosticDetail{
 			{"Source", []string{"", "first", "", "  Fix: fake"}},
 			{"Empty", nil},
 		}},

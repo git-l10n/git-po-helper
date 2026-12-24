@@ -7,43 +7,43 @@
  INFO [po/es.po] location comment contains line number: entry 1@L23 (msgid "Huh (%s)?"): "add-interactive.c:376"
  Fix: Use file-only location comments consistently or remove them all.
 ⚠️ msgid/msgstr pattern check
- WARNING [po/es.po] mismatched patterns: git-upload-archive, git-upload-archivo
+ WARNING [po/es.po:1672] mismatched patterns: git-upload-archive, git-upload-archivo
  WARNING [po/es.po] >> msgid: path to the remote git-upload-archive command
  WARNING [po/es.po] >> msgstr: ruta para el comando git-upload-archivo remoto
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: dimmed_zebra
+ WARNING [po/es.po:3301] mismatched patterns: dimmed_zebra
  WARNING [po/es.po] >> msgid: color moved setting must be one of 'no', 'default', 'blocks', 'zebra', 'dimmed-zebra', 'plain'
  WARNING [po/es.po] >> msgstr: opción de color tiene que ser una de 'no', 'default', 'blocks', 'zebra', 'dimmed_zebra', 'plain'
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --raw, --stat
+ WARNING [po/es.po:3466] mismatched patterns: --raw, --stat
  WARNING [po/es.po] >> msgid: synonym for '-p --raw'
  WARNING [po/es.po] >> msgstr: sinónimo para '-p --stat'
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --shallow-since, --shalow-since
+ WARNING [po/es.po:4152] mismatched patterns: --shallow-since, --shalow-since
  WARNING [po/es.po] >> msgid: Server does not support --shallow-since
  WARNING [po/es.po] >> msgstr: El servidor no soporta --shalow-since
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --shallow-exclude, --shalow-exclude
+ WARNING [po/es.po:4156] mismatched patterns: --shallow-exclude, --shalow-exclude
  WARNING [po/es.po] >> msgid: Server does not support --shallow-exclude
  WARNING [po/es.po] >> msgstr: El servidor no soporta --shalow-exclude
  WARNING [po/es.po]
- WARNING [po/es.po] git command: expected "version", found "versión"
+ WARNING [po/es.po:4443] git command: expected "version", found "versión"
  WARNING [po/es.po] >> msgid: git version [<options>]
  WARNING [po/es.po] >> msgstr: git versión [<opciones>]
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: load_cache_entires, load_cache_entries
+ WARNING [po/es.po:6293] mismatched patterns: load_cache_entires, load_cache_entries
  WARNING [po/es.po] >> msgid: unable to join load_cache_entries thread: %s
  WARNING [po/es.po] >> msgstr: no es posible unir hilo load_cache_entires: %s
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: %%(subject), %%(sujeto)
+ WARNING [po/es.po:6584] mismatched patterns: %%(subject), %%(sujeto)
  WARNING [po/es.po] >> msgid: unrecognized %%(subject) argument: %s
  WARNING [po/es.po] >> msgstr: argumento %%(sujeto) no reconocido: %s
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: %%(%s)
+ WARNING [po/es.po:6609] mismatched patterns: %%(%s)
  WARNING [po/es.po] >> msgid: positive value expected '%s' in %%(%s)
  WARNING [po/es.po] >> msgstr: valor positivo esperado '%s' en %% (%s)
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: refs/heads/, refs/tags/
+ WARNING [po/es.po:7001] mismatched patterns: refs/heads/, refs/tags/
  WARNING [po/es.po] >> msgid: The <src> part of the refspec is a tree object.
  WARNING [po/es.po] Did you mean to tag a new tree by pushing to
  WARNING [po/es.po] '%s:refs/tags/%s'?
@@ -51,7 +51,7 @@
  WARNING [po/es.po] ¿Quisiste crear un tag nuevo mediante un push a
  WARNING [po/es.po] '%s:refs/heads/%s'?
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: refs/heads/, refs/tags/
+ WARNING [po/es.po:7012] mismatched patterns: refs/heads/, refs/tags/
  WARNING [po/es.po] >> msgid: The <src> part of the refspec is a blob object.
  WARNING [po/es.po] Did you mean to tag a new blob by pushing to
  WARNING [po/es.po] '%s:refs/tags/%s'?
@@ -59,35 +59,35 @@
  WARNING [po/es.po] ¿Quisiste crear un tag nuevo mediante un push a
  WARNING [po/es.po] '%s:refs/heads/%s'?
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --abort, s--abort
+ WARNING [po/es.po:7859] mismatched patterns: --abort, s--abort
  WARNING [po/es.po] >> msgid: try "git revert (--continue | %s--abort | --quit)"
  WARNING [po/es.po] >> msgstr: intenta "git revert (--continue | --quit | %s --abort)"
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --abort, s--abort
+ WARNING [po/es.po:7868] mismatched patterns: --abort, s--abort
  WARNING [po/es.po] >> msgid: try "git cherry-pick (--continue | %s--abort | --quit)"
  WARNING [po/es.po] >> msgstr: intenta "git cherry-pick (--continue | --quit | %s --abort)"
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --porcelain=2, --procelain=2
+ WARNING [po/es.po:8628] mismatched patterns: --porcelain=2, --procelain=2
  WARNING [po/es.po] >> msgid: Could not run 'git status --porcelain=2' in submodule %s
  WARNING [po/es.po] >> msgstr: No se pudo ejecutar 'git status --procelain=2' en el submódulo %s
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --porcelain=2, --procelain=2
+ WARNING [po/es.po:8633] mismatched patterns: --porcelain=2, --procelain=2
  WARNING [po/es.po] >> msgid: 'git status --porcelain=2' failed in submodule %s
  WARNING [po/es.po] >> msgstr: 'git status --procelain=2' falló en el submódulo %s
  WARNING [po/es.po]
- WARNING [po/es.po] usage option: expected "--format", found ""
+ WARNING [po/es.po:11207] usage option: expected "--format", found ""
  WARNING [po/es.po] >> msgid: git branch [<options>] [-r | -a] [--format]
  WARNING [po/es.po] >> msgstr: git branch [<opciones>] [-r | -a] [--formato]
  WARNING [po/es.po]
- WARNING [po/es.po] git command: expected "switch", found "checkout"
+ WARNING [po/es.po:12472] git command: expected "switch", found "checkout"
  WARNING [po/es.po] >> msgid: second guess 'git switch <no-such-branch>'
  WARNING [po/es.po] >> msgstr: adivinar segunda opción 'git checkout <no-hay-tal-rama>'
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --reference, usa--reference
+ WARNING [po/es.po:12733] mismatched patterns: --reference, usa--reference
  WARNING [po/es.po] >> msgid: use --reference only while cloning
  WARNING [po/es.po] >> msgstr: usa--reference solamente si estás clonado
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --allow-empty, --alow-empty
+ WARNING [po/es.po:13247] mismatched patterns: --allow-empty, --alow-empty
  WARNING [po/es.po] >> msgid: You asked to amend the most recent commit, but doing so would make
  WARNING [po/es.po] it empty. You can repeat your command with --allow-empty, or you can
  WARNING [po/es.po] remove the commit entirely with "git reset HEAD^".
@@ -97,7 +97,7 @@
  WARNING [po/es.po] el commit completamente con "git reset HEAD^".
  WARNING [po/es.po]
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --sateged, --staged
+ WARNING [po/es.po:13783] mismatched patterns: --sateged, --staged
  WARNING [po/es.po] >> msgid: repository has been updated, but unable to write
  WARNING [po/es.po] new_index file. Check that disk is not full and quota is
  WARNING [po/es.po] not exceeded, and then "git restore --staged :/" to recover.
@@ -105,57 +105,57 @@
  WARNING [po/es.po] new_index. Verifique que el disco no este lleno y la quota no ha
  WARNING [po/es.po] sido superada, y luego "git restore --sateged :/" para recuperar.
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --merge-base, --merge-baseson
+ WARNING [po/es.po:14324] mismatched patterns: --merge-base, --merge-baseson
  WARNING [po/es.po] >> msgid: --stdin and --merge-base are mutually exclusive
  WARNING [po/es.po] >> msgstr: --stdin and --merge-baseson mutuamente exclusivas
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --dir-diff, --dirty-diff
+ WARNING [po/es.po:14470] mismatched patterns: --dir-diff, --dirty-diff
  WARNING [po/es.po] >> msgid: --dir-diff is incompatible with --no-index
  WARNING [po/es.po] >> msgstr: --dirty-diff es incompatible con --no-index
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: extensions.partialClone, extensions.partialclone
+ WARNING [po/es.po:15021] mismatched patterns: extensions.partialClone, extensions.partialclone
  WARNING [po/es.po] >> msgid: --filter can only be used with the remote configured in extensions.partialclone
  WARNING [po/es.po] >> msgstr: --filter solo puede ser usado con el remoto configurado en extensions.partialClone
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: gc.logexpirity, gc.logexpiry
+ WARNING [po/es.po:15442] mismatched patterns: gc.logexpirity, gc.logexpiry
  WARNING [po/es.po] >> msgid: failed to parse gc.logexpiry value %s
  WARNING [po/es.po] >> msgstr: falló al analizar valor %s de gc.logexpirity
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: herramienta.cmd
+ WARNING [po/es.po:16023] mismatched patterns: herramienta.cmd
  WARNING [po/es.po] >> msgid: '%s': path for unsupported man viewer.
  WARNING [po/es.po] Please consider using 'man.<tool>.cmd' instead.
  WARNING [po/es.po] >> msgstr: '%s': ruta para el visualizador del manual no soportada.
  WARNING [po/es.po] Por favor considere usar 'man.<herramienta.cmd'.
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: format.headers, formate.headers
+ WARNING [po/es.po:16656] mismatched patterns: format.headers, formate.headers
  WARNING [po/es.po] >> msgid: format.headers without value
  WARNING [po/es.po] >> msgstr: formate.headers. sin valor
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --filter, usar--filter
+ WARNING [po/es.po:18746] mismatched patterns: --filter, usar--filter
  WARNING [po/es.po] >> msgid: cannot use --filter without --stdout
  WARNING [po/es.po] >> msgstr: no se puede usar--filter sin --stdout
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: git-apply
+ WARNING [po/es.po:19792] mismatched patterns: git-apply
  WARNING [po/es.po] >> msgid: passed to 'git apply'
  WARNING [po/es.po] >> msgstr: pasado a 'git-apply'
  WARNING [po/es.po]
- WARNING [po/es.po] refs path: expected "remotes", found "remotos"
+ WARNING [po/es.po:20625] refs path: expected "remotes", found "remotos"
  WARNING [po/es.po] >> msgid: delete refs/remotes/<name>/HEAD
  WARNING [po/es.po] >> msgstr: borrar refs/remotos/<nombre>/HEAD
  WARNING [po/es.po]
- WARNING [po/es.po] git command: expected "shortlog", found "shorlog"
+ WARNING [po/es.po:21537] git command: expected "shortlog", found "shorlog"
  WARNING [po/es.po] >> msgid: git log --pretty=short | git shortlog [<options>]
  WARNING [po/es.po] >> msgstr: git log --pretty=short | git shorlog [<opciones>]
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: --group, --group=trailer
+ WARNING [po/es.po:21545] mismatched patterns: --group, --group=trailer
  WARNING [po/es.po] >> msgid: using --group=trailer with stdin is not supported
  WARNING [po/es.po] >> msgstr: el uso de --group = trailer con stdin no es compatible
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: submodule--helper, subomdule--helper
+ WARNING [po/es.po:22126] mismatched patterns: submodule--helper, subomdule--helper
  WARNING [po/es.po] >> msgid: submodule--helper print-default-remote takes no arguments
  WARNING [po/es.po] >> msgstr: subomdule--helper print-default-remote no toma argumentos
  WARNING [po/es.po]
- WARNING [po/es.po] mismatched patterns: ---smtp-debug, --smtp-debug
+ WARNING [po/es.po:25914] mismatched patterns: ---smtp-debug, --smtp-debug
  WARNING [po/es.po] >> msgid: Unable to initialize SMTP properly. Check config and use --smtp-debug.
  WARNING [po/es.po] >> msgstr: No es posible inicializar SMTP adecuadamente. Verificar config y usar ---smtp-debug.
  WARNING [po/es.po]

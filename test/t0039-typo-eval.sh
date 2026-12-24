@@ -56,7 +56,7 @@ test_expect_success PYTHON 'score actual grouped findings without counting quote
 	import subprocess
 	from pathlib import Path
 	from replay import checked_sections
-	from score import diagnostic_messages
+	from score import diagnostic_messages, score
 
 	po = Path("fr.po")
 	header = Path("workdir/po/fr.po").read_text().split("\n\n", 1)[0]
@@ -80,6 +80,25 @@ test_expect_success PYTHON 'score actual grouped findings without counting quote
 	    "checkout.defaultRemote value: expected \"origin\", found \"origine\"",
 	    "mismatched patterns: --force, --frce"], lines
 	assert sum(line.strip() == "Translation:" for line in lines) == 1
+	assert sum(f"[fr.po:{len(header.splitlines()) + 2}]" in line for line in lines) == 2, lines
+
+	# An identical translation can be correct for just one of two sources.
+	for bad in (0, 1):
+	    sources = ["Use --frce", "Use --frce"]
+	    sources[bad] = "Use --force"
+	    entry = dict(msgid=sources[0], msgid_plural=sources[1], msgstr=["--frce"] * 2)
+	    body = (header + "\n\nmsgid " + json.dumps(sources[0]) +
+	            "\nmsgid_plural " + json.dumps(sources[1]))
+	    for path, value in [(po, "--frce"), (pot, "")]:
+	        path.write_text(body + "".join(f"\nmsgstr[{n}] \"{value}\"" for n in (0, 1)) + "\n")
+	    run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+	    rows = checked_sections(run, "candidate", po, report_format="classic")["pattern"]
+	    for n in (0, 1):
+	        case = dict(id="plural", truth="error" if bad == n else "valid", plural_index=n,
+	                    field_literal="--frce", target_diagnostics=["mismatched patterns: --force, --frce"])
+	        result = score(case, entry, rows)
+	        assert result["forms"] == [bad], rows
+	        assert result["outcome"] == ("TP" if bad == n else "TN"), result
 	EOF
 '
 

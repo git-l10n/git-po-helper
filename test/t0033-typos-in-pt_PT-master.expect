@@ -4,7 +4,7 @@
  INFO [po/pt_PT.po] location comment contains line number: entry 1@L249 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [po/pt_PT.po] rebase-alias: expected "m", found "n"
+ ERROR [po/pt_PT.po:6930] rebase-alias: expected "m", found "n"
  ERROR [po/pt_PT.po] >> msgid:
  ERROR [po/pt_PT.po] Commands:
  ERROR [po/pt_PT.po] p, pick <commit> = use commit
@@ -51,7 +51,7 @@
  ERROR [po/pt_PT.po] Estas linhas pode ser reordenadas; são executadas de cima para baixo.
  ERROR [po/pt_PT.po]
  ERROR [po/pt_PT.po]
- ERROR [po/pt_PT.po] fetch.showForcedUpdates value: expected "false", found "true"
+ ERROR [po/pt_PT.po:15564] fetch.showForcedUpdates value: expected "false", found "true"
  ERROR [po/pt_PT.po] >> msgid: it took %.2f seconds to check forced updates; you can use
  ERROR [po/pt_PT.po] '--no-show-forced-updates' or run 'git config fetch.showForcedUpdates false'
  ERROR [po/pt_PT.po] to avoid this check

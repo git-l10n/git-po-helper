@@ -340,9 +340,14 @@ func groupTypoFindings(form typoForm, findings []typoFinding) typoGroup {
 
 func (g typoGroup) diagnostics() []diagnostic {
 	items := make([]diagnostic, len(g.issues))
+	prefix := ""
+	if g.form.entry.MsgIDPlural != "" {
+		prefix = fmt.Sprintf("msgstr[%d] ", g.form.form)
+	}
 	fix := "Check whether the highlighted patterns changed unintentionally."
 	for i, issue := range g.issues {
-		items[i].Message = issue.message
+		items[i].Line = g.form.entry.EntryLocation
+		items[i].Message = prefix + issue.message
 		if issue.expected != "" {
 			items[i].Details = []diagnosticDetail{
 				{"Expected", []string{issue.expected}},

@@ -329,6 +329,7 @@ func ReportDiagnostic(title string, level log.Level, prompt string, messages ...
 type diagnostic struct {
 	Message string
 	Details []diagnosticDetail
+	Line    int // Optional one-based catalog line for this finding.
 }
 
 // The first line follows Label. Use an empty first line for a block.
@@ -446,10 +447,7 @@ func (out diagnosticOutput) reportDiagnostics(title string, level log.Level, vis
 	reportMu.Lock()
 	defer reportMu.Unlock()
 	shown := false
-	prompt = diagnosticLine(prompt)
-	if width := commitMsgDisplayWidth(prompt); prompt != "" && width < reportPromptWidth {
-		prompt += strings.Repeat(" ", reportPromptWidth-width)
-	}
+	var location string
 	for _, finding := range findings {
 		if finding.Message == "" {
 			continue
@@ -462,11 +460,15 @@ func (out diagnosticOutput) reportDiagnostics(title string, level log.Level, vis
 			}
 			shown = true
 		}
-		out.writeReportLine(level, prompt, diagnosticLine(finding.Message), findingStyle(title != ""))
-		out.writeDetails(level, prompt, finding.Details)
+		location = promptAtLine(prompt, finding.Line)
+		if width := commitMsgDisplayWidth(location); location != "" && width < reportPromptWidth {
+			location += strings.Repeat(" ", reportPromptWidth-width)
+		}
+		out.writeReportLine(level, location, diagnosticLine(finding.Message), findingStyle(title != ""))
+		out.writeDetails(level, location, finding.Details)
 	}
 	if shown {
-		out.writeDetails(level, prompt, advice)
+		out.writeDetails(level, location, advice)
 	}
 	return shown
 }
@@ -476,7 +478,7 @@ func reportFindings(title string, level log.Level, findings []string, advice ...
 	var items []diagnostic
 	for _, finding := range findings {
 		lines := strings.Split(finding, "\n")
-		items = append(items, diagnostic{lines[0], []diagnosticDetail{{Lines: lines[1:]}}})
+		items = append(items, diagnostic{Message: lines[0], Details: []diagnosticDetail{{Lines: lines[1:]}}})
 	}
 	reportDiagnostics(title, level, reportFiltered, "", items, diagnosticDetail{Lines: advice})
 }

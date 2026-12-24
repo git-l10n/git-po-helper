@@ -7,11 +7,11 @@
  INFO [po/sv.po] location comment contains line number: entry 1@L22 (msgid "Huh (%s)?"): "add-interactive.c:382"
  Fix: Use file-only location comments consistently or remove them all.
 ❌ msgid/msgstr pattern check
- ERROR [po/sv.po] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
+ ERROR [po/sv.po:3624] mismatched patterns: --dirstat=filer,param1,param2..., --dirstat=files,param1,param2...
  ERROR [po/sv.po] >> msgid: synonym for --dirstat=files,param1,param2...
  ERROR [po/sv.po] >> msgstr: synonym för --dirstat=filer,param1,param2...
  ERROR [po/sv.po]
- ERROR [po/sv.po] mismatched patterns: refs/{heads,tags}/-prefix
+ ERROR [po/sv.po:7387] mismatched patterns: refs/{heads,tags}/-prefix
  ERROR [po/sv.po] >> msgid: The destination you provided is not a full refname (i.e.,
  ERROR [po/sv.po] starting with "refs/"). We tried to guess what you meant by:
  ERROR [po/sv.po]
@@ -31,19 +31,19 @@
  ERROR [po/sv.po]
  ERROR [po/sv.po] Inget av dem fungerade, så vi gav upp. Ange fullständig referens.
  ERROR [po/sv.po]
- ERROR [po/sv.po] git bisect action: expected "start", found "reset"
+ ERROR [po/sv.po:11437] git bisect action: expected "start", found "reset"
  ERROR [po/sv.po] >> msgid: checking out '%s' failed. Try 'git bisect start <valid-branch>'.
  ERROR [po/sv.po] >> msgstr: misslyckades checka ut "%s". Försök "git bisect reset <giltig_gren>".
  ERROR [po/sv.po]
- ERROR [po/sv.po] git command: expected "switch", found "checkout"
+ ERROR [po/sv.po:13200] git command: expected "switch", found "checkout"
  ERROR [po/sv.po] >> msgid: second guess 'git switch <no-such-branch>'
  ERROR [po/sv.po] >> msgstr: förutspå "git checkout <gren-saknas>"
  ERROR [po/sv.po]
- ERROR [po/sv.po] revision range separator: expected "...", found ".."
+ ERROR [po/sv.po:20272] revision range separator: expected "...", found ".."
  ERROR [po/sv.po] >> msgid: git range-diff [<options>] <old-tip>...<new-tip>
  ERROR [po/sv.po] >> msgstr: git range-diff [<flaggor>] <gammal-bas>..<ny-ända>
  ERROR [po/sv.po]
- ERROR [po/sv.po] git short option or separator: expected "-S", found ""
+ ERROR [po/sv.po:22786] git short option or separator: expected "-S", found ""
  ERROR [po/sv.po] >> msgid: git stash [push [-p|--patch] [-S|--staged] [-k|--[no-]keep-index] [-q|--quiet]
  ERROR [po/sv.po] [-u|--include-untracked] [-a|--all] [-m|--message <message>]
  ERROR [po/sv.po] [--pathspec-from-file=<file> [--pathspec-file-nul]]
@@ -53,7 +53,7 @@
  ERROR [po/sv.po] [--pathspec-from-file=<fil> [--pathspec-file-nul]]
  ERROR [po/sv.po] [--] [<sökväg>...]]
  ERROR [po/sv.po]
- ERROR [po/sv.po] usage option: expected "--quiet", found ""
+ ERROR [po/sv.po:23184] usage option: expected "--quiet", found ""
  ERROR [po/sv.po] >> msgid: git submodule status [--quiet] [--cached] [--recursive] [<path>...]
  ERROR [po/sv.po] >> msgstr: git submodule status [--quitet] [--cached] [--recursive] [<sökväg>...]
  ERROR [po/sv.po]
