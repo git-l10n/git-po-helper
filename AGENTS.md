@@ -65,17 +65,8 @@ cd git-po-helper
 # Build the project
 make build
 
-# Run tests (including unit tests and integration tests)
-make test
-
-# Run unit tests only
-make ut
-
-# Run integration tests only
-make it
-
-# Run code linting
-make lint
+# Show available commands and choose one test tier below
+make help
 ```
 
 ### Installation
@@ -90,11 +81,10 @@ cp git-po-helper /usr/local/bin/
 
 - `make` or `make help` - List available targets
 - `make build` or `make all` - Build the `git-po-helper` binary
-- `make test` - Run the complete test suite (including lint, unit
-  tests, and integration tests)
-- `make ut` - Run unit tests only
-- `make it` - Run integration tests only
-- `make lint` - Run static code analysis (go vet and staticcheck)
+- Choose a [test tier](#commit-conventions) for development and delivery.
+- `make test` - Local regression for the release workflow
+- `make ut RUN=Report` or `make it T=t0045-report-visibility.sh` - Isolate
+  a Go test group or an integration script while debugging
 - `make clean` - Clean build artifacts
 
 ### Version Management
@@ -123,7 +113,7 @@ The project uses automatically generated version files:
 1. **Unit Tests**: 
    - Use Go's standard testing framework
    - Test files end with `_test.go`
-   - Run command: `make ut`
+   - Filter by name with `make ut RUN='CheckPo|Typo'`.
    - In `util/` tests for `check-po` rules, capture the diagnostics with
      `msgs, _ := checkTyposInPoEntry(locale, source, target)`. Use
      `assertTypoDiagnostic(t, msgs, prefix)` with the expected field
@@ -134,19 +124,19 @@ The project uses automatically generated version files:
      `ok == false` with the local `error` default and `ok == true` with
      the GitHub Actions `warn` default. When testing that policy, set the
      mode or CI environment explicitly, restore it after the test, and
-     assert the expected outcome. Run `make ut` and `make gh-ut` when
-     changing these tests.
+     assert the expected outcome. L2 and L3 include `ut`. Also exercise
+     Actions defaults with `make gh-ut` when changing these policy tests.
 
 2. **Integration Tests**:
    - Use git test-lib framework (located in `test/lib/`)
    - Test scripts are in the `test/` directory
    - Test cases follow the `t*.sh` naming convention
-   - Run command: `make it`
+   - Use `make it T=<script>` to reproduce a local policy failure.
 
 3. **Code Quality Checks**:
    - Use `go vet` for static analysis
    - Use `staticcheck` for deeper code inspection
-   - Run command: `make lint`
+   - Both checks run in L2 and L3.
 
 ### Main Functional Modules
 
@@ -261,8 +251,8 @@ usage strings or other literals shown to translators.
   that exercises the same syntax. For example, mistype the action in
   `git refs exists <ref>`, then keep `exists` intact and translate
   `<ref>`. Assert the specific field diagnostic so an unrelated warning
-  in the same entry cannot hide a miss. Run the relevant Go tests and
-  `make test`. For an offline rule, also exercise its build tag.
+  in the same entry cannot hide a miss. Include the affected scripts
+  in the selected tier. For an offline rule, also exercise its build tag.
 - Replay the old and proposed helper binaries on identical frozen inputs.
   The [reproduction recipe](test/typo-eval/reviews/remaining-results.md#reproduce)
   gives the `freeze.py` and `replay.py` arguments, including `--cases`
@@ -313,12 +303,12 @@ in a virtual environment. Run these commands from the repository root
 before committing:
 
 1. Run `make py-fmt` and review the formatting and automatic fixes.
-2. Run `make py-test` for lint and format checks (`make py-lint`) and
-   offline unit tests (`make py-ut`). Fix failures and rerun the checks.
+2. L2 and L3 include `make py-test` for lint, formatting and offline
+   unit tests. Use it separately for focused debugging.
 3. Include the formatted changes and their tests in the same commit.
    Mock GitHub operations in tests. Never change real pull requests.
 
-Run `make py-test` when changing the Python check configuration as well.
+The same coverage is required for Python check configuration changes.
 The Python CI job runs the same checks for pushes and pull requests.
 
 ### Commit Conventions
@@ -328,16 +318,19 @@ Fix any failures and rerun the affected checks before committing.
 
 1. Run `gofmt -w` on the changed Go source files and stage the formatted
    versions. Use the generator to update generated Go files.
-2. Use `make test-l1` for quick feedback while editing. Also run the
-   specific regression tests for the changed behavior.
-3. Before each commit run `make test-l2` for lint, Go unit tests,
-   Python checks and focused GitHub Actions integration tests. Use
-   `COMMIT_TESTS` to select relevant scripts when the default set
-   does not cover the change.
-4. Run `make test-l3` before final delivery or when changing the test
-   harness. It covers L2 and all GitHub Actions integration scripts.
-   Follow any additional checks required by the active spec.
-   See [local test tiers](README.md#local-test-tiers).
+2. Use `make test-l1` for quick feedback while editing. Target uncovered
+   regressions separately.
+3. Before a regular commit, run `make test-l2`. It includes lint, Go
+   unit tests, Python checks and selected Actions integration tests.
+   `COMMIT_TESTS` replaces the default script list.
+4. For the final commit, delivery or test infrastructure changes, run
+   `make test-l3`. It covers L2 with all Actions integration scripts.
+   A successful L3 satisfies the L2 requirement for the same content.
+
+Choose one [tier](README.md#local-test-tiers) per validation. Reuse
+passing results for unchanged content, including after committing.
+Avoid repeating a tier's component checks. Rerun affected checks after
+fixes and honor additional verification required by an active spec.
 
 Before releasing a version, run `make gh-ut` to exercise unit tests with
 GitHub Actions defaults, and `make it` for integration tests. Fix any
