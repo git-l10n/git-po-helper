@@ -123,6 +123,9 @@ func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string)
 	projectName = s.policy.effectiveProject(projectName)
 	cfg := s.project(projectName, poFile)
 	if cfg.GetEffectiveAction() == DefaultPotActionNo {
+		if f := currentPOFile(); f != nil {
+			f.comparison = nil
+		}
 		return CheckPassed
 	}
 	potJ, err := s.load(cfg, projectName, poFile)
@@ -529,7 +532,9 @@ func checkUnfinishedPoFile(potJ, poJ *GettextJSON, cfg *ProjectPotConfig, path s
 }
 
 func translationFindings(missing, unused, fuzzy, untranslated []GettextEntry, cfg *ProjectPotConfig, path string) ([]diagnostic, bool) {
-
+	if f := currentPOFile(); f != nil {
+		f.comparison = &poComparison{len(missing), len(unused)}
+	}
 	var findings []diagnostic
 	add := func(entries []GettextEntry, message, prefix string, advice ...diagnosticDetail) {
 		if len(entries) > 0 {

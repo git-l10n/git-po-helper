@@ -69,6 +69,86 @@ test_expect_success "directory paths and core positions refer to the original PO
 	)
 '
 
+test_expect_success "template differences and core coverage survive failed checks and retries" '
+	mkdir -p coverage/po coverage/tmp coverage/bin &&
+	(
+		cd coverage &&
+		TMPDIR="$PWD/tmp" &&
+		export TMPDIR &&
+		sed "/^msgid \"one/,\$d" ../workdir/en.po >original &&
+		cat >>original <<-\EOF &&
+		msgid "A"
+		msgstr "a"
+
+		#, fuzzy
+		msgid "B"
+		msgstr "b"
+
+		msgid "C"
+		msgstr ""
+
+		msgid "E"
+		msgstr "e"
+		EOF
+		cp original en.po &&
+		cat >po/git-core.pot <<-\EOF &&
+		msgid ""
+		msgstr ""
+		"Project-Id-Version: Git\n"
+		"Content-Type: text/plain; charset=UTF-8\n"
+
+		msgid "A"
+		msgstr ""
+
+		msgid "B"
+		msgstr ""
+
+		msgid "C"
+		msgstr ""
+
+		msgid "D"
+		msgstr ""
+		EOF
+		check="git $HELPER check-po --no-check-filter" &&
+		for policy in auto git-l10n generic
+		do
+			test_expect_code 1 $check --policy=$policy --pot-file=po/git-core.pot en.po >out 2>err &&
+			test_must_be_empty out &&
+			test_grep "^en.po  *2  *1  *1  *1  *1$" err || return 1
+		done &&
+		check="$check --core --pot-file=no en.po" &&
+		printf ".PHONY: po/git-core.pot\npo/git-core.pot:\n\tfalse\n" >Makefile &&
+		test_expect_code 2 $check >out 2>err &&
+		test_must_be_empty out &&
+		test_grep "fail to create" err &&
+		test_grep "^en.po  *?  *?  *?  *?  *?$" err &&
+		test_cmp original en.po &&
+		test_dir_is_empty tmp &&
+		echo "po/git-core.pot:" >Makefile &&
+		write_script bin/msgmerge <<-\EOF &&
+		exit 1
+		EOF
+		(
+			PATH="$PWD/bin:$PATH" &&
+			export PATH &&
+			test_expect_code 2 $check >out 2>err
+		) &&
+		test_must_be_empty out &&
+		test_grep "fail to update core" err &&
+		test_grep "^en.po  *4  *1  *1  *1  *1$" err &&
+		test_cmp original en.po &&
+		test_dir_is_empty tmp &&
+		$check >out 2>err &&
+		test_must_be_empty out &&
+		test_grep "^Core translations$" err &&
+		test_grep ! "Extra" err &&
+		test_grep "^en.po  *2  *1  *1$" err &&
+		test_grep "^en.po  *4  *1  *1  *1  *1$" err &&
+		test_cmp original en.po &&
+		test_dir_is_empty tmp
+	)
+'
+
 test_expect_success "bad syntax of zh_CN.po" '
 	cat >workdir/po/zh_CN.po <<-\EOF &&
 	msgid ""

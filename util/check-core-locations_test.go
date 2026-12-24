@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -16,6 +17,57 @@ func TestCoreParseOffset(t *testing.T) {
 	} {
 		if got := coreParseOffset.ReplaceAllString(input, ""); got != want {
 			t.Errorf("core extraction error %q: got %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestCoreReportMergedLocations(t *testing.T) {
+	t.Chdir(t.TempDir())
+	defer log.SetLevel(log.GetLevel())
+	log.SetLevel(log.InfoLevel)
+	source := potCheckPOHeader(`msgid "Reword this very long message"
+msgstr "old translation"
+
+msgid "unchanged"
+msgstr "same"
+`)
+	template := potCheckPOHeader(`msgid "unchanged"
+msgstr ""
+
+msgid "brand new"
+msgstr ""
+
+msgid "Reword this very long message!"
+msgstr ""
+`)
+	writeReviewCheckFile(t, "en.po", source)
+	writeReviewCheckFile(t, "core.pot", template)
+	merged, err := exec.Command("msgmerge", "en.po", "core.pot").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := decodePoCatalog("", "", merged)
+	if err != nil || len(entries) != 4 || !strings.Contains(string(merged), "fuzzy") || !strings.Contains(string(merged), "old translation") {
+		t.Fatalf("expected a fuzzy rewrite: %v\n%s", err, merged)
+	}
+	const path = "tmp-core-po"
+	a := poAssessment{core: newCoreLocations([]byte(source), merged, path), native: msgfmtResult{input: path, status: CheckFailed}}
+	for _, e := range entries[1:] {
+		id := declarationKey("", e).MsgID
+		line := e.Fields[len(e.Fields)-1].FirstLine
+		if id == "unchanged" && line == 10 {
+			t.Fatal("expected msgmerge to reorder the unchanged field")
+		}
+		a.native.lines = append(a.native.lines, msgfmtLine{msgfmtDiagnostic, fmt.Sprintf("%s:%d: native %s", path, line, id)})
+		a.findings.Add(FormatFinding{FormatFindingKey: FormatFindingKey{Rule: "format.compatibility", Reason: "Go " + id, FirstLine: line}, Level: log.ErrorLevel})
+	}
+	const prompt = "[en.po] (core)"
+	out := adviceOutput(t, func() { a.reportCatalog(prompt, prompt, "Core") })
+	for _, kind := range []string{"native ", "Go "} {
+		for _, want := range []string{"[en.po:10] (core)  " + kind + "unchanged", prompt + "  " + kind + "brand new", prompt + "  " + kind + "Reword"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("missing %q in %s", want, out)
+			}
 		}
 	}
 }

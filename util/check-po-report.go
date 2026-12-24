@@ -16,6 +16,7 @@ import (
 type poReport struct {
 	files         []poFileResult
 	current       *poFileResult
+	coreSource    *GettextPO // only retained until the current core check
 	callErrors    []poCallError
 	grouped       bool
 	hasDetails    bool
@@ -81,6 +82,8 @@ type poFileResult struct {
 	pot             bool
 	result          CheckResult
 	stats           *PoStats // nil if the original PO could not be parsed.
+	comparison      *poComparison
+	core            *coreCoverage
 	syntaxPassed    int
 	syntaxFailed    int
 	issues          map[poIssue]int
@@ -140,6 +143,7 @@ func (s *checkSession) checkDirectPO(locale, path string) CheckResult {
 	result = result.Merge(s.drainUnicode())
 	if flag.Core() {
 		result = result.Merge(s.checkCorePoFile(locale, path))
+		s.invocation.poReport.coreSource = nil
 	}
 	return result
 }
@@ -273,40 +277,6 @@ func (s poSummary) body(f reportFormat) string {
 		}
 	}
 	return body.String()
-}
-
-func (r *poReport) statistics(f reportFormat) string {
-	t := f.table("lrrr", "File", "Translated", "Fuzzy", "Untranslated")
-	add := func(label string, stats *PoStats) {
-		if stats == nil {
-			t.add(label, "?", "?", "?")
-			return
-		}
-		t.add(label, stats.Translated, stats.Fuzzy, stats.Untranslated)
-	}
-	total := new(PoStats)
-	n := 0
-	for _, file := range r.files {
-		if file.pot {
-			continue
-		}
-		n++
-		add(f.code(file.path), file.stats)
-		if file.stats == nil {
-			total = nil
-		} else if total != nil {
-			total.Translated += file.stats.Translated
-			total.Fuzzy += file.stats.Fuzzy
-			total.Untranslated += file.stats.Untranslated
-		}
-	}
-	if n == 0 {
-		return ""
-	}
-	if n > 1 {
-		add("Total", total)
-	}
-	return t.String()
 }
 
 func (inv *CheckInvocation) finishPOReport(result CheckResult) {

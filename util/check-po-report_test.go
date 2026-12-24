@@ -68,6 +68,27 @@ msgstr ""
 	if got := rows(); !strings.HasSuffix(got, "po/fr.po ? ? ? de.po 2 1 1 Total ? ? ?") {
 		t.Fatal(got)
 	}
+	r.files[0].comparison = &poComparison{1, 2}
+	if got := rows(); !strings.HasSuffix(got, "po/fr.po ? ? ? 1 2 de.po 2 1 1 - - Total ? ? ? 1 2") {
+		t.Fatal(got)
+	}
+	r.files[2].comparison = &poComparison{unknownStat, unknownStat}
+	if got := rows(); !strings.HasSuffix(got, "Total ? ? ? ? ?") {
+		t.Fatal(got)
+	}
+	template := &GettextPO{Entries: append(slices.Clone(po.Entries), GettextEntry{MsgID: "added"})}
+	r.files[0].core = &coreCoverage{missing: unknownStat}
+	r.files[0].core.measure(template, nil)
+	r.files[2].core = &coreCoverage{}
+	r.files[2].core.measure(template, po)
+	if got := rows(); !strings.HasSuffix(got, "po/fr.po 5 ? ? ? ? de.po 5 2 1 1 1 Total 10 ? ? ? ?") {
+		t.Fatal(got)
+	}
+	duplicate := &GettextPO{Entries: append(po.Entries, po.Entries[0])}
+	r.files[0].core.measure(template, duplicate)
+	if got := rows(); !strings.HasSuffix(got, "po/fr.po 5 ? ? ? 1 de.po 5 2 1 1 1 Total 10 ? ? ? 2") {
+		t.Fatal(got)
+	}
 }
 
 func TestPoReportPatternCounts(t *testing.T) {

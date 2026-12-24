@@ -288,6 +288,9 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 		if extractErr == nil && parseErr == nil {
 			if file := currentPOFile(); file != nil {
 				file.stats = poEntryStats(po.Entries)
+				if file.core != nil {
+					s.invocation.poReport.coreSource = po
+				}
 			}
 			projectName = s.policy.effectiveProject(po.GetProject())
 			assessment.checkMetadata(po, projectName)
@@ -587,8 +590,15 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 	if inv.ReportFormat != "" && log.IsLevelEnabled(log.InfoLevel) {
 		defer inv.startPOFiles(len(toCheck)+len(potFilesToCheck) > 1)()
 	}
+	action, _, _ := ParsePotOption(option)
 	start := func(input checkItem, pot bool) {
 		inv.poReport.current = &poFileResult{path: input.path, order: input.order, pot: pot}
+		if !pot && action != DefaultPotActionNo {
+			inv.poReport.current.comparison = &poComparison{unknownStat, unknownStat}
+		}
+		if !pot && flag.Core() {
+			inv.poReport.current.core = &coreCoverage{total: unknownStat, missing: unknownStat}
+		}
 	}
 	record := func(status CheckResult) {
 		file := inv.poReport.current
