@@ -118,6 +118,9 @@ func mdBlock(lines []string) string {
 // ReportLogMessage protects interpolated log messages in numbered reports.
 func ReportLogMessage(message string) string {
 	if !markdownRange {
+		if ReportSeverityIcons {
+			return runnerText(message)
+		}
 		return message
 	}
 	return mdText(strings.TrimSuffix(message, "\n"))
@@ -129,7 +132,7 @@ var markdownRange bool
 
 func mdBanner(level log.Level, title string) {
 	label := strings.TrimSpace(levelLabelPadded(level))
-	fmt.Fprintf(os.Stderr, "\n%s%s **%s — %s**%s\n\n", levelColor(level), sectionIcon(level), label, title, colorReset)
+	fmt.Fprintf(os.Stderr, "\n%s%s **%s — %s**%s\n\n", levelColor(level), sectionIcon(level), label, mdText(title), colorReset)
 }
 
 func mdDetails(details []diagnosticDetail) {
@@ -166,7 +169,9 @@ func mdDetails(details []diagnosticDetail) {
 			if line == "" {
 				continue
 			}
-			if label != "" {
+			if label == "Translation" {
+				fmt.Fprintf(os.Stderr, "- **Translation:** %s\n", mdCode(line))
+			} else if label != "" {
 				fmt.Fprintf(os.Stderr, "- **%s:** %s\n", label, mdText(line))
 			} else {
 				fmt.Fprintln(os.Stderr, "- "+mdText(line))
@@ -176,10 +181,31 @@ func mdDetails(details []diagnosticDetail) {
 	flush()
 }
 
-// Preserve ordinary prose, protecting text that can introduce Markdown.
+// The runner trims leading whitespace for :: commands, but looks for
+// legacy ##[ commands anywhere, including inside Markdown code blocks.
+var runnerStart = regexp.MustCompile(`(?m)((?:^|\r)[\t\f\v\r\p{Z}\x{0085}]*)::([^\r\n]*?::)`)
+
+func runnerText(s string) string {
+	s = strings.ReplaceAll(s, "##[", "##\\x5b")
+	return runnerStart.ReplaceAllString(s, "$1\\x3a:$2")
+}
+
+var proseWord = regexp.MustCompile(`\S+`)
+var listMarker = regexp.MustCompile("^(?:#+|[-+]+|[0-9]{1,9}[.)])$")
+
+// Keep unrelated references and bare URLs linkable on mixed lines.
+// Quote whole words so adjacent Markdown delimiters cannot combine.
 func mdText(s string) string {
-	if strings.ContainsAny(s, "<>[]*_~`|\\@&") {
-		return mdCode(s)
-	}
-	return diagnosticLine(s)
+	s = runnerText(diagnosticLine(s))
+	return proseWord.ReplaceAllStringFunc(s, func(word string) string {
+		if strings.HasPrefix(word, "https://") || strings.HasPrefix(word, "http://") {
+			if !strings.ContainsAny(word, "<>[]*~`|\\") {
+				return word
+			}
+		}
+		if strings.HasPrefix(word, ">") || strings.ContainsAny(word, "<[]*_~`|\\@&") || listMarker.MatchString(word) {
+			return mdCode(word)
+		}
+		return word
+	})
 }

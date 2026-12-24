@@ -45,3 +45,28 @@ func TestMarkdownSummaryAlignment(t *testing.T) {
 		}
 	}
 }
+
+func TestRunnerText(t *testing.T) {
+	for input, want := range map[string]string{
+		"  ::ErRoR file=x::oops":     "  \\x3a:ErRoR file=x::oops",
+		"text\n\t::stop-commands::x": "text\n\t\\x3a:stop-commands::x",
+		"a ##[warning]b":             "a ##\\x5bwarning]b",
+		"::1":                        "::1",
+		"std::string [::1]":          "std::string [::1]",
+	} {
+		if got := runnerText(input); got != want || runnerText(got) != got {
+			t.Errorf("%q -> %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestMarkdownMixedProse(t *testing.T) {
+	input := "See #123 @org/team https://user:pass@example.org/@me/a_b?secret #42 <b> ![img](x) a@b.org"
+	want := "See #123 `@org/team` https://example.org/@me/a_b #42 `<b>` `![img](x)` `a@b.org`"
+	if got := mdText(input); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := mdText("### heading\n::error::x"); strings.Contains(got, "\n") || !strings.HasPrefix(got, "`###`") {
+		t.Error(got)
+	}
+}

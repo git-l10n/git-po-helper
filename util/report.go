@@ -180,6 +180,9 @@ func writeReportLine(level log.Level, prompt, line string, style reportLineStyle
 		fmt.Fprintln(os.Stderr, mdText(line))
 		return
 	}
+	if ReportSeverityIcons {
+		prompt, line = runnerText(prompt), runnerText(line)
+	}
 	lc := levelColor(level)
 	pc := colorPrompt
 	rs := colorReset
@@ -228,6 +231,9 @@ func reportSectionStart(level log.Level, title string) {
 	icon := sectionIcon(level)
 	lc := levelColor(level)
 	rs := colorReset
+	if ReportSeverityIcons {
+		title = runnerText(title)
+	}
 	title = strings.TrimSpace(title)
 	if title == "" {
 		title = strings.Repeat("·", reportBannerRuleLen)
