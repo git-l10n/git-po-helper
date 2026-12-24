@@ -237,12 +237,12 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	poFile, err := fileRev.GetFile()
 	if err != nil {
 		executionLog().Errorf(`%s\tfail to materialize PO file: %v`, prompt, err)
-		return CheckError
+		return currentPOFile().executionError("input")
 	}
 
 	if !Exist(poFile) {
 		executionLog().Errorf(`%s\tfail to check "%s", does not exist`, prompt, poFile)
-		return CheckError
+		return currentPOFile().executionError("input")
 	}
 
 	native := collectPoSyntax(poFile)
@@ -313,7 +313,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 
 	if err != nil {
 		executionLog().Errorf(`%s\tfail to read %q: %v`, prompt, poFile, err)
-		return CheckError
+		return currentPOFile().executionError("input")
 	}
 	var date *potCreationDate
 	if checkHeader && s.git != nil {
@@ -351,7 +351,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			if cfg.GetActualPotFile() != "" {
 				if _, err := load(cfg, s.policy.effectiveProject(""), poFile); err != nil {
 					outputFor(CheckError).reportComparison(prompt, log.ErrorLevel, err.Error(), templateFix(cfg))
-					result = result.Merge(CheckError)
+					result = result.Merge(currentPOFile().executionError("template"))
 				}
 			}
 		}
@@ -363,7 +363,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 	}
 	if parseErr != nil {
 		executionLog().Errorf(`%s\tfail to parse %q: %v`, prompt, poFile, parseErr)
-		return CheckError
+		return currentPOFile().executionError("parser")
 	}
 
 	// Use the legacy two-component comparison only when format checks are disabled.
@@ -376,7 +376,7 @@ func (s *checkSession) checkPoFileWithPrompt(locale string, compareWithPot bool,
 			reportCheck("gettext compatibility", "gettext", ok, errs...)
 		} else if assessment.configErr == nil {
 			outputFor(CheckError).reportResultMessages("gettext compatibility", log.ErrorLevel, prompt, []string{err.Error()}, true)
-			result = CheckError
+			result = currentPOFile().executionError("configuration")
 		}
 	} else if cfg.MinGettextVersion != "" {
 		errs, ok := checkPoCompatibility(po, cfg.MinGettextVersion)
@@ -474,6 +474,10 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		s, err = inv.gitSession(option, true)
 		if err != nil {
 			log.Error(err)
+			if _, path, _ := ParsePotOption(option); path != "" && len(args) > 0 {
+				inv.poReport = &poReport{}
+				return inv.poReport.callError(path, "template setup")
+			}
 			return CheckError
 		}
 	default:
@@ -487,6 +491,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		return CheckError
 	}
 
+	inv.poReport = &poReport{}
 	type checkItem struct{ locale, poFile string }
 	var toCheck []checkItem
 	var potFilesToCheck []string
@@ -504,14 +509,14 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		info, err := os.Stat(arg)
 		if err != nil {
 			log.Errorf("cannot access %q: %v", arg, err)
-			result = CheckError
+			result = inv.poReport.callError(arg, "input")
 			continue
 		}
 		if info.IsDir() {
 			entries, err := os.ReadDir(arg)
 			if err != nil {
 				log.Errorf("cannot read directory %q: %v", arg, err)
-				result = CheckError
+				result = inv.poReport.callError(arg, "directory")
 				continue
 			}
 			for _, e := range entries {
@@ -530,6 +535,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		if ext == ".pot" {
 			if s.git != nil {
 				log.Error("--policy=git-l10n accepts POT files only via --pot-file=<path>")
+				inv.poReport = nil
 				return CheckError
 			}
 			potFilesToCheck = append(potFilesToCheck, arg)
@@ -537,7 +543,7 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		}
 		if ext != ".po" {
 			log.Errorf("not a .po or .pot file: %q", arg)
-			result = CheckError
+			result = inv.poReport.callError(arg, "input")
 			continue
 		}
 		addPO(arg)
@@ -545,6 +551,9 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 
 	if len(toCheck) == 0 && len(potFilesToCheck) == 0 {
 		log.Errorf("no .po or .pot files to check (specify .po/.pot files or directories containing them)")
+		if len(inv.poReport.callErrors) == 0 {
+			return inv.poReport.callError("", "no catalogs")
+		}
 		return CheckError
 	}
 
@@ -557,12 +566,11 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 			s, err = inv.gitSession(option, true)
 			if err != nil {
 				log.Error(err)
-				return CheckError
+				return inv.poReport.callError(path, "template setup")
 			}
 		}
 	}
 
-	inv.poReport = &poReport{}
 	start := func(path string, pot bool) {
 		inv.poReport.current = &poFileResult{path: path, pot: pot}
 	}
@@ -585,6 +593,9 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 			continue
 		}
 		potResult, err := CheckGitPotFile(potFile)
+		if potResult == CheckError {
+			currentPOFile().executionError("POT")
+		}
 		if err != nil {
 			log.Errorf("%v", err)
 		}

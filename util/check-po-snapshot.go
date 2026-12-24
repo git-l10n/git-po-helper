@@ -231,7 +231,7 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 		idx, parseErr = indexMessages(po.Entries)
 	}
 	if parseErr != nil && syntax == CheckPassed {
-		syntax = CheckError
+		syntax = currentPOFile().executionError("parser")
 		outputFor(CheckError).reportComparison(prompt, log.ErrorLevel, parseErr.Error(), "Check gettext and git-po-helper compatibility.")
 	}
 	if s.git.GetEffectiveAction() == DefaultPotActionNo {
@@ -239,6 +239,9 @@ func (s *checkSession) compareGitEntries(commit, file string, po *GettextPO, par
 	}
 	snap, err := s.snapshot()
 	if err != nil {
+		if f := currentPOFile(); f != nil {
+			f.templateBlocked = true
+		}
 		return reportComparisonFailure(commit, file, err.Error(), templateFix(s.git))
 	}
 	log.Debugf("%s POT %s SHA-256 %x", prompt, diagnosticLine(snap.source), snap.digest)

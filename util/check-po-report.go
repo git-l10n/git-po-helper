@@ -8,16 +8,39 @@ import (
 // poReport belongs to one direct check-po call, even when a fixed
 // template replaces its initial session. Nested checks share the file.
 type poReport struct {
-	files   []poFileResult
-	current *poFileResult
+	files      []poFileResult
+	current    *poFileResult
+	callErrors []poCallError
+}
+
+type poCallError struct {
+	path, reason string
+}
+
+func (r *poReport) callError(path, reason string) CheckResult {
+	r.callErrors = append(r.callErrors, poCallError{path, reason})
+	return CheckError
 }
 
 type poFileResult struct {
-	path         string
-	pot          bool
-	result       CheckResult
-	syntaxPassed int
-	issues       map[poIssue]int
+	path            string
+	pot             bool
+	result          CheckResult
+	syntaxPassed    int
+	issues          map[poIssue]int
+	executionErrors []string
+	// The fixed template is loaded once. Attribute its failure to the
+	// invocation and keep the impact on every affected file.
+	templateBlocked bool
+}
+
+// Execution failures are independent of policy findings, including when
+// both occur in one file. The caller still merges the original status.
+func (f *poFileResult) executionError(reason string) CheckResult {
+	if f != nil {
+		f.executionErrors = append(f.executionErrors, reason)
+	}
+	return CheckError
 }
 
 // Aggregate only primary findings, after policy and evidence merging but

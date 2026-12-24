@@ -124,4 +124,17 @@ test_expect_success "index error dominates a violation and a warning" '
 	test_grep "ERROR .*mismatched patterns" "$report"
 '
 
+test_expect_success "repair the index and translation independently" '
+	command=check-po input=po/zh_CN.po &&
+	run_check 2 --report-typos=error --report-file-locations=warn &&
+	git -C repo add po/zh_CN.po &&
+	run_check 1 --report-typos=error --report-file-locations=warn &&
+	test_grep ! "No stage-0 index entry" "$report" &&
+	test_grep "ERROR .*mismatched patterns" "$report" &&
+	sed "s/命令的退出码res/\$command 的退出码 \$res/" repo/po/zh_CN.po >fixed &&
+	mv fixed repo/po/zh_CN.po &&
+	run_check 0 --report-typos=error --report-file-locations=warn &&
+	test_grep ! "mismatched patterns" "$report"
+'
+
 test_done

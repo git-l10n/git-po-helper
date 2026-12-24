@@ -127,6 +127,7 @@ func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string)
 	}
 	potJ, err := s.load(cfg, projectName, poFile)
 	if err != nil {
+		currentPOFile().executionError("template")
 		return reportComparisonFailure(commit, poFile, err.Error(), templateFix(cfg))
 	}
 	if potJ == nil {
@@ -163,11 +164,13 @@ func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string)
 
 	poData, err := os.ReadFile(fileToCheck)
 	if err != nil {
+		currentPOFile().executionError("input")
 		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to read PO file: %v", err),
 			"Check the PO path and read permissions.")
 	}
 	poJ, err := LoadFileToGettextJSON(poData, fileToCheck)
 	if err != nil {
+		currentPOFile().executionError("parser")
 		return reportComparisonFailure(commit, poFile, fmt.Sprintf("failed to parse PO file: %v", err),
 			"Correct the PO syntax and retry the comparison.")
 	}

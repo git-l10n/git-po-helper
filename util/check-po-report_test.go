@@ -4,6 +4,9 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,6 +66,87 @@ msgstr "inconnu"
 		if file.syntaxPassed != 1 || patterns != tc.want || file.issues[poIssue{"pattern", "keep-word", tc.level}] != tc.want {
 			t.Errorf("%s: %+v\n%s", tc.mode, file, output)
 		}
+	}
+}
+
+func TestPoReportExecutionErrors(t *testing.T) {
+	repoPo := preparePoFilterTestRepo(t, gitCatalogFixture("fr.po", ""))
+	for key, value := range map[string]any{"pot-file": "no", "check--no-check-filter": false, "check--report-typos": "error", "config": ""} {
+		defer viper.Set(key, viper.Get(key))
+		viper.Set(key, value)
+	}
+	file := filepath.Join(filepath.Dir(repoPo), "fr.po")
+	const clean = "msgid \"missing $command\"\nmsgstr \"absent $command\"\n"
+	writeReviewCheckFile(t, file, gitCatalogFixture(file, strings.Replace(clean, "absent $command", "absent", 1)))
+	inv := new(CheckInvocation)
+	check := func(want CheckResult, reasons ...string) {
+		t.Helper()
+		if got := inv.CheckPo("auto", "no", file); got != want {
+			t.Fatalf("status %v, want %v", got, want)
+		}
+		assertPoFiles(t, inv, poFileResult{path: file, result: want})
+		f := inv.poReport.files[0]
+		if len(inv.poReport.callErrors) != 0 || !slices.Equal(f.executionErrors, reasons) ||
+			(f.issues[poIssue{"pattern", "keep-word", log.ErrorLevel}] == 1) != (want != CheckPassed) {
+			t.Fatalf("unexpected errors after retry: %+v", inv.poReport)
+		}
+	}
+	check(CheckError, "index")
+	cmd := exec.Command("git", "add", file)
+	cmd.Env = gitTestEnv()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v: %s", err, out)
+	}
+	check(CheckFailed)
+	writeReviewCheckFile(t, file, gitCatalogFixture(file, clean))
+	check(CheckPassed)
+
+	// An out-of-tree PO fails before the filter can inspect the index.
+	file = filepath.Join(t.TempDir(), "fr.po")
+	writeReviewCheckFile(t, file, gitCatalogFixture(file, strings.Replace(clean, "absent $command", "absent", 1)))
+	check(CheckError, "repository")
+}
+
+func TestPoReportSharedErrors(t *testing.T) {
+	t.Chdir(t.TempDir())
+	defer viper.Set("check--no-check-filter", viper.Get("check--no-check-filter"))
+	defer viper.Set("config", viper.Get("config"))
+	viper.Set("check--no-check-filter", true)
+	const body = "msgid \"hello\"\nmsgstr \"hi\"\n"
+	for _, file := range []string{"fr.po", "de.po"} {
+		writeReviewCheckFile(t, file, gitCatalogFixture(file, body))
+	}
+	inv := new(CheckInvocation)
+	for _, policy := range []string{"auto", "git-l10n"} {
+		viper.Set("config", "absent.yaml")
+		if inv.CheckPo(policy, "git.pot", "fr.po", "de.po") != CheckError {
+			t.Fatal("invalid shared configuration passed")
+		}
+		assertPoFiles(t, inv)
+		if !slices.Equal(inv.poReport.callErrors, []poCallError{{"git.pot", "template setup"}}) {
+			t.Fatalf("setup errors: %+v", inv.poReport)
+		}
+		viper.Set("config", "")
+		if inv.CheckPo(policy, "git.pot", "fr.po", "missing.po", "de.po") != CheckError {
+			t.Fatal("missing input and template passed")
+		}
+		assertPoFiles(t, inv, poFileResult{path: "fr.po", result: CheckError}, poFileResult{path: "de.po", result: CheckError})
+		if !slices.Equal(inv.poReport.callErrors, []poCallError{{"missing.po", "input"}, {"git.pot", "template"}}) {
+			t.Fatalf("call errors: %+v", inv.poReport)
+		}
+		for _, f := range inv.poReport.files {
+			if !f.templateBlocked || len(f.executionErrors) != 0 || f.syntaxPassed != 1 {
+				t.Fatalf("shared failure: %+v", f)
+			}
+		}
+	}
+	writeReviewCheckFile(t, "git.pot", potCheckPOHeader("msgid \"hello\"\nmsgstr \"\"\n"))
+	if inv.CheckPo("auto", "git.pot", "missing.po", "fr.po") != CheckError {
+		t.Fatal("missing input passed")
+	}
+	assertPoFiles(t, inv, poFileResult{path: "fr.po"})
+	if inv.poReport.files[0].templateBlocked || !slices.Equal(inv.poReport.callErrors, []poCallError{{"missing.po", "input"}}) {
+		t.Fatalf("retry: %+v", inv.poReport)
 	}
 }
 

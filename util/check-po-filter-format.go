@@ -66,6 +66,10 @@ func filterIssue(message, fix string, commands ...string) []diagnostic {
 	}}}
 }
 
+func filterError(reason, message, fix string, commands ...string) ([]diagnostic, CheckResult) {
+	return filterIssue(message, fix, commands...), currentPOFile().executionError(reason)
+}
+
 func filterInspection(path, revision string) string {
 	if revision == "" {
 		return "git check-attr --cached filter -- " + shellPath(path)
@@ -81,7 +85,7 @@ func checkPoFilterFormat(fr *FileRevision, po *GettextPO) ([]diagnostic, CheckRe
 
 func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([]diagnostic, CheckResult) {
 	if !repository.Opened() {
-		return filterIssue("cannot check PO location format: not in a Git repository", "Run the check inside the Git repository."), CheckError
+		return filterError("repository", "cannot check PO location format: not in a Git repository", "Run the check inside the Git repository.")
 	}
 
 	path := fr.File
@@ -89,24 +93,24 @@ func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([
 		var err error
 		path, err = filepath.Abs(path)
 		if err != nil {
-			return filterIssue(err.Error(), "Check that the PO path belongs to this repository."), CheckError
+			return filterError("repository", err.Error(), "Check that the PO path belongs to this repository.")
 		}
 	}
 	displayPath, relPath, err := poFilterAttrRelPath(fr.Revision, fr.File, path)
 	if err != nil {
-		return filterIssue(err.Error(), "Check that the PO path belongs to this repository."), CheckError
+		return filterError("repository", err.Error(), "Check that the PO path belongs to this repository.")
 	}
 
 	if fr.Revision == "" {
 		data, err := readIndexedPo(relPath)
 		if errors.Is(err, errUnmergedPO) {
-			return filterIssue("No stage-0 index entry for "+displayPath, "Resolve the merge conflict and stage the resolved file."), CheckError
+			return filterError("index", "No stage-0 index entry for "+displayPath, "Resolve the merge conflict and stage the resolved file.")
 		}
 		if err != nil {
-			return filterIssue(fmt.Sprintf("cannot read Git index content for %s: %v", displayPath, err), "Check that the index and staged blob are readable."), CheckError
+			return filterError("index", fmt.Sprintf("cannot read Git index content for %s: %v", displayPath, err), "Check that the index and staged blob are readable.")
 		}
 		if data == nil {
-			return filterIssue("No stage-0 index entry for "+displayPath, "Stage the PO file before checking its location comments."), CheckError
+			return filterError("index", "No stage-0 index entry for "+displayPath, "Stage the PO file before checking its location comments.")
 		}
 		if malformed != nil && bytes.Equal(data, malformed) {
 			// The same syntax violation was already reported by msgfmt.
@@ -114,10 +118,10 @@ func checkPoFilterSnapshot(fr *FileRevision, po *GettextPO, malformed []byte) ([
 		}
 		po, err = parsePotEntries(data)
 		if err != nil {
-			return filterIssue(fmt.Sprintf("cannot parse Git index content for %s: %v", displayPath, err), "Correct the PO syntax and stage the file again."), CheckError
+			return filterError("index", fmt.Sprintf("cannot parse Git index content for %s: %v", displayPath, err), "Correct the PO syntax and stage the file again.")
 		}
 		if len(po.Entries) == 0 && !startsWithPoHeader(strings.Split(string(data), "\n")) {
-			return filterIssue("no catalog data in Git index for "+displayPath, "Stage a valid PO catalog."), CheckError
+			return filterError("index", "no catalog data in Git index for "+displayPath, "Stage a valid PO catalog.")
 		}
 	}
 
@@ -141,8 +145,8 @@ func checkFilterAttribute(po *GettextPO, displayPath, relPath string, fr *FileRe
 		var err error
 		actual, err = getGitFilterAttribute(relPath, revision)
 		if err != nil {
-			return filterIssue(err.Error(), "Check Git attribute access from the repository root:",
-				filterInspection(relPath, revision)), CheckError
+			return filterError("attributes", err.Error(), "Check Git attribute access from the repository root:",
+				filterInspection(relPath, revision))
 		}
 	}
 	if actual != expected {

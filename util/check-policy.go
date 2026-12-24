@@ -103,7 +103,11 @@ func (inv *CheckInvocation) gitSession(option string, offline bool) (*checkSessi
 	cfg.trustedDownload = true
 	s := &checkSession{invocation: inv, git: cfg, policy: trustedGitProject}
 	s.snapshot = sync.OnceValues(func() (*templateSnapshot, error) {
-		return loadGitSnapshot(cfg)
+		snapshot, err := loadGitSnapshot(cfg)
+		if err != nil && inv.poReport != nil {
+			inv.poReport.callError(path, "template")
+		}
+		return snapshot, err
 	})
 
 	return s, nil

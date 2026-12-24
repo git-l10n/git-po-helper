@@ -32,6 +32,15 @@ func (a poAssessment) reportCatalog(prompt, headerPrompt, title string) {
 	}
 	if file := currentPOFile(); file != nil {
 		file.countFindings("header", headers)
+		if a.native.status == CheckError {
+			file.executionError("msgfmt")
+		}
+		if a.configErr != nil {
+			file.executionError("configuration")
+		}
+		if a.extractionErr != nil {
+			file.executionError("extraction")
+		}
 		if a.native.input != "" && a.native.status == CheckPassed {
 			file.syntaxPassed++
 		}

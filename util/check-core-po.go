@@ -60,7 +60,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 	msgs, ok := genCorePot()
 	if !ok {
 		errs = append(errs, msgs...)
-		return CheckError
+		return currentPOFile().executionError("core")
 	}
 	if len(msgs) > 0 {
 		infos = append(infos, msgs...)
@@ -69,14 +69,14 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 	original, err := os.ReadFile(poFile)
 	if err != nil {
 		errs = append(errs, err.Error())
-		return CheckError
+		return currentPOFile().executionError("core")
 	}
 
 	fout, err := os.CreateTemp("", "tmp-core-po")
 	if err != nil {
 		errs = append(errs,
 			fmt.Sprintf("fail to create tmpfile: %s", coreIOError(err)))
-		return CheckError
+		return currentPOFile().executionError("core")
 	}
 	defer os.Remove(fout.Name())
 	_, err = fout.Write(original)
@@ -86,7 +86,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 	if err != nil {
 		errs = append(errs,
 			fmt.Sprintf("fail to copy %s to tmpfile: %s", poFile, coreIOError(err)))
-		return CheckError
+		return currentPOFile().executionError("core")
 	}
 
 	cmd := exec.Command("msgmerge",
@@ -98,7 +98,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 	if err = cmd.Run(); err != nil {
 		errs = append(errs,
 			fmt.Sprintf("fail to update core po file: %s", err))
-		return CheckError
+		return currentPOFile().executionError("core")
 	}
 
 	native := collectPoSyntax(fout.Name())

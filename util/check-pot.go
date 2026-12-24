@@ -222,7 +222,11 @@ func assessGitPot(path, revision string, data []byte, configs []string, docErr e
 		docErr = errors.New("no Git config variables were scanned for checking POT msgid")
 	}
 	a := potAssessment{project: project, err: errors.Join(err, docErr)}
+	if err != nil {
+		currentPOFile().executionError("extraction")
+	}
 	if docErr != nil {
+		currentPOFile().executionError("Documentation/config")
 		return a
 	}
 	for _, e := range extracted.Original {
@@ -249,7 +253,7 @@ func checkStandalonePot(path string) CheckResult {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		log.Error(diagnosticLine(err.Error()))
-		return CheckError
+		return currentPOFile().executionError("input")
 	}
 	configs, err := getConfigsFromManpage(filepath.Join(filepath.Dir(path), "..", "Documentation", "config"), false)
 	return assessGitPot(path, "", data, configs, err).report("[" + path + "]")
