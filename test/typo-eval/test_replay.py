@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import replay
 import remaining
+from score import score
 
 
 class ReplayTests(unittest.TestCase):
@@ -107,6 +108,37 @@ echo 'ERROR: check-po command failed'
             sections = check(fmt, failure, 1)
             self.assertEqual(sections["pattern"], body.splitlines())
             self.assertIn("Summary", sections["other"])
+
+    def test_recover_same_field_score_after_truncated_reports(self):
+        stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
+        table = "Translation statistics\n\nFile  Translated Fuzzy Untranslated\nbg.po  1 0 0\n\n"
+        title = "❌ msgid/msgstr pattern check\n"
+        issue = "mismatched patterns: --force, --frce"
+        old = title + "".join("    ERROR [bg.po] " + line + "\n" for line in
+                              [issue, ">> msgid: --force", ">> msgstr: --frce", ""])
+        prefix = "    ERROR [bg.po:123] "
+        pad = " " * len(prefix)
+        new = title + prefix + issue + "\n" + "".join(pad + line + "\n" for line in
+                                                    ["Source:", "  --force", "Translation:", "  --frce"])
+        failed = ("Summary\n\nCheck  Result\nFiles  1 checked, 1 failed\nSyntax  1 passed\n"
+                  "Errors  1\nPattern checks  1 error\n\nFailures\n\n- bg.po: 1 pattern issue\n\n")
+        case = dict(id="flag", truth="error", plural_index=0, field_literal="--frce",
+                    target_diagnostics=[issue])
+        entry = dict(msgid="--force", msgstr=["--frce"])
+        scores = []
+        for fmt, code, body in [("legacy", 255, stats + old), ("classic", 1, stats + new),
+                                ("result", 1, stats + new + "\n" + failed),
+                                ("summary", 1, new + "\n" + table + failed)]:
+            with self.subTest(fmt=fmt):
+                tail = "ERROR: check-po command failed\n" if fmt in ("legacy", "classic") else "❌ Result: FAILED\n"
+                run = subprocess.CompletedProcess([], code, body.encode())
+                with self.assertRaises(ValueError):
+                    replay.checked_sections(run, "probe", "bg.po", report_format=fmt)
+                run.stdout += tail.encode()
+                rows = replay.checked_sections(run, "probe", "bg.po", report_format=fmt)["pattern"]
+                scores.append(score(case, entry, rows))
+        self.assertEqual(scores[0]["outcome"], "TP")
+        self.assertEqual(scores, [scores[0]] * 4)
 
     def test_remaining_cli(self):
         def check(args, **kwargs):

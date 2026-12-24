@@ -57,7 +57,8 @@ test_expect_success "directory paths and core positions refer to the original PO
 		EOF
 		TMPDIR="$PWD/tmp" &&
 		export TMPDIR &&
-		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po "other locale/en.po" >out 2>&1 &&
+		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po "other locale/en.po" >stdout 2>out &&
+		test_must_be_empty stdout &&
 		for path in "po/en.po" "other locale/en.po"
 		do
 			test_grep -F "[$path:9]  msgstr[1]" out &&
@@ -65,6 +66,18 @@ test_expect_success "directory paths and core positions refer to the original PO
 			test_cmp ../workdir/en.po "$path" || return 1
 		done &&
 		test_grep ! "tmp-core-po" out &&
+		mkdir bin &&
+		write_script bin/msgmerge <<-\EOF &&
+		# A new entry with the same broken translation has no original line.
+		sed "s/^msgid \"one/msgid \"new/" po/en.po >"$4"
+		EOF
+		PATH="$PWD/bin:$PATH" &&
+		export PATH &&
+		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po/en.po >stdout 2>out &&
+		test_must_be_empty stdout &&
+		test_grep -F "[po/en.po] (core)  msgstr[1]" out &&
+		test_grep ! -E "\[po/en.po:[0-9]+\] \(core\).*msgstr|tmp-core-po" out &&
+		test_cmp ../workdir/en.po po/en.po &&
 		test_dir_is_empty tmp
 	)
 '

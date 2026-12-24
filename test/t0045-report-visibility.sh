@@ -34,7 +34,7 @@ run_check () {
 	code=$1 &&
 	shift &&
 	test_expect_code "$code" git -C repo po-helper --no-special-gettext-versions \
-		"$command" --pot-file=no "$@" "$input" >out 2>err &&
+		"$command" --pot-file="${report_pot:-no}" "$@" "$input" >out 2>err &&
 	case "$command" in
 	check-commits) test_must_be_empty err && report=out ;;
 	check-po) test_must_be_empty out && report=err ;;
@@ -191,6 +191,12 @@ test_expect_success "clean single file, quiet checks and verbose failure" '
 	do
 		run_check 1 "$mode" --report-typos=error --no-check-filter &&
 		test_grep "mismatched patterns" err &&
+		if test "$mode" = -q
+		then
+			test_grep "WARNING .*PO-Revision-Date" err
+		else
+			test_grep ! "WARNING .*PO-Revision-Date" err
+		fi &&
 		test_grep ! -E "^Summary|Result:|^Failures|Translation statistics" err &&
 		run_check 2 "$mode" --no-check-filter missing.po &&
 		test_grep "cannot access" err &&
@@ -229,6 +235,105 @@ test_expect_success "missing path cannot inject report lines or terminal control
 	test_grep ! "$(printf "\033")" err &&
 	test "$(grep -cE "^(✅|❌) Result:" err)" = 1 &&
 	test "$(tail -1 err)" = "❌ Result: INCOMPLETE"
+'
+
+check_text_visibility () {
+	run_check "$1" $mode --report-file-locations=none $3 &&
+	test_grep "INFO .*location comment contains line number" err &&
+	if test "$2" = none
+	then
+		test_grep ! "pattern check" err
+	else
+		test_grep "$2 .*mismatched patterns" err
+	fi &&
+	case "$mode" in
+	-q|-qq)
+		test_grep ! -E "^Summary|Result:|^Failures|Translation statistics" err
+		;;
+	*)
+		test_grep "^Translation statistics$" err &&
+		case "$2" in
+		ERROR) expect_result "❌ Result: FAILED" ;;
+		WARNING) expect_result "✅ Result: PASSED WITH WARNINGS" ;;
+		none) expect_result "✅ Result: PASSED" ;;
+		esac
+		;;
+	esac
+}
+
+test_expect_success "text visibility does not change local or Actions policy" '
+	(
+		command=check-po input=po/fr.po &&
+		sed "2r headers" repo/po/fr.po >complete &&
+		mv complete repo/po/fr.po &&
+		unset GITHUB_EVENT_NAME &&
+		export GITHUB_ACTIONS &&
+		for GITHUB_ACTIONS in false true
+		do
+			for mode in "" -q -qq -v
+			do
+				if test "$GITHUB_ACTIONS" = true
+				then
+					check_text_visibility 0 WARNING "" &&
+					check_text_visibility 1 ERROR --report-typos=error
+				else
+					check_text_visibility 1 ERROR "" &&
+					check_text_visibility 0 WARNING --report-typos=warn
+				fi &&
+				check_text_visibility 0 none --report-typos=none || exit 1
+			done
+		done
+	)
+'
+
+test_expect_success "directory checks keep first occurrence and omit empty sections" '
+	command=check-po input=po &&
+	mkdir "repo/other locale" &&
+	cp repo/po/fr.po "repo/other locale/fr.po" &&
+	run_check 1 --no-check-filter --report-typos=error "other locale/fr.po" po po/fr.po &&
+	expect_result "❌ Result: FAILED" &&
+	grep -E "^[0-9]+\. |\.po$|^- .*\.po:" err >actual &&
+	cat >expect <<-\EOF &&
+	1. File checks
+	other locale/fr.po
+	po/fr.po
+	2. Translation statistics
+	3. Summary
+	- other locale/fr.po: 1 pattern issue
+	- po/fr.po: 1 pattern issue
+	EOF
+	test_cmp expect actual &&
+	test_grep "^Files  *3 checked, 1 passed, 2 failed$" err &&
+	test_grep "^Total  *3  *0  *0$" err &&
+	run_check 2 --report-file-locations=none --report-typos=error "other locale/fr.po" po &&
+	expect_result "❌ Result: INCOMPLETE" &&
+	test_grep "^Files  *3 checked, 1 passed, 1 failed, 1 incomplete$" err &&
+	test_grep "^- other locale/fr.po: 1 pattern issue, 1 execution error (index)$" err &&
+	test_grep "^- po/fr.po: 1 pattern issue$" err &&
+	run_check 0 --no-check-filter --report-typos=none po/fr.po &&
+	expect_result "✅ Result: PASSED" &&
+	grep -E "^[0-9]+\. " err >actual &&
+	printf "1. Translation statistics\n2. Summary\n" >expect &&
+	test_cmp expect actual &&
+	test_grep "^Files  *2 checked, 2 passed$" err
+'
+
+test_expect_success "fixed POT reports match for both Git policies and respect generic" '
+	command=check-po input=po/fr.po report_pot=git.pot &&
+	test_when_finished "unset report_pot" &&
+	sed "s/^msgstr .*/msgstr \"\"/" repo/po/zh_CN.po >repo/git.pot &&
+	run_check 1 --report-typos=error --no-check-filter &&
+	expect_result "❌ Result: FAILED" &&
+	test_grep "^po/fr.po  *1  *0  *0  *0  *0$" err &&
+	mv err default &&
+	run_check 1 --report-typos=error --no-check-filter --policy=git-l10n &&
+	test_cmp default err &&
+	input="other locale/fr.po" &&
+	sed "s/Project-Id-Version: Git/Project-Id-Version: Example/" repo/po/fr.po >"repo/$input" &&
+	run_check 0 --policy=generic --report-typos=error --no-check-filter &&
+	expect_result "✅ Result: PASSED" &&
+	test_grep ! "pattern check" err &&
+	test_grep "^other locale/fr.po  *1  *0  *0  *0  *0$" err
 '
 
 test_done
