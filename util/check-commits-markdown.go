@@ -13,6 +13,7 @@ import (
 // Table cells are single lines. Measure the printed Markdown, including
 // escape characters, so delimiters also align in a terminal.
 type reportTable struct {
+	plain  bool
 	rows   [][]string
 	widths []int
 	right  []bool
@@ -27,8 +28,28 @@ func tableWidth(s string) int {
 	return commitMsgDisplayWidth(strings.ReplaceAll(plain, "⚠️", "")) + 2*strings.Count(plain, "⚠️")
 }
 
-func newReportTable(alignment string, header ...string) *reportTable {
-	t := &reportTable{widths: make([]int, len(header)), right: make([]bool, len(header))}
+type reportFormat bool
+
+const (
+	markdown  reportFormat = false
+	plainText reportFormat = true
+)
+
+func (f reportFormat) code(s string) string {
+	if f == plainText {
+		return runnerText(diagnosticLine(s))
+	}
+	return mdCode(s)
+}
+func (f reportFormat) bold(s string) string {
+	if f == plainText {
+		return s
+	}
+	return "**" + s + "**"
+}
+
+func (f reportFormat) table(alignment string, header ...string) *reportTable {
+	t := &reportTable{plain: f == plainText, widths: make([]int, len(header)), right: make([]bool, len(header))}
 	for i := range header {
 		t.right[i] = alignment[i] == 'r'
 	}
@@ -46,7 +67,9 @@ func (t *reportTable) add(values ...any) {
 
 func (t *reportTable) append(cells []string) {
 	for i, s := range cells {
-		s = cellEscapes.Replace(s)
+		if !t.plain {
+			s = cellEscapes.Replace(s)
+		}
 		cells[i] = s
 		t.widths[i] = max(3, t.widths[i], tableWidth(s))
 	}
@@ -56,6 +79,24 @@ func (t *reportTable) append(cells []string) {
 func (t *reportTable) String() string {
 	var b strings.Builder
 	for n, row := range t.rows {
+		if t.plain {
+			for i, s := range row {
+				if i > 0 {
+					b.WriteString("  ")
+				}
+				pad := strings.Repeat(" ", t.widths[i]-tableWidth(s))
+				if t.right[i] {
+					b.WriteString(pad + s)
+				} else {
+					b.WriteString(s)
+					if i < len(row)-1 {
+						b.WriteString(pad)
+					}
+				}
+			}
+			b.WriteByte('\n')
+			continue
+		}
 		b.WriteByte('|')
 		for i, s := range row {
 			pad := strings.Repeat(" ", t.widths[i]-tableWidth(s))
@@ -133,23 +174,26 @@ func ReportLogMessage(prefix, message string) string {
 }
 
 func reportMessage(message string) string {
-	if !markdownRange {
+	if !markdownPrimary() {
 		if ReportSeverityIcons {
-			return runnerText(message)
+			return runnerText(diagnosticLine(strings.TrimSuffix(message, "\n")))
 		}
 		return message
 	}
 	return mdText(strings.TrimSuffix(message, "\n"))
 }
 
-// Numbered reports use the same Markdown in a terminal and in CI.
+// Only the primary report uses this switch. Previews always use Markdown.
 // Other commands share the diagnostic writers but retain their own layout.
-var markdownRange bool
+func markdownPrimary() bool {
+	inv := reportingCheck.Load()
+	return inv != nil && inv.ReportFormat == "markdown"
+}
 
 // Send Markdown diagnostics directly to each interested destination.
 func markdownOutput() io.Writer {
 	if p := activePreview(); p != nil {
-		if !markdownRange {
+		if !markdownPrimary() {
 			return p
 		}
 		return io.MultiWriter(os.Stderr, p)

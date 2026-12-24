@@ -128,7 +128,7 @@ Exit status
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			util.ReportSeverityIcons = cmd.Name() == "check-commits"
 			// check-commits includes preflight errors in its preview.
-			if util.ReportSeverityIcons {
+			if cmd.Name() == "check-commits" {
 				return nil
 			}
 			return checkPrerequisites(cmd)

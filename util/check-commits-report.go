@@ -99,52 +99,73 @@ func sharedPatternFix(items []diagnostic) []diagnosticDetail {
 	return []diagnosticDetail{fix}
 }
 
-// Range output has its own writer so log formatting and section
-// boundaries do not depend on intercepting the logger's byte stream.
-func rangeOutput() io.Writer {
+// Format the same event for each destination without repeating checks.
+func renderRange(render func(io.Writer, reportFormat)) {
 	out := log.StandardLogger().Out
-	if p := activePreview(); p != nil {
-		return io.MultiWriter(out, p)
+	inv := reportingCheck.Load()
+	if inv != nil && inv.ReportFormat == "text" {
+		render(out, plainText)
+		if inv.MarkdownPreview != nil {
+			render(inv.MarkdownPreview, markdown)
+		}
+	} else {
+		if p := activePreview(); p != nil {
+			out = io.MultiWriter(out, p)
+		}
+		render(out, markdown)
 	}
-	return out
 }
 
-// Number only sections that have content in this range.
-func (r *rangeReport) section(title, body string) bool {
+type sectionBody func(reportFormat) string
+
+func (r *rangeReport) section(title string, body sectionBody) bool {
 	if !log.IsLevelEnabled(log.InfoLevel) {
 		return false
 	}
-	out := rangeOutput()
 	reportMu.Lock()
 	defer reportMu.Unlock()
 	refreshReportColors()
 	if r.preview != nil && title != "Summary" {
 		r.preview.begin()
 	}
-	if r.sectionNumber > 0 {
-		fmt.Fprintln(out)
-	}
 	r.sectionNumber++
-	_, err := fmt.Fprintf(out, "%s### %d. %s%s\n\n", colorBold, r.sectionNumber, title, colorReset)
-	if body != "" {
-		_, err = fmt.Fprintln(out, strings.TrimRight(body, "\n"))
-	}
-	return err == nil
+	renderRange(func(out io.Writer, f reportFormat) {
+		if r.sectionNumber > 1 {
+			fmt.Fprintln(out)
+		}
+		marker := ""
+		if f == markdown {
+			marker = "### "
+		}
+		fmt.Fprintf(out, "%s%s%d. %s%s\n\n", colorBold, marker, r.sectionNumber, title, colorReset)
+		if body != nil {
+			fmt.Fprintln(out, strings.TrimRight(body(f), "\n"))
+		}
+	})
+	return true
 }
 
 func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result CheckResult) {
 	if len(r.reviews) > 0 && !log.IsLevelEnabled(log.DebugLevel) && log.IsLevelEnabled(log.WarnLevel) {
 		NoteReportLevel(log.WarnLevel)
-		files := newReportTable("lrll", "File", "Commits", "In final changes", "Reason")
-		for _, name := range slices.Sorted(maps.Keys(r.reviews)) {
-			v := r.reviews[name]
-			final := "No"
-			if v.final {
-				final = "Yes"
+		renderRange(func(out io.Writer, f reportFormat) {
+			files := f.table("lrll", "File", "Commits", "In final changes", "Reason")
+			for _, name := range slices.Sorted(maps.Keys(r.reviews)) {
+				v := r.reviews[name]
+				final := "No"
+				if v.final {
+					final = "Yes"
+				}
+				reason := strings.TrimSuffix(v.reason, " requires review")
+				if f == markdown {
+					reason = mdText(reason)
+				} else {
+					reason = runnerText(diagnosticLine(reason))
+				}
+				files.add(f.code(name), len(v.commits), final, reason)
 			}
-			files.add(mdCode(name), len(v.commits), final, mdText(strings.TrimSuffix(v.reason, " requires review")))
-		}
-		fmt.Fprintln(rangeOutput(), "\n⚠️ **WARNING — Files requiring review** (`tree.review-required`)\n\n"+files.String())
+			fmt.Fprintf(out, "\n⚠️ %s (%s)\n\n%s\n", f.bold("WARNING — Files requiring review"), f.code("tree.review-required"), files.String())
+		})
 	}
 	if r.syntax > 0 {
 		log.Infof("msgfmt: %s passed", reportCount(r.syntax, "check"))
@@ -153,36 +174,43 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 	for _, reason := range p.incomplete {
 		log.Errorf("Incomplete range coverage: %s", reason)
 	}
-	summary := newReportTable("ll", "Check", "Result")
-	summary.add("Range coverage", fmt.Sprintf("%d of %s checked, %s", checked, reportCount(p.total, "commit"), paths))
-	summary.add("Commits", fmt.Sprintf("%d passed, %d failed", r.pass, r.fail))
-	if stats.languages > 0 {
-		summary.add("Translation coverage", fmt.Sprintf("%s, %d new, %d fully translated", reportCount(stats.languages, "language"), stats.newFiles, stats.complete))
-	}
-	if stats.compared > 0 {
-		summary.add("Translation changes", fmt.Sprintf("+%d / -%d / %d modified", stats.added, stats.removed, stats.modified))
-		summary.add("Translation regressions", fmt.Sprintf("%d lost, %d new-fuzzy, %d now-source", stats.lost, stats.fuzzy, stats.source))
-	}
-	if len(r.reviews) > 0 {
-		summary.add("Files requiring review", len(r.reviews))
-	}
 	inv := p.session.invocation
 	status := inv.resultLine(result)
-	var body strings.Builder
-	body.WriteString(summary.String())
-	if len(r.failures) > 0 {
-		body.WriteString("\n**Failures**\n\n")
-		for _, failure := range r.failures {
-			fmt.Fprintf(&body, "- %s\n", mdCode(failure))
+	summaryBody := func(f reportFormat) string {
+		summary := f.table("ll", "Check", "Result")
+		summary.add("Range coverage", fmt.Sprintf("%d of %s checked, %s", checked, reportCount(p.total, "commit"), paths))
+		summary.add("Commits", fmt.Sprintf("%d passed, %d failed", r.pass, r.fail))
+		if stats.languages > 0 {
+			summary.add("Translation coverage", fmt.Sprintf("%s, %d new, %d fully translated", reportCount(stats.languages, "language"), stats.newFiles, stats.complete))
 		}
+		if stats.compared > 0 {
+			summary.add("Translation changes", fmt.Sprintf("+%d / -%d / %d modified", stats.added, stats.removed, stats.modified))
+			summary.add("Translation regressions", fmt.Sprintf("%d lost, %d new-fuzzy, %d now-source", stats.lost, stats.fuzzy, stats.source))
+		}
+		if len(r.reviews) > 0 {
+			summary.add("Files requiring review", len(r.reviews))
+		}
+		var body strings.Builder
+		body.WriteString(summary.String())
+		if len(r.failures) > 0 {
+			body.WriteString("\n" + f.bold("Failures") + "\n\n")
+			for _, failure := range r.failures {
+				fmt.Fprintf(&body, "- %s\n", f.code(failure))
+			}
+		}
+		if inv == nil || inv.ReportFormat == "" {
+			body.WriteString("\n" + status)
+		}
+		return body.String()
 	}
 	if r.preview != nil && log.IsLevelEnabled(log.InfoLevel) {
-		r.preview.finish(r.sectionNumber+1, body.String()+"\n"+status, status)
+		body := summaryBody(markdown)
+		if inv != nil && inv.ReportFormat != "" {
+			body += "\n" + status
+		}
+		r.preview.finish(r.sectionNumber+1, body, status)
 	}
-	if inv == nil || !ReportSeverityIcons {
-		body.WriteString("\n" + status)
-	}
-	shown := r.section("Summary", body.String())
+	shown := r.section("Summary", summaryBody)
 	if inv != nil {
 		inv.SummaryShown = shown
 	}

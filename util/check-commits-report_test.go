@@ -2,6 +2,7 @@ package util
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 
@@ -135,7 +136,7 @@ func TestPreviewRenderDestinations(t *testing.T) {
 	defer inv.trackWarnings()()
 	p := inv.MarkdownPreview
 	p.begin()
-	rangeOutput().Write([]byte("section\n"))
+	renderRange(func(out io.Writer, _ reportFormat) { io.WriteString(out, "section\n") })
 	log.StandardLogger().Out.Write([]byte(ReportLogMessage("INFO: ", "@team") + "\n"))
 	p.finish(2, "result", "result")
 	if !strings.HasPrefix(p.String(), "section\nINFO: `@team`\n") || strings.Count(main.String(), "section") != 1 {

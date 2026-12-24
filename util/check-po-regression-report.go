@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"path"
 	"regexp"
@@ -59,10 +60,10 @@ func (c translationCoverage) incomplete() string {
 // Keep ordinary locale names readable in both tables and lists.
 var plainLanguage = regexp.MustCompile(`^[a-zA-Z]+(?:[_-][a-zA-Z0-9]+)*$`)
 
-func reportLanguage(name string) string {
+func (f reportFormat) language(name string) string {
 	lang := strings.TrimSuffix(path.Base(name), ".po")
 	if !plainLanguage.MatchString(lang) {
-		return mdCode(lang)
+		return f.code(lang)
 	}
 	return lang
 }
@@ -73,37 +74,23 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 		return t
 	}
 	names := slices.Sorted(maps.Keys(tasks))
-	var details strings.Builder
 	hasReview := false
-	table := newReportTable("lrrrrrrr", "Language", "Edits", "Complete (base)", "Complete (head)", "Added", "Removed", "Modified", "Warn")
-	rules := newReportTable("lrrr", "Language", "Lost", "New-fuzzy", "Now-source")
 	for _, name := range names {
 		task := tasks[name]
-		d := task.delta
-		language := reportLanguage(name)
 		t.edits += task.edits
+		d := task.delta
 		if d == nil {
-			table.add(language, task.edits, "-", "-", "-", "-", "-", "-")
-			fmt.Fprintf(&details, "- %s: comparison unavailable\n", language)
 			continue
 		}
 		t.languages++
 		hasReview = hasReview || d.review != ""
-		var base, added, removed, modified, warn any = d.before.states[translationComplete], d.added, d.removed, d.modified, d.newFuzzy + d.nowSource
-		if d.currentOnly {
-			base, added, removed, modified, warn = "?", "-", "-", "-", "-"
-			if task.oldOID == "" {
-				base = "new"
-				t.newFiles++
-			}
-		}
-		table.add(language, task.edits, base, d.after.states[translationComplete], added, removed, modified, warn)
-		if rest := d.after.incomplete(); rest != "" {
-			fmt.Fprintf(&details, "- %s (head): %s\n", language, rest)
-		} else {
+		if d.after.incomplete() == "" {
 			t.complete++
 		}
 		if d.currentOnly {
+			if task.oldOID == "" {
+				t.newFiles++
+			}
 			continue
 		}
 		t.compared++
@@ -113,17 +100,38 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 		t.lost += d.lost
 		t.fuzzy += d.newFuzzy
 		t.source += d.nowSource
-		if len(d.findings) > 0 {
-
-			rules.add(language, d.lost, d.newFuzzy, d.nowSource)
+	}
+	r.section("Translation statistics", func(f reportFormat) string {
+		var details strings.Builder
+		table := f.table("lrrrrrrr", "Language", "Edits", "Complete (base)", "Complete (head)", "Added", "Removed", "Modified", "Warn")
+		for _, name := range names {
+			task := tasks[name]
+			d := task.delta
+			language := f.language(name)
+			if d == nil {
+				table.add(language, task.edits, "-", "-", "-", "-", "-", "-")
+				fmt.Fprintf(&details, "- %s: comparison unavailable\n", language)
+				continue
+			}
+			var base, added, removed, modified, warn any = d.before.states[translationComplete], d.added, d.removed, d.modified, d.newFuzzy + d.nowSource
+			if d.currentOnly {
+				base, added, removed, modified, warn = "?", "-", "-", "-", "-"
+				if task.oldOID == "" {
+					base = "new"
+				}
+			}
+			table.add(language, task.edits, base, d.after.states[translationComplete], added, removed, modified, warn)
+			if rest := d.after.incomplete(); rest != "" {
+				fmt.Fprintf(&details, "- %s (head): %s\n", language, rest)
+			}
 		}
-	}
-	if t.compared > 0 {
-		table.add("Total", t.edits, "-", "-", t.added, t.removed, t.modified, t.fuzzy+t.source)
-	} else {
-		table.add("Total", t.edits, "-", "-", "-", "-", "-", "-")
-	}
-	r.section("Translation statistics", table.String()+"\n"+details.String())
+		if t.compared > 0 {
+			table.add("Total", t.edits, "-", "-", t.added, t.removed, t.modified, t.fuzzy+t.source)
+		} else {
+			table.add("Total", t.edits, "-", "-", "-", "-", "-", "-")
+		}
+		return table.String() + "\n" + details.String()
+	})
 	if log.IsLevelEnabled(log.DebugLevel) {
 		for _, name := range names {
 			task := tasks[name]
@@ -131,10 +139,18 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 		}
 	}
 	if t.lost+t.fuzzy+t.source > 0 {
-		rules.add("Total", t.lost, t.fuzzy, t.source)
-		r.section("Translation regressions", rules.String())
+		r.section("Translation regressions", func(f reportFormat) string {
+			rules := f.table("lrrr", "Language", "Lost", "New-fuzzy", "Now-source")
+			for _, name := range names {
+				if d := tasks[name].delta; d != nil && !d.currentOnly && len(d.findings) > 0 {
+					rules.add(f.language(name), d.lost, d.newFuzzy, d.nowSource)
+				}
+			}
+			rules.add("Total", t.lost, t.fuzzy, t.source)
+			return rules.String()
+		})
 	} else if hasReview {
-		r.section("Translation review", "")
+		r.section("Translation review", nil)
 	}
 	for _, name := range names {
 		task := tasks[name]
@@ -164,8 +180,9 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 			continue
 		}
 		NoteReportLevel(group.level)
-		out := rangeOutput()
-		fmt.Fprintf(out, "\n%s **%s — %s** (`%s`)\n\n%s\n", sectionIcon(group.level), strings.ToUpper(group.level.String()), group.title, group.rule, group.description)
+		renderRange(func(out io.Writer, f reportFormat) {
+			fmt.Fprintf(out, "\n%s %s (%s)\n\n%s\n", sectionIcon(group.level), f.bold(strings.ToUpper(group.level.String())+" — "+group.title), f.code(group.rule), group.description)
+		})
 		for _, name := range names {
 			task := tasks[name]
 			if task.delta != nil {
@@ -183,33 +200,38 @@ func (r *rangeReport) translations(tasks map[string]*regressionTask) translation
 }
 
 func (task *regressionTask) reportRule(prompt, rule string, level log.Level) {
-	const examples = 5
-	var lines []string
-	count := 0
-	for _, f := range task.delta.findings {
-		if f.rule != rule {
-			continue
+	renderRange(func(out io.Writer, format reportFormat) {
+		const examples = 5
+		var lines []string
+		count := 0
+		for _, f := range task.delta.findings {
+			if f.rule != rule {
+				continue
+			}
+			count++
+			if level == log.WarnLevel && !log.IsLevelEnabled(log.DebugLevel) && len(lines) >= examples {
+				continue
+			}
+			msg := fmt.Sprintf("- (base):%d → (head):%d", f.beforeLine, f.afterLine)
+			if len(f.forms) > 0 {
+				msg += " " + format.code(fmt.Sprintf("forms=%v", f.forms))
+			}
+			if f.key.hasContext {
+				msg += " " + format.code(fmt.Sprintf("msgctxt=%q", truncateMsgid(f.key.context, 60)))
+			}
+			msg += " " + format.code(fmt.Sprintf("msgid=%q", truncateMsgid(f.key.id, 100)))
+			lines = append(lines, msg)
 		}
-		count++
-		if level == log.WarnLevel && !log.IsLevelEnabled(log.DebugLevel) && len(lines) >= examples {
-			continue
+		if count == 0 {
+			return
 		}
-		msg := fmt.Sprintf("- (base):%d → (head):%d", f.beforeLine, f.afterLine)
-		if len(f.forms) > 0 {
-			msg += " " + mdCode(fmt.Sprintf("forms=%v", f.forms))
+		fmt.Fprintf(out, "\n%s\n\n%s\n", format.bold(format.code(prompt)+" — "+reportCount(count, level.String())), strings.Join(lines, "\n"))
+		if skipped := count - len(lines); skipped > 0 {
+			line := fmt.Sprintf("%d more %s. Use %s to show all.", skipped, rule, format.code("-v"))
+			if format == markdown {
+				line = "*" + line + "*"
+			}
+			fmt.Fprintf(out, "\n%s\n", line)
 		}
-		if f.key.hasContext {
-			msg += " " + mdCode(fmt.Sprintf("msgctxt=%q", truncateMsgid(f.key.context, 60)))
-		}
-		msg += " " + mdCode(fmt.Sprintf("msgid=%q", truncateMsgid(f.key.id, 100)))
-		lines = append(lines, msg)
-	}
-	if count == 0 {
-		return
-	}
-	out := rangeOutput()
-	fmt.Fprintf(out, "\n**%s — %s**\n\n%s\n", mdCode(prompt), reportCount(count, level.String()), strings.Join(lines, "\n"))
-	if skipped := count - len(lines); skipped > 0 {
-		fmt.Fprintf(out, "\n*%d more %s. Use `-v` to show all.*\n", skipped, rule)
-	}
+	})
 }

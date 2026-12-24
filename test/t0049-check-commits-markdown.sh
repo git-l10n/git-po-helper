@@ -11,7 +11,7 @@ save_changes () {
 
 report () {
 	head=$(git rev-parse HEAD) &&
-	test_expect_code "$1" git-po-helper check-commits --markdown-preview=preview.md \
+	test_expect_code "$1" git-po-helper check-commits --format=markdown --markdown-preview=preview.md \
 		--github-action-event=pull_request_target --pot-file="$PWD/git.pot" \
 		-- "$base..$head" >out 2>&1 &&
 	test "$(head -n 1 out)" = "### 1. Commit checks" &&
@@ -47,7 +47,25 @@ test_expect_success 'clean range passes even when the subject contains WARNING' 
 	test_cmp out preview.md &&
 	git-po-helper check-commits --github-action-event=pull_request_target \
 		--pot-file="$PWD/git.pot" -- "$base..$head" >plain 2>&1 &&
-	test_cmp plain out
+	test "$(head -n 1 plain)" = "1. Commit checks" &&
+	test_grep "^Check  *Result" plain &&
+	test_grep ! "^###\|^|" plain &&
+	for format in "" --format=text --format=markdown
+	do
+		git-po-helper check-commits $format --github-action-event=pull_request_target \
+			--pot-file="$PWD/git.pot" --markdown-preview=other.md -- "$base..$head" >stdout 2>actual &&
+		test_must_be_empty stdout &&
+		test_cmp preview.md other.md &&
+		git-po-helper check-commits $format --github-action-event=pull_request_target \
+			--pot-file="$PWD/git.pot" -- "$base..$head" >without 2>&1 &&
+		test_cmp without actual || return 1
+		case "$format" in
+		--format=markdown) test_cmp out actual || return 1 ;;
+		*) test_cmp plain actual || return 1 ;;
+		esac
+	done &&
+	test_expect_code 2 git-po-helper check-commits --format=unknown HEAD..HEAD >out 2>&1 &&
+	test_grep "text or markdown" out
 '
 
 test_expect_success 'file review produces a real warning and neutralizes legacy commands' '
@@ -59,7 +77,11 @@ test_expect_success 'file review produces a real warning and neutralizes legacy 
 	grep -F "##\\x5bwarning]@team\\|\\x3cdetails>" out &&
 	! grep -Ei "##\\[|^[[:space:]]*::|</?(details|summary)" out &&
 	perl -pe "s/\\e\\[[0-9;]*m//g; s/\\r//g; s/<(?=\\/?(?:details|summary)\\b)/\\&lt;/gi" out >filtered &&
-	test_cmp out filtered
+	test_cmp out filtered &&
+	git-po-helper check-commits --markdown-preview=other.md --github-action-event=pull_request_target \
+		--pot-file="$PWD/git.pot" -- "$base..$head" >plain 2>&1 &&
+	test_cmp preview.md other.md &&
+	grep -F "##\\x5bwarning]@team|<details>.txt" plain
 '
 
 # The preview must omit the entire oversized table, including its heading.

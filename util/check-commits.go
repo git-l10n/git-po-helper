@@ -308,9 +308,7 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 	if inv.MarkdownPreview != nil {
 		*inv.MarkdownPreview = MarkdownPreview{Path: inv.MarkdownPreview.Path, started: true}
 	}
-	if ReportSeverityIcons {
-		previous := markdownRange
-		defer func() { markdownRange = previous }()
+	if inv.ReportFormat != "" {
 		defer func() { result = inv.finishReport(result) }()
 		if inv.PreflightError != nil {
 			log.Error(inv.PreflightError)
@@ -551,13 +549,10 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 		if s.regressionsEnabled() {
 			pr.edits = make(map[string]int)
 			s.report = newRangeReport()
-			if ReportSeverityIcons {
-				markdownRange = true
-				if s.invocation != nil {
-					s.report.preview = s.invocation.MarkdownPreview
-				}
+			if s.invocation != nil {
+				s.report.preview = s.invocation.MarkdownPreview
 			}
-			s.report.section("Commit checks", "")
+			s.report.section("Commit checks", nil)
 		}
 		tipCommit = pr.head
 		pr.history = make(map[string]*commitRecord, total)
@@ -679,7 +674,7 @@ func (s *checkSession) checkCommits(total int, commits []string, window int64, p
 
 	if pr != nil {
 		if s.report != nil {
-			s.report.section("File checks", "")
+			s.report.section("File checks", nil)
 		}
 		result = result.Merge(pr.checkFinal(poDeleted))
 		s.regressions = pr.planRegressions()

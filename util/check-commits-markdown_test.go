@@ -6,7 +6,7 @@ import (
 )
 
 func TestMarkdownTable(t *testing.T) {
-	table := newReportTable("lr", "语言", "Total")
+	table := markdown.table("lr", "语言", "Total")
 	table.add("中文", 123)
 	table.add("⚠️", 4)
 	table.add("\x1b[31m❌\x1b[0m", 5)
@@ -34,7 +34,7 @@ func TestMarkdownDelimiters(t *testing.T) {
 }
 
 func TestMarkdownSummaryAlignment(t *testing.T) {
-	table := newReportTable("ll", "Check", "Result")
+	table := markdown.table("ll", "Check", "Result")
 	table.add("Translation regressions", "79 warnings")
 	table.add("语言", "12")
 	lines := strings.Split(strings.TrimSpace(table.String()), "\n")
@@ -89,13 +89,24 @@ func TestMarkdownLanguage(t *testing.T) {
 		"po/<details>.po": "`\\x3cdetails>`",
 		"po/a\n###.po":    "`a\\n###`",
 	} {
-		if got := reportLanguage(name); got != want {
+		if got := markdown.language(name); got != want {
 			t.Errorf("%q: %q", name, got)
 		}
 	}
-	table := newReportTable("ll", "File", "Count")
+	table := markdown.table("ll", "File", "Count")
 	table.add(mdCode("a\\|b|c"), 1)
 	if !strings.Contains(table.String(), "`a\\\\x7cb\\|c`") {
 		t.Fatal(table.String())
+	}
+}
+
+func TestPlainTable(t *testing.T) {
+	table := plainText.table("lr", "语言", "Count")
+	table.add("中文", 12)
+	table.add("fr", 1)
+	table.add(plainText.code("a|b"), 3)
+	want := "语言  Count\n中文     12\nfr        1\na|b       3\n"
+	if got := table.String(); got != want {
+		t.Fatalf("got %q want %q", got, want)
 	}
 }

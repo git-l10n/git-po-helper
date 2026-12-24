@@ -76,7 +76,7 @@ test_expect_success 'target advance and intermediate edits do not change the bas
 	git add po/fr.po &&
 	git commit -s --author="$GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" -m "l10n: update greeting" &&
 	check_pr 0 &&
-	sed -n "s/^### \\([0-9][0-9]*\\. .*\\)/\\1/p" out >sections &&
+	sed -n "s/^\\([0-9][0-9]*\\. .*\\)/\\1/p" out >sections &&
 	cat >expect <<-EOF &&
 	1. Commit checks
 	2. File checks
@@ -85,7 +85,7 @@ test_expect_success 'target advance and intermediate edits do not change the bas
 	5. Summary
 	EOF
 	test_cmp expect sections &&
-	test_grep "Complete (base) |  *Complete (head)" out &&
+	test_grep "Complete (base)  *Complete (head)" out &&
 	test_grep "changed to match the source" out &&
 	test_grep ! "WARNING — New-fuzzy" out &&
 	test_grep ! "ERROR — Lost" out &&

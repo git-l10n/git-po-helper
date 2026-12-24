@@ -249,7 +249,7 @@ test_expect_success "nested PO files skip project, locale and template checks" '
 		check_range 0 --pot-file=missing.pot --no-go-format-check=false &&
 		check_range 0 --pot-file=missing.pot &&
 		test_grep "WARNING .*Files requiring review.*tree.review-required" out &&
-		test_grep "| .*po/sub/example.po.* |  *1 | Yes" out &&
+		test_grep "^po/sub/example.po  *1  *Yes" out &&
 		test_grep "po/sub/example.po@.*translated message" out &&
 		echo "msgid \"unfinished\"" >po/sub/example.po &&
 		save_tree &&

@@ -169,7 +169,7 @@ func writeReportLine(level log.Level, prompt, line string, style reportLineStyle
 	NoteReportLevel(level)
 	prompt = diagnosticLine(prompt)
 	line = diagnosticLine(line)
-	if markdownRange || activePreview() != nil {
+	if markdownPrimary() || activePreview() != nil {
 		if style == reportStandalone {
 			fmt.Fprintf(markdownOutput(), "\n%s**%s** ", SeverityPrefix(level), strings.TrimSpace(levelLabelPadded(level)))
 		} else {
@@ -179,7 +179,7 @@ func writeReportLine(level log.Level, prompt, line string, style reportLineStyle
 			fmt.Fprint(markdownOutput(), mdCode(strings.TrimSpace(prompt))+" ")
 		}
 		fmt.Fprintln(markdownOutput(), mdText(line))
-		if markdownRange {
+		if markdownPrimary() {
 			return
 		}
 	}
@@ -231,9 +231,9 @@ func reportBanner(level log.Level, title string) {
 // reportSectionStart prints a banner while the caller holds reportMu.
 func reportSectionStart(level log.Level, title string) {
 	refreshReportColors()
-	if markdownRange || activePreview() != nil {
+	if markdownPrimary() || activePreview() != nil {
 		mdBanner(level, title)
-		if markdownRange {
+		if markdownPrimary() {
 			return
 		}
 	}
@@ -357,9 +357,9 @@ func shellPath(path string) string {
 }
 
 func writeDetails(level log.Level, prompt string, details []diagnosticDetail) {
-	if markdownRange || activePreview() != nil {
+	if markdownPrimary() || activePreview() != nil {
 		mdDetails(details)
-		if markdownRange {
+		if markdownPrimary() {
 			return
 		}
 	}

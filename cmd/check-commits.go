@@ -42,6 +42,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 		},
 	}
 	registerFormatCheck(v.cmd)
+	v.cmd.Flags().String("format", "text", "main report format: text or markdown")
 	v.cmd.Flags().String("markdown-preview", "", "write a preview of the numbered report (up to 60000 characters) to a file")
 	v.cmd.Flags().String("policy", "auto",
 		"project rules: auto (Git with trusted POT on pull requests) or generic (use each PO's project)")
@@ -117,6 +118,11 @@ func isCommitPath(arg string) bool {
 func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	policy, _ := v.cmd.Flags().GetString("policy")
 	inv := checkInvocation(v.cmd)
+	format, _ := v.cmd.Flags().GetString("format")
+	if format != "text" && format != "markdown" {
+		return NewErrorWithUsage("--format must be text or markdown")
+	}
+	inv.ReportFormat = format
 	path, _ := v.cmd.Flags().GetString("markdown-preview")
 	if v.cmd.Flags().Changed("markdown-preview") {
 		if path == "" {
