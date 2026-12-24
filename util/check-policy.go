@@ -29,8 +29,9 @@ type catalogRevision struct{ revision, path string }
 // Each session selects its own project configuration.
 type CheckInvocation struct {
 	MarkdownPreview *MarkdownPreview
+	PreflightError  error
 	NoGoFormatCheck bool
-	SummaryShown    bool // The last check-commits run printed its final status.
+	SummaryShown    bool // The numbered summary was printed.
 	hasWarnings     atomic.Bool
 	OverrideWarning sync.Once
 	formatRules     []poFormatRule

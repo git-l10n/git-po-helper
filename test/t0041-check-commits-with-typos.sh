@@ -71,6 +71,7 @@ test_expect_success "check-commits show typos" '
 	INFO: checking commits: 1 passed.
 	INFO: Range final changes: <OID>..<OID>
 	INFO: Range coverage: base <OID>, merge base <OID>, head <OID>; 1 of 1 commits checked, 1 final paths
+	✅ Result: PASSED WITH WARNINGS
 	EOF
 
 	test_cmp expect actual
@@ -94,7 +95,7 @@ test_expect_success "check-commits show typos (--typos=error)" '
 	INFO: checking commits: 0 passed, 1 failed.
 	INFO: Range final changes: <OID>..<OID>
 	INFO: Range coverage: base <OID>, merge base <OID>, head <OID>; 1 of 1 commits checked, 1 final paths
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -139,7 +140,7 @@ test_expect_success "check-commits show typos and TEAMS file" '
 	expect_shell_typos WARNING zh_CN.po@rev >>expect &&
 	cat >>expect <<-\EOF &&
 	INFO: Range coverage: base <OID>, merge base <OID>, head <OID>; 2 of 2 commits checked, 2 final paths
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual

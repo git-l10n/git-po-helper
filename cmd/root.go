@@ -127,12 +127,11 @@ Exit status
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			util.ReportSeverityIcons = cmd.Name() == "check-commits"
-			if potFileVisibleCommands[cmd.Name()] && flag.IsPotFileSet() {
-				if _, _, err := util.ParsePotOption(flag.GetPotFileRaw()); err != nil {
-					return err
-				}
+			// check-commits includes preflight errors in its preview.
+			if util.ReportSeverityIcons {
+				return nil
 			}
-			return util.CheckPrereq()
+			return checkPrerequisites(cmd)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return v.Execute(args)
@@ -285,4 +284,13 @@ func markPotFileHiddenForHelp(c *cobra.Command) {
 		}
 		baseHelp(cmd, args)
 	})
+}
+
+func checkPrerequisites(cmd *cobra.Command) error {
+	if potFileVisibleCommands[cmd.Name()] && flag.IsPotFileSet() {
+		if _, _, err := util.ParsePotOption(flag.GetPotFileRaw()); err != nil {
+			return err
+		}
+	}
+	return util.CheckPrereq()
 }

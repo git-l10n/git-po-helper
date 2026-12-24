@@ -149,6 +149,9 @@ var markdownRange bool
 // Send Markdown diagnostics directly to each interested destination.
 func markdownOutput() io.Writer {
 	if p := activePreview(); p != nil {
+		if !markdownRange {
+			return p
+		}
 		return io.MultiWriter(os.Stderr, p)
 	}
 	return os.Stderr

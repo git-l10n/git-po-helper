@@ -91,7 +91,10 @@ test_expect_success 'early failures keep the unnumbered fallback safe' '
 	echo stale >preview.md &&
 	test_expect_code 2 git-po-helper check-commits --markdown-preview=preview.md --pot-file=no \
 		-- "unknown##[warning]rev" -- po >out 2>&1 &&
-	test_must_be_empty preview.md &&
+	test "$(tail -n 1 preview.md)" = "❌ Result: INCOMPLETE" &&
+	test "$(tail -n 1 out)" = "❌ Result: INCOMPLETE" &&
+	test_grep "unknown" preview.md &&
+	test_grep ! "stale" preview.md &&
 	test_grep ! "^### 1. Commit checks" out &&
 	test_grep ! "Result: PASSED" out &&
 	grep -F "unknown##\\x5bwarning]rev" out &&
@@ -102,10 +105,29 @@ test_expect_success 'preview write failures are execution errors' '
 	test_expect_code 2 git-po-helper check-commits --markdown-preview=missing/preview.md \
 		--pot-file=no HEAD..HEAD >out 2>&1 &&
 	test_grep "cannot write Markdown preview" out &&
+	test "$(tail -n 1 out)" = "❌ Result: INCOMPLETE" &&
+	test "$(grep -c Result: out)" = 1 &&
 	test_expect_code 2 git-po-helper check-commits --markdown-preview= HEAD..HEAD >out 2>&1 &&
 	test_grep "requires a file name" out &&
 	test_expect_code 2 git-po-helper check-commits --markdown-preview=out HEAD..HEAD >out 2>&1 &&
 	test_grep "separate from stderr" out
+'
+
+test_expect_success 'unnumbered reports end in the same result' '
+	for options in "--pot-file=no" "--policy=generic" "--pot-file=no -- po"
+	do
+		git-po-helper check-commits --markdown-preview=preview.md HEAD..HEAD $options >out 2>&1 &&
+		test "$(tail -n 1 out)" = "✅ Result: PASSED" &&
+		test "$(tail -n 1 preview.md)" = "✅ Result: PASSED" || return 1
+	done &&
+	echo stale >preview.md &&
+	test_expect_code 2 git-po-helper check-commits --markdown-preview=preview.md --pot-file=invalid HEAD..HEAD >out 2>&1 &&
+	test_grep ! "stale" preview.md &&
+	test "$(tail -n 1 out)" = "❌ Result: INCOMPLETE" &&
+	test "$(tail -n 1 preview.md)" = "❌ Result: INCOMPLETE" &&
+	git-po-helper check-commits -q --markdown-preview=preview.md HEAD..HEAD >out 2>&1 &&
+	test_must_be_empty preview.md &&
+	test_must_be_empty out
 '
 
 test_done

@@ -306,11 +306,16 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 	inv.SummaryShown = false
 	defer inv.trackWarnings()()
 	if inv.MarkdownPreview != nil {
-		*inv.MarkdownPreview = MarkdownPreview{}
+		*inv.MarkdownPreview = MarkdownPreview{Path: inv.MarkdownPreview.Path, started: true}
 	}
 	if ReportSeverityIcons {
 		previous := markdownRange
 		defer func() { markdownRange = previous }()
+		defer func() { result = inv.finishReport(result) }()
+		if inv.PreflightError != nil {
+			log.Error(inv.PreflightError)
+			return CheckError
+		}
 	}
 	s := &checkSession{invocation: inv}
 	switch policy {

@@ -95,6 +95,7 @@ cat >>expect <<-\EOF
 ⚠️ Author and committer
  WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 INFO: checking commits: 1 passed.
+✅ Result: PASSED WITH WARNINGS
 EOF
 
 check_prefetch_fallback () {
@@ -167,7 +168,7 @@ cat >>expect <<-\EOF
 ⚠️ Author and committer
  WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 INFO: checking commits: 0 passed, 1 failed.
-ERROR: check-commits command failed
+❌ Result: FAILED
 EOF
 
 test_expect_success "check-commits show typos (--typos=error)" '
@@ -210,7 +211,7 @@ INFO: checking commits: 1 passed, 1 failed.
 EOF
 expect_shell_typos WARNING zh_CN.po@rev >>expect
 cat >>expect <<-\EOF
-ERROR: check-commits command failed
+❌ Result: FAILED
 EOF
 
 test_expect_success "check-commits show typos and TEAMS file" '

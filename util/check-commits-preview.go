@@ -14,6 +14,7 @@ const previewNotice = "> Diagnostics truncated. See the full report for details.
 // to its normal destination. Section boundaries come from the renderer,
 // never from headings that may also appear inside quoted diagnostics.
 type MarkdownPreview struct {
+	Path              string
 	mu                sync.Mutex
 	sections          []string
 	current           strings.Builder
@@ -101,5 +102,18 @@ func (p *MarkdownPreview) finish(number int, body, status string) {
 	p.text = b.String()
 }
 
-// String returns an empty preview when no numbered summary was emitted.
+// Unnumbered diagnostics form one indivisible section.
+func (p *MarkdownPreview) finishUnnumbered(status string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.started = false
+	suffix := status + "\n"
+	if p.overflow || p.size+utf8.RuneCountInString(suffix) > previewLimit {
+		p.text = previewNotice + suffix
+	} else {
+		p.text = strings.Join(p.sections, "") + p.current.String() + suffix
+	}
+}
+
+// String returns the completed preview, or an empty string in quiet mode.
 func (p *MarkdownPreview) String() string { return p.text }

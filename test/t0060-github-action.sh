@@ -130,7 +130,7 @@ cat >expect <<-\EOF
  For earlier commits, use edit in an interactive rebase.
  See: https://github.com/git/git/blob/master/Documentation/SubmittingPatches
 INFO: checking commits: 0 passed, 1 failed.
-ERROR: check-commits command failed
+❌ Result: FAILED
 EOF
 
 test_expect_success "check-commits (old-oid is zero)" '
@@ -165,7 +165,7 @@ cat >expect <<-\EOF
  Fix: Move unrelated changes to a separate contribution.
  Impact: Checking stopped at this commit. Remaining commits were not checked.
 INFO: checking commits: 0 passed, 1 failed, 1 skipped.
-ERROR: check-commits command failed
+❌ Result: FAILED
 EOF
 
 test_expect_success "check-commits (non-l10n commit)" '
@@ -203,6 +203,7 @@ cat >expect <<-\EOF
  Fix: Move unrelated changes to a separate contribution.
  Impact: Checking stopped at this commit. Remaining commits were not checked.
 INFO: checking commits: 0 passed, 0 failed, 2 skipped.
+✅ Result: PASSED WITH WARNINGS
 EOF
 
 test_expect_success "check-commits --github-action-event=push" '

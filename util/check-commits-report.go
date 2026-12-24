@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -165,14 +166,8 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 	if len(r.reviews) > 0 {
 		summary.add("Files requiring review", len(r.reviews))
 	}
-	status := "✅ Result: PASSED"
-	if result == CheckFailed {
-		status = "❌ Result: FAILED"
-	} else if result == CheckError {
-		status = "❌ Result: INCOMPLETE"
-	} else if inv := p.session.invocation; inv != nil && inv.hasWarnings.Load() {
-		status = "✅ Result: PASSED WITH WARNINGS"
-	}
+	inv := p.session.invocation
+	status := inv.resultLine(result)
 	var body strings.Builder
 	body.WriteString(summary.String())
 	if len(r.failures) > 0 {
@@ -181,12 +176,50 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 			fmt.Fprintf(&body, "- %s\n", mdCode(failure))
 		}
 	}
-	body.WriteString("\n" + status)
 	if r.preview != nil && log.IsLevelEnabled(log.InfoLevel) {
-		r.preview.finish(r.sectionNumber+1, body.String(), status)
+		r.preview.finish(r.sectionNumber+1, body.String()+"\n"+status, status)
+	}
+	if inv == nil || !ReportSeverityIcons {
+		body.WriteString("\n" + status)
 	}
 	shown := r.section("Summary", body.String())
-	if inv := p.session.invocation; inv != nil {
+	if inv != nil {
 		inv.SummaryShown = shown
 	}
+}
+
+func (inv *CheckInvocation) resultLine(result CheckResult) string {
+	status := "✅ Result: PASSED"
+	if result == CheckFailed {
+		status = "❌ Result: FAILED"
+	} else if result == CheckError {
+		status = "❌ Result: INCOMPLETE"
+	} else if inv != nil && inv.hasWarnings.Load() {
+		status = "✅ Result: PASSED WITH WARNINGS"
+	}
+	return status
+}
+
+// Publish the result after the preview write, which can itself fail.
+func (inv *CheckInvocation) finishReport(result CheckResult) CheckResult {
+	visible := log.IsLevelEnabled(log.InfoLevel)
+	if p := inv.MarkdownPreview; p != nil {
+		if visible && !inv.SummaryShown {
+			p.finishUnnumbered(inv.resultLine(result))
+		}
+		if p.Path != "" {
+			if err := os.WriteFile(p.Path, []byte(p.String()), 0600); err != nil {
+				log.Errorf("cannot write Markdown preview: %v", err)
+				result = CheckError
+			}
+		}
+	}
+	if visible {
+		out := log.StandardLogger().Out
+		if inv.SummaryShown {
+			fmt.Fprintln(out)
+		}
+		fmt.Fprintln(out, inv.resultLine(result))
+	}
+	return result
 }

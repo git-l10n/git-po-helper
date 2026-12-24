@@ -28,7 +28,12 @@ test_expect_success "reject invalid template options before processing inputs" '
 			do
 				test_expect_code 2 git -C workdir $HELPER $mode --pot-file=buid $args >out 2>err &&
 				test_must_be_empty out &&
-				test_line_count = 1 err &&
+				case "$args:$mode" in
+				check-commits*:|check-commits*:-v)
+					test_line_count = 2 err &&
+					test "$(tail -n 1 err)" = "❌ Result: INCOMPLETE" ;;
+				*) test_line_count = 1 err ;;
+				esac &&
 				grep -E "^(❌ )?ERROR: invalid --pot-file value .*buid.*use_if_exist.*path" err ||
 				return 1
 			done

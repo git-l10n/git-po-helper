@@ -51,7 +51,7 @@ test_expect_success "new commit with changes outside of po/" '
 	ERROR: tree.path-denied final <OID> "C.txt" (000000 -> 100644): outside allowed paths (po/ and .github/workflows/l10n.yml)
 	WARNING: tree.review-required final <OID> "po/A.txt" (000000 -> 100644): non-catalog change requires review
 	WARNING: tree.review-required final <OID> "po/B.txt" (000000 -> 100644): non-catalog change requires review
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -93,7 +93,7 @@ test_expect_success "new commit with unsupported hidden meta fields" '
 	INFO: checking commits: 0 passed, 1 failed.
 	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
 	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -168,7 +168,7 @@ test_expect_success "show errors of commit-date drift" '
 	INFO: checking commits: 0 passed, 2 failed.
 	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
 	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -192,7 +192,7 @@ test_expect_success "suppress errors of commit-date drift for github actions" '
 	INFO: checking commits: 1 passed, 1 failed.
 	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
 	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -251,7 +251,7 @@ test_expect_success "new commit with bad email address" '
 	INFO: checking commits: 0 passed, 1 failed.
 	WARNING: tree.review-required final <OID> "po/A.txt" (100644 -> 100644): non-catalog change requires review
 	WARNING: tree.review-required final <OID> "po/B.txt" (100644 -> 100644): non-catalog change requires review
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 	test_cmp expect actual
 '
@@ -263,7 +263,7 @@ test_expect_success "too many commits to check" '
 
 	cat >expect <<-\EOF &&
 	ERROR: Incomplete range coverage: 5 commits exceed MAX_COMMITS=1; increase the limit and retry
-	ERROR: check-commits command failed
+	❌ Result: INCOMPLETE
 	EOF
 
 	test_cmp expect actual
@@ -276,7 +276,7 @@ test_expect_success "force skips the prompt but keeps the limit" '
 
 	cat >expect <<-\EOF &&
 	ERROR: Incomplete range coverage: 5 commits exceed MAX_COMMITS=1; increase the limit and retry
-	ERROR: check-commits command failed
+	❌ Result: INCOMPLETE
 	EOF
 
 	test_cmp expect actual
@@ -371,7 +371,7 @@ test_expect_success "long subject, exceed hard limit" '
 	 About 98% of commits have subjects shorter than 72 characters.
 	 Fix: Shorten the subject to 72 characters or fewer. Prefer 50 and move details into the body.
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -402,6 +402,7 @@ test_expect_success "long subject, exceed soft limit" '
 	 About 63% of commits have subjects shorter than 50 characters.
 	 Fix: Consider shortening the subject to 50 characters or fewer.
 	INFO: checking commits: 1 passed.
+	✅ Result: PASSED WITH WARNINGS
 	EOF
 
 	test_cmp expect actual
@@ -433,7 +434,7 @@ test_expect_success "no empty line between subject and body" '
 
 	 Update translations for the new release.
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -463,7 +464,7 @@ test_expect_success "no l10n prefix in subject" '
 	 Fix: Start with lowercase "l10n:" followed by an ASCII space.
 	 Example: l10n: zh_CN: update translation
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -492,7 +493,7 @@ test_expect_success "non-ascii characters in subject" '
 	 ERROR commit <OID>: subject has non-ascii character "简"
 	 Fix: Use only printable ASCII characters in the subject.
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -521,7 +522,7 @@ test_expect_success "subject end with period" '
 	 ERROR commit <OID>: subject should not end with period
 	 Fix: Remove the final period.
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -551,7 +552,7 @@ test_expect_success "empty commit log" '
 	 ERROR commit <OID>: do not have any commit message
 	 Fix: Write a subject describing the change.
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -593,7 +594,7 @@ test_expect_success "oneline commit message" '
 	 ERROR commit <OID>: empty body of the commit message, no s-o-b signature
 	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -623,7 +624,7 @@ test_expect_success "no s-o-b signature (has body message, but no s-o-b)" '
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
 	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -655,7 +656,7 @@ test_expect_success "no s-o-b signature (has body message, no s-o-b, but has oth
 	 ERROR commit <OID>: cannot find "Signed-off-by:" signature
 	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -741,7 +742,7 @@ test_expect_success "no s-o-b signature (tailing trash message)" '
 	 Fix: Correct the existing sign-off and place it in the final trailer block.
 	 Example: Signed-off-by: Your Name <you@example.com>
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -774,7 +775,7 @@ test_expect_success "too long message in commit log body" '
 	 Fix: Wrap the commit body at 72 characters.
 	$(missing_signoff_advice)
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -811,6 +812,7 @@ test_expect_success "merge ignores long generated subject and shortlog lines" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 2 passed.
+	✅ Result: PASSED WITH WARNINGS
 	EOF
 
 	test_cmp expect actual
@@ -852,7 +854,7 @@ test_expect_success "merge commit subject not start with Merge and no details" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 1 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -882,6 +884,7 @@ test_expect_success "utf-8 characters in commit log" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 1 passed.
+	✅ Result: PASSED WITH WARNINGS
 	EOF
 
 	test_cmp expect actual
@@ -916,7 +919,7 @@ test_expect_success "utf-8 characters in commit log with wrong encoding" '
 	 Fix: Check the original bytes and save the commit text in the declared encoding.
 	 git config --show-origin --get i18n.commitEncoding
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -946,6 +949,7 @@ test_expect_success "gbk characters in commit log with proper encoding" '
 	⚠️ Author and committer
 	 WARNING commit <OID>: author (A U Thor <author@example.com>) and committer (C O Mitter <committer@example.com>) are different
 	INFO: checking commits: 1 passed.
+	✅ Result: PASSED WITH WARNINGS
 	EOF
 
 	test_cmp expect actual
@@ -981,7 +985,7 @@ test_expect_success "gbk characters in commit log with wrong encoding" '
 	 Fix: Check the original bytes and save the commit text in the declared encoding.
 	 git config --show-origin --get i18n.commitEncoding
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual
@@ -1012,7 +1016,7 @@ test_expect_success "bad utf-8 characters in commit log" '
 	 Fix: Check the original bytes and save the commit text in the declared encoding.
 	 git config --show-origin --get i18n.commitEncoding
 	INFO: checking commits: 0 passed, 1 failed.
-	ERROR: check-commits command failed
+	❌ Result: FAILED
 	EOF
 
 	test_cmp expect actual

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/git-l10n/git-po-helper/util"
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -126,15 +127,11 @@ func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 				return NewStandardError("--markdown-preview must be separate from stderr")
 			}
 		}
-		inv.MarkdownPreview = new(util.MarkdownPreview)
+		inv.MarkdownPreview = &util.MarkdownPreview{Path: path}
 	}
+	inv.PreflightError = checkPrerequisites(v.cmd)
 	result := inv.CheckCommitsWithPolicy(policy, revisions, paths, explicitPotOption(v.cmd))
-	if inv.MarkdownPreview != nil {
-		if err := os.WriteFile(path, []byte(inv.MarkdownPreview.String()), 0600); err != nil {
-			return NewStandardErrorF("cannot write Markdown preview: %v", err)
-		}
-	}
-	if inv.SummaryShown {
+	if inv.PreflightError != nil || log.IsLevelEnabled(log.InfoLevel) {
 		return checkResultError(result, nil)
 	}
 	return checkResultError(result, NewStandardError("check-commits command failed"))
