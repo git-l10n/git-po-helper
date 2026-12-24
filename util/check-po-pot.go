@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/git-l10n/git-po-helper/flag"
@@ -599,22 +601,54 @@ func checkPoEntryOrder(potJ, poJ *GettextJSON, project, path string) ([]diagnost
 		return nil, true
 	}
 
-	var outOfOrder []GettextEntry
-	prev := -1
-	for _, e := range poEntries {
-		k := entryKey(e)
-		idx, ok := potIndex[k]
-		if !ok {
-			continue
+	var matches []orderMatch
+	for i, e := range poEntries {
+		if pos, ok := potIndex[entryKey(e)]; ok {
+			matches = append(matches, orderMatch{po: i, pot: pos})
 		}
-		if idx < prev {
-			outOfOrder = append(outOfOrder, e)
-			continue
-		}
-		prev = idx
 	}
 
-	return orderFindings(outOfOrder, project, path)
+	return orderFindings(orderMoves(poEntries, matches), project, path)
+}
+
+type orderMatch struct {
+	po, pot int
+}
+
+// Entries left in place must form a nondecreasing sequence of POT positions.
+// Keep a longest such subsequence and report its complement in PO order.
+// Equal positions preserve the generic check's treatment of duplicate keys.
+func orderMoves(entries []GettextEntry, matches []orderMatch) []GettextEntry {
+	if sort.SliceIsSorted(matches, func(i, j int) bool { return matches[i].pot < matches[j].pot }) {
+		return nil
+	}
+	// tails[k] ends a subsequence of length k+1 at the smallest POT position
+	// seen so far. Preserve predecessors when replacing a tail.
+	var tails []int
+	prev := make([]int, len(matches))
+	for i, m := range matches {
+		k := sort.Search(len(tails), func(j int) bool { return matches[tails[j]].pot > m.pot })
+		prev[i] = -1
+		if k > 0 {
+			prev[i] = tails[k-1]
+		}
+		if k == len(tails) {
+			tails = append(tails, i)
+		} else {
+			tails[k] = i
+		}
+	}
+	moves := make([]GettextEntry, 0, len(matches)-len(tails))
+	keep := tails[len(tails)-1]
+	for i := len(matches) - 1; i >= 0; i-- {
+		if i == keep {
+			keep = prev[i]
+		} else {
+			moves = append(moves, entries[matches[i].po])
+		}
+	}
+	slices.Reverse(moves)
+	return moves
 }
 
 func orderFindings(outOfOrder []GettextEntry, project, path string) ([]diagnostic, bool) {
@@ -622,10 +656,15 @@ func orderFindings(outOfOrder []GettextEntry, project, path string) ([]diagnosti
 		return nil, true
 	}
 
+	noun := "entries"
+	if len(outOfOrder) == 1 {
+		noun = "entry"
+	}
 	return []diagnostic{{
-		Message: fmt.Sprintf("%d entr(ies) out of order compared to the POT file", len(outOfOrder)),
+		Message: fmt.Sprintf("%d %s out of order compared to the POT file", len(outOfOrder), noun),
 		Details: []diagnosticDetail{
 			translationExamples(outOfOrder, "PO file:"),
+			{"Count", []string{"Minimum number of shared entries to move to match the POT order."}},
 			{"Reason", []string{"Matching the template order reduces unrelated changes in translation diffs."}},
 			entryOrderFix(project, path),
 			{"Note", []string{"Review the changes before committing."}},

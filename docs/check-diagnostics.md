@@ -82,6 +82,12 @@ is missing if only the POT has it, unexpected if only the PO has it, and
 changed if both have it with different text. Even identical singular and
 plural source strings require plural forms when the POT declares them.
 
+**Entry order mismatch** counts the fewest individual entries that need
+to move to restore the template order. Only entries shared by the PO and
+POT participate. For example, if the template lists A, B, C, D and the PO
+lists D, A, B, C, moving D to the end fixes the order in one move. When
+several solutions are equally short, examples come from one such solution.
+
 ## Two problems, one fix
 
 ```text

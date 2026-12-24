@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -687,6 +688,52 @@ func TestEntryOrderFix(t *testing.T) {
 	fix := entryOrderFix("git", "po/zh_CN.po")
 	if len(fix.Lines) != 2 || fix.Lines[1] != "make po-update PO_FILE=po/zh_CN.po" {
 		t.Errorf("missing Git command: %v", fix)
+	}
+}
+
+func TestEntryOrderReportMinimumMoves(t *testing.T) {
+	catalog := func(ids string) *GettextJSON {
+		c := &GettextJSON{}
+		for _, id := range ids {
+			c.Entries = append(c.Entries, GettextEntry{MsgID: string(id)})
+		}
+		return c
+	}
+	pot := catalog("ABCDE")
+	template, err := indexMessages(pot.Entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ po, moves string }{
+		{"ABXDE", ""},     // Missing C and extra X do not affect order.
+		{"EABCD", "E"},    // One early entry must not implicate the rest.
+		{"EXABD", "E"},    // Ignore gaps on both sides.
+		{"CDEAB", "AB"},   // Keep the longer block.
+		{"DAEBC", "DE"},   // Reconstruct a consistent subsequence.
+		{"EDCBA", "EDCB"}, // Pick a deterministic solution among ties.
+	} {
+		po := catalog(tc.po)
+		idx, err := indexMessages(po.Entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var moved string
+		for _, e := range template.compare(idx).order {
+			moved += e.MsgID
+		}
+		if moved != tc.moves {
+			t.Errorf("%s: moved %q, want %q", tc.po, moved, tc.moves)
+		}
+		got, ok := checkPoEntryOrder(pot, po, "Demo", "fr.po")
+		if ok != (tc.moves == "") {
+			t.Fatalf("%s: unexpected order status %v", tc.po, ok)
+		}
+		if !ok {
+			want, _ := orderFindings(catalog(tc.moves).Entries, "Demo", "fr.po")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: generic report %v, want %v", tc.po, got, want)
+			}
+		}
 	}
 }
 

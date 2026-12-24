@@ -224,8 +224,8 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 			d.missing = append(d.missing, e)
 		}
 	}
-	prev := -1
-	for _, e := range po.entries {
+	var matches []orderMatch
+	for i, e := range po.entries {
 		original, pos, ok := idx.lookup(identity(e))
 		if !ok {
 			d.extra = append(d.extra, e)
@@ -234,17 +234,14 @@ func (idx messageIndex) compare(po messageIndex) catalogDifference {
 		if e.MsgIDPlural != original.MsgIDPlural {
 			d.plural = append(d.plural, pluralMismatch{entry: e, expected: original.MsgIDPlural})
 		}
-		if pos < prev {
-			d.order = append(d.order, e)
-		} else {
-			prev = pos
-		}
+		matches = append(matches, orderMatch{po: i, pot: pos})
 		if e.Fuzzy {
 			d.fuzzy = append(d.fuzzy, e)
 		} else if isUntranslatedGettextEntry(e) {
 			d.untranslated = append(d.untranslated, e)
 		}
 	}
+	d.order = orderMoves(po.entries, matches)
 	return d
 }
 
