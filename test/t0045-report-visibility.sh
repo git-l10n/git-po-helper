@@ -403,4 +403,13 @@ test_expect_success "invalid report format fails before accessing the input" '
 	test_grep ! -E "cannot access|Result:" err
 '
 
+test_expect_success "help shows how to save each report on its own stream" '
+	git po-helper check-po --help >help &&
+	test_grep -F "check-po --format=markdown --pot-file=no po/ 2>report.md" help &&
+	test_grep -F "INCOMPLETE exits 2" help &&
+	git po-helper check-commits --help >help &&
+	test_grep -F "check-commits --format=markdown main..HEAD >report.md" help &&
+	test_grep -F "revision followed by the msgid line" help
+'
+
 test_done

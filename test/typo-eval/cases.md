@@ -31,16 +31,52 @@ ambiguous legacy plural diagnostics and repeated target text require
 review. Raw logs and isolated catalogs are retained under `cases/ID/`.
 An unlabeled catalog contributes only raw and classified replay output.
 
-Select each binary's expected text layout before running the replay.
-For example, add `--report-format baseline=classic --report-format
-candidate=summary` to compare the default msgfmt layout with the
-translation table and final result. Use `result` for intermediate builds
-that print both msgfmt statistics and a final result. Use `legacy` for
-historical exit 255 builds (equivalent to `--legacy-exit-code RUNNER`).
-Named family runners accept the same options. Reports never fall back
-to another layout if completion evidence is missing.
+## Replaying text reports
 
-For indexed plurals the scorer checks each excerpt against its form.
-Only the nominated index can hit the target. Each case records changes
-from ambiguous to verified attribution under `attribution_changes`,
-separately from scored transitions. The total is `attribution_count`.
+Tell `replay.py` which default text layout each binary produces.
+Use `--report-format RUNNER=FORMAT` once per baseline, candidate or
+named family runner. These options apply to both whole catalogs and
+isolated cases. They belong to the replay tool. Leave `check-po` in
+its default text mode.
+
+| Format | Required evidence | Accepted exits |
+| --- | --- | --- |
+| `legacy` | Historical msgfmt header and excerpts, failure trailer for violations | 0, 255 |
+| `classic` (default) | msgfmt counts and complete diagnostic blocks, failure trailer for violations | 0, 1 |
+| `result` | Transitional msgfmt counts and one final Result | 0, 1 |
+| `summary` | Translation statistics table and one final Result, with Summary when applicable | 0, 1 |
+
+`--legacy-exit-code RUNNER` is shorthand for the legacy format.
+Do not specify both for the same runner. A truncated `result` report
+can resemble a successful `classic` report. The tool rejects missing
+completion evidence, inconsistent exits and incomplete checks instead
+of retrying another format.
+
+To compare the pinned exit-255 baseline with a clean current build,
+use the [reproduction recipe](reviews/remaining-results.md#reproduce)
+through creation of `$work/cases.json`. From the helper repository,
+in the same shell, run the following commands. Use a fresh output
+directory on each run to preserve previous results.
+
+```sh
+go build -o "$work/current" .
+python3 -B test/typo-eval/replay.py "$work/snapshot" "$work/current-results" \
+  --baseline "$work/baseline" --candidate "$work/current" \
+  --candidate-revision "$(git rev-parse HEAD)" \
+  --report-format baseline=legacy --report-format candidate=summary \
+  --cases "$work/cases.json"
+jq '.labeled | {totals, attribution_count}' "$work/current-results/report.json"
+```
+
+For ordinary entries, equivalent diagnostics give the same score across
+layouts. For plurals, only a verified `msgstr[n]` matching the target
+index can establish a hit. If two forms have identical translations,
+an unindexed diagnostic remains `pending`. A verified finding for form
+1 can identify an error in that form and leave valid form 0 clear.
+Missing, contradictory or out-of-range indices cannot resolve a finding.
+
+Each runner excludes pending cases from its denominator. Transitions
+require two scored outcomes. When matching diagnostic evidence gains
+reliable form indices, each case lists resolved outcomes separately
+under `attribution_changes`. The total in `labeled.attribution_count`
+distinguishes these changes from rule improvements.

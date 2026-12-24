@@ -34,6 +34,7 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 			"Git header rules apply locally, on push and on PRs. Pass --policy=generic for other projects.\n" +
 			"PRs use a trusted comparison template. --pot-file=no still checks changed Git POT files.\n" +
 			"The full report goes to stdout. Usage and execution errors go to stderr.\n" +
+			"Pattern findings show the revision followed by the msgid line when known.\n" +
 			"The Markdown preview keeps whole sections and the result within the limit.\n" +
 			"Quiet modes omit the result and preview content.",
 		Example: `  git po-helper check-commits main..HEAD
