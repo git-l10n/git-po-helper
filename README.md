@@ -493,8 +493,11 @@ git po-helper check-po --policy=git-l10n --pot-file=po/git.pot po/fr.po
 git po-helper check-po po/git.pot
 ```
 
-Default `check-po` and local or push `check-commits` keep local template
-settings, including builds. Default `check-commits` on `pull_request`
+With `--pot-file=<path>`, default `check-po` runs the same Git catalog
+checks as `--policy=git-l10n`, including validation of the template and
+format flags. Without a fixed path, default `check-po` keeps local
+template settings, including builds and `--pot-file=no`. Local and push
+`check-commits` also keep local settings. Default `check-commits` on `pull_request`
 and `pull_request_target` downloads the coordinator's template unless
 you supply a POT path or disable comparison with `--pot-file=no`.
 It rejects local builds and bare `use_if_exist` in this mode. Strict
@@ -502,11 +505,13 @@ It rejects local builds and bare `use_if_exist` in this mode. Strict
 comparison path. See [header checks and exceptions](docs/check-diagnostics.md#git-po-headers)
 for the file scope, encoding rules and examples.
 
-Default PR checks and strict `check-po --policy=git-l10n` also check
+Both commands check
 [Unicode and terminal controls](docs/check-diagnostics.md#unicode-and-terminal-controls)
-in translations. These checks remain active with `--no-go-format-check`.
+by default, even if the header names another project. These checks remain
+active with `--no-go-format-check` or `--pot-file=no`. Use `--policy=generic`
+to opt out of Git-specific rules.
 
-For default PR checks and strict `check-po --policy=git-l10n`, only
+For default PR checks and Git `check-po` with a fixed POT path, only
 `projects.Git.min_gettext_version` can override Git policy. Use `-v` to
 see the source and version for all files, including history and nested
 POs. The repository root's `.git-po-helper.yaml` must be a regular file

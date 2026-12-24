@@ -541,15 +541,31 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		return CheckError
 	}
 
+	// A fixed POT gives the default Git check the same evidence as an
+	// explicit offline invocation. Keep local acquisition for actions
+	// such as build and use_if_exist, and check standalone POTs separately.
+	if s.policy == localGitProject && len(toCheck) > 0 {
+		if _, path, _ := ParsePotOption(option); path != "" {
+			var err error
+			s, err = inv.gitSession(option, true)
+			if err != nil {
+				log.Error(err)
+				return CheckError
+			}
+		}
+	}
+
 	for _, item := range toCheck {
 		result = result.Merge(s.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
+		// A disabled or failed comparison still needs static Unicode review.
+		result = result.Merge(s.drainUnicode())
 		if flag.Core() {
 			result = result.Merge(s.checkCorePoFile(item.locale, item.poFile))
 		}
 	}
 
 	for _, potFile := range potFilesToCheck {
-		if s.policy == localGitProject {
+		if s.policy != genericProject {
 			result = result.Merge(checkStandalonePot(potFile))
 			continue
 		}

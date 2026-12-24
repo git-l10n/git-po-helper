@@ -5,7 +5,7 @@ test_description="check output for --github-action-event"
 . ./lib/test-lib.sh
 
 HELPER="po-helper --github-action-event=pull_request_target"
-POT_FILE="--pot-file=po/git.pot"
+POT_FILE="--pot-file=use_if_exist"
 POT_NO="--pot-file=no"
 
 test_expect_success "setup" '
@@ -84,7 +84,7 @@ test_expect_success "update zh_CN (with location)" '
 	msgstr "提供了一个以上的 uploadpack，使用第一个"
 	EOF
 
-	git -C workdir $HELPER update $POT_FILE po/zh_CN.po >out 2>&1 &&
+	git -C workdir $HELPER update --pot-file=po/git.pot po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out |
 		sed "/^\.\./ d" >actual &&
 	cp "$TEST_DIRECTORY/t0060-update.expect" expect &&

@@ -16,7 +16,7 @@ test_expect_success "setup" '
 '
 
 test_expect_success "zh_CN.po: all translated" '
-	test_must_fail git -C workdir $HELPER check-po --report-typos=error --pot-file=po/git.pot \
+	test_must_fail git -C workdir $HELPER check-po --report-typos=error --pot-file=use_if_exist \
 		--report-file-locations=none po/zh_CN.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	expect_typo_report "$TEST_DIRECTORY/t0081-zh_CN.expect" >expect &&
@@ -24,7 +24,7 @@ test_expect_success "zh_CN.po: all translated" '
 '
 
 test_expect_success "ko.po: has untranslated strings" '
-	test_must_fail git -C workdir $HELPER check-po --report-typos=error --pot-file=po/git.pot \
+	test_must_fail git -C workdir $HELPER check-po --report-typos=error --pot-file=use_if_exist \
 		--report-file-locations=none po/ko.po >out 2>&1 &&
 	make_user_friendly_and_stable_output <out >actual &&
 	expect_typo_report "$TEST_DIRECTORY/t0081-ko.expect" >expect &&
@@ -87,7 +87,7 @@ test_expect_success "required template failures skip both comparisons" '
 	done &&
 	echo invalid >required.pot &&
 	test_expect_code 2 $check --pot-file=required.pot A/en.po >out 2>err &&
-	test_grep "failed to parse POT" err &&
+	test_grep "invalid POT required.pot" err &&
 	test_grep "Skipping translation completeness and entry order checks" err &&
 	test_grep ! "Incomplete translations found" err &&
 	for mode in "" -q -qq -v
@@ -173,7 +173,8 @@ test_expect_success "malformed PO keeps explicit template errors and checks late
 		test_expect_code 2 $check --pot-file="$pot" de.po 2>err &&
 		test_grep "Syntax check with msgfmt" err &&
 		test_grep "ERROR.*de.po.*$pot" err &&
-		test 1 = "$(grep -c Skipping err)" &&
+		test 1 = "$(grep -c "Skipping translation completeness" err)" &&
+		test 1 = "$(grep -c "Skipping checks that require a valid PO" err)" &&
 		test_grep ! "Incomplete translations found" err || return 1
 	done &&
 	test_expect_code 1 $check --pot-file=no de.po &&

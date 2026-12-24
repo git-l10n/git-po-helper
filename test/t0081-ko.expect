@@ -40,8 +40,8 @@
  > POT file: (run \"git revert --continue...
  > ...
  Fix: Update the working copy, translate the new entries and check again.
- git-po-helper update --pot-file='po/git.pot' 'po/ko.po'
- git-po-helper check-po --pot-file='po/git.pot' 'po/ko.po'
+ git-po-helper update --pot-file='use_if_exist' 'po/ko.po'
+ git-po-helper check-po --pot-file='use_if_exist' 'po/ko.po'
  ERROR [ko.po] 570 obsolete string(s) in your PO file, which must be removed
  Examples:
  > PO file: (use \"git checkout -- <file...

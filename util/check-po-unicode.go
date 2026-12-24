@@ -161,13 +161,15 @@ func collectControls(key catalogRevision, data []byte, entries []decodedPoEntry,
 }
 
 func (s *checkSession) checkUnicode(key catalogRevision, data []byte, entries []decodedPoEntry) CheckResult {
-	if s.policy != trustedGitProject {
+	if s.policy == genericProject {
 		return CheckPassed
 	}
 	var out FormatFindings
 	fields := collectControls(key, data, entries, key.revision == s.unicodeHead, &out)
 	if len(fields) > 0 {
-		if key.revision != "" && s.regressionsEnabled() {
+		// Local comparisons load their template later. Reuse that catalog
+		// and any merge-base evidence instead of fetching another copy.
+		if s.policy == localGitProject || key.revision != "" && s.regressionsEnabled() {
 			if s.unicodePending == nil {
 				s.unicodePending = make(map[catalogRevision][]unicodeField)
 			}

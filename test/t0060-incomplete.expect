@@ -11,8 +11,8 @@
  > POT file: %-*s pushes to %-*s (%s)
  > ...
  Fix: Update the working copy, translate the new entries and check again.
- git-po-helper update --pot-file='po/git.pot' 'po/zh_CN.po'
- git-po-helper check-po --pot-file='po/git.pot' 'po/zh_CN.po'
+ git-po-helper update --pot-file='use_if_exist' 'po/zh_CN.po'
+ git-po-helper check-po --pot-file='use_if_exist' 'po/zh_CN.po'
  ERROR [zh_CN.po] 1 obsolete string(s) in your PO file, which must be removed
  Examples:
  > PO file:po-helper test: not a real l10...

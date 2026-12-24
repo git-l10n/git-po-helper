@@ -248,7 +248,7 @@ template supplied via `--pot-file` has separate validation.
   Old dates are valid.
 - Only exact template values trigger contact advice for `Last-Translator`
   and `Language-Team`. Team names, URLs, lists and proxy submissions are fine.
-- For trusted final comparisons (strict `check-po` and default PR checks),
+- For trusted final comparisons (Git `check-po` with a fixed POT path and default PR checks),
   `-v` shows different `POT-Creation-Date` instants in UTC. Missing,
   ambiguous or invalid dates skip this comparison. Message coverage
   uses the same template snapshot.
@@ -262,10 +262,11 @@ historical exceptions and offline reproduction.
 
 ## Unicode and terminal controls
 
-Default PR checks and strict `check-po --policy=git-l10n` inspect the
-header and each active translation, including fuzzy and plural forms.
-The checker reads decoded PO strings without changing the file. Local
-default and generic checks retain their previous policies.
+By default, `check-po` and `check-commits` inspect the header and each
+active translation, including fuzzy and plural forms. Git rules apply
+even if `Project-Id-Version` is missing or names another project.
+`--policy=generic` skips these Unicode checks. The checker reads
+decoded PO strings without changing the file.
 
 ```text
 [po/fr.po:17] unicode.control msgstr[1] U+001B char=2 byte=143 unexpected control
@@ -288,7 +289,7 @@ start at one and include continuation lines.
 
 Control errors in earlier revisions still fail a PR after a later fix.
 The final comparison uses the merge base where a matching message and
-form are available. Strict standalone checks and PRs without a comparable
+form are available. Standalone checks and ranges without a comparable
 baseline report static evidence only. `review_required` exits with 1,
 as do confirmed errors. Warnings alone leave the exit status at 0.
 

@@ -165,7 +165,19 @@ func (s *checkSession) checkWithPotBlob(commit, projectName, poFile, oid string)
 			"Correct the PO syntax and retry the comparison.")
 	}
 
-	return compareLocalEntries(commit, projectName, poFile, prompt, cfg, potJ, poJ)
+	result := compareLocalEntries(commit, projectName, poFile, prompt, cfg, potJ, poJ)
+	key := catalogRevision{commit, poFile}
+	if commit == "HEAD" {
+		key.revision = ""
+	}
+	if len(s.unicodePending[key]) != 0 {
+		// A local template may lack a unique identity. In that case the
+		// normal drain reports the static findings without a source match.
+		if idx, err := indexMessages(potJ.Entries); err == nil {
+			result = result.Merge(s.finishUnicode(key, &templateSnapshot{messages: idx}, nil, nil))
+		}
+	}
+	return result
 }
 
 func compareLocalEntries(commit, projectName, poFile, prompt string, cfg *ProjectPotConfig, potJ, poJ *GettextJSON) CheckResult {
@@ -241,7 +253,7 @@ func (s *checkSession) checkUnfinishedBlobs(commit string, poFiles []string, blo
 			}
 		}
 		if local != nil && err == nil {
-			result = result.Merge(local.check(commit, file, data, status.syntax, s.regressions[file]))
+			result = result.Merge(local.check(s, commit, file, data, status.syntax))
 			continue
 		}
 		var po *GettextPO
@@ -293,7 +305,7 @@ func (s *checkSession) loadLocalRangeTemplate(file string) *localRangeTemplate {
 	return t
 }
 
-func (t *localRangeTemplate) check(commit, file string, data []byte, syntax CheckResult, task *regressionTask) CheckResult {
+func (t *localRangeTemplate) check(s *checkSession, commit, file string, data []byte, syntax CheckResult) CheckResult {
 	if t.err != nil {
 		return reportComparisonFailure(commit, file, t.err.Error(), templateFix(t.cfg))
 	}
@@ -311,8 +323,9 @@ func (t *localRangeTemplate) check(commit, file string, data []byte, syntax Chec
 	}
 	prompt := diagnosticLine(fmt.Sprintf("[%s@%s]", filepath.Base(file), AbbrevCommit(commit)))
 	result := compareLocalEntries(commit, "Git", file, prompt, t.cfg, t.pot, GettextJSONFromGettextPO(po))
+	task := s.regressions[file]
 	if task == nil {
-		return result
+		return result.Merge(s.finishUnicode(catalogRevision{commit, file}, t.snapshot, nil, nil))
 	}
 	idx, err := indexMessages(po.Entries)
 	if err != nil {
@@ -325,7 +338,7 @@ func (t *localRangeTemplate) check(commit, file string, data []byte, syntax Chec
 		result = CheckError
 	}
 	log.Debugf("%s POT %s SHA-256 %x", prompt, diagnosticLine(t.snapshot.source), t.snapshot.digest)
-	result = result.Merge(task.compare(t.snapshot, idx, entries.Original))
+	result = result.Merge(task.compareWithSession(t.snapshot, idx, entries.Original, s))
 	return result
 }
 

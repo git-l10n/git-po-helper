@@ -5,7 +5,7 @@ test_description="test git-po-helper update"
 . ./lib/test-lib.sh
 
 HELPER="po-helper --no-special-gettext-versions"
-POT_FILE="--pot-file=po/git.pot"
+POT_FILE="--pot-file=use_if_exist"
 
 test_expect_success "setup" '
 	git clone "$PO_HELPER_TEST_REPOSITORY" workdir &&
@@ -105,7 +105,7 @@ test_expect_success "update zh_CN successfully" '
 	msgstr "提供了一个以上的 uploadpack，使用第一个"
 	EOF
 
-	git -C workdir $HELPER update $POT_FILE po/zh_CN.po
+	git -C workdir $HELPER update --pot-file=po/git.pot po/zh_CN.po
 '
 
 test_expect_success "check update of zh_CN.po" '
@@ -156,7 +156,9 @@ test_expect_success "offline Git policy requires one explicit POT and PO inputs"
 		sed "s/Language: fr/Language: es/;s/Version: git/Version: Other/" fr.po >es.po &&
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot es.po fr.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
-		test_grep "fr.po.*SHA-256" out &&
+		test_grep "fr.po.*translated message" out &&
+		test_expect_code 1 git-po-helper check-po --no-check-filter --pot-file=git.pot es.po fr.po >default 2>&1 &&
+		test_cmp out default &&
 		test_expect_code 2 git-po-helper $opts --pot-file=missing.pot es.po >out 2>&1 &&
 		test_grep "expected Git in Project-Id-Version" out &&
 		test_grep "missing.pot" out &&
@@ -244,6 +246,8 @@ test_expect_success "offline Git policy compares format declarations and merges 
 		test_expect_code 1 git-po-helper $opts --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "c-format: flag mismatch" out &&
 		test_grep ! "argument 1 expects" out &&
+		test_expect_code 1 git-po-helper check-po --no-check-filter --pot-file=git.pot fr.po >default 2>&1 &&
+		test_cmp out default &&
 		git-po-helper $opts --no-go-format-check --pot-file=git.pot fr.po >out 2>&1 &&
 		test_grep "SHA-256" out &&
 		test_grep ! "flag mismatch" out &&

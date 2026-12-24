@@ -190,6 +190,30 @@ conventions:
 6. **Spell Checking**: Check for common spelling errors (supports
    multiple languages)
 
+### Default Git localization policy
+
+- `check-po` and `check-commits` select Git rules before reading any
+  catalog. Omitting `--policy` is equivalent to `--policy=auto` locally,
+  on push and on pull requests. Report a missing or incorrect
+  `Project-Id-Version` and continue all applicable Git checks. Only
+  explicit `--policy=generic` selects rules per catalog. The separate
+  `update` command keeps its per-project behavior.
+- Reuse the command's `checkSession`. A zero-valued `projectPolicy` is
+  `genericProject`. Use `s.policy.effectiveProject` for project lookup
+  and `s.policy != genericProject` for Git-specific checks. Both
+  `localGitProject` and `trustedGitProject` apply Git rules. Reserve
+  `s.git` and snapshot checks for operations that require trusted
+  template evidence. See [file scope](docs/check-diagnostics.md#git-po-headers).
+- For PO inputs with `--pot-file=<path>`, default `check-po` and explicit
+  `--policy=git-l10n` must produce the same diagnostics and exit status.
+  Keep local template acquisition, `--core` and standalone POT support
+  in default mode. `--pot-file=no` skips template comparisons only.
+- When adding a Git rule, test the default invocation with a valid Git
+  header, another project and a missing project. Assert the rule's own
+  diagnostic even when the header fails. Cover explicit `generic` and,
+  where relevant, local, push and PR ranges. For independent rules,
+  also test without a POT. See [Unicode tests](test/t0048-unicode-controls.sh).
+
 ### Maintaining check-po literal rules
 
 Read [Checking literals in Git translations](docs/check-po-typos.md) for
