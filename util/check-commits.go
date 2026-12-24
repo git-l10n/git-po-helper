@@ -306,7 +306,7 @@ func (inv *CheckInvocation) CheckCommitsWithPolicy(policy string, revisions, pat
 	inv.SummaryShown = false
 	defer inv.trackWarnings()()
 	if inv.MarkdownPreview != nil {
-		*inv.MarkdownPreview = MarkdownPreview{Path: inv.MarkdownPreview.Path, started: true}
+		inv.MarkdownPreview.reset()
 	}
 	if inv.ReportFormat != "" {
 		defer func() { result = inv.finishReport(result) }()

@@ -69,11 +69,11 @@ func TestFormatFlag(t *testing.T) {
 func TestCommitReportFlagReset(t *testing.T) {
 	c := new(checkCommitsCommand).Command()
 	c.RunE = func(*cobra.Command, []string) error { return nil }
-	c.SetArgs([]string{"--format=markdown", "--markdown-preview=preview.md"})
+	c.SetArgs([]string{"--format=markdown", "--markdown-preview=preview.md", "--markdown-preview-limit=256"})
 	if _, err := executeCommand(c); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"format", "markdown-preview"} {
+	for _, name := range []string{"format", "markdown-preview", "markdown-preview-limit"} {
 		f := c.Flags().Lookup(name)
 		if f.Changed || f.Value.String() != f.DefValue {
 			t.Errorf("retained %s", name)

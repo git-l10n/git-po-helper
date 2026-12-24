@@ -43,7 +43,8 @@ func (v *checkCommitsCommand) Command() *cobra.Command {
 	}
 	registerFormatCheck(v.cmd)
 	v.cmd.Flags().String("format", "text", "main report format: text or markdown")
-	v.cmd.Flags().String("markdown-preview", "", "write a preview of the numbered report (up to 60000 characters) to a file")
+	v.cmd.Flags().String("markdown-preview", "", "write a separate Markdown preview to a file")
+	v.cmd.Flags().Int("markdown-preview-limit", util.MaxPreviewLimit, "maximum Unicode characters in the preview (128 to 60000)")
 	v.cmd.Flags().String("policy", "auto",
 		"project rules: auto (Git with trusted POT on pull requests) or generic (use each PO's project)")
 	v.cmd.Flags().Bool("no-gpg",
@@ -124,6 +125,13 @@ func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 	}
 	inv.ReportFormat = format
 	path, _ := v.cmd.Flags().GetString("markdown-preview")
+	limit, _ := v.cmd.Flags().GetInt("markdown-preview-limit")
+	if v.cmd.Flags().Changed("markdown-preview-limit") && !v.cmd.Flags().Changed("markdown-preview") {
+		return NewErrorWithUsage("--markdown-preview-limit requires --markdown-preview")
+	}
+	if limit < util.MinPreviewLimit || limit > util.MaxPreviewLimit {
+		return NewErrorWithUsageF("--markdown-preview-limit must be between %d and %d", util.MinPreviewLimit, util.MaxPreviewLimit)
+	}
 	if v.cmd.Flags().Changed("markdown-preview") {
 		if path == "" {
 			return NewErrorWithUsage("--markdown-preview requires a file name")
@@ -133,7 +141,7 @@ func (v checkCommitsCommand) Execute(revisions, paths []string) error {
 				return NewStandardError("--markdown-preview must be separate from stderr")
 			}
 		}
-		inv.MarkdownPreview = &util.MarkdownPreview{Path: path}
+		inv.MarkdownPreview = &util.MarkdownPreview{Path: path, Limit: limit}
 	}
 	inv.PreflightError = checkPrerequisites(v.cmd)
 	result := inv.CheckCommitsWithPolicy(policy, revisions, paths, explicitPotOption(v.cmd))

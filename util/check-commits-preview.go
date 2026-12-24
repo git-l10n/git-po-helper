@@ -7,7 +7,12 @@ import (
 	"unicode/utf8"
 )
 
-const previewLimit = 60_000
+// The upper bound leaves room for the workflow's comment wrapper.
+// The lower bound always fits the notice, heading and longest result.
+const (
+	MinPreviewLimit = 128
+	MaxPreviewLimit = 60_000
+)
 const previewNotice = "> Diagnostics truncated. See the full report for details.\n\n"
 
 // MarkdownPreview collects complete sections while the full report streams
@@ -15,6 +20,7 @@ const previewNotice = "> Diagnostics truncated. See the full report for details.
 // never from headings that may also appear inside quoted diagnostics.
 type MarkdownPreview struct {
 	Path              string
+	Limit             int
 	mu                sync.Mutex
 	sections          []string
 	current           strings.Builder
@@ -31,6 +37,17 @@ func activePreview() *MarkdownPreview {
 	return nil
 }
 
+func (p *MarkdownPreview) limit() int {
+	if p.Limit == 0 {
+		return MaxPreviewLimit
+	}
+	return p.Limit
+}
+
+func (p *MarkdownPreview) reset() {
+	*p = MarkdownPreview{Path: p.Path, Limit: p.Limit, started: true}
+}
+
 func (p *MarkdownPreview) Write(b []byte) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -42,7 +59,7 @@ func (p *MarkdownPreview) Write(b []byte) (int, error) {
 		line = reportSGR.ReplaceAll(b, nil)
 	}
 	n := utf8.RuneCount(line)
-	if p.size+n > previewLimit {
+	if p.size+n > p.limit() {
 		p.overflow = true
 		p.current.Reset()
 	} else {
@@ -76,11 +93,11 @@ func (p *MarkdownPreview) finish(number int, body, status string) {
 	p.started = false
 	heading := fmt.Sprintf("### %d. Summary\n\n", number)
 	summarySize := utf8.RuneCountInString(heading) + utf8.RuneCountInString(body) + 1
-	if !p.overflow && p.size+1+summarySize <= previewLimit {
+	if !p.overflow && p.size+1+summarySize <= p.limit() {
 		p.text = strings.Join(p.sections, "") + "\n" + heading + body + "\n"
 		return
 	}
-	available := previewLimit - utf8.RuneCountInString(previewNotice)
+	available := p.limit() - utf8.RuneCountInString(previewNotice)
 	if summarySize > available {
 		body = status
 	}
@@ -108,7 +125,7 @@ func (p *MarkdownPreview) finishUnnumbered(status string) {
 	defer p.mu.Unlock()
 	p.started = false
 	suffix := status + "\n"
-	if p.overflow || p.size+utf8.RuneCountInString(suffix) > previewLimit {
+	if p.overflow || p.size+utf8.RuneCountInString(suffix) > p.limit() {
 		p.text = previewNotice + suffix
 	} else {
 		p.text = strings.Join(p.sections, "") + p.current.String() + suffix

@@ -68,6 +68,32 @@ test_expect_success 'clean range passes even when the subject contains WARNING' 
 	test_grep "text or markdown" out
 '
 
+test_expect_success 'preview limits include the notice and result but leave the main report alone' '
+	for limit in 127 60001 abc
+	do
+		test_expect_code 2 git-po-helper check-commits --markdown-preview=short.md \
+			--markdown-preview-limit="$limit" HEAD..HEAD >err 2>&1 &&
+		test_grep "markdown-preview-limit" err || return 1
+	done &&
+	test_expect_code 2 git-po-helper check-commits --markdown-preview-limit=128 HEAD..HEAD >err 2>&1 &&
+	test_grep "requires --markdown-preview" err &&
+	for limit in 128 300 60000
+	do
+		git-po-helper check-commits --markdown-preview=short.md --markdown-preview-limit="$limit" \
+			--github-action-event=pull_request_target --pot-file="$PWD/git.pot" -- "$base..$head" >full 2>&1 &&
+		test_cmp plain full &&
+		test "$(tail -n 1 short.md)" = "✅ Result: PASSED" &&
+		test "$(wc -m <short.md)" -le "$limit" || return 1
+		if test "$limit" = 60000
+		then
+			test_cmp preview.md short.md || return 1
+		else
+			test_grep "Diagnostics truncated" short.md &&
+			test_grep "^### .*Summary" short.md || return 1
+		fi
+	done
+'
+
 test_expect_success 'file review produces a real warning and neutralizes legacy commands' '
 	echo sample >"po/##[warning]@team|<details>.txt" &&
 	save_changes "l10n: review file" &&
@@ -106,7 +132,12 @@ test_expect_success 'a failed check takes priority over a warning' '
 	echo invalid >po/fr.po &&
 	save_changes "l10n: invalid catalog" &&
 	report 1 "❌ Result: FAILED" &&
-	test_cmp out preview.md
+	test_cmp out preview.md &&
+	test_expect_code 1 git-po-helper check-commits --markdown-preview=short.md --markdown-preview-limit=128 \
+		--github-action-event=pull_request_target --pot-file="$PWD/git.pot" -- "$base..$head" >full 2>&1 &&
+	test_grep "Diagnostics truncated" short.md &&
+	test "$(tail -n 1 short.md)" = "❌ Result: FAILED" &&
+	test "$(tail -n 1 full)" = "❌ Result: FAILED"
 '
 
 test_expect_success 'early failures keep the unnumbered fallback safe' '
