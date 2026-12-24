@@ -66,9 +66,9 @@ test_expect_success "same project in two directories uses independent templates"
 
 test_expect_success "missing translation advice respects project default" '
 	echo "projects: {Git: {default_action: use_if_exist}}" >project.yaml &&
-	test_expect_code 1 git $HELPER --config project.yaml check-po --no-check-filter B/en.po 2>err &&
-	test_grep "git-po-helper update .*B/en.po" err &&
-	test_grep ! "git-po-helper .*--pot-file" err
+	test_expect_code 1 git $HELPER --config project.yaml check-po --no-check-filter B/en.po >out &&
+	test_grep "git-po-helper update .*B/en.po" out &&
+	test_grep ! "git-po-helper .*--pot-file" out
 '
 
 test_expect_success "required template failures skip both comparisons" '
@@ -76,37 +76,37 @@ test_expect_success "required template failures skip both comparisons" '
 	for mode in "" -q -qq -v
 	do
 		test_expect_code 2 $check $mode --pot-file=missing.pot A/en.po >out 2>err &&
-		test_must_be_empty out &&
+		test_grep ! "Translation comparison" out &&
 		test_grep "Translation comparison" err &&
 		test_grep "ERROR.*A/en.po.*missing.pot does not exist" err &&
-		test_grep ! "Incomplete translations found" err &&
+		test_grep ! "Incomplete translations found" out &&
 		case "$mode" in
-		-q*) test_grep ! "Skipping translation" err ;;
-		*) test "$(grep -c "Skipping translation" err)" = 1 ;;
+		-q*) test_grep ! "Skipping translation" out ;;
+		*) test "$(grep -c "Skipping translation" out)" = 1 ;;
 		esac || return 1
 	done &&
 	echo invalid >required.pot &&
 	test_expect_code 2 $check --pot-file=required.pot A/en.po >out 2>err &&
 	test_grep "invalid POT required.pot" err &&
-	test_grep "Skipping translation completeness and entry order checks" err &&
-	test_grep ! "Incomplete translations found" err &&
+	test_grep "Skipping translation completeness and entry order checks" out &&
+	test_grep ! "Incomplete translations found" out &&
 	for mode in "" -q -qq -v
 	do
 		test_expect_code 2 $check $mode --pot-file=build A/en.po >out 2>err &&
 		test "$(grep -c "fail to build pot file" err)" = 1 &&
 		test_grep "ERROR.*fail to build pot file" err &&
-		test_grep ! "Incomplete translations found" err &&
+		test_grep ! "Incomplete translations found" out &&
 		case "$mode" in
-		-q*) test_grep ! "Try --pot-file=download" err &&
-			test_grep ! "Skipping translation" err ;;
-		*) test_grep "INFO.*Try --pot-file=download" err &&
-			test_grep "Skipping translation" err ;;
+		-q*) test_grep ! "Try --pot-file=download" out &&
+			test_grep ! "Skipping translation" out ;;
+		*) test_grep "INFO.*Try --pot-file=download" out &&
+			test_grep "Skipping translation" out ;;
 		esac || return 1
 	done &&
 	cp B/git.pot required.pot &&
 	test_expect_code 1 $check --pot-file=required.pot A/en.po >out 2>err &&
-	test_grep "Incomplete translations found" err &&
-	test_grep ! "Skipping translation" err &&
+	test_grep "Incomplete translations found" out &&
+	test_grep ! "Skipping translation" out &&
 	cp A/git.pot required.pot &&
 	$check --pot-file=required.pot A/en.po
 '
@@ -118,37 +118,37 @@ test_expect_success "optional template absence only warns when enabled" '
 	for mode in "" -q -qq -v
 	do
 		$check $mode --pot-file=use_if_exist optional/en.po >out 2>err &&
-		test_must_be_empty out &&
+		test_must_be_empty err &&
 		case "$mode" in
 		-qq)
-			test_grep ! "Translation comparison" err &&
-			test_grep ! "No POT file found" err ;;
+			test_grep ! "Translation comparison" out &&
+			test_grep ! "No POT file found" out ;;
 		*)
-			test_grep "Translation comparison" err &&
-			test_grep "WARNING.*optional/en.po.*No POT file found for project Git" err ;;
+			test_grep "Translation comparison" out &&
+			test_grep "WARNING.*optional/en.po.*No POT file found for project Git" out ;;
 		esac &&
 		case "$mode" in
-		-q*) test_grep ! "Skipping translation" err ;;
-		*) test "$(grep -c "Skipping translation completeness and entry order checks" err)" = 1 ;;
+		-q*) test_grep ! "Skipping translation" out ;;
+		*) test "$(grep -c "Skipping translation completeness and entry order checks" out)" = 1 ;;
 		esac || return 1
 	done &&
 	test_expect_code 2 $check --pot-file=optional/git.pot optional/en.po 2>err &&
 	test_grep "does not exist" err &&
-	$check --pot-file=no optional/en.po 2>err &&
-	test_grep ! "Translation comparison" err &&
-	test_grep ! "Skipping translation" err &&
+	$check --pot-file=no optional/en.po >out &&
+	test_grep ! "Translation comparison" out &&
+	test_grep ! "Skipping translation" out &&
 	cp optional/en.po optional/invalid_locale.po &&
-	test_expect_code 1 $check --pot-file=use_if_exist optional/invalid_locale.po 2>err &&
-	test_grep "No POT file found" err
+	test_expect_code 1 $check --pot-file=use_if_exist optional/invalid_locale.po >out &&
+	test_grep "No POT file found" out
 '
 
 test_expect_success SYMLINKS "optional template access errors fail until recovery" '
 	check="git $HELPER check-po --no-check-filter --pot-file=use_if_exist" &&
 	ln -s git.pot optional/git.pot &&
-	test_expect_code 2 $check optional/en.po 2>err &&
+	test_expect_code 2 $check optional/en.po >out 2>err &&
 	test_grep "ERROR.*stat .*optional/git.pot" err &&
 	test_grep ! "No POT file found" err &&
-	test_grep "Skipping translation" err &&
+	test_grep "Skipping translation" out &&
 	rm optional/git.pot &&
 	mkdir optional/git.pot &&
 	test_expect_code 2 $check optional/en.po 2>err &&
@@ -158,8 +158,8 @@ test_expect_success SYMLINKS "optional template access errors fail until recover
 	test_expect_code 2 $check optional/en.po 2>err &&
 	test_grep "failed to parse POT" err &&
 	cp optional/en.po optional/git.pot &&
-	$check optional/en.po 2>err &&
-	test_grep ! "Skipping translation" err
+	$check optional/en.po >out 2>err &&
+	test_grep ! "Skipping translation" out
 '
 
 test_expect_success "malformed PO keeps explicit template errors and checks later files" '
@@ -170,16 +170,16 @@ test_expect_success "malformed PO keeps explicit template errors and checks late
 	sed -e "s/Language: en/Language: de/" -e "s/^msgstr \"A\"/msgstr \"A/" A/en.po >de.po &&
 	for pot in missing.pot dir.pot empty.pot broken.pot
 	do
-		test_expect_code 2 $check --pot-file="$pot" de.po 2>err &&
-		test_grep "Syntax check with msgfmt" err &&
+		test_expect_code 2 $check --pot-file="$pot" de.po >out 2>err &&
+		test_grep "Syntax check with msgfmt" out &&
 		test_grep "ERROR.*de.po.*$pot" err &&
-		test 1 = "$(grep -c "Skipping translation completeness" err)" &&
-		test 1 = "$(grep -c "Skipping checks that require a valid PO" err)" &&
-		test_grep ! "Incomplete translations found" err || return 1
+		test 1 = "$(grep -c "Skipping translation completeness" out)" &&
+		test 1 = "$(grep -c "Skipping checks that require a valid PO" out)" &&
+		test_grep ! "Incomplete translations found" out || return 1
 	done &&
 	test_expect_code 1 $check --pot-file=no de.po &&
-	test_expect_code 1 $check -v --pot-file=A/git.pot de.po A/en.po 2>err &&
-	test_grep "INFO.*en.po.*translated message" err &&
+	test_expect_code 1 $check -v --pot-file=A/git.pot de.po A/en.po >out &&
+	test_grep "INFO.*en.po.*translated message" out &&
 	sed "s/Language: en/Language: de/" A/en.po >de.po &&
 	$check --pot-file=A/git.pot de.po
 '

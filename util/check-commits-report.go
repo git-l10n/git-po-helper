@@ -45,8 +45,7 @@ func (w *reportWriter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// Only a CLI check with a resolved range produces a report. Leave setup
-// errors on stderr, then separate tool failures from check findings even
+// CLI reports go to stdout. Separate execution errors from findings even
 // when both use log.ErrorLevel. Both loggers retain preview formatting.
 func (inv *CheckInvocation) startReport() {
 	logger := log.StandardLogger()
@@ -57,6 +56,7 @@ func (inv *CheckInvocation) startReport() {
 	inv.stdout = &reportWriter{out: os.Stdout}
 	inv.reportTarget = diagnosticOutput{inv.stdout, os.Stdout}
 	log.SetOutput(inv.stdout)
+	refreshReportColors()
 }
 
 func (inv *CheckInvocation) stopReport() {

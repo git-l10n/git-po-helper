@@ -57,8 +57,8 @@ test_expect_success "directory paths and core positions refer to the original PO
 		EOF
 		TMPDIR="$PWD/tmp" &&
 		export TMPDIR &&
-		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po "other locale/en.po" >stdout 2>out &&
-		test_must_be_empty stdout &&
+		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po "other locale/en.po" >out 2>err &&
+		test_must_be_empty err &&
 		for path in "po/en.po" "other locale/en.po"
 		do
 			test_grep -F "[$path:9]  msgstr[1]" out &&
@@ -66,8 +66,8 @@ test_expect_success "directory paths and core positions refer to the original PO
 			test_cmp ../workdir/en.po "$path" || return 1
 		done &&
 		test_grep ! "tmp-core-po" out &&
-		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >stdout 2>out &&
-		test_must_be_empty stdout &&
+		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >out 2>err &&
+		test_must_be_empty err &&
 		test_grep -F "\`[po/en.po:12]\` (core)" out &&
 		mkdir bin &&
 		write_script bin/msgmerge <<-\EOF &&
@@ -76,12 +76,12 @@ test_expect_success "directory paths and core positions refer to the original PO
 		EOF
 		PATH="$PWD/bin:$PATH" &&
 		export PATH &&
-		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po/en.po >stdout 2>out &&
-		test_must_be_empty stdout &&
+		test_expect_code 1 git $HELPER check-po --no-check-filter --pot-file=no --core po/en.po >out 2>err &&
+		test_must_be_empty err &&
 		test_grep -F "[po/en.po] (core)  msgstr[1]" out &&
 		test_grep ! -E "\[po/en.po:[0-9]+\] \(core\).*msgstr|tmp-core-po" out &&
-		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >stdout 2>out &&
-		test_must_be_empty stdout &&
+		test_expect_code 1 git $HELPER check-po --format=markdown --no-check-filter --pot-file=no --core po/en.po >out 2>err &&
+		test_must_be_empty err &&
 		test_grep -F "\`[po/en.po]\` (core) \`msgstr[1]\`" out &&
 		test_cmp ../workdir/en.po po/en.po &&
 		test_dir_is_empty tmp
@@ -132,15 +132,15 @@ test_expect_success "template differences and core coverage survive failed check
 		for policy in auto git-l10n generic
 		do
 			test_expect_code 1 $check --policy=$policy --pot-file=po/git-core.pot en.po >out 2>err &&
-			test_must_be_empty out &&
-			test_grep "^en.po  *2  *1  *1  *1  *1$" err || return 1
+			test_must_be_empty err &&
+			test_grep "^en.po  *2  *1  *1  *1  *1$" out || return 1
 		done &&
 		check="$check --core --pot-file=no en.po" &&
 		printf ".PHONY: po/git-core.pot\npo/git-core.pot:\n\tfalse\n" >Makefile &&
 		test_expect_code 2 $check >out 2>err &&
-		test_must_be_empty out &&
+		test_grep "Result: INCOMPLETE" out &&
 		test_grep "fail to create" err &&
-		test_grep "^en.po  *?  *?  *?  *?  *?$" err &&
+		test_grep "^en.po  *?  *?  *?  *?  *?$" out &&
 		test_cmp original en.po &&
 		test_dir_is_empty tmp &&
 		echo "po/git-core.pot:" >Makefile &&
@@ -152,22 +152,22 @@ test_expect_success "template differences and core coverage survive failed check
 			export PATH &&
 			test_expect_code 2 $check >out 2>err
 		) &&
-		test_must_be_empty out &&
+		test_grep "Result: INCOMPLETE" out &&
 		test_grep "fail to update core" err &&
-		test_grep "^en.po  *4  *1  *1  *1  *1$" err &&
+		test_grep "^en.po  *4  *1  *1  *1  *1$" out &&
 		test_cmp original en.po &&
 		test_dir_is_empty tmp &&
 		$check >out 2>err &&
-		test_must_be_empty out &&
-		test_grep "^Core translations$" err &&
-		test_grep ! "Extra" err &&
-		test_grep "^en.po  *2  *1  *1$" err &&
-		test_grep "^en.po  *4  *1  *1  *1  *1$" err &&
+		test_must_be_empty err &&
+		test_grep "^Core translations$" out &&
+		test_grep ! "Extra" out &&
+		test_grep "^en.po  *2  *1  *1$" out &&
+		test_grep "^en.po  *4  *1  *1  *1  *1$" out &&
 		$check --format=markdown >out 2>err &&
-		test_must_be_empty out &&
-		test_grep -F "**Core translations**" err &&
-		test_grep ! "Extra" err &&
-		sed "s/  */ /g" err >actual &&
+		test_must_be_empty err &&
+		test_grep -F "**Core translations**" out &&
+		test_grep ! "Extra" out &&
+		sed "s/  */ /g" out >actual &&
 		test_grep -F "| \`en.po\` | 4 | 1 | 1 | 1 | 1 |" actual &&
 		test_cmp original en.po &&
 		test_dir_is_empty tmp
@@ -479,9 +479,9 @@ test_expect_success "Git requires exact header names and merges native missing f
 		test_grep "project name is not defined in PO file" out &&
 		sed "/Language:/d;/Content-Transfer-Encoding:/d;s/bonjour//" valid >po/git.pot &&
 		git-po-helper $opts po/git.pot >out 2>err &&
-		test_must_be_empty out &&
-		test_grep ! "Translation statistics" err &&
-		test_grep "^✅ Result: PASSED" err &&
+		test_must_be_empty err &&
+		test_grep ! "Translation statistics" out &&
+		test_grep "^✅ Result: PASSED" out &&
 		sed "s/Version:/Version :/" po/git.pot >po/bad.pot &&
 		test_expect_code 1 git-po-helper $opts po/bad.pot >out 2>&1 &&
 		test_grep "ERROR.*\[po/bad.pot\].*header\.project missing Project-Id-Version \[Git\]" out &&

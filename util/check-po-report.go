@@ -61,12 +61,12 @@ func (w *poFileWriter) Write(p []byte) (int, error) {
 
 func (inv *CheckInvocation) startPOFiles(grouped bool) func() {
 	inv.poReport.grouped = grouped
-	report, errors, logger := inv.reportTarget, inv.errorTarget, log.StandardLogger().Out
+	report, logger := inv.reportTarget, log.StandardLogger().Out
 	out := &poFileWriter{Writer: report.Writer, report: inv.poReport}
-	inv.reportTarget.Writer, inv.errorTarget.Writer = out, out
+	inv.reportTarget.Writer = out
 	log.SetOutput(out)
 	return func() {
-		inv.reportTarget, inv.errorTarget = report, errors
+		inv.reportTarget = report
 		log.SetOutput(logger)
 	}
 }

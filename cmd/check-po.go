@@ -1,6 +1,10 @@
 package cmd
 
 import (
+	"os"
+	"os/signal"
+	"syscall"
+
 	"github.com/git-l10n/git-po-helper/util"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -20,8 +24,9 @@ func (v *checkPoCommand) Command() *cobra.Command {
 		Short: "Check Git translations and standalone POT files",
 		Long: "Check Git PO headers, formats and Unicode controls alongside msgfmt. A fixed POT path enables full Git template checks.\n" +
 			"Pass --policy=generic for other projects. Direct Git POT inputs need Documentation/config.\n\n" +
-			"Text and Markdown reports go to stderr. Pattern findings give the msgid line\n" +
-			"and plural index when known. Statistics count active PO entries once.\n" +
+			"Text and Markdown reports go to stdout. Usage and execution errors go to stderr.\n" +
+			"Pattern findings give the msgid line and plural index when known.\n" +
+			"Statistics count active PO entries once.\n" +
 			"Core coverage compares the original PO with git-core.pot.\n" +
 			"PASSED and PASSED WITH WARNINGS exit 0, FAILED exits 1, INCOMPLETE exits 2.\n" +
 			"Use -v for individual checks or -q to omit tables and the result.",
@@ -34,7 +39,7 @@ func (v *checkPoCommand) Command() *cobra.Command {
 	v.cmd.Flags().String("policy", "auto",
 		"project rules: auto (Git with local template settings), generic (use each PO's project) or git-l10n (Git with a fixed --pot-file=<path> and PO inputs only)")
 	v.cmd.Example = `  git po-helper check-po --pot-file=no po/fr.po
-  git po-helper check-po --format=markdown --pot-file=no po/ 2>report.md
+  git po-helper check-po --format=markdown --pot-file=no po/ >report.md
   git po-helper check-po --policy=generic --pot-file=no gitk/po/fr.po
   git po-helper check-po --policy=git-l10n --pot-file=po/git.pot po/fr.po
   git po-helper check-po po/git.pot`
@@ -67,8 +72,12 @@ func (v checkPoCommand) Execute(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Let the report writer diagnose a closed stdout pipe.
+	pipes := make(chan os.Signal, 1)
+	signal.Notify(pipes, syscall.SIGPIPE)
+	defer signal.Stop(pipes)
 	result := inv.CheckPo(policy, explicitPotOption(v.cmd), args...)
-	if inv.SummaryShown {
+	if inv.SummaryShown || result == util.CheckFailed {
 		return checkResultError(result, nil)
 	}
 	return checkResultError(result, NewStandardError("check-po command failed"))

@@ -35,10 +35,13 @@ run_check () {
 	shift &&
 	test_expect_code "$code" git -C repo po-helper --no-special-gettext-versions \
 		"$command" --pot-file="${report_pot:-no}" "$@" "$input" >out 2>err &&
-	case "$command" in
-	check-commits) test_must_be_empty err && report=out ;;
-	check-po) test_must_be_empty out && report=err ;;
-	esac
+	report=out &&
+	if test "$code" = 2
+	then
+		test_grep ! -E "^(✅|❌) Result:" err
+	else
+		test_must_be_empty err
+	fi
 }
 
 expect_result () {
@@ -121,12 +124,12 @@ test_expect_success "index error dominates a violation and a warning" '
 	for policy in none warn error
 	do
 		run_check 2 --report-typos=error --report-file-locations=$policy &&
-		test_grep "ERROR .*No stage-0 index entry" "$report" &&
+		test_grep "ERROR .*No stage-0 index entry" err &&
 		test_grep "ERROR .*mismatched patterns" "$report" || return 1
 	done &&
 	run_check 2 --report-typos=error --report-file-locations=warn po/fr.po &&
 	test_grep "WARNING .*location comment contains line number" "$report" &&
-	test_grep "ERROR .*No stage-0 index entry" "$report" &&
+	test_grep "ERROR .*No stage-0 index entry" err &&
 	test_grep "ERROR .*mismatched patterns" "$report"
 '
 
@@ -134,24 +137,24 @@ test_expect_success "repair the index and translation independently" '
 	command=check-po input=po/zh_CN.po &&
 	run_check 2 --report-typos=error --report-file-locations=warn &&
 	expect_result "❌ Result: INCOMPLETE" &&
-	test_grep "^Files  *1 checked, 1 incomplete$" err &&
-	test_grep "^Errors  *1$" err &&
-	test_grep "^Execution errors  *1$" err &&
+	test_grep "^Files  *1 checked, 1 incomplete$" out &&
+	test_grep "^Errors  *1$" out &&
+	test_grep "^Execution errors  *1$" out &&
 	test_grep "^  *ERROR.*No stage-0" err &&
-	test_grep "^- po/zh_CN.po: 1 pattern issue, 1 execution error (index)$" err &&
+	test_grep "^- po/zh_CN.po: 1 pattern issue, 1 execution error (index)$" out &&
 	git -C repo add po/zh_CN.po &&
 	run_check 1 --report-typos=error --report-file-locations=warn &&
 	expect_result "❌ Result: FAILED" &&
-	test_grep "^Files  *1 checked, 1 failed$" err &&
-	test_grep ! "execution error" err &&
+	test_grep "^Files  *1 checked, 1 failed$" out &&
+	test_grep ! "execution error" out &&
 	test_grep ! "No stage-0 index entry" "$report" &&
 	test_grep "ERROR .*mismatched patterns" "$report" &&
 	sed "s/命令的退出码res/\$command 的退出码 \$res/" repo/po/zh_CN.po >fixed &&
 	mv fixed repo/po/zh_CN.po &&
 	run_check 0 --report-typos=error --report-file-locations=warn &&
 	expect_result "✅ Result: PASSED WITH WARNINGS" &&
-	test_grep "^Files  *1 checked, 1 passed$" err &&
-	test_grep ! "^Failures$" err &&
+	test_grep "^Files  *1 checked, 1 passed$" out &&
+	test_grep ! "^Failures$" out &&
 	test_grep ! "mismatched patterns" "$report"
 '
 
@@ -167,9 +170,9 @@ test_expect_success "clean single file, quiet checks and verbose failure" '
 	mv clean repo/po/zh_CN.po &&
 	run_check 0 --report-file-locations=none --report-typos=error &&
 	expect_result "✅ Result: PASSED" &&
-	test_grep ! "^Summary$" err &&
+	test_grep ! "^Summary$" out &&
 	run_check 0 --no-check-filter --report-typos=none &&
-	make_user_friendly_and_stable_output <err >actual &&
+	make_user_friendly_and_stable_output <out >actual &&
 	cat >expect <<-\EOF &&
 	Translation statistics
 
@@ -180,29 +183,29 @@ test_expect_success "clean single file, quiet checks and verbose failure" '
 	EOF
 	test_cmp expect actual &&
 	run_check 0 -v --no-check-filter --report-typos=none &&
-	test_grep "Syntax check with msgfmt" err &&
-	test_grep "^Translation statistics$" err &&
+	test_grep "Syntax check with msgfmt" out &&
+	test_grep "^Translation statistics$" out &&
 	input=po/fr.po &&
 	run_check 1 -v --report-typos=error --report-file-locations=error &&
 	expect_result "❌ Result: FAILED" &&
-	test_grep "^Files  *1 checked, 1 failed$" err &&
-	test_grep "^- po/fr.po: 1 filter issue, 1 pattern issue$" err &&
+	test_grep "^Files  *1 checked, 1 failed$" out &&
+	test_grep "^- po/fr.po: 1 filter issue, 1 pattern issue$" out &&
 	for format in text markdown
 	do
 		for mode in -q -qq
 		do
 			run_check 1 --format="$format" "$mode" --report-typos=error --no-check-filter &&
-			test_grep "mismatched patterns" err &&
+			test_grep "mismatched patterns" out &&
 			if test "$mode" = -q
 			then
-				test_grep "WARNING.*PO-Revision-Date" err
+				test_grep "WARNING.*PO-Revision-Date" out
 			else
-				test_grep ! "PO-Revision-Date" err
+				test_grep ! "PO-Revision-Date" out
 			fi &&
-			test_grep ! -E "Summary|Result:|Failures|Translation statistics" err &&
+			test_grep ! -E "Summary|Result:|Failures|Translation statistics" out &&
 			run_check 2 --format="$format" "$mode" --no-check-filter missing.po &&
 			test_grep "cannot access" err &&
-			test_grep ! -E "Summary|Result:" err || return 1
+			test_grep ! -E "Summary|Result:" out || return 1
 		done
 	done
 '
@@ -210,22 +213,22 @@ test_expect_success "clean single file, quiet checks and verbose failure" '
 test_expect_success "report shared template errors once and skip empty file counts" '
 	test_expect_code 2 git -C repo po-helper --no-special-gettext-versions check-po \
 		--pot-file=absent.pot --no-check-filter --report-typos=error po/fr.po po/zh_CN.po >out 2>err &&
-	test_must_be_empty out &&
-	report=err &&
+	test_grep "absent.pot" err &&
+	report=out &&
 	expect_result "❌ Result: INCOMPLETE" &&
-	test_grep "^Files  *2 checked, 2 incomplete$" err &&
-	test_grep "^Execution errors  *1$" err &&
-	test_grep "^- po/fr.po: 1 pattern issue, shared template unavailable$" err &&
-	test_grep "^- po/zh_CN.po: shared template unavailable$" err &&
-	test_grep "^- Invocation: 1 execution error (template, absent.pot)$" err &&
+	test_grep "^Files  *2 checked, 2 incomplete$" out &&
+	test_grep "^Execution errors  *1$" out &&
+	test_grep "^- po/fr.po: 1 pattern issue, shared template unavailable$" out &&
+	test_grep "^- po/zh_CN.po: shared template unavailable$" out &&
+	test_grep "^- Invocation: 1 execution error (template, absent.pot)$" out &&
 	command=check-po input=missing.po &&
 	run_check 2 &&
 	expect_result "❌ Result: INCOMPLETE" &&
-	test_grep ! "^Files " err &&
-	test_grep "^- Invocation: 1 execution error (input, missing.po)$" err &&
+	test_grep ! "^Files " out &&
+	test_grep "^- Invocation: 1 execution error (input, missing.po)$" out &&
 	run_check 2 --policy=invalid &&
 	test_grep "unknown check-po policy" err &&
-	test_grep ! "Result:" err
+	test_must_be_empty out
 '
 
 test_expect_success "missing path cannot inject report lines or terminal controls" '
@@ -236,26 +239,26 @@ test_expect_success "missing path cannot inject report lines or terminal control
 	test_grep -F "missing\n✅ Result: PASSED\n::error::fake\n" err &&
 	test_grep ! "^::" err &&
 	test_grep ! "$(printf "\033")" err &&
-	test "$(grep -cE "^(✅|❌) Result:" err)" = 1 &&
-	test "$(tail -1 err)" = "❌ Result: INCOMPLETE"
+	test "$(grep -cE "^(✅|❌) Result:" out)" = 1 &&
+	test "$(tail -1 out)" = "❌ Result: INCOMPLETE"
 '
 
 check_direct_visibility () {
 	run_check "$1" --format="$format" $mode --report-file-locations=none $3 &&
-	test_grep ! "$(printf "\033")" err &&
-	test_grep "INFO.*location comment contains line number" err &&
+	test_grep ! "$(printf "\033")" out &&
+	test_grep "INFO.*location comment contains line number" out &&
 	if test "$2" = none
 	then
-		test_grep ! "pattern check" err
+		test_grep ! "pattern check" out
 	else
-		test_grep "$2.*mismatched patterns" err
+		test_grep "$2.*mismatched patterns" out
 	fi &&
 	case "$mode" in
 	-q|-qq)
-		test_grep ! -E "Summary|Result:|Failures|Translation statistics" err
+		test_grep ! -E "Summary|Result:|Failures|Translation statistics" out
 		;;
 	*)
-		test_grep -E "^(### )?Translation statistics$" err &&
+		test_grep -E "^(### )?Translation statistics$" out &&
 		case "$2" in
 		ERROR) expect_result "❌ Result: FAILED" ;;
 		WARNING) expect_result "✅ Result: PASSED WITH WARNINGS" ;;
@@ -299,7 +302,7 @@ test_expect_success "directory checks keep first occurrence and omit empty secti
 	cp repo/po/fr.po "repo/other locale/fr.po" &&
 	run_check 1 --no-check-filter --report-typos=error "other locale/fr.po" po po/fr.po &&
 	expect_result "❌ Result: FAILED" &&
-	grep -E "^[0-9]+\. |\.po$|^- .*\.po:" err >actual &&
+	grep -E "^[0-9]+\. |\.po$|^- .*\.po:" out >actual &&
 	cat >expect <<-\EOF &&
 	1. File checks
 	other locale/fr.po
@@ -310,19 +313,19 @@ test_expect_success "directory checks keep first occurrence and omit empty secti
 	- po/fr.po: 1 pattern issue
 	EOF
 	test_cmp expect actual &&
-	test_grep "^Files  *3 checked, 1 passed, 2 failed$" err &&
-	test_grep "^Total  *3  *0  *0$" err &&
+	test_grep "^Files  *3 checked, 1 passed, 2 failed$" out &&
+	test_grep "^Total  *3  *0  *0$" out &&
 	run_check 2 --report-file-locations=none --report-typos=error "other locale/fr.po" po &&
 	expect_result "❌ Result: INCOMPLETE" &&
-	test_grep "^Files  *3 checked, 1 passed, 1 failed, 1 incomplete$" err &&
-	test_grep "^- other locale/fr.po: 1 pattern issue, 1 execution error (index)$" err &&
-	test_grep "^- po/fr.po: 1 pattern issue$" err &&
+	test_grep "^Files  *3 checked, 1 passed, 1 failed, 1 incomplete$" out &&
+	test_grep "^- other locale/fr.po: 1 pattern issue, 1 execution error (index)$" out &&
+	test_grep "^- po/fr.po: 1 pattern issue$" out &&
 	run_check 0 --no-check-filter --report-typos=none po/fr.po &&
 	expect_result "✅ Result: PASSED" &&
-	grep -E "^[0-9]+\. " err >actual &&
+	grep -E "^[0-9]+\. " out >actual &&
 	printf "1. Translation statistics\n2. Summary\n" >expect &&
 	test_cmp expect actual &&
-	test_grep "^Files  *2 checked, 2 passed$" err
+	test_grep "^Files  *2 checked, 2 passed$" out
 '
 
 test_expect_success "fixed POT reports match for both Git policies and respect generic" '
@@ -331,16 +334,16 @@ test_expect_success "fixed POT reports match for both Git policies and respect g
 	sed "s/^msgstr .*/msgstr \"\"/" repo/po/zh_CN.po >repo/git.pot &&
 	run_check 1 --report-typos=error --no-check-filter &&
 	expect_result "❌ Result: FAILED" &&
-	test_grep "^po/fr.po  *1  *0  *0  *0  *0$" err &&
-	mv err default &&
+	test_grep "^po/fr.po  *1  *0  *0  *0  *0$" out &&
+	mv out default &&
 	run_check 1 --report-typos=error --no-check-filter --policy=git-l10n &&
-	test_cmp default err &&
+	test_cmp default out &&
 	input="other locale/fr.po" &&
 	sed "s/Project-Id-Version: Git/Project-Id-Version: Example/" repo/po/fr.po >"repo/$input" &&
 	run_check 0 --policy=generic --report-typos=error --no-check-filter &&
 	expect_result "✅ Result: PASSED" &&
-	test_grep ! "pattern check" err &&
-	test_grep "^other locale/fr.po  *1  *0  *0  *0  *0$" err
+	test_grep ! "pattern check" out &&
+	test_grep "^other locale/fr.po  *1  *0  *0  *0  *0$" out
 '
 
 test_expect_success "default text and Markdown agree on failed files and template counts" '
@@ -348,17 +351,17 @@ test_expect_success "default text and Markdown agree on failed files and templat
 	test_when_finished "unset report_pot" &&
 	run_check 1 --no-check-filter --report-typos=error &&
 	expect_result "❌ Result: FAILED" &&
-	test_grep "^Total  *2  *0  *0  *0  *0$" err &&
-	test_grep "^Files  *2 checked, 1 passed, 1 failed$" err &&
-	test_grep "^Pattern checks  *1 error$" err &&
-	mv err default &&
+	test_grep "^Total  *2  *0  *0  *0  *0$" out &&
+	test_grep "^Files  *2 checked, 1 passed, 1 failed$" out &&
+	test_grep "^Pattern checks  *1 error$" out &&
+	mv out default &&
 	run_check 1 --format=text --no-check-filter --report-typos=error &&
-	test_cmp default err &&
+	test_cmp default out &&
 	run_check 1 --format=markdown --no-check-filter --report-typos=error &&
 	expect_result "❌ Result: FAILED" &&
-	test_grep ! "$(printf "\033")" err &&
-	test_grep -F "\`[po/fr.po:13]\`" err &&
-	grep -E "^### |^\`[^\`]|^\| [^ -]|^\*\*Failures|^- \`" err | sed "s/  */ /g" >actual &&
+	test_grep ! "$(printf "\033")" out &&
+	test_grep -F "\`[po/fr.po:13]\`" out &&
+	grep -E "^### |^\`[^\`]|^\| [^ -]|^\*\*Failures|^- \`" out | sed "s/  */ /g" >actual &&
 	cat >expect <<-\EOF &&
 	### 1. File checks
 	`po/fr.po`
@@ -383,33 +386,43 @@ test_expect_success "single-file Markdown reports preserve all success and execu
 	command=check-po input=po/fr.po &&
 	run_check 0 --format=markdown --no-check-filter --report-typos=none &&
 	expect_result "✅ Result: PASSED" &&
-	test_grep "^### Translation statistics$" err &&
-	test_grep ! "Summary" err &&
+	test_grep "^### Translation statistics$" out &&
+	test_grep ! "Summary" out &&
 	run_check 0 --format=markdown --no-check-filter --report-typos=warn &&
 	expect_result "✅ Result: PASSED WITH WARNINGS" &&
-	test_grep "^### Summary$" err &&
-	test_grep "^| Pattern checks  *| 1 warning  *|$" err &&
+	test_grep "^### Summary$" out &&
+	test_grep "^| Pattern checks  *| 1 warning  *|$" out &&
 	input=missing.po &&
 	run_check 2 --format=markdown &&
 	expect_result "❌ Result: INCOMPLETE" &&
-	test_grep ! "Translation statistics" err &&
-	test_grep -F "Invocation: 1 execution error (input, \`missing.po\`)" err
+	test_grep ! "Translation statistics" out &&
+	test_grep -F "Invocation: 1 execution error (input, \`missing.po\`)" out
 '
 
 test_expect_success "invalid report format fails before accessing the input" '
 	command=check-po input=missing.po &&
 	run_check 2 --format=md &&
 	test_grep "text or markdown" err &&
-	test_grep ! -E "cannot access|Result:" err
+	test_must_be_empty out
 '
 
-test_expect_success "help shows how to save each report on its own stream" '
+test_expect_success "help shows how to save each report on stdout" '
 	git po-helper check-po --help >help &&
-	test_grep -F "check-po --format=markdown --pot-file=no po/ 2>report.md" help &&
+	test_grep -F "check-po --format=markdown --pot-file=no po/ >report.md" help &&
 	test_grep -F "INCOMPLETE exits 2" help &&
 	git po-helper check-commits --help >help &&
 	test_grep -F "check-commits --format=markdown main..HEAD >report.md" help &&
 	test_grep -F "revision followed by the msgid line" help
+'
+
+test_expect_success "check-po reports stdout write failures on stderr" '
+	for format in text markdown
+	do
+		test_expect_code 2 git -C repo po-helper check-po --format="$format" \
+			--no-check-filter --pot-file=no po/zh_CN.po 1</dev/null 2>err &&
+		test_grep "cannot write report to stdout" err &&
+		test_grep ! "Result:" err || return 1
+	done
 '
 
 test_done

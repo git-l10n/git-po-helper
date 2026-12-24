@@ -29,7 +29,7 @@ func CheckCorePoFile(locale, poFile string) CheckResult {
 	return s.checkCorePoFile(locale, poFile)
 }
 
-func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
+func (s *checkSession) checkCorePoFile(locale, poFile string) (result CheckResult) {
 	var (
 		assessment poAssessment
 		prompt     = diagnosticLine(catalogPrompt(poFile, "")) + coreSuffix
@@ -43,7 +43,7 @@ func (s *checkSession) checkCorePoFile(locale, poFile string) CheckResult {
 			ReportSection(coreTitle, true, log.InfoLevel, prompt, infos...)
 		}
 		if len(errs) > 0 {
-			ReportSection(coreTitle, false, log.InfoLevel, prompt, errs...)
+			outputFor(result).reportResultMessages(coreTitle, log.ErrorLevel, prompt, errs, true)
 		}
 		assessment.reportCatalog(prompt, prompt, coreTitle)
 	}()

@@ -2,15 +2,16 @@
 
 Read the first line of each finding for the severity and location.
 Both commands default to `--format=text`. To save Markdown, redirect
-stderr for direct file checks and stdout for commit checks.
+stdout for either command.
 
 ```sh
-git po-helper check-po --format=markdown --pot-file=no po/ 2>report.md
+git po-helper check-po --format=markdown --pot-file=no po/ >report.md
 git po-helper check-commits --format=markdown main..HEAD >history.md
 ```
 
-`check-po` leaves stdout empty. Its report and execution errors share
-stderr. `check-commits` keeps usage and execution errors on stderr and
+Both commands write warnings, violations, statistics and the result to
+stdout. Usage and execution errors go to stderr. An incomplete report
+still summarizes the affected files on stdout. `check-commits` also
 offers a separate Markdown preview. Only terminal text uses ANSI styling.
 
 ## Checking files directly
@@ -156,7 +157,7 @@ tables. Empty sections are omitted. For `check-commits`, stdout
 contains the report, including check warnings and violations. stderr
 carries argument errors and execution failures. For example, an
 invalid translation appears in the report, while a missing `msgfmt`
-is reported on stderr. Direct `check-po` diagnostics remain on stderr.
+is reported on stderr.
 Only a terminal receives ANSI styling. To save a full report with
 level-three Markdown headings and pipe tables, run
 `git-po-helper check-commits --format=markdown BASE..HEAD >report.md`.

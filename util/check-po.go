@@ -464,9 +464,19 @@ func CmdCheckPoWithPolicy(policy, option string, args ...string) CheckResult {
 
 func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) CheckResult {
 	defer inv.beginCheck()()
+	if inv.ReportFormat != "" {
+		inv.startReport()
+		defer inv.stopReport()
+	}
 	result := inv.checkPo(policy, option, args...)
 	if inv.poReport != nil && inv.ReportFormat != "" && log.IsLevelEnabled(log.InfoLevel) {
 		inv.finishPOReport(result)
+	} else if inv.stdout != nil && result == CheckFailed {
+		log.Error("check-po command failed")
+	}
+	if inv.stdout != nil && inv.stdout.err != nil {
+		executionLog().Errorf("cannot write report to stdout: %v", inv.stdout.err)
+		return CheckError
 	}
 	return result
 }
@@ -485,13 +495,13 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 		}
 	case "git-l10n":
 		if flag.Core() {
-			log.Error("--core conflicts with --policy=git-l10n")
+			executionLog().Error("--core conflicts with --policy=git-l10n")
 			return CheckError
 		}
 		var err error
 		s, err = inv.gitSession(option, true)
 		if err != nil {
-			log.Error(diagnosticLine(err.Error()))
+			executionLog().Error(diagnosticLine(err.Error()))
 			if _, path, _ := ParsePotOption(option); path != "" && len(args) > 0 {
 				inv.poReport = &poReport{format: format}
 				return inv.poReport.callError(path, "template setup")
@@ -499,13 +509,13 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 			return CheckError
 		}
 	default:
-		log.Errorf("unknown check-po policy %q", policy)
+		executionLog().Errorf("unknown check-po policy %q", policy)
 		return CheckError
 	}
 	result := CheckPassed
 
 	if len(args) == 0 {
-		log.Errorf("no arguments given; specify .po/.pot files or directories containing them")
+		executionLog().Errorf("no arguments given; specify .po/.pot files or directories containing them")
 		return CheckError
 	}
 
@@ -528,14 +538,14 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 	for _, arg := range args {
 		info, err := os.Stat(arg)
 		if err != nil {
-			log.Errorf("cannot access %q: %s", arg, diagnosticLine(err.Error()))
+			executionLog().Errorf("cannot access %q: %s", arg, diagnosticLine(err.Error()))
 			result = inv.poReport.callError(arg, "input")
 			continue
 		}
 		if info.IsDir() {
 			entries, err := os.ReadDir(arg)
 			if err != nil {
-				log.Errorf("cannot read directory %q: %s", arg, diagnosticLine(err.Error()))
+				executionLog().Errorf("cannot read directory %q: %s", arg, diagnosticLine(err.Error()))
 				result = inv.poReport.callError(arg, "directory")
 				continue
 			}
@@ -554,7 +564,7 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 		ext := filepath.Ext(arg)
 		if ext == ".pot" {
 			if s.git != nil {
-				log.Error("--policy=git-l10n accepts POT files only via --pot-file=<path>")
+				executionLog().Error("--policy=git-l10n accepts POT files only via --pot-file=<path>")
 				inv.poReport = nil
 				return CheckError
 			}
@@ -562,7 +572,7 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 			continue
 		}
 		if ext != ".po" {
-			log.Errorf("not a .po or .pot file: %q", arg)
+			executionLog().Errorf("not a .po or .pot file: %q", arg)
 			result = inv.poReport.callError(arg, "input")
 			continue
 		}
@@ -570,7 +580,7 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 	}
 
 	if len(toCheck) == 0 && len(potFilesToCheck) == 0 {
-		log.Errorf("no .po or .pot files to check (specify .po/.pot files or directories containing them)")
+		executionLog().Errorf("no .po or .pot files to check (specify .po/.pot files or directories containing them)")
 		if len(inv.poReport.callErrors) == 0 {
 			return inv.poReport.callError("", "no catalogs")
 		}
@@ -585,7 +595,7 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 			var err error
 			s, err = inv.gitSession(option, true)
 			if err != nil {
-				log.Error(diagnosticLine(err.Error()))
+				executionLog().Error(diagnosticLine(err.Error()))
 				return inv.poReport.callError(path, "template setup")
 			}
 		}
@@ -629,7 +639,7 @@ func (inv *CheckInvocation) checkPo(policy, option string, args ...string) Check
 			currentPOFile().executionError("POT")
 		}
 		if err != nil {
-			log.Error(diagnosticLine(err.Error()))
+			executionLog().Error(diagnosticLine(err.Error()))
 		}
 		record(potResult)
 	}

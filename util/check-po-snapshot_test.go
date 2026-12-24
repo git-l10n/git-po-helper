@@ -375,7 +375,7 @@ msgstr[1] "Byte"
 `)
 	for _, format := range []string{"text", "markdown"} {
 		inv := &CheckInvocation{ReportFormat: format}
-		out := adviceOutput(t, func() {
+		out := reportStdout(t, func() {
 			if got := inv.CheckPo("auto", "git.pot", "de.po"); got != CheckFailed {
 				t.Errorf("%s: got %v, want CheckFailed", format, got)
 			}

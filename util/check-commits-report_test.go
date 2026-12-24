@@ -175,7 +175,7 @@ func TestCheckReportScope(t *testing.T) {
 			}
 			for _, result := range []CheckResult{CheckPassed, CheckFailed, CheckError} {
 				if got := outputFor(result); got.Writer != os.Stderr || got.terminal != os.Stderr {
-					t.Fatal("direct findings and errors must use stderr")
+					t.Fatal("setup diagnostics must use stderr before the report starts")
 				}
 			}
 			setReportColors(true)

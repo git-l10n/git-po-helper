@@ -149,19 +149,12 @@ func configureDirectReport(t *testing.T) {
 func TestPoReportMarkdownDiagnostics(t *testing.T) {
 	t.Chdir(t.TempDir())
 	configureDirectReport(t)
-	stdout, err := os.Create("stdout")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stdout.Close()
-	defer func(old *os.File) { os.Stdout = old }(os.Stdout)
-	os.Stdout = stdout
 	writeReviewCheckFile(t, "fr.po", gitCatalogFixture("fr.po", `msgid "missing $command\nsecond line"
 msgstr "absent\ndeuxième ligne"
 `))
 	writeReviewCheckFile(t, "de.po", gitCatalogFixture("de.po", "msgid \"same\"\nmsgstr \"same\"\n"))
 	inv := &CheckInvocation{ReportFormat: "markdown"}
-	output := adviceOutput(t, func() {
+	output := reportStdout(t, func() {
 		if status := inv.CheckPo("auto", "no", "fr.po", "de.po"); status != CheckFailed {
 			t.Errorf("unexpected status %v", status)
 		}
@@ -172,8 +165,8 @@ msgstr "absent\ndeuxième ligne"
 			t.Errorf("missing %q in %s", want, output)
 		}
 	}
-	if info, err := stdout.Stat(); err != nil || info.Size() != 0 || strings.Contains(output, "\x1b") {
-		t.Fatalf("expected colorless stderr only: %v, %v, %q", info, err, output)
+	if strings.Contains(output, "\x1b") {
+		t.Fatalf("expected colorless stdout: %q", output)
 	}
 }
 
@@ -192,7 +185,7 @@ func TestPoReportMarkdownLiterals(t *testing.T) {
 		strings.Repeat("\""+long+"\\n\"\n", 65) + "\"last line\"\n"
 	writeReviewCheckFile(t, path, gitCatalogFixture(path, body))
 	inv := &CheckInvocation{ReportFormat: "markdown"}
-	out := adviceOutput(t, func() {
+	out := reportStdout(t, func() {
 		if got := inv.CheckPo("auto", "no", path); got != CheckFailed {
 			t.Errorf("unexpected status %v", got)
 		}
@@ -242,7 +235,7 @@ msgstr "b"
 	defer log.SetOutput(logger.Out)
 	history := &CheckInvocation{ReportFormat: "text", MarkdownPreview: &MarkdownPreview{Limit: MinPreviewLimit}}
 	direct := &CheckInvocation{ReportFormat: "markdown"}
-	run := func(inv *CheckInvocation, want CheckResult, runCheck func() CheckResult) string {
+	run := func(want CheckResult, runCheck func() CheckResult) string {
 		t.Helper()
 		out, err := os.Create("stdout")
 		if err != nil {
@@ -265,37 +258,41 @@ msgstr "b"
 		if err != nil {
 			t.Fatal(err)
 		}
-		report, unused := diagnostics, string(main)
-		if inv == history {
-			report, unused = unused, report
+		report := string(main)
+		if want == CheckError {
+			if !strings.Contains(diagnostics, "missing.pot") || strings.Contains(diagnostics, "Result:") {
+				t.Fatalf("expected template error on stderr: %q", diagnostics)
+			}
+		} else if diagnostics != "" {
+			t.Fatalf("unexpected stderr: %q", diagnostics)
 		}
-		if unused != "" || strings.Contains(report, "\x1b") || strings.Count(report, "Result:") != 1 {
+		if strings.Contains(report, "\x1b") || strings.Count(report, "Result:") != 1 {
 			t.Fatalf("unexpected streams: %q, %q", main, diagnostics)
 		}
 		return report
 	}
 	checkRange := func() CheckResult { return history.CheckCommits([]string{"HEAD"}, nil, "no") }
-	first := run(history, CheckFailed, checkRange)
+	first := run(CheckFailed, checkRange)
 	preview := history.MarkdownPreview.String()
 	if strings.Contains(first, "**ERROR —") || !strings.Contains(preview, previewNotice) || !strings.HasSuffix(preview, "❌ Result: FAILED\n") {
 		t.Fatalf("initial report %q preview %q", first, preview)
 	}
-	md := run(direct, CheckPassed, func() CheckResult { return direct.CheckPo("auto", "no", "fr.po") })
+	md := run(CheckPassed, func() CheckResult { return direct.CheckPo("auto", "no", "fr.po") })
 	if !strings.Contains(md, "### Translation statistics") || !direct.hasWarnings.Load() {
 		t.Fatal(md)
 	}
-	failed := run(direct, CheckError, func() CheckResult { return direct.CheckPo("auto", "missing.pot", "de.po") })
+	failed := run(CheckError, func() CheckResult { return direct.CheckPo("auto", "missing.pot", "de.po") })
 	if !strings.Contains(failed, "missing.pot") || !strings.HasSuffix(failed, "❌ Result: INCOMPLETE\n") {
 		t.Fatal(failed)
 	}
 	direct.ReportFormat = "text"
-	plain := run(direct, CheckPassed, func() CheckResult { return direct.CheckPo("auto", "no", "de.po") })
+	plain := run(CheckPassed, func() CheckResult { return direct.CheckPo("auto", "no", "de.po") })
 	if strings.Contains(plain, "### ") || strings.Contains(plain, "fr.po") || direct.hasWarnings.Load() ||
 		!strings.HasSuffix(plain, "✅ Result: PASSED\n") || history.MarkdownPreview.String() != preview {
 		t.Fatal(plain)
 	}
 	history.ReportFormat = "markdown"
-	last := run(history, CheckFailed, checkRange)
+	last := run(CheckFailed, checkRange)
 	if !strings.Contains(last, "**ERROR —") || history.MarkdownPreview.String() != preview {
 		t.Fatalf("final report %q preview %q", last, history.MarkdownPreview.String())
 	}
