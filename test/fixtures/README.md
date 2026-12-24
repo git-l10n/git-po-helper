@@ -1,5 +1,13 @@
 # Test fixtures
 
+## `ga-zero-width.po`
+
+Three entries from `po/ga.po` at git-l10n/git-po commit
+`be38539fbd77a80afb21fa2096ac8d85c762a077` contain pairs of U+200B
+after an ordinary space on lines 18198, 22725 and 24886. The fixture
+spells each U+200B as `\342\200\213`. `TestIrishZeroWidthSpaces` checks
+both this spelling and the original UTF-8 bytes.
+
 ## `zh_CN_example.po`
 
 A trimmed PO file containing the **header** (comments + metadata) and the

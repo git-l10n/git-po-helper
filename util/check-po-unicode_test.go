@@ -3,6 +3,7 @@ package util
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -132,6 +133,7 @@ func TestUnicodeHistory(t *testing.T) {
 		{"a\u200b", "a\u200b", "a\u200b\u200b", "U+200B", 3, 0},
 		{"x", "hello\u200b", "he\u200bllo\u200b", "U+200B", 3, 0},
 		{"x", "x", "--for\u200bce", "U+200B", 6, 0},
+		{"use --force", "a\u200b b --force", "a b --for\u200bce", "inside a Git literal", 10, 0},
 	} {
 		po := func(v string) string { return fmt.Sprintf("msgid \"%s\"\nmsgstr \"%s\"\n", tc.source, v) }
 		base := regressionCatalog(t, po(tc.old))
@@ -154,12 +156,86 @@ func TestUnicodeExceptions(t *testing.T) {
 	if got := unicodeFindings(t, "fr", data, nil, nil, nil); len(got) != 1 || got[0].Occurrence != 3 {
 		t.Errorf("position: %+v", got)
 	}
-	if got := unicodeFindings(t, "es", data, nil, nil, nil); len(got) != 2 {
+	if got := unicodeFindings(t, "es", data, nil, nil, nil); len(got) != 1 || got[0].Occurrence != 2 || got[0].unicodeInfo.end != 3 {
 		t.Errorf("language: %+v", got)
 	}
 	unicodeExceptions[key] = " "
-	if got := unicodeFindings(t, "fr", data, nil, nil, nil); len(got) != 2 {
+	if got := unicodeFindings(t, "fr", data, nil, nil, nil); len(got) != 1 || got[0].Occurrence != 2 || got[0].unicodeInfo.end != 3 {
 		t.Errorf("reason: %+v", got)
+	}
+}
+
+func TestIrishZeroWidthSpaces(t *testing.T) {
+	raw, err := os.ReadFile("../test/fixtures/ga-zero-width.po")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const escaped = `\342\200\213`
+	for _, space := range []string{escaped, "\u200b"} {
+		data := strings.ReplaceAll(string(raw), escaped, space)
+		got := unicodeFindings(t, "ga", data, nil, nil, nil)
+		if len(got) != 3 {
+			t.Fatalf("expected three runs, got %+v", got)
+		}
+		offset := 0
+		for i, want := range []struct {
+			line, pos int
+			text      string
+		}{
+			{4, 9, "tá cosc <U+200B><U+200B>ar líne nua"},
+			{23, 220, "chuirfidh cosc <U+200B><U+200B>ar an rabhadh"},
+			{42, 12, "braitheadh <U+200B><U+200B>úinéireacht"},
+		} {
+			offset += strings.Index(data[offset:], space+space)
+			f := got[i]
+			u := f.unicodeInfo
+			if f.Rule != invisibleRule || f.Level != log.WarnLevel || f.FirstLine != want.line || f.Occurrence != want.pos ||
+				u.end != want.pos+1 || u.absolute != offset || !strings.Contains(u.excerpt, want.text) ||
+				!strings.Contains(u.fix, "keep the ordinary space") || strings.ContainsRune(u.excerpt, zeroWidthSpace) {
+				t.Errorf("case %d: %+v %+v", i, f, u)
+			}
+			offset += 2 * len(space)
+		}
+		if clean := unicodeFindings(t, "ga", strings.ReplaceAll(data, space, ""), nil, nil, nil); len(clean) > 0 {
+			t.Errorf("clean: %+v", clean)
+		}
+	}
+}
+
+func TestZeroWidthContext(t *testing.T) {
+	for _, tc := range []struct {
+		locale, value string
+		level         log.Level
+	}{
+		{"th", "ภาษา\u200bไทย", 0},
+		{"km", "ភាសា\u200bខ្មែរ", 0},
+		{"th", "ภาษา\u200b\u200bไทย", log.WarnLevel},
+		{"ga", "cosc \u200bar", log.WarnLevel},
+		{"ga", "end\u200b", log.WarnLevel},
+		{"fr", "g\u200bit push", log.ErrorLevel},
+		{"fr", "git pu\u200bsh", log.ErrorLevel},
+		{"fr", "git worktree a\u200bdd", log.ErrorLevel},
+		{"fr", "git worktree \u200badd", log.WarnLevel},
+		{"fr", "git config pull.\u200bff only", log.ErrorLevel},
+		{"fr", "--fo\u200b\u200brce", log.ErrorLevel},
+		{"th", "-\u200bf", log.ErrorLevel},
+		{"fr", "core.auto\u200bcrlf", log.ErrorLevel},
+		{"fr", "example.\u200borg", log.WarnLevel},
+		{"fr", "mot-\u200bclé", log.WarnLevel},
+	} {
+		data := fmt.Sprintf("msgid \"git push --force -f core.autocrlf\"\nmsgstr \"%s\"", tc.value)
+		got := unicodeFindings(t, tc.locale, data, nil, nil, nil)
+		if tc.level == 0 && len(got) > 0 || tc.level != 0 && (len(got) != 1 || got[0].Level != tc.level) {
+			t.Errorf("%q: %+v", tc.value, got)
+		}
+	}
+}
+
+func TestZeroWidthRunsAcrossFragments(t *testing.T) {
+	data := "msgid \"x\"\nmsgstr \"a\\342\\200\\213\"\n\"\\342\\200\\213\u200bb\u200b\""
+	got := unicodeFindings(t, "fr", data, nil, nil, nil)
+	if len(got) != 2 || got[0].FirstLine != 2 || got[0].LastLine != 3 || got[0].Occurrence != 2 || got[0].unicodeInfo.end != 4 || !strings.Contains(got[0].Reason, "3 consecutive") || got[1].Occurrence != 6 {
+		t.Fatalf("%+v", got)
 	}
 }
 
@@ -184,7 +260,7 @@ func TestUnicodeExcerpt(t *testing.T) {
 		{strings.Repeat("é", 100), strings.Repeat("界", 100), "…" + strings.Repeat("é", 16) + "<U+200B>" + strings.Repeat("界", 16) + "…"},
 		{"https://example.org/?token=secret", " text", "…****************<U+200B> text"},
 	} {
-		m := unicodeMark{code: '\u200b', position: 1, offset: len(tc.before)}
+		m := unicodeMark{code: zeroWidthSpace, position: 1, offset: len(tc.before)}
 		if got := m.excerpt(redactUnicodeURLs(tc.before + "\u200b" + tc.after)); got != tc.want {
 			t.Errorf("got %q, want %q", got, tc.want)
 		}

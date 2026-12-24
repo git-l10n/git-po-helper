@@ -54,7 +54,7 @@ type unicodeScope struct {
 }
 
 func (m unicodeMark) scope(value string) unicodeScope {
-	key := unicodeScope{code: m.code}
+	key := unicodeScope{code: m.code, text: m.token}
 	if m.stop > 0 {
 		key.text = value[m.offset:m.stop]
 	}
@@ -104,6 +104,9 @@ func (f unicodeField) matchedMarks(value string) []bool {
 }
 
 func (f unicodeField) normalLayout(m unicodeMark) bool {
+	if m.code == zeroWidthSpace {
+		return f.wordBreak(m)
+	}
 	lang, _, _ := strings.Cut(f.key.Locale, "_")
 	switch lang {
 	case "ar", "fa", "he", "ur", "yi", "ps":
@@ -151,17 +154,25 @@ func reviewUnicode(fields []unicodeField, snap *templateSnapshot, base, head *tr
 		if comparable && previous == f.value {
 			continue
 		}
-		display := redactUnicodeURLs(f.value)
-		old, original := f.matchedMarks(previous), f.matchedMarks(source)
+		skip, original := f.matchedMarks(previous), f.matchedMarks(source)
 		for i, m := range f.marks {
-			if old[i] {
-				continue
-			}
 			override := m.code == '\u202d' || m.code == '\u202e'
-			if !override && (original[i] || f.normalLayout(m)) {
+			skip[i] = skip[i] || m.excepted(f.key) || !override && (original[i] || f.normalLayout(m))
+		}
+		display := redactUnicodeURLs(f.value)
+		for i := 0; i < len(f.marks); {
+			if skip[i] {
+				i++
 				continue
 			}
-			m.review, m.warning = override, !override
+			m := f.marks[i]
+			if m.code == zeroWidthSpace {
+				m, i = f.zeroWidthRun(i, skip)
+			} else {
+				m.review = m.code == '\u202d' || m.code == '\u202e'
+				m.warning = !m.review
+				i++
+			}
 			if comparable {
 				m.evidence = "added or changed"
 			} else {

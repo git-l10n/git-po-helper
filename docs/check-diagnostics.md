@@ -269,10 +269,10 @@ even if `Project-Id-Version` is missing or names another project.
 decoded PO strings without changing the file.
 
 ```text
-ERROR [po/fr.po:17]  Unexpected control (U+001B).
-                     Translation: a<U+001B>[31m
-                     Location: msgstr[1], character 2
-                     Fix: Remove U+001B.
+WARNING [po/ga.po:18198]  2 consecutive zero-width spaces after an ordinary space (U+200B).
+                          Translation: tá cosc <U+200B><U+200B>ar líne nua in …
+                          Location: msgstr, characters 9–10
+                          Fix: Remove both zero-width spaces and keep the ordinary space.
 ```
 
 The excerpt shows decoded text around the first affected character.
@@ -285,8 +285,8 @@ including individual plural forms such as `msgstr[1]`.
 
 Use `-v` to see the rule, source, comparison evidence when available,
 and zero-based byte offset in the original file. A numeric escape points
-to its backslash. For example, the ESC above starts at byte
-offset 143. The POT snapshot SHA-256 is also shown only with `-v`.
+to its backslash. For example, the first U+200B above starts at byte
+offset 563879. The POT snapshot SHA-256 is also shown only with `-v`.
 
 - `unicode.control` rejects NUL, ESC, CR, DEL and other C0/C1 controls
   except TAB and LF. A BOM or unusual spacing produces a warning.
@@ -297,6 +297,14 @@ offset 143. The POT snapshot SHA-256 is also shown only with `-v`.
   A new directional override or a change to the text it encloses requires
   review. Check the indicated range against the source and the previous
   translation. Preserve intentional layout when correcting a translation.
+
+Consecutive U+200B zero-width spaces produce one diagnostic with a
+character range and count. After an ordinary space, keep that space and
+remove the redundant U+200B characters. A single break between Thai
+characters in Thai or Khmer characters in Khmer is allowed. A break
+inside a recognized Git command word, option or configuration key is an
+error because copying the text can change the command. The checker
+leaves the PO file untouched.
 
 Control errors in earlier revisions still fail a PR after a later fix.
 The final comparison uses the merge base where a matching message and
@@ -334,7 +342,9 @@ Both commands returned 1 on both builds due to existing findings.
 Generic output matched byte for byte. The only additions in strict mode
 were six U+200B warnings in `po/ga.po`. Lines 18198, 22725 and 24886
 each contained two consecutive zero-width spaces following a normal
-space. No exceptions were added. This replay measures static findings.
+space. The grouped diagnostics report these same six characters as
+three warnings at positions 9–10, 220–221 and 12–13 respectively.
+No exceptions were added. This replay measures static findings.
 `test/t0048-unicode-controls.sh` exercises history and merge comparisons.
 
 ## Visibility and exit status

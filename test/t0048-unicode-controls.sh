@@ -115,14 +115,15 @@ test_expect_success 'a merged override requires review even without template or 
 
 test_expect_success 'zero-width spaces warn without failing' '
 	space=$(printf "\342\200\213") &&
-	translate "bon $space" &&
+	translate "bon $space$space" &&
 	git-po-helper check-po --policy=git-l10n --pot-file=git.pot po/fr.po >out 2>&1 &&
 	grep "WARNING.*U+200B" out >actual &&
 	test_line_count = 1 actual &&
-	test_grep "Translation: bon <U+200B>" out &&
-	test_grep "Location: msgstr, character 5" out &&
+	test_grep "2 consecutive zero-width spaces after an ordinary space (U+200B)" actual &&
+	test_grep "Translation: bon <U+200B><U+200B>" out &&
+	test_grep "Location: msgstr, characters 5–6" out &&
 	test_grep ! "unicode\.invisible-added\|byte offset\|no comparable baseline\|SHA-256\|\[Git\]" out &&
-	test_grep "Keep this character only" out &&
+	test_grep "keep the ordinary space" out &&
 	test_grep ! "$space" out &&
 	git-po-helper check-po --pot-file=git.pot po/fr.po >out 2>&1 &&
 	grep "WARNING.*U+200B" out >default &&
@@ -130,11 +131,11 @@ test_expect_success 'zero-width spaces warn without failing' '
 	git-po-helper check-po -v --pot-file=git.pot po/fr.po >out 2>&1 &&
 	test_grep "Rule: unicode.invisible-added" out &&
 	test_grep "Sources: Git" out &&
-	test_grep "character 5, byte offset" out &&
+	test_grep "characters 5–6, byte offset" out &&
 	test_grep "Evidence: static check, no comparable baseline" out &&
 	test_grep "POT git.pot SHA-256 " out &&
 	git-po-helper check-po --policy=auto --no-go-format-check --pot-file=no po/fr.po >out 2>&1 &&
-	test_grep "U+200B" out &&
+	test_grep "2 consecutive zero-width spaces" out &&
 	test_grep ! "$space" out
 '
 
@@ -170,6 +171,19 @@ test_expect_success 'default checks reuse the local template for source matches'
 	test_grep ! "PO Unicode controls" out &&
 	git-po-helper check-po --pot-file=no po/fr.po >out 2>&1 &&
 	test_grep "U+200B" out
+'
+
+test_expect_success 'zero-width spaces inside a Git option block strict checks' '
+	space=$(printf "\342\200\213") &&
+	translate "git push --fo${space}${space}rce" &&
+	test_expect_code 1 git-po-helper check-po --policy=git-l10n --pot-file=git.pot \
+		--report-typos=none po/fr.po >out 2>&1 &&
+	grep "ERROR.*U+200B" out >actual &&
+	test_line_count = 1 actual &&
+	test_grep "inside a Git literal" actual &&
+	test_expect_code 1 git-po-helper check-po --pot-file=no --report-typos=none po/fr.po >out 2>&1 &&
+	test_grep "inside a Git literal" out &&
+	test_grep ! "$space" out
 '
 
 test_expect_success 'an escaped NUL survives gettext truncation in diagnostics' '

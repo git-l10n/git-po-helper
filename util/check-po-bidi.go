@@ -19,6 +19,7 @@ type unicodeMark struct {
 	first, last, absolute int
 	rule, reason          string
 	fix, evidence         string
+	token                 string // Git literal interrupted by U+200B
 	warning, review       bool
 }
 
@@ -110,5 +111,8 @@ func scanControls(value string) []unicodeMark {
 		marks = append(marks, m)
 	}
 	finish()
+	if strings.ContainsRune(value, zeroWidthSpace) {
+		locateSplitTokens(value, marks)
+	}
 	return marks
 }
