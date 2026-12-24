@@ -25,9 +25,10 @@ type catalogStatus struct {
 
 type catalogRevision struct{ revision, path string }
 
-// CheckInvocation shares only command-wide settings and warning state.
+// CheckInvocation shares command-wide settings and reporting state.
 // Each session selects its own project configuration.
 type CheckInvocation struct {
+	poReport        *poReport
 	reportTarget    diagnosticOutput
 	errorTarget     diagnosticOutput
 	executionLog    *log.Logger

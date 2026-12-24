@@ -136,6 +136,7 @@ exit "$rc"
 		inv := &CheckInvocation{NoGoFormatCheck: tc.disabled, formatRules: []poFormatRule{rule}}
 		var got CheckResult
 		output := adviceOutput(t, func() { got = inv.CheckPo("generic", "", "en.po") })
+		assertPoFiles(t, inv, poFileResult{path: "en.po", result: tc.want})
 		native, err := os.ReadFile("calls")
 		wantCalls := 2
 		if tc.disabled {

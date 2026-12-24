@@ -556,25 +556,25 @@ func (inv *CheckInvocation) CheckPo(policy, option string, args ...string) Check
 		}
 	}
 
+	inv.poReport = &poReport{}
+	record := func(file poFileResult) {
+		inv.poReport.files = append(inv.poReport.files, file)
+		result = result.Merge(file.result)
+	}
 	for _, item := range toCheck {
-		result = result.Merge(s.checkPoFileWithPrompt(item.locale, true, "", &FileRevision{File: item.poFile}))
-		// A disabled or failed comparison still needs static Unicode review.
-		result = result.Merge(s.drainUnicode())
-		if flag.Core() {
-			result = result.Merge(s.checkCorePoFile(item.locale, item.poFile))
-		}
+		record(poFileResult{path: item.poFile, result: s.checkDirectPO(item.locale, item.poFile)})
 	}
 
 	for _, potFile := range potFilesToCheck {
 		if s.policy != genericProject {
-			result = result.Merge(checkStandalonePot(potFile))
+			record(poFileResult{path: potFile, pot: true, result: checkStandalonePot(potFile)})
 			continue
 		}
 		potResult, err := CheckGitPotFile(potFile)
 		if err != nil {
 			log.Errorf("%v", err)
 		}
-		result = result.Merge(potResult)
+		record(poFileResult{path: potFile, pot: true, result: potResult})
 	}
 	return result
 }

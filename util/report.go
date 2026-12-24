@@ -58,6 +58,7 @@ func (inv *CheckInvocation) beginCheck() func() {
 	reset, info, warn := colorReset, colorInfo, colorWarn
 	failure, prompt, bold := colorError, colorPrompt, colorBold
 	inv.SummaryShown = false
+	inv.poReport = nil
 	inv.errorTarget = diagnosticOutput{os.Stderr, os.Stderr}
 	inv.reportTarget = inv.errorTarget
 	restore := inv.trackWarnings()
