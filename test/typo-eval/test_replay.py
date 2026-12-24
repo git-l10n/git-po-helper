@@ -37,14 +37,17 @@ echo 'ERROR: check-po command failed'
             argv = ["replay.py", tmp, str(root / "output"), "--baseline", str(old),
                     "--candidate", str(new), "--candidate-revision", "example",
                     "--cases", str(root / "cases"), "--family", "previous", str(old)]
-            valid = argv + ["--legacy-exit-code", "baseline", "--legacy-exit-code", "previous"]
+            valid = argv + ["--legacy-exit-code", "baseline", "--report-format", "previous=legacy",
+                            "--report-format", "candidate=classic"]
             with patch("replay.verify", return_value={"files": ["fixed/po/bg.po"]}) as verify, \
                     patch("replay.entries", return_value=[]), \
                     patch("score.isolate", return_value=(root / "bg.po", {"msgid": "A", "msgstr": ["B"]})):
-                with patch("sys.argv", valid + ["--legacy-exit-code", "missing"]), \
-                        patch("sys.stderr"), self.assertRaises(SystemExit) as error:
-                    replay.main()
-                self.assertEqual(error.exception.code, 1)
+                for option in ("missing=result", "baseline=result", "previous=legacy",
+                               "candidate=invalid", "candidate"):
+                    with patch("sys.argv", valid + ["--report-format", option]), \
+                            patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                        replay.main()
+                    self.assertEqual(error.exception.code, 1)
                 verify.assert_not_called()
                 self.assertFalse((root / "output").exists())
                 with patch("sys.argv", argv + ["--legacy-exit-code", "candidate"]), \
@@ -60,6 +63,50 @@ echo 'ERROR: check-po command failed'
                 for runner, code in [("baseline", 255), ("candidate", 1), ("previous", 255)]:
                     self.assertEqual(runs[runner]["exit_code"], code)
                     self.assertEqual(runs[runner]["legacy_exit_code"], code == 255)
+                    self.assertEqual(runs[runner]["report_format"], "legacy" if code == 255 else "classic")
+
+    def test_expected_format_prevents_fallback(self):
+        stats = "ℹ️ Syntax check with msgfmt\n    INFO [bg.po] 1 translated message.\n"
+        table = "Translation statistics\n\nFile  Translated Fuzzy Untranslated\nbg.po  1 0 0\n\n"
+        passed = "✅ Result: PASSED\n"
+        warning = "⚠️ Incomplete translations found\n    WARNING [bg.po] 1 fuzzy string(s)\n"
+        summary = "Summary\n\nCheck  Result\nFiles  1 checked, 1 passed\nSyntax  1 passed\n"
+        warned = summary + "Warnings  1\n\n✅ Result: PASSED WITH WARNINGS\n"
+        failed = (summary.replace("1 passed\nSyntax", "1 failed\nSyntax")
+                  + "Errors  2\nPattern checks  2 errors\n\nFailures\n\n- bg.po: 2 pattern issues\n\n❌ Result: FAILED\n")
+
+        def check(fmt, log, code=0):
+            run = subprocess.CompletedProcess([], code, log.encode())
+            return replay.checked_sections(run, "candidate", "bg.po", report_format=fmt)
+
+        def finding(number):
+            prefix = f"    ERROR [bg.po:{number}] "
+            pad = " " * len(prefix)
+            return (prefix + "mismatched patterns: --force\n" + pad + "Source:\n" + pad + "  --force\n"
+                    + pad + "Translation:\n" + pad + "  ✅ Result: PASSED\n")
+
+        body = "❌ msgid/msgstr pattern check\n" + finding(9) + finding(123) + " " * 22 + "Fix: Preserve flags.\n"
+        check("classic", stats)
+        for fmt, before, after in [("result", stats, ""), ("summary", "", table)]:
+            clean = before + after + passed
+            failure = before + body + "\n" + after + failed
+            for log, code in [(before + after, 0), (stats, 0), (passed, 0), (clean, 1), (clean, -9),
+                              (clean + passed, 0), (clean.replace("PASSED", "INCOMPLETE"), 2),
+                              (failure, 0), (failure.replace("Translation:", "Excerpt:"), 1),
+                              (failure.replace("bg.po:123", "fr.po:123"), 1),
+                              (failure.replace("Errors  2", "Errors  99"), 1),
+                              (failure.replace("2 errors", "1 error"), 1),
+                              (failure.replace("2 pattern issues", "1 pattern issue"), 1),
+                              (failure.replace(finding(9), ""), 1),
+                              (before + warning + after + warned.replace("Warnings  1", "Warnings  2"), 0),
+                              (failure.replace("Errors  2", ""), 1), (failure.replace("bg.po", "fr.po"), 1)]:
+                with self.subTest(fmt=fmt, log=log), self.assertRaises(ValueError):
+                    check(fmt, log, code)
+            check(fmt, clean)
+            check(fmt, before + warning + after + warned)
+            sections = check(fmt, failure, 1)
+            self.assertEqual(sections["pattern"], body.splitlines())
+            self.assertIn("Summary", sections["other"])
 
     def test_remaining_cli(self):
         def check(args, **kwargs):

@@ -4,10 +4,47 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from score import isolate, score
+from score import evaluate, isolate, score
 
 
 class ScoreTests(unittest.TestCase):
+    def test_plural_form_evidence_and_denominators(self):
+        entry = dict(msgid="one", msgid_plural="many", msgstr=["origine"] * 2)
+        issue = "mismatched patterns: --force"
+        prefix = "    ERROR [fr.po:99] "
+        pad = " " * len(prefix)
+
+        def finding(n, source):
+            return [prefix + ("" if n is None else f"msgstr[{n}] ") + issue,
+                    pad + "Source:", pad + "  " + source, pad + "Translation:", pad + "  origine"]
+
+        for n, source in enumerate(["one", "many"]):
+            case = dict(self.case, plural_index=n, target_diagnostics=[issue], other_diagnostics=[],
+                        catalog="fixed", field="option", error_type="typo", rule="flag", rationale="test")
+            valid = dict(case, id="control", truth="valid", plural_index=1-n)
+            old, new = finding(None, source), finding(n, source)
+            for lines in (old, finding(2, source), finding(1-n, source),
+                          finding(1-n, source)[:1] + new, new[:-1] + [pad + "  fake"]):
+                self.assertEqual(score(case, entry, lines)["outcome"], "pending")
+            self.assertEqual(score(dict(case, truth="uncertain"), entry, new)["outcome"], "pending")
+            self.assertEqual(score(case, entry, finding(0, "one") + finding(1, "many"))["outcome"], "TP")
+            runs = [("baseline", "old"), ("candidate", "new"), ("changed", "fixed"), ("moved", "other")]
+            with tempfile.TemporaryDirectory() as tmp, patch("score.subprocess.check_output", return_value="{}"), \
+                    patch("score.subprocess.run", return_value=unittest.mock.Mock(stdout=b"", returncode=1)), \
+                    patch("score.isolate", return_value=(Path("fr.po"), entry)):
+                def sections(run, label, po, report_format):
+                    moved = finding(1-n, "one" if n else "many")
+                    return {"pattern": {"baseline": old, "candidate": new, "changed": [], "moved": moved}[label]}
+                result = evaluate([case, valid], Path(tmp), Path(tmp), runs, {}, sections)
+            self.assertEqual(result["attribution_count"], 2)
+            for annotated, outcome in [(case, "TP"), (valid, "TN")]:
+                record = result["cases"][annotated["id"]]
+                self.assertEqual(record["transitions"], {})
+                self.assertEqual(set(record["attribution_changes"]), {"candidate"})
+                self.assertEqual(record["attribution_changes"]["candidate"]["candidate"], outcome)
+            self.assertEqual({r["runner"]: r["denominator"] for r in result["totals"]},
+                             {"baseline": 0, "candidate": 2, "changed": 2, "moved": 2})
+
     def setUp(self):
         self.case = {"id": "remote", "msgid": "set checkout.defaultRemote=origin with --force",
                      "msgctxt": "command", "plural_index": 0, "locale": "fr", "truth": "error",

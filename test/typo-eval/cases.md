@@ -30,3 +30,17 @@ list independent known warnings in `other_diagnostics`. Unknown messages,
 ambiguous legacy plural diagnostics and repeated target text require
 review. Raw logs and isolated catalogs are retained under `cases/ID/`.
 An unlabeled catalog contributes only raw and classified replay output.
+
+Select each binary's expected text layout before running the replay.
+For example, add `--report-format baseline=classic --report-format
+candidate=summary` to compare the default msgfmt layout with the
+translation table and final result. Use `result` for intermediate builds
+that print both msgfmt statistics and a final result. Use `legacy` for
+historical exit 255 builds (equivalent to `--legacy-exit-code RUNNER`).
+Named family runners accept the same options. Reports never fall back
+to another layout if completion evidence is missing.
+
+For indexed plurals the scorer checks each excerpt against its form.
+Only the nominated index can hit the target. Each case records changes
+from ambiguous to verified attribution under `attribution_changes`,
+separately from scored transitions. The total is `attribution_count`.

@@ -67,7 +67,13 @@ test_expect_success PYTHON 'score actual grouped findings without counting quote
 	run = subprocess.run(["git", "po-helper", "--no-special-gettext-versions", "check-po",
 	                      "--pot-file=no", "--no-check-filter", "--report-typos=error", po],
 	                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-	lines = checked_sections(run, "candidate", po)["pattern"]
+	lines = checked_sections(run, "candidate", po, report_format="classic")["pattern"]
+	pot = Path("git.pot")
+	pot.write_text(header + "\n\nmsgid " + json.dumps(source) + "\nmsgstr \"\"\n")
+	command = list(run.args)
+	command[command.index("--pot-file=no")] = "--pot-file=git.pot"
+	with_pot = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+	assert checked_sections(with_pot, "candidate", po, report_format="classic")["pattern"] == lines
 	entry = dict(msgid=source, msgstr=[target])
 	messages, verified = diagnostic_messages(entry, lines)
 	assert verified and sorted(messages) == [

@@ -72,7 +72,7 @@ def classify(output):
     return sections
 
 
-def pattern_evidence(bodies, *, current=False):
+def pattern_evidence(bodies, *, current=False, findings=None):
     # Only diagnostics before the excerpts count. Every physical line of
     # a multiline translation has the same ERROR prefix as the diagnostic.
     state = "start"
@@ -95,6 +95,8 @@ def pattern_evidence(bodies, *, current=False):
                 state = "source"
             elif state != "finding" or not body.startswith("field overlap needs review: "):
                 return False
+            if state == "finding" and findings is not None:
+                findings.append(body)
         elif state == "source" and body.startswith(">> msgstr:"):
             state = "translation"
         elif state == "translation" and body.startswith(">> msgid:"):
@@ -159,10 +161,9 @@ def legacy_evidence(lines, name, failed):
     return legacy_section(title, bodies)
 
 
-def current_evidence(lines, name, failed):
+def current_evidence(rows, name, failed, totals=None):
     # A single check-po invocation may have several sections, but only
     # one pattern section. Its --report-typos=error layout may be old or new.
-    rows = lines[2:-1] if failed else lines[2:]
     starts = [i for i, line in enumerate(rows) if line and not line[0].isspace()]
     if rows and (not starts or starts[0] != 0):
         return False
@@ -184,7 +185,7 @@ def current_evidence(lines, name, failed):
         level = "ERROR" if title.startswith("❌ ") else "WARNING"
         error |= level == "ERROR"
         location = r"(?::[1-9]\d*)?" if title in {
-            "❌ PO format compatibility", "⚠️ PO Unicode controls"} else ""
+            "❌ PO format compatibility", "⚠️ PO Unicode controls", "❌ msgid/msgstr pattern check"} else ""
         row = re.compile(rf" +{level} +\[{name}{location}\] +(.*)")
         first = row.fullmatch(body[0])
         if not first:
@@ -194,45 +195,144 @@ def current_evidence(lines, name, failed):
             if any(line.strip() and not line.startswith(indent) and not row.fullmatch(line)
                    for line in body[1:]):
                 return False
+            count = sum(bool(row.fullmatch(line)) for line in body)
         else:
             if all(row.fullmatch(line) for line in body):
-                if not pattern_evidence([row.fullmatch(line)[1].strip() for line in body], current=True):
+                findings = []
+                if not pattern_evidence([row.fullmatch(line)[1].strip() for line in body],
+                                        current=True, findings=findings):
                     return False
-            elif not structured_messages(None, body)[1]:
-                return False
+            else:
+                findings, valid = structured_messages(None, body, row=row)
+                if not valid:
+                    return False
+            count = len(findings)
+            if totals is not None:
+                totals["Pattern checks"] = count
+        if totals is not None:
+            totals["Errors" if level == "ERROR" else "Warnings"] += count
     return error == failed
 
 
-def checked_sections(run, runner, catalog, *, legacy=False):
+def modern_evidence(lines, name, fmt, code):
+    # Never infer the format from the prefix. A truncated result report
+    # can look exactly like a complete classic success.
+    if not lines or code not in (0, 1):
+        return False
+    failed = code == 1
+    warning = any(line.startswith("⚠️ ") for line in lines)
+    expected = "❌ Result: FAILED" if failed else (
+        "✅ Result: PASSED WITH WARNINGS" if warning else "✅ Result: PASSED")
+    if lines[-1] != expected:
+        return False
+    rows = lines[:-1]
+    counts = {}
+    failures = Counter()
+    if failed or warning:
+        if "Summary" not in rows:
+            return False
+        split = rows.index("Summary")
+        summary = [line for line in rows[split + 1:] if line]
+        rows = rows[:split]
+        status = "failed" if failed else "passed"
+        if (len(summary) < 3 or not re.fullmatch(r"Check +Result", summary[0])
+                or not re.fullmatch(rf"Files +1 checked, 1 {status}", summary[1])
+                or not re.fullmatch(r"Syntax +1 passed", summary[2])):
+            return False
+        if failed:
+            failure = re.fullmatch(rf"- {name}: (.+)", summary[-1])
+            if summary[-2] != "Failures" or not failure:
+                return False
+            for reason in failure[1].split(", "):
+                part = re.fullmatch(r"([1-9]\d*) (.+)", reason)
+                if not part:
+                    return False
+                failures["Errors"] += int(part[1])
+                if part[2] in ("pattern issue", "pattern issues"):
+                    failures["Pattern checks"] += int(part[1])
+            summary = summary[:-2]
+        for line in summary[3:]:
+            match = re.fullmatch(r"([A-Za-z ]+?) +([1-9]\d*)(?: (?:errors?|warnings?)(?:, [1-9]\d* warnings?)?)?", line)
+            if not match or match[1] in counts:
+                return False
+            counts[match[1]] = int(match[2])
+            if match[1] == "Pattern checks" and not re.fullmatch(r"Pattern checks +\d+ errors?", line):
+                return False
+        if ("Errors" in counts) != failed or ("Warnings" in counts) != warning:
+            return False
+    if fmt == "result":
+        if not catalog_header(rows, name):
+            return False
+        rows = rows[2:]
+    else:
+        if "Translation statistics" not in rows:
+            return False
+        split = rows.index("Translation statistics")
+        table = [line for line in rows[split + 1:] if line]
+        rows = rows[:split]
+        if len(table) != 2:
+            return False
+        columns = table[0].split()
+        base = ["File", "Translated", "Fuzzy", "Untranslated"]
+        if columns not in (base, base + ["Missing", "Extra"]):
+            return False
+        if not re.fullmatch(name + r"(?: +\d+)" * (len(columns) - 1), table[1]):
+            return False
+    while rows and not rows[-1]:
+        rows.pop()
+    totals = Counter()
+    if not current_evidence(rows, name, failed, totals):
+        return False
+    return (all(counts.get(key, 0) == totals[key] for key in ("Errors", "Warnings", "Pattern checks"))
+            and all(failures[key] == totals[key] for key in ("Errors", "Pattern checks")))
+
+
+def checked_sections(run, runner, catalog, *, legacy=False, report_format="classic"):
     output = run.stdout.decode("utf-8", "replace")
     lines = output.splitlines()
     # Frozen catalogs pass msgfmt and produce their own statistics line.
     # A completed check with findings returns 1 and its final command error.
     name = re.escape(Path(catalog).name)
     failed = bool(lines and lines[-1] == "ERROR: check-po command failed")
-    failure_code = 255 if legacy else 1
-    evidence = legacy_evidence if legacy else current_evidence
+    if legacy:
+        report_format = "legacy"
     # Unicode warnings precede msgfmt. Validate the section with the other
     # diagnostics while retaining the original order in the recorded log.
-    if not legacy and lines[:1] == ["⚠️ PO Unicode controls"]:
+    if report_format in ("classic", "result") and lines[:1] == ["⚠️ PO Unicode controls"]:
         first = next((i for i, line in enumerate(lines[1:], 1)
                       if line and not line[0].isspace()), len(lines))
         lines = lines[first:first + 2] + lines[:first] + lines[first + 2:]
-    if (not catalog_header(lines, name) or run.returncode != (failure_code if failed else 0)
-            or not evidence(lines, name, failed)):
+    if report_format == "legacy":
+        valid = (catalog_header(lines, name) and run.returncode == (255 if failed else 0)
+                 and legacy_evidence(lines, name, failed))
+    elif report_format == "classic":
+        valid = (catalog_header(lines, name) and run.returncode == int(failed)
+                 and current_evidence(lines[2:-1] if failed else lines[2:], name, failed))
+    else:
+        valid = report_format in ("result", "summary") and modern_evidence(
+            lines, name, report_format, run.returncode)
+    if not valid:
         raise ValueError(f"{runner} did not complete check-po on {catalog} "
                          f"(exit {run.returncode}): {output[-500:]}")
-    return classify(output)
+    sections = classify(output)
+    while sections["pattern"] and not sections["pattern"][-1]:
+        sections["pattern"].pop()
+    return sections
 
 
 def replay(snapshot, output, baseline, candidate, revision, family_programs, cases=(),
-           legacy_runners=()):
+           legacy_runners=(), report_formats=()):
     runs = [("baseline", baseline), ("candidate", candidate)] + family_programs
     if len(dict(runs)) != len(runs):
         raise ValueError("duplicate runner name")
-    unknown = set(legacy_runners).difference(dict(runs))
-    if unknown:
-        raise ValueError("unknown legacy runner: " + ", ".join(sorted(unknown)))
+    formats = {}
+    for option in [f"{label}=legacy" for label in legacy_runners] + list(report_formats):
+        label, _, fmt = option.partition("=")
+        if label not in dict(runs) or label in formats or fmt not in ("legacy", "classic", "result", "summary"):
+            raise ValueError(f"invalid or duplicate report format: {option}")
+        formats[label] = fmt
+    for label, _ in runs:
+        formats.setdefault(label, "classic")
     manifest = verify(snapshot)
     if output.exists():
         raise ValueError(f"output already exists: {output}")
@@ -266,13 +366,13 @@ def replay(snapshot, output, baseline, candidate, revision, family_programs, cas
                 log = result / label / (name + ".log")
                 log.parent.mkdir(parents=True, exist_ok=True)
                 log.write_bytes(run.stdout)
-                legacy = label in legacy_runners
+                fmt = formats[label]
                 catalog["runs"][label] = {"exit_code": run.returncode, "seconds": elapsed,
-                                          "legacy_exit_code": legacy,
-                                          "sections": checked_sections(run, label, name, legacy=legacy)}
+                                          "legacy_exit_code": fmt == "legacy", "report_format": fmt,
+                                          "sections": checked_sections(run, label, name, report_format=fmt)}
         if cases:
             report["labeled"] = evaluate(cases, snapshot, result, runs, env, checked_sections,
-                                         legacy_runners)
+                                         formats=formats)
         (result / "report.json").write_text(json.dumps(report, ensure_ascii=False,
                                                        sort_keys=True, indent=2), encoding="utf-8")
         os.rename(result, output)
@@ -285,6 +385,8 @@ def main():
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--candidate-revision", required=True)
+    parser.add_argument("--report-format", metavar="RUNNER=FORMAT", action="append", default=[],
+                        help="select legacy, classic (default), result or summary per runner")
     parser.add_argument("--legacy-exit-code", metavar="RUNNER", action="append", default=[],
                         help="verify historical exit 255 for baseline, candidate or a named family (repeatable)")
     parser.add_argument("--cases", type=Path, help="JSON array of annotated target fields")
@@ -298,7 +400,7 @@ def main():
                args.candidate.resolve(), args.candidate_revision,
                [(name, Path(program).resolve()) for name, program in args.family],
                json.loads(args.cases.read_text(encoding="utf-8")) if args.cases else [],
-               args.legacy_exit_code)
+               args.legacy_exit_code, args.report_format)
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"replay: {error}\n")
 
