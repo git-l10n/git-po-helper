@@ -9,14 +9,26 @@ save_changes () {
 	env -u GIT_AUTHOR_DATE -u GIT_COMMITTER_DATE git commit -s --author="$GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" -m "$1"
 }
 
+# Keep these literal expectations in sync with git-po's l10n.yml comment job.
+workflow_report () {
+	expected_code=$1 expected_line=$2 &&
+	shift 2 &&
+	test_expect_code "$expected_code" git-po-helper check-commits --markdown-preview=other.md \
+		--github-action-event=pull_request_target "$@" >plain 2>&1 &&
+	test "$(tail -n 1 plain)" = "$expected_line" &&
+	test "$(tail -n 1 other.md)" = "$expected_line"
+}
+
 report () {
 	head=$(git rev-parse HEAD) &&
+	workflow_report "$1" "$2" --pot-file="$PWD/git.pot" -- "$base..$head" &&
 	test_expect_code "$1" git-po-helper check-commits --format=markdown --markdown-preview=preview.md \
 		--github-action-event=pull_request_target --pot-file="$PWD/git.pot" \
 		-- "$base..$head" >out 2>err &&
 	test_must_be_empty err &&
 	test "$(head -n 1 out)" = "### 1. Commit checks" &&
-	test "$(tail -n 1 out)" = "$2"
+	test "$(tail -n 1 out)" = "$2" &&
+	test_cmp preview.md other.md
 }
 
 test_expect_success 'clean range passes even when the subject contains WARNING' '
@@ -149,9 +161,6 @@ test_expect_success 'file review produces a real warning and neutralizes legacy 
 	! grep -Ei "##\\[|^[[:space:]]*::|</?(details|summary)" out &&
 	perl -pe "s/\\e\\[[0-9;]*m//g; s/\\r//g; s/<(?=\\/?(?:details|summary)\\b)/\\&lt;/gi" out >filtered &&
 	test_cmp out filtered &&
-	git-po-helper check-commits --markdown-preview=other.md --github-action-event=pull_request_target \
-		--pot-file="$PWD/git.pot" -- "$base..$head" >plain 2>&1 &&
-	test_cmp preview.md other.md &&
 	grep -F "##\\x5bwarning]@team|<details>.txt" plain
 '
 
@@ -186,6 +195,7 @@ test_expect_success 'a failed check takes priority over a warning' '
 '
 
 test_expect_success 'early failures keep the unnumbered fallback safe' '
+	workflow_report 2 "❌ Result: INCOMPLETE" --pot-file=no -- "unknown##[warning]rev" -- po &&
 	echo stale >preview.md &&
 	test_expect_code 2 git-po-helper check-commits --markdown-preview=preview.md --pot-file=no \
 		-- "unknown##[warning]rev" -- po >out 2>&1 &&

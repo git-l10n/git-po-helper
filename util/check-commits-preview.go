@@ -96,6 +96,8 @@ func (p *MarkdownPreview) setSummary(number int, body string) {
 	p.summaryNumber, p.summaryBody = number, body
 }
 
+// git-po's l10n.yml reads the last line with tail -n 1. Preserve status
+// verbatim on that line even when truncating or omitting the summary.
 func (p *MarkdownPreview) finish(status string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

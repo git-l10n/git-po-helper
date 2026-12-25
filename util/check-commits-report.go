@@ -270,16 +270,27 @@ func (r *rangeReport) finish(p *prCoverage, checked int, paths string, result Ch
 	}
 }
 
+// git-po's .github/workflows/l10n.yml matches the exact final preview line
+// against the exit code. Keep these strings stable. Any change requires
+// updating that workflow and test/t0049-check-commits-markdown.sh together.
+const (
+	resultLinePassed             = "✅ Result: PASSED"
+	resultLinePassedWithWarnings = "✅ Result: PASSED WITH WARNINGS"
+	resultLineFailed             = "❌ Result: FAILED"
+	resultLineIncomplete         = "❌ Result: INCOMPLETE"
+)
+
 func (inv *CheckInvocation) resultLine(result CheckResult) string {
-	status := "✅ Result: PASSED"
-	if result == CheckFailed {
-		status = "❌ Result: FAILED"
-	} else if result == CheckError {
-		status = "❌ Result: INCOMPLETE"
-	} else if inv != nil && inv.hasWarnings.Load() {
-		status = "✅ Result: PASSED WITH WARNINGS"
+	switch result {
+	case CheckFailed:
+		return resultLineFailed
+	case CheckError:
+		return resultLineIncomplete
 	}
-	return status
+	if inv != nil && inv.hasWarnings.Load() {
+		return resultLinePassedWithWarnings
+	}
+	return resultLinePassed
 }
 
 func (inv *CheckInvocation) savePreview(result CheckResult) CheckResult {
@@ -311,6 +322,7 @@ func (inv *CheckInvocation) finishReport(result CheckResult) CheckResult {
 		if inv.SummaryShown {
 			fmt.Fprintln(out)
 		}
+		// Keep the result last, just as in the Markdown preview.
 		fmt.Fprintln(out, inv.resultLine(result))
 	} else if result == CheckFailed {
 		// Keep the quiet-mode failure marker with the findings.

@@ -180,6 +180,25 @@ conventions:
 6. **Spell Checking**: Check for common spelling errors (supports
    multiple languages)
 
+### check-commits final result line
+
+Keep the final line of the full report and `--markdown-preview` identical,
+even when the preview is truncated. The comment job in
+`git-l10n/git-po` (`../git-po/.github/workflows/l10n.yml`) matches
+`tail -n 1` of the preview against the exit code and discards the preview
+unless the pair matches exactly.
+
+| Exit code | Exact final line |
+| --- | --- |
+| 0 | `✅ Result: PASSED` |
+| 0 | `✅ Result: PASSED WITH WARNINGS` |
+| 1 | `❌ Result: FAILED` |
+| 2 | `❌ Result: INCOMPLETE` |
+
+Avoid changing these lines or appending anything after them, including a
+blank line. If a change is necessary, update the git-po workflow and
+`test/t0049-check-commits-markdown.sh` together before releasing the helper.
+
 ### Default Git localization policy
 
 - `check-po` and `check-commits` select Git rules before reading any
